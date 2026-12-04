@@ -30,6 +30,17 @@ Mobbin collection "KubeLab design refs" (private to the Natron Mobbin team). Wha
 | Square home      | One dark hero card with a mono label beside light cards. Template for the continue card.       |
 | incident.io hero | One warm accent on a neutral canvas is enough to be recognisable. No gradients needed.         |
 
+### Second round: signature elements
+
+The first pass was judged generic. These four sections each have one element that makes the site recognisable. KubeLab takes one idea from each and combines them.
+
+| Section                          | Signature                                                        | What KubeLab took                                                                |
+| -------------------------------- | ---------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Shopify Editions, developer hero | Colored glow bleeding out behind the product window              | `glow-accent`: blue light pooled behind the hero terminal and the dashboard card |
+| Antimetal hero                   | Fine grain on near-black                                         | `grain`: an SVG noise overlay on dark stages, so they feel printed, not flat     |
+| ToDesktop hero                   | Mono chip above the headline, a real terminal as the hero object | The hero terminal plays a real exercise: type, run, checks turn green, +20 XP    |
+| Frontify developer hero          | Serif display on a dev page                                      | Instrument Serif italic for one word per headline and for big numbers (ADR 0006) |
+
 ## Tokens
 
 ### Color
@@ -68,7 +79,7 @@ Rules:
 
 ### Type
 
-Inter Variable for UI (features `cv11`, `ss01`, `ss03`), JetBrains Mono Variable for everything a machine prints: commands, counters, XP, timers, eyebrows, badges. Both were already installed.
+Three faces. Inter Variable for UI (features `cv11`, `ss01`, `ss03`). Instrument Serif italic (`font-display`, `display-accent`) for the one emphasised word in a marketing headline and for large numbers on the dashboard (XP, streak, solved). JetBrains Mono Variable for everything a machine prints: commands, counters, XP, timers, eyebrows, badges. Both were already installed.
 
 | Token       | Size / line | Tracking | Use                      |
 | ----------- | ----------- | -------- | ------------------------ |
@@ -108,6 +119,15 @@ Tailwind's 4 px scale. Fixed rhythm:
 Borders carry structure. Cards have a 1 px `line` border and no shadow. Shadows lift floating things only: `shadow-md` for menus and toasts, `shadow-lg` for dialogs, `shadow-window` for the hero app window. `shadow-glow` marks a focused terminal.
 
 Texture: `grid-dots` draws a 20 px dot grid in `currentColor`. Use it behind the landing hero (masked) and inside dark hero cards. Nowhere else.
+
+### Depth
+
+Light pages stay flat: borders, no shadows. Depth lives on dark stages only.
+
+- **Stage.** A `term-bg` panel with `rounded-2xl`. Layers from back to front: `glow-accent`, `grid-dots` at 40 %, `grain`, then the content.
+- **Glow.** `glow-accent` is two blue radial gradients. Place it behind a dark object, never behind text on light.
+- **Grain.** `grain` is an inline SVG noise in `overlay` blend at 35 %. Dark stages only.
+- **Layered cards.** The dashboard stats card gets `shadow-md` so it sits above the dark continue card.
 
 ## Components
 
@@ -164,17 +184,19 @@ The header shows the eyebrow "Checks" and a mono counter "2 of 2".
 
 Micro-interactions, all CSS:
 
-1. **Check passes** (`animate-pass`). The row flashes `success-50` and a green ring expands 8 px and fades in 520 ms.
+1. **Check passes** (`animate-pass` on the row, `burst` on the icon). The row flashes `success-50` and a green ring expands 8 px. Eight dots fly out of the check icon in 560 ms. Set `--burst-color` to change the dot color on dark.
 2. **XP count-up** (`xp-count`). Set `style="--xp: 410"`. A registered `@property --xp` animates from 0 and prints through `counter()`. Pair it with a `sr-only` copy of the number, since screen readers skip generated content.
 3. **Streak flame** (`animate-flame`). The flame sways 3° over 2.4 s while the streak is above zero.
 4. **Lab booting** (`animate-boot`). A 1 px blue segment slides across a track under "Starting your lab".
 5. **Cursor** (`animate-blink`). A block cursor after the `$ kubelab continue` prompt on the dashboard card.
-6. **Terminal focus.** `shadow-glow` on the frame, transitioned over `--duration-base`.
-7. **Page transitions.** Use the View Transitions API from SvelteKit's `onNavigate`, cross-fading `main` for 200 ms. Not built yet, see the handoff note.
+6. **Terminal focus.** The player terminal gets a blue inset ring and inner glow while it holds focus (`focus-within`), over `--duration-base`.
+7. **Hero playback.** `HeroWindow` types two real commands, runs the checks one by one with the burst, then shows "All checks pass +20 XP" and loops. Under reduced motion it renders the finished state once.
+8. **Course progress.** A 2 px blue bar with a soft glow under the player top bar shows the position in the course.
+9. **Page transitions.** A 200 ms cross-fade through `onNavigate` and the View Transitions API.
 
 `prefers-reduced-motion: reduce` cuts every animation and transition to 0.01 ms and one iteration. Final states still show (the XP number, the passed border). `HeroWindow` already skips its typing demo.
 
-No animation library. CSS covers every case above, so no ADR is needed.
+No animation library. CSS and a few lines of Svelte cover every case above. The only new dependency is the display font (ADR 0006).
 
 ## Voice
 
@@ -192,6 +214,8 @@ KubeLab talks like a senior engineer pairing with you: plain, exact, a little dr
 Full before and after copy: `docs/design/copy.md`.
 
 ## Rollout status
+
+Round 2 screenshots: `docs/design/shots/round2-before-*.png` (blue accent, before the bold pass) and `after-*.png` (now).
 
 Accent: the project kept the v2 blue over the green proposal. Accent tokens use the v2 scale in light, with a matching lighter scale in dark. Success stays green.
 
@@ -216,7 +240,6 @@ Still open:
 
 - **Dark mode** stays opt-in. Remaining hardcoded colors: `text-white` on danger buttons and `bg-black/30` in `AuthShell`. Both are fine in dark too, so the next step is a theme switch in settings that sets `data-theme` on `<html>`, then a pass over every page in dark.
 - **Toasts** have no component yet. Build one to the spec above when the first toast is needed.
-- **Terminal focus glow** (`shadow-glow`) is not wired. It needs a focus listener in `Terminal.svelte`.
 - **"Price at launch"** copy is unchanged. A promise about launch prices is a business decision.
 
 ## Handoff to the main session
