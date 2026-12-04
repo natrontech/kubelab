@@ -1,11 +1,13 @@
-# Security Policy
+# Security policy
 
-## Supported Versions
+Report vulnerabilities privately: open the repository's **Security** tab and choose **Report a vulnerability**. Do not open a public issue.
 
-| Version | Supported          |
-| ------- | ------------------ |
-| latest  | :white_check_mark: |
+We confirm receipt within two working days and keep you updated until the fix ships.
 
-## Reporting a Vulnerability
+## Scope
 
-Open up an issue :)
+- The web app, the lab plane (`services/lab`) and the learner image (`images/env`).
+- Escapes from a learner VM into the control plane, another learner's VM or the cloud project are in scope.
+- Root inside your own learner VM is by design and not a finding.
+
+Only the latest release is supported.
