@@ -61,7 +61,7 @@ export const vm = pgTable(
 		provider: text('provider').notNull(),
 		providerId: text('provider_id'),
 		size: text('size').notNull(),
-		// creating | booting | ready | deleting | deleted
+		// creating | booting | ready | rebuilding | deleting | deleted
 		state: text('state').notNull(),
 		envId: uuid('env_id'),
 		ip: text('ip'),
@@ -80,8 +80,9 @@ export const vm = pgTable(
 );
 
 // Who used which VM and address when, for abuse reports (ADR 0004). The
-// orchestrator opens a row when an environment becomes ready and closes it on
-// release. No foreign keys: rows outlive deleted accounts and VMs for 90 days.
+// orchestrator opens a row when it starts activating an environment (before
+// any restored workload runs) and closes it on release. At most one open row
+// per environment. No foreign keys: rows outlive deleted accounts and VMs for 90 days.
 export const vmAssignment = pgTable(
 	'vm_assignment',
 	{
@@ -96,7 +97,7 @@ export const vmAssignment = pgTable(
 	},
 	(t) => [
 		index('vm_assignment_started').on(t.startedAt),
-		index('vm_assignment_open')
+		uniqueIndex('vm_assignment_open')
 			.on(t.environmentId)
 			.where(sql`${t.endedAt} IS NULL`)
 	]

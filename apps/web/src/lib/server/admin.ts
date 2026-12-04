@@ -95,7 +95,7 @@ export async function fleet() {
 			select size,
 				count(*) filter (where state = 'ready' and env_id is null)::int as warm,
 				count(*) filter (where env_id is not null and state in ('creating', 'booting', 'ready'))::int as claimed,
-				count(*) filter (where state in ('creating', 'booting') and env_id is null)::int as starting,
+				count(*) filter (where (state in ('creating', 'booting') and env_id is null) or state = 'rebuilding')::int as starting,
 				count(*) filter (where state = 'deleting')::int as deleting
 			from vm where state <> 'deleted' group by size
 		), f as (

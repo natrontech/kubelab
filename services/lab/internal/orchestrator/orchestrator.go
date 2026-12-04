@@ -34,9 +34,10 @@ type Config struct {
 }
 
 type O struct {
-	cfg      Config
-	inflight sync.Map // env id -> struct{}
-	http     *http.Client
+	cfg        Config
+	inflight   sync.Map // env id -> struct{}
+	activating sync.Map // env id -> context.CancelFunc, so a stop interrupts activation
+	http       *http.Client
 }
 
 func New(cfg Config) *O {
@@ -99,6 +100,13 @@ func (o *O) expire(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// Suspended accounts lose their lab, also when the web app's stop failed.
+	_, err = o.cfg.DB.Exec(ctx, `
+		UPDATE environment SET state = 'stopping', error = 'account suspended', updated_at = now()
+		WHERE state IN ('requested','provisioning','ready') AND user_id IN (SELECT id FROM "user" WHERE banned)`)
+	if err != nil {
+		return err
+	}
 	_, err = o.cfg.DB.Exec(ctx, `
 		UPDATE environment SET state = 'failed', error = 'no capacity', updated_at = now()
 		WHERE state = 'requested' AND requested_at < now() - interval '10 minutes'`)
@@ -106,7 +114,8 @@ func (o *O) expire(ctx context.Context) error {
 }
 
 func (o *O) assign(ctx context.Context) error {
-	rows, err := o.cfg.DB.Query(ctx, `SELECT id::text, size FROM environment WHERE state = 'requested' ORDER BY requested_at LIMIT 50`)
+	rows, err := o.cfg.DB.Query(ctx, `SELECT e.id::text, e.size FROM environment e JOIN "user" u ON u.id = e.user_id
+		WHERE e.state = 'requested' AND u.banned IS NOT TRUE ORDER BY e.requested_at LIMIT 50`)
 	if err != nil {
 		return err
 	}
@@ -163,10 +172,13 @@ func (o *O) claim(ctx context.Context, env, size string) (bool, error) {
 	if i < 0 {
 		return false, nil
 	}
-	if _, err := tx.Exec(ctx, `UPDATE vm SET env_id = $2::uuid, updated_at = now() WHERE id::text = $1`, ids[i], env); err != nil {
-		return false, err
+	// The request may have been stopped since assign read it: then the VM stays idle.
+	tag, err := tx.Exec(ctx, `UPDATE environment SET vm_id = $2::uuid, state = 'provisioning', updated_at = now()
+		WHERE id = $1::uuid AND state = 'requested'`, env, ids[i])
+	if err != nil || tag.RowsAffected() == 0 {
+		return true, err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE environment SET vm_id = $2::uuid, state = 'provisioning', updated_at = now() WHERE id::text = $1`, env, ids[i]); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE vm SET env_id = $2::uuid, updated_at = now() WHERE id = $1::uuid`, ids[i], env); err != nil {
 		return false, err
 	}
 	slog.Info("claimed VM", "env", env, "vm", ids[i], "warm", vms[i].Ready)
@@ -194,32 +206,40 @@ func (o *O) createVM(ctx context.Context, size, env string) (string, error) {
 		return "", err
 	}
 	if env != "" {
-		if _, err := o.cfg.DB.Exec(ctx, `UPDATE environment SET vm_id = $2::uuid, state = 'provisioning', updated_at = now() WHERE id::text = $1`, env, id); err != nil {
+		tag, err := o.cfg.DB.Exec(ctx, `UPDATE environment SET vm_id = $2::uuid, state = 'provisioning', updated_at = now()
+			WHERE id = $1::uuid AND state = 'requested'`, env, id)
+		if err == nil && tag.RowsAffected() == 0 {
+			err = fmt.Errorf("environment %s is no longer requested", env)
+		}
+		if err != nil {
+			// No server exists yet: drop the row instead of paying for an unwanted VM.
+			o.cfg.DB.Exec(ctx, `UPDATE vm SET state = 'deleted', env_id = NULL, deleted_at = now(), updated_at = now() WHERE id = $1::uuid`, id)
 			return "", err
 		}
 	}
 	pid, ip, err := o.cfg.Driver.Create(ctx, size, driver.Boot{VMID: id, GatewayURL: o.cfg.GatewayPublic, BootKey: key})
 	if err != nil {
-		o.cfg.DB.Exec(ctx, `UPDATE vm SET state = 'deleted', error = $2, deleted_at = now(), updated_at = now() WHERE id::text = $1`, id, err.Error())
+		o.cfg.DB.Exec(ctx, `UPDATE vm SET state = 'deleted', error = $2, deleted_at = now(), updated_at = now() WHERE id = $1::uuid`, id, err.Error())
 		if env != "" {
-			o.cfg.DB.Exec(ctx, `UPDATE environment SET vm_id = NULL, state = 'requested', updated_at = now() WHERE id::text = $1`, env)
+			o.cfg.DB.Exec(ctx, `UPDATE environment SET vm_id = NULL, state = 'requested', updated_at = now()
+				WHERE id = $1::uuid AND state = 'provisioning' AND vm_id = $2::uuid`, env, id)
 		}
 		return "", err
 	}
 	_, err = o.cfg.DB.Exec(ctx, `UPDATE vm SET provider_id = $2, ip = nullif($3,''), state = 'booting', created_at = now(),
-		paid_until = now() + interval '1 hour', updated_at = now() WHERE id::text = $1`, id, pid, ip)
+		paid_until = now() + interval '1 hour', updated_at = now() WHERE id = $1::uuid`, id, pid, ip)
 	slog.Info("created VM", "vm", id, "size", size, "env", env)
 	return id, err
 }
 
 type envVM struct {
 	env, user, size, vm, vmState, providerID string
-	persist                                  bool
+	persist, wasReady                        bool
 	paid                                     time.Time
 }
 
 func (o *O) envs(ctx context.Context, where string) ([]envVM, error) {
-	rows, err := o.cfg.DB.Query(ctx, `SELECT e.id::text, e.user_id, e.size, e.persist,
+	rows, err := o.cfg.DB.Query(ctx, `SELECT e.id::text, e.user_id, e.size, e.persist, e.ready_at IS NOT NULL,
 		coalesce(v.id::text,''), coalesce(v.state,''), coalesce(v.provider_id,''), coalesce(v.paid_until, now())
 		FROM environment e LEFT JOIN vm v ON v.id = e.vm_id WHERE `+where)
 	if err != nil {
@@ -227,7 +247,7 @@ func (o *O) envs(ctx context.Context, where string) ([]envVM, error) {
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (envVM, error) {
 		var e envVM
-		return e, r.Scan(&e.env, &e.user, &e.size, &e.persist, &e.vm, &e.vmState, &e.providerID, &e.paid)
+		return e, r.Scan(&e.env, &e.user, &e.size, &e.persist, &e.wasReady, &e.vm, &e.vmState, &e.providerID, &e.paid)
 	})
 }
 
@@ -254,25 +274,47 @@ func (o *O) activate(ctx context.Context) error {
 		o.async(e.env, func() {
 			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Minute)
 			defer cancel()
+			o.activating.Store(e.env, cancel)
+			defer o.activating.Delete(e.env)
+			// Restored workloads run before the terminal opens: log who holds
+			// the address from here. No log, no lab.
+			var logged bool
+			err := o.cfg.DB.QueryRow(ctx, `WITH ins AS (
+					INSERT INTO vm_assignment (user_id, environment_id, vm_id, ip)
+					SELECT e.user_id, e.id, v.id, v.ip FROM environment e JOIN vm v ON v.id = e.vm_id
+					WHERE e.id = $1::uuid AND v.id = $2::uuid AND e.state = 'provisioning'
+					ON CONFLICT (environment_id) WHERE ended_at IS NULL DO NOTHING RETURNING 1)
+				SELECT EXISTS (SELECT 1 FROM ins) OR EXISTS (SELECT 1 FROM vm_assignment
+					WHERE environment_id = $1::uuid AND vm_id = $2::uuid AND ended_at IS NULL)`, e.env, e.vm).Scan(&logged)
+			if err != nil {
+				slog.Error("assignment log failed, stopping environment", "env", e.env, "err", err)
+				o.cfg.DB.Exec(ctx, `UPDATE environment SET state = 'stopping', error = 'assignment log failed', updated_at = now()
+					WHERE id = $1::uuid AND state = 'provisioning'`, e.env)
+				return
+			}
+			if !logged {
+				return // stopped meanwhile: release takes it from here
+			}
 			if e.persist {
 				if _, err := o.gateway(ctx, "/internal/restore", map[string]any{"vm_id": e.vm, "key": stateKey(e.user), "script": restoreScript, "timeout": 300}); err != nil {
+					if ctx.Err() != nil {
+						return
+					}
 					// Never archive over state we failed to restore.
 					slog.Error("restore failed, environment starts fresh", "env", e.env, "err", err)
-					o.cfg.DB.Exec(ctx, `UPDATE environment SET persist = false, error = 'restore failed' WHERE id::text = $1`, e.env)
+					o.cfg.DB.Exec(ctx, `UPDATE environment SET persist = false, error = 'restore failed' WHERE id = $1::uuid`, e.env)
 				}
 			}
 			if _, err := o.gateway(ctx, "/internal/exec", map[string]any{"vm_id": e.vm, "script": waitScript, "timeout": 180}); err != nil {
+				if ctx.Err() != nil {
+					return
+				}
 				slog.Error("cluster did not start, stopping environment", "env", e.env, "err", err)
-				o.cfg.DB.Exec(ctx, `UPDATE environment SET state = 'stopping', persist = false, error = 'cluster did not start', updated_at = now() WHERE id::text = $1`, e.env)
+				o.cfg.DB.Exec(ctx, `UPDATE environment SET state = 'stopping', persist = false, error = 'cluster did not start', updated_at = now() WHERE id = $1::uuid`, e.env)
 				return
 			}
 			o.cfg.DB.Exec(ctx, `UPDATE environment SET state = 'ready', ready_at = now(), last_activity_at = now(), updated_at = now()
-				WHERE id::text = $1 AND state = 'provisioning'`, e.env)
-			// The learner gets the terminal from here on: log who holds which address.
-			o.cfg.DB.Exec(ctx, `INSERT INTO vm_assignment (user_id, environment_id, vm_id, ip)
-				SELECT e.user_id, e.id, v.id, v.ip FROM environment e JOIN vm v ON v.id = e.vm_id
-				WHERE e.id::text = $1 AND e.state = 'ready'
-				  AND NOT EXISTS (SELECT 1 FROM vm_assignment a WHERE a.environment_id = e.id AND a.ended_at IS NULL)`, e.env)
+				WHERE id = $1::uuid AND state = 'provisioning'`, e.env)
 			slog.Info("environment ready", "env", e.env, "vm", e.vm)
 		})
 	}
@@ -286,10 +328,16 @@ func (o *O) release(ctx context.Context) error {
 		return err
 	}
 	for _, e := range list {
+		// A stop or ban ends a running activation; release follows next tick.
+		if c, ok := o.activating.Load(e.env); ok {
+			c.(context.CancelFunc)()
+		}
 		o.async(e.env, func() {
 			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Minute)
 			defer cancel()
-			if e.persist && e.vmState == "ready" {
+			// Archive only what activation finished restoring: a fresh cluster
+			// must never overwrite a saved lab.
+			if e.persist && e.wasReady && e.vmState == "ready" {
 				if _, err := o.gateway(ctx, "/internal/archive", map[string]any{"vm_id": e.vm, "key": stateKey(e.user), "script": archiveScript, "timeout": 300}); err != nil {
 					slog.Error("archive failed", "env", e.env, "err", err)
 				}
@@ -300,8 +348,8 @@ func (o *O) release(ctx context.Context) error {
 					return
 				}
 			}
-			o.cfg.DB.Exec(ctx, `UPDATE environment SET state = 'stopped', stopped_at = now(), updated_at = now() WHERE id::text = $1`, e.env)
-			o.cfg.DB.Exec(ctx, `UPDATE vm_assignment SET ended_at = now() WHERE environment_id::text = $1 AND ended_at IS NULL`, e.env)
+			o.cfg.DB.Exec(ctx, `UPDATE environment SET state = 'stopped', stopped_at = now(), updated_at = now() WHERE id = $1::uuid`, e.env)
+			o.cfg.DB.Exec(ctx, `UPDATE vm_assignment SET ended_at = now() WHERE environment_id = $1::uuid AND ended_at IS NULL`, e.env)
 			slog.Info("environment stopped", "env", e.env)
 		})
 	}
@@ -311,7 +359,7 @@ func (o *O) release(ctx context.Context) error {
 func (o *O) recycle(ctx context.Context, e envVM) error {
 	// Untouched VMs (still booting) go straight back to the pool.
 	if e.vmState == "creating" || e.vmState == "booting" {
-		_, err := o.cfg.DB.Exec(ctx, `UPDATE vm SET env_id = NULL, updated_at = now() WHERE id::text = $1`, e.vm)
+		_, err := o.cfg.DB.Exec(ctx, `UPDATE vm SET env_id = NULL, updated_at = now() WHERE id = $1::uuid`, e.vm)
 		return err
 	}
 	avail, target, err := o.poolState(ctx, e.size)
@@ -321,16 +369,20 @@ func (o *O) recycle(ctx context.Context, e envVM) error {
 	if sched.OnRelease(e.paid, time.Now(), avail < target) == sched.Rebuild && !o.cfg.Paused() {
 		// Swap both keys first: neither the old agent nor a process the last
 		// learner left behind with the old boot key may serve the next learner.
+		// 'rebuilding' refuses every key until the old system is gone: it can
+		// read the new user-data while the rebuild runs.
 		key := token.Random(32)
-		if _, err := o.cfg.DB.Exec(ctx, `UPDATE vm SET state = 'booting', agent_key_hash = NULL, boot_key_hash = $2,
-			generation = generation + 1, ready_at = NULL, updated_at = now() WHERE id::text = $1`, e.vm, token.Hash(key)); err != nil {
-			return err
+		tag, err := o.cfg.DB.Exec(ctx, `UPDATE vm SET state = 'rebuilding', agent_key_hash = NULL, boot_key_hash = $2,
+			generation = generation + 1, ready_at = NULL, updated_at = now() WHERE id = $1::uuid AND state IN ('ready','rebuilding')`, e.vm, token.Hash(key))
+		if err != nil || tag.RowsAffected() == 0 {
+			return err // 0 rows: reap already took the VM
 		}
 		pid, err := o.cfg.Driver.Rebuild(ctx, e.providerID, driver.Boot{VMID: e.vm, GatewayURL: o.cfg.GatewayPublic, BootKey: key})
 		if err != nil {
 			return o.deleteVM(ctx, e.vm, e.providerID)
 		}
-		_, err = o.cfg.DB.Exec(ctx, `UPDATE vm SET env_id = NULL, provider_id = $2, updated_at = now() WHERE id::text = $1`, e.vm, pid)
+		_, err = o.cfg.DB.Exec(ctx, `UPDATE vm SET state = 'booting', env_id = NULL, provider_id = $2, updated_at = now()
+			WHERE id = $1::uuid AND state = 'rebuilding'`, e.vm, pid)
 		slog.Info("rebuilt VM into pool", "vm", e.vm, "paid_left", time.Until(e.paid).Round(time.Minute).String())
 		return err
 	}
@@ -338,13 +390,13 @@ func (o *O) recycle(ctx context.Context, e envVM) error {
 }
 
 func (o *O) deleteVM(ctx context.Context, id, providerID string) error {
-	o.cfg.DB.Exec(ctx, `UPDATE vm SET state = 'deleting', agent_key_hash = NULL, updated_at = now() WHERE id::text = $1`, id)
+	o.cfg.DB.Exec(ctx, `UPDATE vm SET state = 'deleting', agent_key_hash = NULL, updated_at = now() WHERE id = $1::uuid`, id)
 	if providerID != "" {
 		if err := o.cfg.Driver.Delete(ctx, providerID); err != nil {
 			return err // stays 'deleting'; the sweeper and reap retry
 		}
 	}
-	_, err := o.cfg.DB.Exec(ctx, `UPDATE vm SET state = 'deleted', env_id = NULL, deleted_at = now(), updated_at = now() WHERE id::text = $1`, id)
+	_, err := o.cfg.DB.Exec(ctx, `UPDATE vm SET state = 'deleted', env_id = NULL, deleted_at = now(), updated_at = now() WHERE id = $1::uuid`, id)
 	slog.Info("deleted VM", "vm", id)
 	return err
 }
@@ -402,16 +454,16 @@ func (o *O) pool(ctx context.Context) error {
 				avail--
 				continue
 			}
-			o.cfg.DB.Exec(ctx, `UPDATE vm SET paid_until = paid_until + interval '1 hour' WHERE id::text = $1`, x.id)
+			o.cfg.DB.Exec(ctx, `UPDATE vm SET paid_until = paid_until + interval '1 hour' WHERE id = $1::uuid`, x.id)
 		}
 	}
 	return nil
 }
 
-// reap deletes VMs that never came up and retries stuck deletes.
+// reap deletes VMs that never came up or never finished a rebuild, and retries stuck deletes.
 func (o *O) reap(ctx context.Context) error {
 	rows, err := o.cfg.DB.Query(ctx, `SELECT id::text, coalesce(provider_id,''), coalesce(env_id::text,'') FROM vm
-		WHERE (state IN ('creating','booting') AND updated_at < now() - interval '10 minutes')
+		WHERE (state IN ('creating','booting','rebuilding') AND updated_at < now() - interval '15 minutes')
 		   OR (state = 'deleting' AND updated_at < now() - interval '2 minutes')`)
 	if err != nil {
 		return err
@@ -428,7 +480,7 @@ func (o *O) reap(ctx context.Context) error {
 		slog.Warn("reaping stuck VM", "vm", x.id)
 		if x.env != "" {
 			o.cfg.DB.Exec(ctx, `UPDATE environment SET vm_id = NULL, state = 'requested', updated_at = now()
-				WHERE id::text = $1 AND state = 'provisioning'`, x.env)
+				WHERE id = $1::uuid AND state = 'provisioning'`, x.env)
 		}
 		if err := o.deleteVM(ctx, x.id, x.pid); err != nil {
 			slog.Error("reap delete failed", "vm", x.id, "err", err)
@@ -446,6 +498,7 @@ func (o *O) Sweep(ctx context.Context) int {
 	o.cfg.DB.Exec(ctx, `UPDATE vm_assignment a SET ended_at = now() WHERE a.ended_at IS NULL
 		AND NOT EXISTS (SELECT 1 FROM environment e WHERE e.id = a.environment_id)`)
 	o.cfg.DB.Exec(ctx, `DELETE FROM vm_assignment WHERE coalesce(ended_at, started_at) < now() - interval '90 days'`)
+	o.cfg.DB.Exec(ctx, `DELETE FROM vm WHERE state = 'deleted' AND deleted_at < now() - interval '90 days'`)
 	servers, err := o.cfg.Driver.List(ctx)
 	if err != nil {
 		slog.Error("sweep list failed", "err", err)

@@ -17,6 +17,7 @@ import (
 func TestHetzner(t *testing.T) {
 	var created, rebuilt map[string]any
 	var selector string
+	var waited []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
@@ -29,6 +30,9 @@ func TestHetzner(t *testing.T) {
 			body, _ := io.ReadAll(r.Body)
 			json.Unmarshal(body, &rebuilt)
 			io.WriteString(w, `{"action":{"id":3,"status":"running"},"root_password":null}`)
+		case r.Method == http.MethodGet && r.URL.Path == "/actions":
+			waited = r.URL.Query()["id"]
+			io.WriteString(w, `{"actions":[{"id":3,"status":"success"}],"meta":{"pagination":{"page":1,"per_page":50,"last_page":1,"total_entries":1}}}`)
 		case r.Method == http.MethodDelete && r.URL.Path == "/servers/42":
 			io.WriteString(w, `{"action":{"id":2,"status":"running"}}`)
 		case r.Method == http.MethodDelete:
@@ -81,6 +85,9 @@ func TestHetzner(t *testing.T) {
 	}
 	if ud, _ := rebuilt["user_data"].(string); !strings.Contains(ud, "KUBELAB_BOOT_KEY=fresh-key") || fmt.Sprint(rebuilt["image"]) != "100" {
 		t.Errorf("rebuild body = %v", rebuilt)
+	}
+	if fmt.Sprint(waited) != "[3]" {
+		t.Errorf("Rebuild must wait for the rebuild action, polled %v", waited)
 	}
 
 	if _, _, err := h.Create(ctx, "huge", Boot{}); err == nil {

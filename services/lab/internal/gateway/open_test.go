@@ -33,8 +33,10 @@ func TestOpenRetry(t *testing.T) {
 	defer db.Close()
 	key := token.Random(32)
 	var vm string
+	// A size no pool uses and a paid hour ahead: an orchestrator running
+	// against the same database (make demo) must leave this row alone.
 	if err := db.QueryRow(ctx, `INSERT INTO vm (provider, size, state, boot_key_hash, agent_key_hash, paid_until)
-		VALUES ('docker', 'small', 'ready', 'x', $1, now()) RETURNING id::text`, token.Hash(key)).Scan(&vm); err != nil {
+		VALUES ('docker', 'test', 'ready', 'x', $1, now() + interval '1 hour') RETURNING id::text`, token.Hash(key)).Scan(&vm); err != nil {
 		t.Fatal(err)
 	}
 	defer db.Exec(ctx, `DELETE FROM vm WHERE id::text = $1`, vm)

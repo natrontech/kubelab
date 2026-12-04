@@ -47,6 +47,8 @@ type Server struct {
 	agents  map[string]*agentConn
 	pending map[string]*pending
 	touched sync.Map // env id -> time.Time of the last activity write
+
+	connectBySource, connectByVM *limiter
 }
 
 type agentConn struct {
@@ -69,7 +71,10 @@ func New(cfg Config) *Server {
 	if cfg.MaxArchive == 0 {
 		cfg.MaxArchive = 2 << 30
 	}
-	return &Server{cfg: cfg, agents: map[string]*agentConn{}, pending: map[string]*pending{}}
+	return &Server{cfg: cfg, agents: map[string]*agentConn{}, pending: map[string]*pending{},
+		// Agents back off from 1 s to 30 s, so a healthy one stays far below these.
+		connectBySource: newLimiter(60, time.Minute),
+		connectByVM:     newLimiter(12, time.Minute)}
 }
 
 func (s *Server) Handler() http.Handler {
@@ -103,9 +108,27 @@ type vmRow struct {
 func (s *Server) loadVM(ctx context.Context, id string) (vmRow, error) {
 	var v vmRow
 	err := s.cfg.DB.QueryRow(ctx, `SELECT state, provider, coalesce(ip,''), boot_key_hash, coalesce(agent_key_hash,'')
-		FROM vm WHERE id::text = $1 AND state NOT IN ('deleting','deleted')`, id).
+		FROM vm WHERE id = $1::uuid AND state NOT IN ('deleting','deleted')`, id).
 		Scan(&v.state, &v.provider, &v.ip, &v.bootHash, &v.agentHash)
 	return v, err
+}
+
+// isUUID keeps junk ids away from the database.
+func isUUID(s string) bool {
+	if len(s) != 36 {
+		return false
+	}
+	for i, c := range s {
+		switch {
+		case i == 8 || i == 13 || i == 18 || i == 23:
+			if c != '-' {
+				return false
+			}
+		case !('0' <= c && c <= '9' || 'a' <= c && c <= 'f' || 'A' <= c && c <= 'F'):
+			return false
+		}
+	}
+	return true
 }
 
 func bearer(r *http.Request) string {
@@ -140,9 +163,23 @@ func addrIn(addr, ip string) bool {
 
 func (s *Server) agentConnect(w http.ResponseWriter, r *http.Request) {
 	vm, key := r.Header.Get("X-Kubelab-Vm"), bearer(r)
+	// Before the database: a flood from one source costs a map lookup.
+	if !s.connectBySource.allow(sourceKey(s.clientIP(r)), time.Now()) {
+		http.Error(w, "too many connects", http.StatusTooManyRequests)
+		return
+	}
+	if !isUUID(vm) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
 	v, err := s.loadVM(r.Context(), vm)
 	if err != nil || key == "" || !s.ipOK(r, v) {
 		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	// Per VM only for VMs that exist, so callers cannot fill the map with made-up ids.
+	if !s.connectByVM.allow(vm, time.Now()) {
+		http.Error(w, "too many connects", http.StatusTooManyRequests)
 		return
 	}
 	h := token.Hash(key)
@@ -153,7 +190,7 @@ func (s *Server) agentConnect(w http.ResponseWriter, r *http.Request) {
 	case v.state == "booting" && subtle.ConstantTimeCompare([]byte(h), []byte(v.bootHash)) == 1:
 		issued = token.Random(32)
 		tag, err := s.cfg.DB.Exec(r.Context(), `UPDATE vm SET agent_key_hash = $2, state = 'ready', ready_at = now(),
-			last_seen_at = now(), updated_at = now() WHERE id::text = $1 AND state = 'booting'`, vm, token.Hash(issued))
+			last_seen_at = now(), updated_at = now() WHERE id = $1::uuid AND state = 'booting'`, vm, token.Hash(issued))
 		if err != nil || tag.RowsAffected() != 1 {
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
@@ -191,7 +228,7 @@ func (s *Server) agentConnect(w http.ResponseWriter, r *http.Request) {
 		}
 		if time.Since(last) > 30*time.Second {
 			last = time.Now()
-			s.cfg.DB.Exec(ctx, `UPDATE vm SET last_seen_at = now() WHERE id::text = $1`, vm)
+			s.cfg.DB.Exec(ctx, `UPDATE vm SET last_seen_at = now() WHERE id = $1::uuid`, vm)
 		}
 	}
 	s.mu.Lock()
@@ -260,7 +297,7 @@ func (s *Server) openOnce(ctx context.Context, vm string, o proto.Open) (streamC
 	}
 	// The agent key must still be current: a rebuild clears it.
 	var cur string
-	if err := s.cfg.DB.QueryRow(ctx, `SELECT coalesce(agent_key_hash,'') FROM vm WHERE id::text = $1`, vm).Scan(&cur); err != nil || cur != ac.keyHash {
+	if err := s.cfg.DB.QueryRow(ctx, `SELECT coalesce(agent_key_hash,'') FROM vm WHERE id = $1::uuid`, vm).Scan(&cur); err != nil || cur != ac.keyHash {
 		return streamConn{}, errOffline
 	}
 	o.Op, o.ID = "open", token.Random(16)
@@ -303,12 +340,12 @@ func (s *Server) touch(ctx context.Context, env string) {
 		return
 	}
 	s.touched.Store(env, time.Now())
-	s.cfg.DB.Exec(ctx, `UPDATE environment SET last_activity_at = now() WHERE id::text = $1`, env)
+	s.cfg.DB.Exec(ctx, `UPDATE environment SET last_activity_at = now() WHERE id = $1::uuid`, env)
 }
 
 func (s *Server) readyVM(ctx context.Context, env, user string) (string, error) {
 	var vm, owner string
-	err := s.cfg.DB.QueryRow(ctx, `SELECT vm_id::text, user_id FROM environment WHERE id::text = $1 AND state = 'ready' AND vm_id IS NOT NULL`, env).Scan(&vm, &owner)
+	err := s.cfg.DB.QueryRow(ctx, `SELECT vm_id::text, user_id FROM environment WHERE id = $1::uuid AND state = 'ready' AND vm_id IS NOT NULL`, env).Scan(&vm, &owner)
 	if err != nil {
 		return "", errors.New("environment not ready")
 	}
@@ -350,6 +387,23 @@ func (s *Server) term(w http.ResponseWriter, r *http.Request) {
 
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	// A stop or a suspension ends the session, not just the next one.
+	go func() {
+		t := time.NewTicker(15 * time.Second)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				if v, err := s.readyVM(ctx, env, user); ctx.Err() == nil && (err != nil || v != vm) {
+					b.Close(websocket.StatusGoingAway, "environment stopped")
+					cancel()
+					return
+				}
+			}
+		}
+	}()
 	go func() {
 		defer cancel()
 		for {
@@ -418,6 +472,15 @@ type execResult struct {
 	Truncated bool   `json:"truncated"`
 }
 
+// capOutput appends b to buf up to proto.MaxExecOutput and reports whether
+// the output was cut.
+func capOutput(buf, b []byte, cut bool) ([]byte, bool) {
+	if room := proto.MaxExecOutput - len(buf); room > 0 {
+		buf = append(buf, b[:min(len(b), room)]...)
+	}
+	return buf, cut || len(buf) >= proto.MaxExecOutput
+}
+
 // collect reads a stream until the exit frame, passing binary frames to out.
 func collect(ctx context.Context, c *websocket.Conn, out func([]byte) error) (proto.Ctrl, error) {
 	for {
@@ -458,12 +521,7 @@ func (s *Server) exec(w http.ResponseWriter, r *http.Request) {
 	var res execResult
 	var buf []byte
 	end, err := collect(ctx, sc.c, func(b []byte) error {
-		if room := proto.MaxExecOutput - len(buf); room > 0 {
-			buf = append(buf, b[:min(len(b), room)]...)
-		}
-		if len(buf) >= proto.MaxExecOutput {
-			res.Truncated = true
-		}
+		buf, res.Truncated = capOutput(buf, b, res.Truncated)
 		return nil
 	})
 	if err != nil {
