@@ -189,6 +189,32 @@ KubeLab talks like a senior engineer pairing with you: plain, exact, a little dr
 
 Full before and after copy: `docs/design/copy.md`.
 
+## Rollout status
+
+The system now covers every page on `design/system`. Screenshots of rolled-out pages: `docs/design/shots/rollout-*.png`.
+
+Done:
+
+- App top bar: streak and level are mono chips (`Lvl 3`) instead of colored pills. The account menu fades up.
+- Course page: badges, mono module eyebrows (`MODULE 01`), green progress fill.
+- Billing and team: 6 px progress bars in `accent-500`.
+- Danger buttons use the new `btn-danger` utility (5 places).
+- Landing sections share one rhythm (`py-16`, `md:py-24`). The final call to action is a dark band with the dot grid. Course tags are badges.
+- Pricing hero uses the masked dot grid and the new headline.
+- Auth side panel uses the dot grid and new copy. Login and signup copy follow `copy.md`.
+- Player copy: hours as "3 h 40 min left", "All checks pass", "Booting your lab", reconnect and queue messages.
+- Feedback widget chips and outline color follow the tokens.
+- `tracking-tight` removed everywhere, since the type scale sets tracking.
+- `sky-*` tokens and the `sky` utility are deleted.
+- Page transitions: a 200 ms cross-fade through `onNavigate` and the View Transitions API, skipped under reduced motion.
+
+Still open:
+
+- **Dark mode** stays opt-in. Remaining hardcoded colors: `text-white` on danger buttons and `bg-black/30` in `AuthShell`. Both are fine in dark too, so the next step is a theme switch in settings that sets `data-theme` on `<html>`, then a pass over every page in dark.
+- **Toasts** have no component yet. Build one to the spec above when the first toast is needed.
+- **Terminal focus glow** (`shadow-glow`) is not wired. It needs a focus listener in `Terminal.svelte`.
+- **"Price at launch"** copy is unchanged. A promise about launch prices is a business decision.
+
 ## Handoff to the main session
 
 Done on branch `design/system`:
