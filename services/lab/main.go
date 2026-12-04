@@ -154,8 +154,26 @@ func runGateway(ctx context.Context) error {
 			}
 		}
 	}
-	srv := &http.Server{Addr: env("LAB_ADDR", ":8081"), Handler: gateway.New(cfg).Handler(), ReadHeaderTimeout: 10 * time.Second}
-	go func() { <-ctx.Done(); sctx, c := context.WithTimeout(context.Background(), 10*time.Second); defer c(); srv.Shutdown(sctx) }()
+	gw := gateway.New(cfg)
+	go func() {
+		for t := time.NewTicker(time.Hour); ; {
+			if n, err := gw.PruneArchives(ctx); err != nil || n > 0 {
+				slog.Info("pruned saved labs of deleted accounts", "count", n, "err", err)
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+			}
+		}
+	}()
+	srv := &http.Server{Addr: env("LAB_ADDR", ":8081"), Handler: gw.Handler(), ReadHeaderTimeout: 10 * time.Second}
+	go func() {
+		<-ctx.Done()
+		sctx, c := context.WithTimeout(context.Background(), 10*time.Second)
+		defer c()
+		srv.Shutdown(sctx)
+	}()
 	slog.Info("gateway listening", "addr", srv.Addr, "version", version)
 	if err := srv.ListenAndServe(); err != http.ErrServerClosed {
 		return err

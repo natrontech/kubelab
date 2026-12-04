@@ -581,3 +581,29 @@ func (s *Server) listAgents(w http.ResponseWriter, r *http.Request) {
 	s.mu.Unlock()
 	json.NewEncoder(w).Encode(ids)
 }
+
+// PruneArchives deletes saved labs whose account is gone. Accounts are
+// deleted in the web app, which has no S3 client.
+func (s *Server) PruneArchives(ctx context.Context) (int, error) {
+	if s.cfg.S3 == nil {
+		return 0, nil
+	}
+	n := 0
+	for obj := range s.cfg.S3.ListObjects(ctx, s.cfg.Bucket, minio.ListObjectsOptions{Prefix: "state/"}) {
+		if obj.Err != nil {
+			return n, obj.Err
+		}
+		user := strings.TrimSuffix(strings.TrimPrefix(obj.Key, "state/"), ".tar.gz")
+		var exists bool
+		if err := s.cfg.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM "user" WHERE id = $1)`, user).Scan(&exists); err != nil {
+			return n, err
+		}
+		if !exists {
+			if err := s.cfg.S3.RemoveObject(ctx, s.cfg.Bucket, obj.Key, minio.RemoveObjectOptions{}); err != nil {
+				return n, err
+			}
+			n++
+		}
+	}
+	return n, nil
+}
