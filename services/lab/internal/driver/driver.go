@@ -41,6 +41,13 @@ type Driver interface {
 // ManagedBy labels every resource so the sweeper can find leftovers.
 const ManagedBy = "kubelab/managed-by"
 
+// Guard is a driver that owns network rules for learner VMs. Only the
+// orchestrator calls it: at start, failing closed, and on every sweep to undo
+// drift. `lab sweep` from a laptop with stale settings must not rewrite them.
+type Guard interface {
+	EnsureFirewall(context.Context) error
+}
+
 func New(name string, cfg map[string]string) (Driver, error) {
 	switch name {
 	case "docker":

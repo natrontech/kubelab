@@ -19,7 +19,11 @@ data:
   HCLOUD_LOCATION: fsn1
   HCLOUD_TYPES: small=cpx12,medium=cpx22,large=cpx32
   HCLOUD_IMAGE: '' # snapshot id from `make snapshot`; the orchestrator refuses to start without it
-  HCLOUD_FIREWALL: '' # firewall id (ADR 0004)
+  HCLOUD_FIREWALL: '' # firewall id; the orchestrator writes its rules at start (ADR 0004)
+  # The platform node's IPv6 addresses: the only destinations learner VMs reach.
+  HCLOUD_GATEWAY_IPV6: '' # gateway, TCP 443
+  HCLOUD_EGRESS_IPV6: '' # resolver (53), SNI proxy (80, 443), registry mirror (443)
+  HCLOUD_MIRROR_HOST: '' # the registry mirror's name; learner VMs pull every image through it
   S3_ENDPOINT: '' # empty: saving and restoring labs is off
   S3_REGION: fsn1
   S3_BUCKET: kubelab-archives

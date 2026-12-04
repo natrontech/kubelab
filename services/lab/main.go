@@ -89,6 +89,7 @@ func runOrchestrator(ctx context.Context, sweepOnly bool) error {
 		"token": os.Getenv("HCLOUD_TOKEN"), "owner": env("LAB_OWNER", "kubelab-local"),
 		"image": os.Getenv("HCLOUD_IMAGE"), "firewall": os.Getenv("HCLOUD_FIREWALL"),
 		"location": os.Getenv("HCLOUD_LOCATION"), "types": os.Getenv("HCLOUD_TYPES"),
+		"gateway_ip": os.Getenv("HCLOUD_GATEWAY_IPV6"), "egress_ip": os.Getenv("HCLOUD_EGRESS_IPV6"), "mirror": os.Getenv("HCLOUD_MIRROR_HOST"),
 	}
 	if d := os.Getenv("LAB_DOCKER_IMAGE"); d != "" {
 		cfg["image"] = d

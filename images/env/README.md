@@ -19,4 +19,4 @@ Costs one `cpx12` for a few minutes. Delete everything right after.
 
 ## Egress
 
-ADR 0004: the firewall allows only the gateway, the egress resolver, the SNI proxy and the registry mirror. Build the snapshot with `-var registry_mirror=<host> -var egress_resolver=<ip>` once they exist. `deploy/egress/allowlist.txt` lists the names the proxy lets through.
+ADR 0004: the firewall allows only the gateway, the egress resolver, the SNI proxy and the registry mirror. Each VM gets the resolver and the mirror in its user-data from the Hetzner driver, so one snapshot works with any platform node. `deploy/egress/allowlist.txt` lists the names the proxy lets through.

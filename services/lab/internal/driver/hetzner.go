@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
+	"net/netip"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -20,12 +23,33 @@ type hetzner struct {
 	types    map[string]string
 	image    *hcloud.Image
 	firewall *hcloud.Firewall
+	// The only destinations learner VMs may reach (ADR 0004).
+	gateway, egress netip.Addr
+	mirror          string // registry mirror name; resolves to egress
 }
 
-// cfg: token, owner, location, types ("small=cpx12,medium=cpx22"), image (snapshot id), firewall (id).
+// LabFirewall marks the learner firewall with its installation's owner:
+// two installations sharing one firewall would overwrite each other's rules.
+// Not ManagedBy: the firewall has no VM record and outlives every VM.
+const LabFirewall = "kubelab/lab-firewall"
+
+var hostname = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$`)
+
+// cfg: token, owner, location, types ("small=cpx12,medium=cpx22"), image (snapshot id), firewall (id),
+// gateway_ip and egress_ip (the platform node's IPv6 addresses for the gateway and for resolver, proxy and mirror),
+// mirror (the registry mirror's name).
 func newHetzner(cfg map[string]string) (*hetzner, error) {
 	if cfg["token"] == "" {
 		return nil, errors.New("hetzner: token missing")
+	}
+	gw, err1 := netip.ParseAddr(cfg["gateway_ip"])
+	eg, err2 := netip.ParseAddr(cfg["egress_ip"])
+	if err1 != nil || err2 != nil || !gw.Is6() || !eg.Is6() || gw.Is4In6() || eg.Is4In6() || gw.Zone() != "" || eg.Zone() != "" {
+		// A Hetzner firewall without outbound rules allows all egress.
+		return nil, errors.New("hetzner: gateway_ip and egress_ip must be IPv6 addresses; without them learner VMs would have open egress")
+	}
+	if !hostname.MatchString(cfg["mirror"]) {
+		return nil, errors.New("hetzner: mirror must be a host name; learner VMs pull every image through it")
 	}
 	imageID, err := strconv.ParseInt(cfg["image"], 10, 64)
 	if err != nil {
@@ -47,7 +71,48 @@ func newHetzner(cfg map[string]string) (*hetzner, error) {
 		types:    types,
 		image:    &hcloud.Image{ID: imageID},
 		firewall: &hcloud.Firewall{ID: fwID},
+		gateway:  gw,
+		egress:   eg,
+		mirror:   cfg["mirror"],
 	}, nil
+}
+
+// EnsureFirewall writes the learner firewall's rules: no inbound rule, so
+// nothing comes in, and outbound only to the gateway and the egress host.
+// Once a Hetzner firewall has an outbound rule, all other egress is dropped.
+// The orchestrator runs it at start and on every sweep, so console drift is undone.
+func (h *hetzner) EnsureFirewall(ctx context.Context) error {
+	fw, _, err := h.c.Firewall.GetByID(ctx, h.firewall.ID)
+	if err != nil {
+		return fmt.Errorf("hetzner: firewall: %w", err)
+	}
+	if fw == nil {
+		return fmt.Errorf("hetzner: firewall %d not found", h.firewall.ID)
+	}
+	if o := fw.Labels[LabFirewall]; o != h.owner {
+		return fmt.Errorf("hetzner: firewall %d has %s=%q, want %q", h.firewall.ID, LabFirewall, o, h.owner)
+	}
+	rule := func(proto hcloud.FirewallRuleProtocol, port string, to netip.Addr, what string) hcloud.FirewallRule {
+		return hcloud.FirewallRule{
+			Direction:      hcloud.FirewallRuleDirectionOut,
+			Protocol:       proto,
+			Port:           &port,
+			DestinationIPs: []net.IPNet{{IP: to.AsSlice(), Mask: net.CIDRMask(128, 128)}},
+			Description:    &what,
+		}
+	}
+	tcp, udp := hcloud.FirewallRuleProtocolTCP, hcloud.FirewallRuleProtocolUDP
+	actions, _, err := h.c.Firewall.SetRules(ctx, h.firewall, hcloud.FirewallSetRulesOpts{Rules: []hcloud.FirewallRule{
+		rule(tcp, "443", h.gateway, "kubelab gateway"),
+		rule(udp, "53", h.egress, "kubelab resolver"),
+		rule(tcp, "53", h.egress, "kubelab resolver"),
+		rule(tcp, "80", h.egress, "kubelab proxy"),
+		rule(tcp, "443", h.egress, "kubelab proxy and mirror"),
+	}})
+	if err != nil {
+		return fmt.Errorf("hetzner: firewall rules: %w", err)
+	}
+	return h.c.Action.WaitFor(ctx, actions...)
 }
 
 func (h *hetzner) Name() string { return "hetzner" }
@@ -63,7 +128,7 @@ func (h *hetzner) Create(ctx context.Context, size string, b Boot) (string, stri
 		ServerType:       &hcloud.ServerType{Name: t},
 		Image:            h.image,
 		Location:         &hcloud.Location{Name: h.location},
-		UserData:         cloudInit(b),
+		UserData:         h.cloudInit(b),
 		Labels:           map[string]string{ManagedBy: h.owner, "kubelab/vm": b.VMID},
 		Firewalls:        []*hcloud.ServerCreateFirewall{{Firewall: *h.firewall}},
 		PublicNet:        &hcloud.ServerCreatePublicNet{EnableIPv4: false, EnableIPv6: true},
@@ -87,7 +152,7 @@ func (h *hetzner) Rebuild(ctx context.Context, id string, b Boot) (string, error
 	if err != nil {
 		return "", err
 	}
-	userData := cloudInit(b)
+	userData := h.cloudInit(b)
 	res, _, err := h.c.Server.RebuildWithResult(ctx, &hcloud.Server{ID: n}, hcloud.ServerRebuildOpts{Image: h.image, UserData: &userData})
 	if err != nil {
 		return "", err
@@ -121,9 +186,24 @@ func (h *hetzner) List(ctx context.Context) ([]Server, error) {
 	return out, nil
 }
 
-// cloudInit writes the agent config. The learner can read it: see Boot.
-func cloudInit(b Boot) string {
+// cloudInit writes the agent config, the resolver and the registry mirror.
+// The learner can read all of it: see Boot. The snapshot stays free of
+// addresses, so one snapshot works with any platform node.
+// The resolver is a plain /etc/resolv.conf: with systemd-resolved, Hetzner's
+// own resolvers (which its firewall always lets through) answered first and
+// the gateway's name had no AAAA record there.
+func (h *hetzner) cloudInit(b Boot) string {
+	mirrors := ""
+	for _, r := range []string{"docker.io", "ghcr.io", "quay.io", "registry.k8s.io", "gcr.io"} {
+		// zot stores each registry under its name (deploy/egress/render.sh).
+		mirrors += fmt.Sprintf(`        %s:
+          endpoint: ["https://%s"]
+          rewrite: {"^(.*)$": "%s/$1"}
+`, r, h.mirror, r)
+	}
 	return fmt.Sprintf(`#cloud-config
+bootcmd:
+  - [sh, -c, "systemctl disable --now systemd-resolved 2>/dev/null; rm -f /etc/resolv.conf; printf 'nameserver %s\\n' > /etc/resolv.conf"]
 write_files:
   - path: /etc/kubelab/agent.env
     permissions: "0600"
@@ -131,7 +211,10 @@ write_files:
       KUBELAB_GATEWAY=%s
       KUBELAB_VM=%s
       KUBELAB_BOOT_KEY=%s
-runcmd:
+  - path: /etc/rancher/k3s/registries.yaml
+    content: |
+      mirrors:
+%sruncmd:
   - [systemctl, enable, --now, kubelab-agent.service]
-`, b.GatewayURL, b.VMID, b.BootKey)
+`, h.egress, b.GatewayURL, b.VMID, b.BootKey, mirrors)
 }

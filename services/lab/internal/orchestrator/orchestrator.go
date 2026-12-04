@@ -58,12 +58,25 @@ func (o *O) Run(ctx context.Context) error {
 	sweep := time.NewTicker(5 * time.Minute)
 	defer tick.Stop()
 	defer sweep.Stop()
+	if g, ok := o.cfg.Driver.(driver.Guard); ok {
+		c, cancel := context.WithTimeout(ctx, time.Minute)
+		err := g.EnsureFirewall(c)
+		cancel()
+		if err != nil {
+			return err // without its rules, learner VMs would have open egress
+		}
+	}
 	o.Sweep(ctx)
 	for {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-sweep.C:
+			if g, ok := o.cfg.Driver.(driver.Guard); ok {
+				if err := g.EnsureFirewall(ctx); err != nil {
+					slog.Error("firewall", "err", err)
+				}
+			}
 			o.Sweep(ctx)
 		case <-tick.C:
 			o.Tick(ctx)
