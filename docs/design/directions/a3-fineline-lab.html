@@ -1,0 +1,33 @@
+<!doctype html><html><head><meta charset="utf-8"><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Inter:wght@400..700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet"><style>
+*{box-sizing:border-box;margin:0}body{font-family:Inter,sans-serif;width:1440px;height:900px;overflow:hidden;background:#2557d6;color:#fff;position:relative}
+nav{display:flex;justify-content:space-between;align-items:center;padding:24px 176px;font-weight:500;font-size:15px}nav b{font-family:"Bricolage Grotesque";font-weight:800;font-size:20px}nav a{margin-left:24px}
+.left{position:absolute;left:176px;top:150px;width:520px}.k{font-size:14px;font-weight:600;color:#dce6ff}
+h1{font-family:"Bricolage Grotesque";font-size:112px;line-height:.88;letter-spacing:-.05em;font-weight:800;margin-top:20px}
+p.lead{font-size:20px;line-height:1.4;color:#dce6ff;margin-top:32px;max-width:440px}
+.btn{display:inline-block;padding:14px 22px;border-radius:999px;font-weight:600;margin:36px 10px 0 0}.w{background:#fff;color:#1d46b0}.o{box-shadow:inset 0 0 0 2px #fff}
+.scene{position:absolute;right:40px;top:110px;width:660px}
+polygon{stroke:#fff;stroke-width:1.4;stroke-linejoin:round}
+.vm polygon{stroke:#bacdff}.hid{stroke:#bacdff;stroke-width:1;stroke-dasharray:3 5;opacity:.6}
+.node polygon{fill:#2f63e3}.svc polygon{stroke-dasharray:6 4}
+.sel{stroke:#fff;stroke-width:1;stroke-dasharray:2 4;opacity:.7}
+.pod .top{fill:#5bd68a}
+.lbl{font:500 12px "JetBrains Mono";fill:#dce6ff}.pl{fill:#fff}
+.new{animation:drop 6s infinite}.new .top{animation:health 6s infinite}.fade{animation:show 6s infinite}
+@keyframes drop{0%,8%{opacity:0;transform:translateY(-50px)}20%,100%{opacity:1;transform:none}}
+@keyframes health{0%,40%{fill:#ffd23f}50%,100%{fill:#5bd68a}}
+@keyframes show{0%,15%{opacity:0}25%,100%{opacity:1}}
+.chip{position:absolute;border-radius:999px;font-weight:600}
+.check{right:170px;top:700px;border:1.4px solid #fff;font:500 15px "JetBrains Mono";padding:10px 18px;animation:show2 6s infinite}.check i{font-style:normal;color:#5bd68a}
+.xp{right:150px;top:170px;background:#ffd23f;color:#121211;font-family:"Bricolage Grotesque";font-weight:800;font-size:26px;padding:8px 18px;animation:pop 6s infinite}
+@keyframes show2{0%,45%{opacity:0;transform:translateY(8px)}52%,100%{opacity:1;transform:none}}
+@keyframes pop{0%,52%{opacity:0;transform:scale(.4)}60%{opacity:1;transform:scale(1.12)}66%,100%{opacity:1;transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style></head><body>
+<nav><b>KubeLab</b><span><a>Courses</a><a>Pricing</a><a>Teams</a></span></nav>
+<div class="left"><p class="k">66 exercises · CKAD and CKS tracks</p><h1>Break a cluster. Fix it.</h1>
+<p class="lead">Every exercise boots your own VM with Kubernetes and root. Checks tell you what is still broken.</p>
+<span class="btn w">Start free</span><span class="btn o">Book a team workshop</span></div>
+<svg viewBox="60 -70 900 720" class="scene" role="img" aria-label="Your VM runs a k3s node with three pods behind a Service"><line class="hid" x1="500.0" y1="110.0" x2="933.0" y2="360.0"/><line class="hid" x1="500.0" y1="110.0" x2="67.0" y2="360.0"/><line class="hid" x1="500.0" y1="110.0" x2="500.0" y2="-60.0"/><g class="vm"><polygon points="67.0,360.0 500.0,610.0 500.0,440.0 67.0,190.0" fill="none"/><polygon points="933.0,360.0 500.0,610.0 500.0,440.0 933.0,190.0" fill="none"/><polygon class="top" points="500.0,-60.0 933.0,190.0 500.0,440.0 67.0,190.0" fill="none"/></g><text x="460" y="636" class="lbl">vm · your own, with root</text><g class="node"><polygon points="153.6,340.0 500.0,540.0 500.0,540.0 153.6,340.0" fill="#2557d6"/><polygon points="846.4,340.0 500.0,540.0 500.0,540.0 846.4,340.0" fill="#2557d6"/><polygon class="top" points="500.0,140.0 846.4,340.0 500.0,540.0 153.6,340.0" fill="#2557d6"/></g><text x="144" y="364" class="lbl">node/kubelab</text><g class="svc"><polygon points="248.9,325.0 526.0,485.0 526.0,481.0 248.9,321.0" fill="#2557d6"/><polygon points="595.3,445.0 526.0,485.0 526.0,481.0 595.3,441.0" fill="#2557d6"/><polygon class="top" points="318.1,281.0 595.3,441.0 526.0,481.0 248.9,321.0" fill="#2557d6"/></g><text x="245" y="341" class="lbl">svc/web</text><line x1="448" y1="250" x2="318" y2="321" class="sel"/><g class="pod"><polygon points="396.1,250.0 448.0,280.0 448.0,220.0 396.1,190.0" fill="#2557d6"/><polygon points="500.0,250.0 448.0,280.0 448.0,220.0 500.0,190.0" fill="#2557d6"/><polygon class="top" points="448.0,160.0 500.0,190.0 448.0,220.0 396.1,190.0" fill="#2557d6"/></g><text x="506" y="220" class="lbl pl">pod/web-1</text><line x1="552" y1="310" x2="422" y2="381" class="sel"/><g class="pod"><polygon points="500.0,310.0 552.0,340.0 552.0,280.0 500.0,250.0" fill="#2557d6"/><polygon points="603.9,310.0 552.0,340.0 552.0,280.0 603.9,250.0" fill="#2557d6"/><polygon class="top" points="552.0,220.0 603.9,250.0 552.0,280.0 500.0,250.0" fill="#2557d6"/></g><text x="610" y="280" class="lbl pl">pod/web-2</text><line x1="656" y1="370" x2="526" y2="441" class="sel fade"/><g class="pod new"><polygon points="603.9,370.0 655.9,400.0 655.9,340.0 603.9,310.0" fill="#2557d6"/><polygon points="707.8,370.0 655.9,400.0 655.9,340.0 707.8,310.0" fill="#2557d6"/><polygon class="top" points="655.9,280.0 707.8,310.0 655.9,340.0 603.9,310.0" fill="#2557d6"/></g><text x="714" y="340" class="lbl pl fade">pod/web-3</text></svg>
+<div class="chip check"><i>✓</i> svc/web has 3 ready endpoints</div>
+<div class="chip xp">+20 XP</div>
+</body></html>
