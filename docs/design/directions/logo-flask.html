@@ -1,0 +1,184 @@
+<!doctype html><html><head><meta charset="utf-8"><title>KubeLab flask</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Inter:wght@400..700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+body{font-family:Inter,sans-serif;max-width:1440px;margin:0 auto;padding:56px clamp(20px,6vw,96px) 80px;color:#121211;background:#fff}
+h1{font-family:'Bricolage Grotesque';font-weight:800;font-size:40px;letter-spacing:-.03em}
+h2{font-family:'Bricolage Grotesque';font-weight:800;font-size:20px;margin:48px 0 16px}
+.lead{margin-top:8px;color:#3b3b37;max-width:640px;line-height:1.5}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:24px}
+.tile{border-radius:28px;background:#2557d6;display:grid;place-items:center;aspect-ratio:1/1}
+.tile.white{background:#f0f3fa}
+.tile .flask{width:52%;height:52%}
+.cap{margin-top:10px;font-size:14px;color:#66655e}
+.lock{display:inline-flex;align-items:center;gap:10px;font-family:'Bricolage Grotesque';font-weight:800;letter-spacing:-.02em;color:#121211}
+.lock.on-blue{color:#fff}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:32px;padding:32px;border-radius:28px;background:#f0f3fa}
+.row.blue{background:#2557d6}
+.icon{display:grid;place-items:center;background:#2557d6}
+.boot{display:flex;align-items:center;gap:14px;background:#fff;border-radius:18px;padding:16px 22px;font-weight:600;box-shadow:0 1px 0 rgb(0 0 0 / .04)}
+.boot small{display:block;font-weight:400;color:#66655e;font-size:13px}
+.btn{display:inline-flex;align-items:center;gap:10px;background:#2557d6;color:#fff;border-radius:999px;padding:12px 20px;font-weight:600}
+
+/* Motion. The glass swirls, the liquid stays level, the surface lags a little. */
+.flask{overflow:visible}
+.flask *{transform-box:view-box}
+.swirl .glass{transform-origin:32px 52px;animation:swirl 2.4s ease-in-out infinite}
+.swirl .level{transform-origin:32px 52px;animation:level 2.4s ease-in-out infinite}
+.swirl .slosh{transform-origin:32px 42px;animation:slosh 2.4s ease-in-out -.25s infinite}
+.swirl .shadow{transform-origin:32px 59.4px;animation:shadow 2.4s ease-in-out infinite}
+.swirl .wf{animation:wave-l 1.5s linear infinite}
+.swirl .wb{animation:wave-r 2.1s linear infinite}
+.swirl .bub{transform-box:fill-box;transform-origin:center;animation:bubble 1.8s cubic-bezier(.4,0,.7,1) infinite;opacity:0}
+.swirl .b2{animation-delay:.6s}
+.swirl .b3{animation-delay:1.2s}
+.fill .fill{animation:fill 6s cubic-bezier(.4,0,.2,1) infinite}
+@keyframes swirl{0%,100%{transform:translateX(-1.2px) rotate(-7deg)}50%{transform:translateX(1.2px) rotate(7deg)}}
+@keyframes level{0%,100%{transform:rotate(7deg)}50%{transform:rotate(-7deg)}}
+@keyframes slosh{0%,100%{transform:rotate(2.5deg)}50%{transform:rotate(-2.5deg)}}
+@keyframes shadow{0%,100%{transform:translateX(-1.5px) scaleX(.96)}50%{transform:translateX(1.5px) scaleX(.96)}}
+@keyframes wave-l{from{transform:translateX(0)}to{transform:translateX(-16px)}}
+@keyframes wave-r{from{transform:translateX(-16px)}to{transform:translateX(0)}}
+@keyframes bubble{
+ 0%{opacity:0;transform:translateY(0) rotate(0) scale(.5)}
+ 12%{opacity:1}
+ 80%{opacity:1;transform:translateY(var(--rise)) rotate(40deg) scale(1)}
+ 92%,100%{opacity:0;transform:translateY(var(--rise)) rotate(45deg) scale(1.35)}}
+@keyframes fill{0%{transform:translateY(12px)}85%,100%{transform:translateY(-6px)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}.bub{opacity:1!important}}
+</style></head><body>
+<h1>The flask</h1>
+<p class="lead">KubeLab is a lab. The flask holds your cluster; the square bubbles are its containers. While something loads, the glass swirls and the liquid stays level.</p>
+
+<h2>Loader</h2>
+<div class="grid">
+ <div><div class="tile"><svg viewBox="0 0 64 64" class="flask swirl" aria-hidden="true">
+<defs><clipPath id="in1"><path d="M25.5 10 V23 L11.12 49.30 Q8 55 14.5 55 H49.5 Q56 55 52.88 49.30 L38.5 23 V10 Z"/></clipPath></defs><ellipse class="shadow" cx="32" cy="59.4" rx="17" ry="2.2" fill="#1d46b0"/>
+<g class="glass"><g clip-path="url(#in1)"><g class="level"><g class="fill"><g class="slosh">
+<path class="wb" d="M-48 40 Q-44.0 38.6 -40.0 40 T-32.0 40 T-24.0 40 T-16.0 40 T-8.0 40 T0.0 40 T8.0 40 T16.0 40 T24.0 40 T32.0 40 T40.0 40 T48.0 40 T56.0 40 T64.0 40 T72.0 40 T80.0 40 T88.0 40 T96.0 40 T104.0 40 T112.0 40 V96 H-48 Z" fill="#f2b01e"/>
+<path class="wf" d="M-48 41.2 Q-44.0 39.6 -40.0 41.2 T-32.0 41.2 T-24.0 41.2 T-16.0 41.2 T-8.0 41.2 T0.0 41.2 T8.0 41.2 T16.0 41.2 T24.0 41.2 T32.0 41.2 T40.0 41.2 T48.0 41.2 T56.0 41.2 T64.0 41.2 T72.0 41.2 T80.0 41.2 T88.0 41.2 T96.0 41.2 T104.0 41.2 T112.0 41.2 V96 H-48 Z" fill="#ffd23f"/><rect class="bub" style="--rise:-8px" transform="translate(-1 -4.5) rotate(20 28 51.5)" x="25" y="48.5" width="6" height="6" rx="1.8" fill="#fff"/><rect class="bub b2" style="--rise:-9px" transform="translate(1.5 -2.5) rotate(-15 36.5 52)" x="34" y="49.5" width="5" height="5" rx="1.5" fill="#fff"/><rect class="bub b3" style="--rise:-10px" transform="translate(1 -9) rotate(35 31.5 52.5)" x="29.5" y="50.5" width="4" height="4" rx="1.2" fill="#fff"/>
+</g></g></g></g>
+<path d="M25.5 10 V23 L11.12 49.30 Q8 55 14.5 55 H49.5 Q56 55 52.88 49.30 L38.5 23 V10" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M21 10 H43" stroke="#fff" stroke-width="5" stroke-linecap="round"/>
+</g></svg></div><p class="cap">Loading, on blue</p></div>
+ <div><div class="tile white"><svg viewBox="0 0 64 64" class="flask swirl" aria-hidden="true">
+<defs><clipPath id="in2"><path d="M25.5 10 V23 L11.12 49.30 Q8 55 14.5 55 H49.5 Q56 55 52.88 49.30 L38.5 23 V10 Z"/></clipPath></defs><ellipse class="shadow" cx="32" cy="59.4" rx="17" ry="2.2" fill="#dce3f3"/>
+<g class="glass"><g clip-path="url(#in2)"><g class="level"><g class="fill"><g class="slosh">
+<path class="wb" d="M-48 40 Q-44.0 38.6 -40.0 40 T-32.0 40 T-24.0 40 T-16.0 40 T-8.0 40 T0.0 40 T8.0 40 T16.0 40 T24.0 40 T32.0 40 T40.0 40 T48.0 40 T56.0 40 T64.0 40 T72.0 40 T80.0 40 T88.0 40 T96.0 40 T104.0 40 T112.0 40 V96 H-48 Z" fill="#f2b01e"/>
+<path class="wf" d="M-48 41.2 Q-44.0 39.6 -40.0 41.2 T-32.0 41.2 T-24.0 41.2 T-16.0 41.2 T-8.0 41.2 T0.0 41.2 T8.0 41.2 T16.0 41.2 T24.0 41.2 T32.0 41.2 T40.0 41.2 T48.0 41.2 T56.0 41.2 T64.0 41.2 T72.0 41.2 T80.0 41.2 T88.0 41.2 T96.0 41.2 T104.0 41.2 T112.0 41.2 V96 H-48 Z" fill="#ffd23f"/><rect class="bub" style="--rise:-8px" transform="translate(-1 -4.5) rotate(20 28 51.5)" x="25" y="48.5" width="6" height="6" rx="1.8" fill="#fff"/><rect class="bub b2" style="--rise:-9px" transform="translate(1.5 -2.5) rotate(-15 36.5 52)" x="34" y="49.5" width="5" height="5" rx="1.5" fill="#fff"/><rect class="bub b3" style="--rise:-10px" transform="translate(1 -9) rotate(35 31.5 52.5)" x="29.5" y="50.5" width="4" height="4" rx="1.2" fill="#fff"/>
+</g></g></g></g>
+<path d="M25.5 10 V23 L11.12 49.30 Q8 55 14.5 55 H49.5 Q56 55 52.88 49.30 L38.5 23 V10" fill="none" stroke="#2557d6" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M21 10 H43" stroke="#2557d6" stroke-width="5" stroke-linecap="round"/>
+</g></svg></div><p class="cap">Loading, on light</p></div>
+ <div><div class="tile"><svg viewBox="0 0 64 64" class="flask swirl fill" aria-hidden="true">
+<defs><clipPath id="in3"><path d="M25.5 10 V23 L11.12 49.30 Q8 55 14.5 55 H49.5 Q56 55 52.88 49.30 L38.5 23 V10 Z"/></clipPath></defs><ellipse class="shadow" cx="32" cy="59.4" rx="17" ry="2.2" fill="#1d46b0"/>
+<g class="glass"><g clip-path="url(#in3)"><g class="level"><g class="fill"><g class="slosh">
+<path class="wb" d="M-48 40 Q-44.0 38.6 -40.0 40 T-32.0 40 T-24.0 40 T-16.0 40 T-8.0 40 T0.0 40 T8.0 40 T16.0 40 T24.0 40 T32.0 40 T40.0 40 T48.0 40 T56.0 40 T64.0 40 T72.0 40 T80.0 40 T88.0 40 T96.0 40 T104.0 40 T112.0 40 V96 H-48 Z" fill="#f2b01e"/>
+<path class="wf" d="M-48 41.2 Q-44.0 39.6 -40.0 41.2 T-32.0 41.2 T-24.0 41.2 T-16.0 41.2 T-8.0 41.2 T0.0 41.2 T8.0 41.2 T16.0 41.2 T24.0 41.2 T32.0 41.2 T40.0 41.2 T48.0 41.2 T56.0 41.2 T64.0 41.2 T72.0 41.2 T80.0 41.2 T88.0 41.2 T96.0 41.2 T104.0 41.2 T112.0 41.2 V96 H-48 Z" fill="#ffd23f"/><rect class="bub" style="--rise:-8px" transform="translate(-1 -4.5) rotate(20 28 51.5)" x="25" y="48.5" width="6" height="6" rx="1.8" fill="#fff"/><rect class="bub b2" style="--rise:-9px" transform="translate(1.5 -2.5) rotate(-15 36.5 52)" x="34" y="49.5" width="5" height="5" rx="1.5" fill="#fff"/><rect class="bub b3" style="--rise:-10px" transform="translate(1 -9) rotate(35 31.5 52.5)" x="29.5" y="50.5" width="4" height="4" rx="1.2" fill="#fff"/>
+</g></g></g></g>
+<path d="M25.5 10 V23 L11.12 49.30 Q8 55 14.5 55 H49.5 Q56 55 52.88 49.30 L38.5 23 V10" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M21 10 H43" stroke="#fff" stroke-width="5" stroke-linecap="round"/>
+</g></svg></div><p class="cap">Progress: the level rises while the VM boots</p></div>
+</div>
+
+<h2>In the product</h2>
+<div class="row">
+ <div class="boot"><span style="width:40px;height:40px"><svg viewBox="0 0 64 64" class="flask swirl fill" aria-hidden="true">
+<defs><clipPath id="in4"><path d="M25.5 10 V23 L11.12 49.30 Q8 55 14.5 55 H49.5 Q56 55 52.88 49.30 L38.5 23 V10 Z"/></clipPath></defs>
+<g class="glass"><g clip-path="url(#in4)"><g class="level"><g class="fill"><g class="slosh">
+<path class="wb" d="M-48 40 Q-44.0 38.6 -40.0 40 T-32.0 40 T-24.0 40 T-16.0 40 T-8.0 40 T0.0 40 T8.0 40 T16.0 40 T24.0 40 T32.0 40 T40.0 40 T48.0 40 T56.0 40 T64.0 40 T72.0 40 T80.0 40 T88.0 40 T96.0 40 T104.0 40 T112.0 40 V96 H-48 Z" fill="#f2b01e"/>
+<path class="wf" d="M-48 41.2 Q-44.0 39.6 -40.0 41.2 T-32.0 41.2 T-24.0 41.2 T-16.0 41.2 T-8.0 41.2 T0.0 41.2 T8.0 41.2 T16.0 41.2 T24.0 41.2 T32.0 41.2 T40.0 41.2 T48.0 41.2 T56.0 41.2 T64.0 41.2 T72.0 41.2 T80.0 41.2 T88.0 41.2 T96.0 41.2 T104.0 41.2 T112.0 41.2 V96 H-48 Z" fill="#ffd23f"/><rect class="bub" style="--rise:-8px" transform="translate(-1 -4.5) rotate(20 28 51.5)" x="25" y="48.5" width="6" height="6" rx="1.8" fill="#fff"/><rect class="bub b2" style="--rise:-9px" transform="translate(1.5 -2.5) rotate(-15 36.5 52)" x="34" y="49.5" width="5" height="5" rx="1.5" fill="#fff"/><rect class="bub b3" style="--rise:-10px" transform="translate(1 -9) rotate(35 31.5 52.5)" x="29.5" y="50.5" width="4" height="4" rx="1.2" fill="#fff"/>
+</g></g></g></g>
+<path d="M25.5 10 V23 L11.12 49.30 Q8 55 14.5 55 H49.5 Q56 55 52.88 49.30 L38.5 23 V10" fill="none" stroke="#2557d6" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M21 10 H43" stroke="#2557d6" stroke-width="5.5" stroke-linecap="round"/>
+</g></svg></span><div>Booting your lab · 3 s<small>Kubernetes basics · Run a pod</small></div></div>
+ <span class="btn"><span style="width:20px;height:20px"><svg viewBox="0 0 64 64" class="flask swirl" aria-hidden="true">
+<defs><clipPath id="in5"><path d="M25.5 10 V23 L11.12 49.30 Q8 55 14.5 55 H49.5 Q56 55 52.88 49.30 L38.5 23 V10 Z"/></clipPath></defs>
+<g class="glass"><g clip-path="url(#in5)"><g class="level"><g class="fill"><g class="slosh">
+<path class="wb" d="M-48 40 Q-44.0 38.6 -40.0 40 T-32.0 40 T-24.0 40 T-16.0 40 T-8.0 40 T0.0 40 T8.0 40 T16.0 40 T24.0 40 T32.0 40 T40.0 40 T48.0 40 T56.0 40 T64.0 40 T72.0 40 T80.0 40 T88.0 40 T96.0 40 T104.0 40 T112.0 40 V96 H-48 Z" fill="#f2b01e"/>
+<path class="wf" d="M-48 41.2 Q-44.0 39.6 -40.0 41.2 T-32.0 41.2 T-24.0 41.2 T-16.0 41.2 T-8.0 41.2 T0.0 41.2 T8.0 41.2 T16.0 41.2 T24.0 41.2 T32.0 41.2 T40.0 41.2 T48.0 41.2 T56.0 41.2 T64.0 41.2 T72.0 41.2 T80.0 41.2 T88.0 41.2 T96.0 41.2 T104.0 41.2 T112.0 41.2 V96 H-48 Z" fill="#ffd23f"/>
+</g></g></g></g>
+<path d="M25.5 10 V23 L11.12 49.30 Q8 55 14.5 55 H49.5 Q56 55 52.88 49.30 L38.5 23 V10" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M21 10 H43" stroke="#fff" stroke-width="6" stroke-linecap="round"/>
+</g></svg></span>Starting</span>
+</div>
+
+<h2>Mark</h2>
+<div class="row blue"><span class="lock on-blue" style="font-size:40px;gap:14px"><span style="width:54px;height:54px;display:inline-block"><svg viewBox="0 0 64 64" class="flask " aria-hidden="true">
+<defs><clipPath id="in6"><path d="M25.5 10 V23 L11.12 49.30 Q8 55 14.5 55 H49.5 Q56 55 52.88 49.30 L38.5 23 V10 Z"/></clipPath></defs>
+<g class="glass"><g clip-path="url(#in6)"><g class="level"><g class="fill"><g class="slosh">
+<path class="wb" d="M-48 40 Q-44.0 38.6 -40.0 40 T-32.0 40 T-24.0 40 T-16.0 40 T-8.0 40 T0.0 40 T8.0 40 T16.0 40 T24.0 40 T32.0 40 T40.0 40 T48.0 40 T56.0 40 T64.0 40 T72.0 40 T80.0 40 T88.0 40 T96.0 40 T104.0 40 T112.0 40 V96 H-48 Z" fill="#f2b01e"/>
+<path class="wf" d="M-48 41.2 Q-44.0 39.6 -40.0 41.2 T-32.0 41.2 T-24.0 41.2 T-16.0 41.2 T-8.0 41.2 T0.0 41.2 T8.0 41.2 T16.0 41.2 T24.0 41.2 T32.0 41.2 T40.0 41.2 T48.0 41.2 T56.0 41.2 T64.0 41.2 T72.0 41.2 T80.0 41.2 T88.0 41.2 T96.0 41.2 T104.0 41.2 T112.0 41.2 V96 H-48 Z" fill="#ffd23f"/>
+</g></g></g></g>
+<path d="M25.5 10 V23 L11.12 49.30 Q8 55 14.5 55 H49.5 Q56 55 52.88 49.30 L38.5 23 V10" fill="none" stroke="#fff" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M21 10 H43" stroke="#fff" stroke-width="5.5" stroke-linecap="round"/>
+</g></svg></span>KubeLab</span><span class="lock on-blue" style="font-size:24px;gap:8px"><span style="width:32px;height:32px;display:inline-block"><svg viewBox="0 0 64 64" class="flask " aria-hidden="true">
+<defs><clipPath id="in7"><path d="M25.5 10 V23 L11.12 49.30 Q8 55 14.5 55 H49.5 Q56 55 52.88 49.30 L38.5 23 V10 Z"/></clipPath></defs>
+<g class="glass"><g clip-path="url(#in7)"><g class="level"><g class="fill"><g class="slosh">
+<path class="wb" d="M-48 40 Q-44.0 38.6 -40.0 40 T-32.0 40 T-24.0 40 T-16.0 40 T-8.0 40 T0.0 40 T8.0 40 T16.0 40 T24.0 40 T32.0 40 T40.0 40 T48.0 40 T56.0 40 T64.0 40 T72.0 40 T80.0 40 T88.0 40 T96.0 40 T104.0 40 T112.0 40 V96 H-48 Z" fill="#f2b01e"/>
+<path class="wf" d="M-48 41.2 Q-44.0 39.6 -40.0 41.2 T-32.0 41.2 T-24.0 41.2 T-16.0 41.2 T-8.0 41.2 T0.0 41.2 T8.0 41.2 T16.0 41.2 T24.0 41.2 T32.0 41.2 T40.0 41.2 T48.0 41.2 T56.0 41.2 T64.0 41.2 T72.0 41.2 T80.0 41.2 T88.0 41.2 T96.0 41.2 T104.0 41.2 T112.0 41.2 V96 H-48 Z" fill="#ffd23f"/>
+</g></g></g></g>
+<path d="M25.5 10 V23 L11.12 49.30 Q8 55 14.5 55 H49.5 Q56 55 52.88 49.30 L38.5 23 V10" fill="none" stroke="#fff" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M21 10 H43" stroke="#fff" stroke-width="5.5" stroke-linecap="round"/>
+</g></svg></span>KubeLab</span></div>
+<div class="row" style="margin-top:16px"><span class="lock" style="font-size:40px;gap:14px"><span style="width:54px;height:54px;display:inline-block"><svg viewBox="0 0 64 64" class="flask " aria-hidden="true">
+<defs><clipPath id="in8"><path d="M25.5 10 V23 L11.12 49.30 Q8 55 14.5 55 H49.5 Q56 55 52.88 49.30 L38.5 23 V10 Z"/></clipPath></defs>
+<g class="glass"><g clip-path="url(#in8)"><g class="level"><g class="fill"><g class="slosh">
+<path class="wb" d="M-48 40 Q-44.0 38.6 -40.0 40 T-32.0 40 T-24.0 40 T-16.0 40 T-8.0 40 T0.0 40 T8.0 40 T16.0 40 T24.0 40 T32.0 40 T40.0 40 T48.0 40 T56.0 40 T64.0 40 T72.0 40 T80.0 40 T88.0 40 T96.0 40 T104.0 40 T112.0 40 V96 H-48 Z" fill="#f2b01e"/>
+<path class="wf" d="M-48 41.2 Q-44.0 39.6 -40.0 41.2 T-32.0 41.2 T-24.0 41.2 T-16.0 41.2 T-8.0 41.2 T0.0 41.2 T8.0 41.2 T16.0 41.2 T24.0 41.2 T32.0 41.2 T40.0 41.2 T48.0 41.2 T56.0 41.2 T64.0 41.2 T72.0 41.2 T80.0 41.2 T88.0 41.2 T96.0 41.2 T104.0 41.2 T112.0 41.2 V96 H-48 Z" fill="#ffd23f"/>
+</g></g></g></g>
+<path d="M25.5 10 V23 L11.12 49.30 Q8 55 14.5 55 H49.5 Q56 55 52.88 49.30 L38.5 23 V10" fill="none" stroke="#2557d6" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M21 10 H43" stroke="#2557d6" stroke-width="5.5" stroke-linecap="round"/>
+</g></svg></span>KubeLab</span><span class="lock" style="font-size:24px;gap:8px"><span style="width:32px;height:32px;display:inline-block"><svg viewBox="0 0 64 64" class="flask " aria-hidden="true">
+<defs><clipPath id="in9"><path d="M25.5 10 V23 L11.12 49.30 Q8 55 14.5 55 H49.5 Q56 55 52.88 49.30 L38.5 23 V10 Z"/></clipPath></defs>
+<g class="glass"><g clip-path="url(#in9)"><g class="level"><g class="fill"><g class="slosh">
+<path class="wb" d="M-48 40 Q-44.0 38.6 -40.0 40 T-32.0 40 T-24.0 40 T-16.0 40 T-8.0 40 T0.0 40 T8.0 40 T16.0 40 T24.0 40 T32.0 40 T40.0 40 T48.0 40 T56.0 40 T64.0 40 T72.0 40 T80.0 40 T88.0 40 T96.0 40 T104.0 40 T112.0 40 V96 H-48 Z" fill="#f2b01e"/>
+<path class="wf" d="M-48 41.2 Q-44.0 39.6 -40.0 41.2 T-32.0 41.2 T-24.0 41.2 T-16.0 41.2 T-8.0 41.2 T0.0 41.2 T8.0 41.2 T16.0 41.2 T24.0 41.2 T32.0 41.2 T40.0 41.2 T48.0 41.2 T56.0 41.2 T64.0 41.2 T72.0 41.2 T80.0 41.2 T88.0 41.2 T96.0 41.2 T104.0 41.2 T112.0 41.2 V96 H-48 Z" fill="#ffd23f"/>
+</g></g></g></g>
+<path d="M25.5 10 V23 L11.12 49.30 Q8 55 14.5 55 H49.5 Q56 55 52.88 49.30 L38.5 23 V10" fill="none" stroke="#2557d6" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M21 10 H43" stroke="#2557d6" stroke-width="5.5" stroke-linecap="round"/>
+</g></svg></span>KubeLab</span><span class="lock" style="font-size:17px;gap:6px"><span style="width:23px;height:23px;display:inline-block"><svg viewBox="0 0 64 64" class="flask " aria-hidden="true">
+<defs><clipPath id="in10"><path d="M25.5 10 V23 L11.12 49.30 Q8 55 14.5 55 H49.5 Q56 55 52.88 49.30 L38.5 23 V10 Z"/></clipPath></defs>
+<g class="glass"><g clip-path="url(#in10)"><g class="level"><g class="fill"><g class="slosh">
+<path class="wb" d="M-48 40 Q-44.0 38.6 -40.0 40 T-32.0 40 T-24.0 40 T-16.0 40 T-8.0 40 T0.0 40 T8.0 40 T16.0 40 T24.0 40 T32.0 40 T40.0 40 T48.0 40 T56.0 40 T64.0 40 T72.0 40 T80.0 40 T88.0 40 T96.0 40 T104.0 40 T112.0 40 V96 H-48 Z" fill="#f2b01e"/>
+<path class="wf" d="M-48 41.2 Q-44.0 39.6 -40.0 41.2 T-32.0 41.2 T-24.0 41.2 T-16.0 41.2 T-8.0 41.2 T0.0 41.2 T8.0 41.2 T16.0 41.2 T24.0 41.2 T32.0 41.2 T40.0 41.2 T48.0 41.2 T56.0 41.2 T64.0 41.2 T72.0 41.2 T80.0 41.2 T88.0 41.2 T96.0 41.2 T104.0 41.2 T112.0 41.2 V96 H-48 Z" fill="#ffd23f"/>
+</g></g></g></g>
+<path d="M25.5 10 V23 L11.12 49.30 Q8 55 14.5 55 H49.5 Q56 55 52.88 49.30 L38.5 23 V10" fill="none" stroke="#2557d6" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M21 10 H43" stroke="#2557d6" stroke-width="5.5" stroke-linecap="round"/>
+</g></svg></span>KubeLab</span></div>
+
+<h2>App icon and favicon</h2>
+<div class="row"><span class="icon" style="width:128px;height:128px;border-radius:30px"><span style="width:92px;height:92px"><svg viewBox="0 0 64 64" class="flask " aria-hidden="true">
+<defs><clipPath id="in11"><path d="M25.5 10 V23 L11.12 49.30 Q8 55 14.5 55 H49.5 Q56 55 52.88 49.30 L38.5 23 V10 Z"/></clipPath></defs>
+<g class="glass"><g clip-path="url(#in11)"><g class="level"><g class="fill"><g class="slosh">
+<path class="wb" d="M-48 40 Q-44.0 38.6 -40.0 40 T-32.0 40 T-24.0 40 T-16.0 40 T-8.0 40 T0.0 40 T8.0 40 T16.0 40 T24.0 40 T32.0 40 T40.0 40 T48.0 40 T56.0 40 T64.0 40 T72.0 40 T80.0 40 T88.0 40 T96.0 40 T104.0 40 T112.0 40 V96 H-48 Z" fill="#f2b01e"/>
+<path class="wf" d="M-48 41.2 Q-44.0 39.6 -40.0 41.2 T-32.0 41.2 T-24.0 41.2 T-16.0 41.2 T-8.0 41.2 T0.0 41.2 T8.0 41.2 T16.0 41.2 T24.0 41.2 T32.0 41.2 T40.0 41.2 T48.0 41.2 T56.0 41.2 T64.0 41.2 T72.0 41.2 T80.0 41.2 T88.0 41.2 T96.0 41.2 T104.0 41.2 T112.0 41.2 V96 H-48 Z" fill="#ffd23f"/><rect class="bub" style="--rise:-8px" transform="translate(-1 -4.5) rotate(20 28 51.5)" x="25" y="48.5" width="6" height="6" rx="1.8" fill="#fff"/><rect class="bub b2" style="--rise:-9px" transform="translate(1.5 -2.5) rotate(-15 36.5 52)" x="34" y="49.5" width="5" height="5" rx="1.5" fill="#fff"/><rect class="bub b3" style="--rise:-10px" transform="translate(1 -9) rotate(35 31.5 52.5)" x="29.5" y="50.5" width="4" height="4" rx="1.2" fill="#fff"/>
+</g></g></g></g>
+<path d="M25.5 10 V23 L11.12 49.30 Q8 55 14.5 55 H49.5 Q56 55 52.88 49.30 L38.5 23 V10" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M21 10 H43" stroke="#fff" stroke-width="5" stroke-linecap="round"/>
+</g></svg></span></span><span class="icon" style="width:64px;height:64px;border-radius:15px"><span style="width:46px;height:46px"><svg viewBox="0 0 64 64" class="flask " aria-hidden="true">
+<defs><clipPath id="in12"><path d="M25.5 10 V23 L11.12 49.30 Q8 55 14.5 55 H49.5 Q56 55 52.88 49.30 L38.5 23 V10 Z"/></clipPath></defs>
+<g class="glass"><g clip-path="url(#in12)"><g class="level"><g class="fill"><g class="slosh">
+<path class="wb" d="M-48 40 Q-44.0 38.6 -40.0 40 T-32.0 40 T-24.0 40 T-16.0 40 T-8.0 40 T0.0 40 T8.0 40 T16.0 40 T24.0 40 T32.0 40 T40.0 40 T48.0 40 T56.0 40 T64.0 40 T72.0 40 T80.0 40 T88.0 40 T96.0 40 T104.0 40 T112.0 40 V96 H-48 Z" fill="#f2b01e"/>
+<path class="wf" d="M-48 41.2 Q-44.0 39.6 -40.0 41.2 T-32.0 41.2 T-24.0 41.2 T-16.0 41.2 T-8.0 41.2 T0.0 41.2 T8.0 41.2 T16.0 41.2 T24.0 41.2 T32.0 41.2 T40.0 41.2 T48.0 41.2 T56.0 41.2 T64.0 41.2 T72.0 41.2 T80.0 41.2 T88.0 41.2 T96.0 41.2 T104.0 41.2 T112.0 41.2 V96 H-48 Z" fill="#ffd23f"/><rect class="bub" style="--rise:-8px" transform="translate(-1 -4.5) rotate(20 28 51.5)" x="25" y="48.5" width="6" height="6" rx="1.8" fill="#fff"/><rect class="bub b2" style="--rise:-9px" transform="translate(1.5 -2.5) rotate(-15 36.5 52)" x="34" y="49.5" width="5" height="5" rx="1.5" fill="#fff"/><rect class="bub b3" style="--rise:-10px" transform="translate(1 -9) rotate(35 31.5 52.5)" x="29.5" y="50.5" width="4" height="4" rx="1.2" fill="#fff"/>
+</g></g></g></g>
+<path d="M25.5 10 V23 L11.12 49.30 Q8 55 14.5 55 H49.5 Q56 55 52.88 49.30 L38.5 23 V10" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M21 10 H43" stroke="#fff" stroke-width="5" stroke-linecap="round"/>
+</g></svg></span></span><span class="icon" style="width:32px;height:32px;border-radius:8px"><span style="width:28px;height:28px"><svg viewBox="0 0 64 64" class="flask " aria-hidden="true">
+<defs><clipPath id="in13"><path d="M25.5 10 V23 L11.12 49.30 Q8 55 14.5 55 H49.5 Q56 55 52.88 49.30 L38.5 23 V10 Z"/></clipPath></defs>
+<g class="glass"><g clip-path="url(#in13)"><g class="level"><g class="fill"><g class="slosh">
+<path class="wb" d="M-48 40 Q-44.0 38.6 -40.0 40 T-32.0 40 T-24.0 40 T-16.0 40 T-8.0 40 T0.0 40 T8.0 40 T16.0 40 T24.0 40 T32.0 40 T40.0 40 T48.0 40 T56.0 40 T64.0 40 T72.0 40 T80.0 40 T88.0 40 T96.0 40 T104.0 40 T112.0 40 V96 H-48 Z" fill="#f2b01e"/>
+<path class="wf" d="M-48 41.2 Q-44.0 39.6 -40.0 41.2 T-32.0 41.2 T-24.0 41.2 T-16.0 41.2 T-8.0 41.2 T0.0 41.2 T8.0 41.2 T16.0 41.2 T24.0 41.2 T32.0 41.2 T40.0 41.2 T48.0 41.2 T56.0 41.2 T64.0 41.2 T72.0 41.2 T80.0 41.2 T88.0 41.2 T96.0 41.2 T104.0 41.2 T112.0 41.2 V96 H-48 Z" fill="#ffd23f"/>
+</g></g></g></g>
+<path d="M25.5 10 V23 L11.12 49.30 Q8 55 14.5 55 H49.5 Q56 55 52.88 49.30 L38.5 23 V10" fill="none" stroke="#fff" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M21 10 H43" stroke="#fff" stroke-width="6.5" stroke-linecap="round"/>
+</g></svg></span></span><span class="icon" style="width:16px;height:16px;border-radius:4px"><span style="width:14px;height:14px"><svg viewBox="0 0 64 64" class="flask " aria-hidden="true">
+<defs><clipPath id="in14"><path d="M25.5 10 V23 L11.12 49.30 Q8 55 14.5 55 H49.5 Q56 55 52.88 49.30 L38.5 23 V10 Z"/></clipPath></defs>
+<g class="glass"><g clip-path="url(#in14)"><g class="level"><g class="fill"><g class="slosh">
+<path class="wb" d="M-48 40 Q-44.0 38.6 -40.0 40 T-32.0 40 T-24.0 40 T-16.0 40 T-8.0 40 T0.0 40 T8.0 40 T16.0 40 T24.0 40 T32.0 40 T40.0 40 T48.0 40 T56.0 40 T64.0 40 T72.0 40 T80.0 40 T88.0 40 T96.0 40 T104.0 40 T112.0 40 V96 H-48 Z" fill="#f2b01e"/>
+<path class="wf" d="M-48 41.2 Q-44.0 39.6 -40.0 41.2 T-32.0 41.2 T-24.0 41.2 T-16.0 41.2 T-8.0 41.2 T0.0 41.2 T8.0 41.2 T16.0 41.2 T24.0 41.2 T32.0 41.2 T40.0 41.2 T48.0 41.2 T56.0 41.2 T64.0 41.2 T72.0 41.2 T80.0 41.2 T88.0 41.2 T96.0 41.2 T104.0 41.2 T112.0 41.2 V96 H-48 Z" fill="#ffd23f"/>
+</g></g></g></g>
+<path d="M25.5 10 V23 L11.12 49.30 Q8 55 14.5 55 H49.5 Q56 55 52.88 49.30 L38.5 23 V10" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M21 10 H43" stroke="#fff" stroke-width="8" stroke-linecap="round"/>
+</g></svg></span></span></div>
+</body></html>
