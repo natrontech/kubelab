@@ -13,6 +13,7 @@ spec:
     metadata:
       labels: { app.kubernetes.io/name: kubelab-gateway }
     spec:
+      automountServiceAccountToken: false # no pod calls the Kubernetes API
       securityContext:
         runAsNonRoot: true
         runAsUser: 65532
