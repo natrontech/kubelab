@@ -1,6 +1,6 @@
 # KubeLab design system
 
-KubeLab looks like a well-kept terminal on good paper: warm graphite neutrals, one green signal color, mono for anything a machine would print. Green means "it works". It is the color of a passing check, and the product is built around that moment.
+KubeLab looks like a well-kept terminal on good paper: warm graphite neutrals, one blue accent, mono for anything a machine would print. Blue is the brand: links, focus, progress and XP. Green is kept for one thing, a passing check, so that moment stands out.
 
 Tokens live in `apps/web/src/routes/layout.css`. Token names did not change, so every page picks up the new values without edits. The reference screens are the landing hero, the dashboard (`/app`) and the exercise player (`/app/learn/...`).
 
@@ -48,20 +48,22 @@ Light is the default. Dark uses the same names and is applied with `data-theme="
 | `fg-2`        | `#3b3b37` | `#c4c5bf` | Body copy                               |
 | `muted`       | `#66655e` | `#9a9c95` | Meta text, 5.2:1 on canvas              |
 | `faint`       | `#a3a29a` | `#5d605a` | Icons only, never text                  |
-| `accent-500`  | `#1fa45a` | `#3ccf78` | Progress, XP, fills                     |
-| `accent-600`  | `#12733f` | `#5ee08e` | Links, focus ring, text                 |
-| `accent-700`  | `#0c5a31` | `#8eecb0` | Hover, text on `accent-50`              |
+| `accent-500`  | `#3b6ff0` | `#5b8cff` | Progress, XP, fills                     |
+| `accent-600`  | `#2557d6` | `#7aa2ff` | Links, focus ring, text                 |
+| `accent-700`  | `#1d46b0` | `#a3bfff` | Hover, text on `accent-50`              |
+| `success-600` | `#16803c` | `#5bd68a` | Passing checks, done states             |
 | `warning-500` | `#e08a0b` | same      | Streak flame, icons                     |
 | `warning-700` | `#8f4c05` | `#f5b54a` | Warning text                            |
 | `danger-600`  | `#c2301f` | `#ff8070` | Errors, failing checks                  |
 | `term-bg`     | `#0d0e0d` | same      | Terminal, dark hero cards               |
-| `term-accent` | `#5ee08e` | same      | Prompt, cursor, focus on dark           |
+| `term-accent` | `#7aa2ff` | same      | Prompt, cursor, focus on dark           |
 
 Rules:
 
-- Green is for success, progress and links. Never decoration.
-- Primary buttons are ink (`fg`), not green. A green button competes with a passing check.
-- `success-*` equals `accent-*` on purpose. Keep both names for meaning.
+- Blue is for links, focus, progress and XP. Never decoration.
+- Green is for success only: a passing check, a finished course.
+- Primary buttons are ink (`fg`). Blue fills stay on progress, so one blue button does not compete with every bar on the page.
+- The accent scale is the v2 blue, unchanged. Only the neutrals around it moved to warm graphite.
 - Every text pair meets 4.5:1. Borders that identify a control meet 3:1.
 
 ### Type
@@ -116,13 +118,13 @@ All are Tailwind utilities in `layout.css`. Use them before writing a long class
 | Utility         | Look                  | Use                                                                  |
 | --------------- | --------------------- | -------------------------------------------------------------------- |
 | `btn-primary`   | Ink fill, canvas text | One per view. Check, Start free, Continue.                           |
-| `btn-accent`    | Green fill            | Only for confirming a success, such as "Next exercise" after a pass. |
+| `btn-accent`    | Blue fill             | Only for confirming a success, such as "Next exercise" after a pass. |
 | `btn-secondary` | Surface, 1 px border  | The second action.                                                   |
 | `btn-ghost`     | Text only             | Toolbars, Prev and Next.                                             |
 
 Disabled is 50 % opacity and `cursor-not-allowed`. A button that runs shows a spinner and a verb in progress: "Checking", "Booting".
 
-**Inputs.** `field` is 36 px with a 60 % `control` border that goes solid on hover. Focus: green border plus a 3 px `accent-100` ring. `label` sits above, always visible. Errors go below the field in `danger-600` with `role="alert"`.
+**Inputs.** `field` is 36 px with a 60 % `control` border that goes solid on hover. Focus: blue border plus a 3 px `accent-100` ring. `label` sits above, always visible. Errors go below the field in `danger-600` with `role="alert"`.
 
 **Cards.** `card` is border plus surface, nothing else. Interactive cards change border to `line-strong` on hover. Stack sections inside one card with `border-t` rather than nesting cards.
 
@@ -140,7 +142,7 @@ Disabled is 50 % opacity and `cursor-not-allowed`. A button that runs shows a sp
 | ------- | -------------------------------------------------------------------------------- |
 | Pending | `line` border, hollow circle in `faint`                                          |
 | Running | Spinner in `faint`                                                               |
-| Passed  | `accent-200` border, green check, plays `animate-pass` once                      |
+| Passed  | `success-200` border, green check, plays `animate-pass` once                     |
 | Failed  | `danger-200` border on `danger-50`, red cross, output below in mono `danger-700` |
 
 The header shows the eyebrow "Checks" and a mono counter "2 of 2".
@@ -162,10 +164,10 @@ The header shows the eyebrow "Checks" and a mono counter "2 of 2".
 
 Micro-interactions, all CSS:
 
-1. **Check passes** (`animate-pass`). The row flashes `accent-50` and a green ring expands 8 px and fades in 520 ms.
+1. **Check passes** (`animate-pass`). The row flashes `success-50` and a green ring expands 8 px and fades in 520 ms.
 2. **XP count-up** (`xp-count`). Set `style="--xp: 410"`. A registered `@property --xp` animates from 0 and prints through `counter()`. Pair it with a `sr-only` copy of the number, since screen readers skip generated content.
 3. **Streak flame** (`animate-flame`). The flame sways 3° over 2.4 s while the streak is above zero.
-4. **Lab booting** (`animate-boot`). A 1 px green segment slides across a track under "Starting your lab".
+4. **Lab booting** (`animate-boot`). A 1 px blue segment slides across a track under "Starting your lab".
 5. **Cursor** (`animate-blink`). A block cursor after the `$ kubelab continue` prompt on the dashboard card.
 6. **Terminal focus.** `shadow-glow` on the frame, transitioned over `--duration-base`.
 7. **Page transitions.** Use the View Transitions API from SvelteKit's `onNavigate`, cross-fading `main` for 200 ms. Not built yet, see the handoff note.
@@ -191,12 +193,14 @@ Full before and after copy: `docs/design/copy.md`.
 
 ## Rollout status
 
+Accent: the project kept the v2 blue over the green proposal. Accent tokens use the v2 scale in light, with a matching lighter scale in dark. Success stays green.
+
 The system now covers every page on `design/system`. Screenshots of rolled-out pages: `docs/design/shots/rollout-*.png`.
 
 Done:
 
 - App top bar: streak and level are mono chips (`Lvl 3`) instead of colored pills. The account menu fades up.
-- Course page: badges, mono module eyebrows (`MODULE 01`), green progress fill.
+- Course page: badges, mono module eyebrows (`MODULE 01`), blue progress fill.
 - Billing and team: 6 px progress bars in `accent-500`.
 - Danger buttons use the new `btn-danger` utility (5 places).
 - Landing sections share one rhythm (`py-16`, `md:py-24`). The final call to action is a dark band with the dot grid. Course tags are badges.

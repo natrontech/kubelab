@@ -35,7 +35,7 @@
 		const move = (ev: MouseEvent) => {
 			hover?.style.removeProperty('outline');
 			hover = ev.target as HTMLElement;
-			hover.style.outline = '2px solid #12733f';
+			hover.style.outline = '2px solid #2557d6';
 		};
 		const click = (ev: MouseEvent) => {
 			ev.preventDefault();

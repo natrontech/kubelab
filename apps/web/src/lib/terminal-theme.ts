@@ -2,9 +2,9 @@
 export const terminalTheme = {
 	background: '#0d0e0d',
 	foreground: '#e9e9e4',
-	cursor: '#5ee08e',
+	cursor: '#7aa2ff',
 	cursorAccent: '#0d0e0d',
-	selectionBackground: '#1e3a2a',
+	selectionBackground: '#24365e',
 	black: '#3a3d39',
 	red: '#ff7a85',
 	green: '#5bd68a',

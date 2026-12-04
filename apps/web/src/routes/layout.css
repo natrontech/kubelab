@@ -26,18 +26,18 @@
 	--color-muted: #66655e; /* meta, captions (5.6:1 on white, 5.2:1 on canvas) */
 	--color-faint: #a3a29a; /* icons and pending dots only, never text */
 
-	/* Signal: the one brand color. Green means "it works". */
-	--color-accent-50: #ebf7ef;
-	--color-accent-100: #d3eedc;
-	--color-accent-200: #a7dcba;
-	--color-accent-500: #1fa45a; /* fills, progress, XP; not for text on white */
-	--color-accent-600: #12733f; /* links, focus ring, text on white (5.9:1) */
-	--color-accent-700: #0c5a31; /* hover and pressed, text on accent-50 */
+	/* Accent: the one brand color, KubeLab blue (unchanged from v2). */
+	--color-accent-50: #eef3ff;
+	--color-accent-100: #dce6ff;
+	--color-accent-200: #bacdff;
+	--color-accent-500: #3b6ff0; /* fills, progress, XP; not for text on white */
+	--color-accent-600: #2557d6; /* links, focus ring, text on white (6.0:1) */
+	--color-accent-700: #1d46b0; /* hover and pressed, text on accent-50 */
 
-	/* Semantic. Success shares the signal hue on purpose. */
-	--color-success-50: #ebf7ef;
-	--color-success-200: #a7dcba;
-	--color-success-600: #12733f;
+	/* Semantic. Green is reserved for success: a passing check. */
+	--color-success-50: #ebf8f0;
+	--color-success-200: #b5e3c6;
+	--color-success-600: #16803c;
 	--color-warning-50: #fdf5e7;
 	--color-warning-200: #f3d6a2;
 	--color-warning-500: #e08a0b; /* streak flame, icons only */
@@ -53,10 +53,10 @@
 	--color-term-line: #272a27;
 	--color-term-fg: #e9e9e4;
 	--color-term-muted: #8e918a;
-	--color-term-accent: #5ee08e; /* cursor, prompt, focus ring on dark */
-	--color-term-success: #5ee08e;
+	--color-term-accent: #7aa2ff; /* cursor, prompt, focus ring on dark */
+	--color-term-success: #5bd68a;
 	--color-term-danger: #ff8070;
-	--color-term-selection: #1e3a2a;
+	--color-term-selection: #24365e;
 
 	/* Fonts */
 	--font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -108,7 +108,7 @@
 	--shadow-md: 0 8px 20px -8px rgb(18 18 17 / 0.14), 0 2px 4px -2px rgb(18 18 17 / 0.06);
 	--shadow-lg: 0 20px 44px -16px rgb(18 18 17 / 0.22), 0 4px 10px -4px rgb(18 18 17 / 0.08);
 	--shadow-window: 0 48px 96px -32px rgb(18 18 17 / 0.42), 0 0 0 1px rgb(18 18 17 / 0.9);
-	--shadow-glow: 0 0 0 1px rgb(94 224 142 / 0.35), 0 0 24px -4px rgb(94 224 142 / 0.35);
+	--shadow-glow: 0 0 0 1px rgb(122 162 255 / 0.4), 0 0 24px -4px rgb(122 162 255 / 0.4);
 
 	/* Layout */
 	--container-page: 72rem;
@@ -149,11 +149,11 @@
 	}
 	@keyframes pass {
 		0% {
-			box-shadow: 0 0 0 0 rgb(31 164 90 / 0.35);
-			background-color: var(--color-accent-50);
+			box-shadow: 0 0 0 0 rgb(22 128 60 / 0.3);
+			background-color: var(--color-success-50);
 		}
 		100% {
-			box-shadow: 0 0 0 8px rgb(31 164 90 / 0);
+			box-shadow: 0 0 0 8px rgb(22 128 60 / 0);
 		}
 	}
 	@keyframes flame {
@@ -217,15 +217,15 @@
 		--color-fg-2: #c4c5bf;
 		--color-muted: #9a9c95;
 		--color-faint: #5d605a;
-		--color-accent-50: #0f2418;
-		--color-accent-100: #143220;
-		--color-accent-200: #1d4a2f;
-		--color-accent-500: #3ccf78;
-		--color-accent-600: #5ee08e;
-		--color-accent-700: #8eecb0;
+		--color-accent-50: #111a33;
+		--color-accent-100: #172347;
+		--color-accent-200: #22346b;
+		--color-accent-500: #5b8cff;
+		--color-accent-600: #7aa2ff;
+		--color-accent-700: #a3bfff;
 		--color-success-50: #0f2418;
 		--color-success-200: #1d4a2f;
-		--color-success-600: #5ee08e;
+		--color-success-600: #5bd68a;
 		--color-warning-50: #2a1d08;
 		--color-warning-200: #4d3510;
 		--color-warning-700: #f5b54a;

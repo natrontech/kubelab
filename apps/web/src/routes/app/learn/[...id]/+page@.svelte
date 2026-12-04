@@ -461,7 +461,7 @@
 							!r.passed
 								? 'border-danger-200 bg-danger-50'
 								: r?.passed
-									? 'animate-pass border-accent-200'
+									? 'animate-pass border-success-200'
 									: 'border-line'}"
 						>
 							{#if checking}<Loader class="mt-0.5 size-4 shrink-0 animate-spin text-faint" /><span
