@@ -29,7 +29,7 @@ _n = 0
 
 def flask(glass='#fff', liquid='#ffd23f', back='#f2b01e', bubble='#fff', level=40,
           bubbles=True, anim='', stroke=6, rim=True, shadow=None, solid=False):
-    """anim: '' (static), 'swirl' (loader), 'swirl fill' (progress), 'ready' (boot, then ready).
+    """anim: '' (static), 'loading', 'loading fill' (progress), 'ready' (boot, then ready).
     bubbles: True (three that rise), 'mark' (the static pair of the logo), False."""
     global _n
     _n += 1
@@ -50,13 +50,13 @@ def flask(glass='#fff', liquid='#ffd23f', back='#f2b01e', bubble='#fff', level=4
            if rim else '')
     body = f'<path d="{INSIDE}" fill="{glass}"/>' if solid else ''
     return f'''<svg viewBox="0 0 64 64" class="flask {anim}" aria-hidden="true">
-<defs><clipPath id="{cid}"><path d="{INSIDE}"/></clipPath></defs>{sh}
-<g class="glass">{body}<g clip-path="url(#{cid})"><g class="level"><g class="fill"><g class="slosh">
+<defs><clipPath id="{cid}"><path d="{INSIDE}"/></clipPath></defs>{sh}{body}
+<g clip-path="url(#{cid})"><g class="fill">
 <path class="wb" d="{wave(level, 1.4)}" fill="{back}"/>
 <path class="wf" d="{wave(level + 1.2, 1.6)}" fill="{liquid}"/>{b}
-</g></g></g></g>
+</g></g>
 <path d="{OUTLINE}" fill="none" stroke="{glass}" stroke-width="{stroke}" stroke-linecap="round" stroke-linejoin="round"/>{lip}{ship}
-</g></svg>'''
+</svg>'''
 
 
 CSS = '''
@@ -79,33 +79,19 @@ h2{font-family:'Bricolage Grotesque';font-weight:800;font-size:20px;margin:48px 
 .boot small{display:block;font-weight:400;color:#66655e;font-size:13px}
 .btn{display:inline-flex;align-items:center;gap:10px;background:#2557d6;color:#fff;border-radius:999px;padding:12px 20px;font-weight:600}
 
-/* Motion. The glass rocks on its base and lifts a little at each end.
-   The liquid stays level, the surface lags behind. */
+/* Motion. The glass stays still. The surface drifts and square bubbles rise. */
 .flask{overflow:visible}
 .flask *{transform-box:view-box}
-.glass,.level{transform-origin:32px 52px}
-.slosh{transform-origin:32px 42px}
-.shadow{transform-origin:32px 59.4px}
-.swirl .bub,.ready .bub,.ship{transform-box:fill-box;transform-origin:center}
+.loading .bub,.ready .bub,.ship{transform-box:fill-box;transform-origin:center}
 .ship{opacity:0}
 
-.swirl .glass{animation:swirl 2.4s ease-in-out infinite,bob 1.2s ease-in-out infinite}
-.swirl .level{animation:level 2.4s ease-in-out infinite}
-.swirl .slosh{animation:slosh 2.4s ease-in-out -.25s infinite}
-.swirl .shadow{animation:shadow 2.4s ease-in-out infinite,shrink 1.2s ease-in-out infinite}
-.swirl .wf{animation:wave-l 1.5s linear infinite}
-.swirl .wb{animation:wave-r 2.1s linear infinite}
-.swirl .bub{animation:bubble 1.9s cubic-bezier(.4,0,.7,1) infinite;opacity:0}
-.swirl .b2{animation-duration:2.3s;animation-delay:.7s}
-.swirl .b3{animation-duration:1.7s;animation-delay:1.3s}
+.loading .wf{animation:wave-l 1.5s linear infinite}
+.loading .wb{animation:wave-r 2.1s linear infinite}
+.loading .bub{animation:bubble 1.9s cubic-bezier(.4,0,.7,1) infinite;opacity:0}
+.loading .b2{animation-duration:2.3s;animation-delay:.7s}
+.loading .b3{animation-duration:1.7s;animation-delay:1.3s}
 .fill .fill{animation:fill 6s cubic-bezier(.4,0,.2,1) infinite}
 
-@keyframes swirl{0%,100%{transform:translateX(-1.2px) rotate(-7deg)}50%{transform:translateX(1.2px) rotate(7deg)}}
-@keyframes level{0%,100%{transform:rotate(7deg)}50%{transform:rotate(-7deg)}}
-@keyframes slosh{0%,100%{transform:rotate(2.5deg)}50%{transform:rotate(-2.5deg)}}
-@keyframes bob{0%,100%{translate:0 -.8px}50%{translate:0 0}}
-@keyframes shadow{0%,100%{transform:translateX(-1.5px)}50%{transform:translateX(1.5px)}}
-@keyframes shrink{0%,100%{scale:.9 1;opacity:.75}50%{scale:1 1;opacity:1}}
 @keyframes wave-l{from{transform:translateX(0)}to{transform:translateX(-16px)}}
 @keyframes wave-r{from{transform:translateX(-16px)}to{transform:translateX(0)}}
 @keyframes bubble{
@@ -115,13 +101,9 @@ h2{font-family:'Bricolage Grotesque';font-weight:800;font-size:20px;margin:48px 
  92%,100%{opacity:0;transform:translateY(var(--rise)) rotate(45deg) scale(1.35)}}
 @keyframes fill{0%{transform:translateY(12px)}85%,100%{transform:translateY(-6px)}}
 
-/* Ready. Two and a half swings while the level rises, the glass settles,
-   the liquid turns green and one container leaves through the neck. */
-.ready .glass{animation:r-swirl 6s ease-in-out infinite,r-bob 6s ease-in-out infinite}
-.ready .level{animation:r-level 6s ease-in-out infinite}
-.ready .slosh{animation:r-slosh 6s ease-in-out infinite}
+/* Ready. The level rises while bubbles go up, the liquid turns green
+   and one container leaves through the neck. */
 .ready .fill{animation:r-fill 6s cubic-bezier(.4,0,.2,1) infinite}
-.ready .shadow{animation:r-shadow 6s ease-in-out infinite}
 .ready .wf{animation:wave-l 1.5s linear infinite,tint-f 6s linear infinite}
 .ready .wb{animation:wave-r 2.1s linear infinite,tint-b 6s linear infinite}
 .ready .bub{animation:r-bubble 6s cubic-bezier(.4,0,.7,1) infinite;opacity:0}
@@ -129,30 +111,6 @@ h2{font-family:'Bricolage Grotesque';font-weight:800;font-size:20px;margin:48px 
 .ready .b3{animation-delay:.6s}
 .ready .ship{animation:ship 6s infinite}
 
-@keyframes r-swirl{
- 0%,66%,100%{transform:translateX(0) rotate(0)}
- 8%,44%{transform:translateX(-1.2px) rotate(-7deg)}
- 26%{transform:translateX(1.2px) rotate(7deg)}
- 53%{transform:translateX(.6px) rotate(4deg)}
- 60%{transform:translateX(-.2px) rotate(-1.5deg)}}
-@keyframes r-level{
- 0%,66%,100%{transform:rotate(0)}
- 8%,44%{transform:rotate(7deg)}
- 26%{transform:rotate(-7deg)}
- 53%{transform:rotate(-4deg)}
- 60%{transform:rotate(1.5deg)}}
-@keyframes r-slosh{
- 0%,65%,100%{transform:rotate(0)}
- 6%,42%{transform:rotate(2.5deg)}
- 24%{transform:rotate(-2.5deg)}
- 51%{transform:rotate(-1.6deg)}
- 58%{transform:rotate(.7deg)}}
-@keyframes r-bob{0%,17%,35%,53%,100%{translate:0 0}8%,26%,44%{translate:0 -.8px}}
-@keyframes r-shadow{
- 0%,53%,100%{transform:translateX(0);scale:1 1}
- 8%,44%{transform:translateX(-1.5px);scale:.9 1}
- 17%,35%{scale:1 1}
- 26%{transform:translateX(1.5px);scale:.9 1}}
 @keyframes r-fill{0%{transform:translateY(12px)}56%,90%{transform:translateY(-3px)}100%{transform:translateY(12px)}}
 @keyframes tint-f{0%,59%{fill:#ffd23f}61%,100%{fill:#5bd68a}}
 @keyframes tint-b{0%,59%{fill:#f2b01e}61%,100%{fill:#2fae63}}
@@ -189,21 +147,21 @@ def page():
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Inter:wght@400..700&display=swap" rel="stylesheet">
 <style>{CSS}</style></head><body>
 <h1>The flask</h1>
-<p class="lead">KubeLab is a lab. The flask holds your cluster; the square bubbles are its containers. While a lab boots, the glass swirls and the liquid stays level. When the lab is ready, the liquid turns green and one container leaves the flask.</p>
+<p class="lead">KubeLab is a lab. The flask holds your cluster; the square bubbles are its containers. While a lab boots, square bubbles rise. When the lab is ready, the liquid turns green and one container leaves the flask.</p>
 
 <h2>Loader</h2>
 <div class="grid">
- <div><div class="tile">{flask(anim="swirl", shadow="#1d46b0")}</div><p class="cap">Loading, on blue</p></div>
- <div><div class="tile white">{flask(glass="#2557d6", anim="swirl", shadow="#cdd6ec")}</div><p class="cap">Loading, on light</p></div>
- <div><div class="tile">{flask(anim="swirl fill", shadow="#1d46b0")}</div><p class="cap">Progress: the level rises while the VM boots</p></div>
- <div><div class="tile">{flask(anim="ready", shadow="#1d46b0")}</div><p class="cap">Ready: the glass settles, the liquid turns green, one container ships</p></div>
+ <div><div class="tile">{flask(anim="loading", shadow="#1d46b0")}</div><p class="cap">Loading, on blue</p></div>
+ <div><div class="tile white">{flask(glass="#2557d6", anim="loading", shadow="#cdd6ec")}</div><p class="cap">Loading, on light</p></div>
+ <div><div class="tile">{flask(anim="loading fill", shadow="#1d46b0")}</div><p class="cap">Progress: the level rises while the VM boots</p></div>
+ <div><div class="tile">{flask(anim="ready", shadow="#1d46b0")}</div><p class="cap">Ready: the liquid turns green, one container ships</p></div>
 </div>
 
 <h2>In the product</h2>
 <div class="row">
- <div class="boot"><span style="width:40px;height:40px">{flask(glass="#2557d6", anim="swirl fill", stroke=6.5)}</span><div>Booting your lab · 3 s<small>Kubernetes basics · Run a pod</small></div></div>
+ <div class="boot"><span style="width:40px;height:40px">{flask(glass="#2557d6", anim="loading fill", stroke=6.5)}</span><div>Booting your lab · 3 s<small>Kubernetes basics · Run a pod</small></div></div>
  <div class="boot"><span style="width:40px;height:40px">{flask(glass="#2557d6", liquid=GREEN, back=GREEN_BACK, bubbles="mark", stroke=6.5)}</span><div>Lab ready<small>Kubernetes basics · Run a pod</small></div></div>
- <span class="btn"><span style="width:20px;height:20px">{flask(anim="swirl", bubbles=False, stroke=7)}</span>Starting</span>
+ <span class="btn"><span style="width:20px;height:20px">{flask(anim="loading", bubbles=False, stroke=7)}</span>Starting</span>
 </div>
 
 <h2>Mark</h2>
