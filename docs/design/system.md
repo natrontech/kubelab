@@ -1,0 +1,212 @@
+# KubeLab design system
+
+KubeLab looks like a well-kept terminal on good paper: warm graphite neutrals, one green signal color, mono for anything a machine would print. Green means "it works". It is the color of a passing check, and the product is built around that moment.
+
+Tokens live in `apps/web/src/routes/layout.css`. Token names did not change, so every page picks up the new values without edits. The reference screens are the landing hero, the dashboard (`/app`) and the exercise player (`/app/learn/...`).
+
+Screenshots are in `docs/design/shots/` (`before-*.png`, `after-*.png`, 1440 × 900, light).
+
+## What was wrong
+
+Measured on `v2` at `d27c4cc`.
+
+- **Color.** The accent was Tailwind blue (`#2557d6`) on a blue-gray canvas. It read as a default template. Primary buttons, links, XP and the "up next" eyebrow all used the same blue, so nothing stood out.
+- **Type.** One family, one weight story. Labels were sentence case at 14 px in some places, uppercase tracked 12 px in others ("UP NEXT"). Counters mixed "5 d", "59.7 h left" and "59 h 43 min left" on screens a click apart.
+- **Density.** The dashboard hero card was 235 px tall for one title and one button, with a 160 px faded icon filling the rest. The stats card stacked three equal-weight blocks with no hierarchy.
+- **Components.** Pills (`rounded-full`) for streak, level, badges and course tags made every chip look like a status. The disabled Check button was pale blue on white and looked broken. The terminal used a navy that matched nothing else on the page.
+- **Spacing.** Section gaps on the landing page jumped between `py-12`, `py-16`, `py-20` and `py-28` without a rule.
+- **Copy.** See `docs/design/copy.md`. Headlines restated the product name, button labels drifted ("Open exercise", "Start my first lab", "Up next"), and some lines said the same thing twice.
+
+## References
+
+Mobbin collection "KubeLab design refs" (private to the Natron Mobbin team). What each one taught:
+
+| Screen           | Why it is there                                                                                |
+| ---------------- | ---------------------------------------------------------------------------------------------- |
+| Stripe Shell     | Terminal and a structured side panel in one frame with hairline borders. Model for the player. |
+| Replit workspace | Narrow task pane, wide code pane, compact top bar. Split ratio reference.                      |
+| Devin onboarding | Checklist with a "1 of 6" counter and a thin bar. Same shape as our check list.                |
+| fal dashboard    | Small type, labels above values, dense stat tiles. Density target for `/app`.                  |
+| Square home      | One dark hero card with a mono label beside light cards. Template for the continue card.       |
+| incident.io hero | One warm accent on a neutral canvas is enough to be recognisable. No gradients needed.         |
+
+## Tokens
+
+### Color
+
+Light is the default. Dark uses the same names and is applied with `data-theme="dark"` on any element (see the handoff note for why it is not automatic yet).
+
+| Token         | Light     | Dark      | Use                                     |
+| ------------- | --------- | --------- | --------------------------------------- |
+| `canvas`      | `#f6f6f3` | `#0b0c0b` | Page background                         |
+| `surface`     | `#ffffff` | `#131413` | Cards, panels, inputs                   |
+| `subtle`      | `#efefea` | `#1c1e1c` | Hover rows, inline code, progress track |
+| `line`        | `#e4e3dd` | `#262826` | Borders and dividers                    |
+| `line-strong` | `#cdccc4` | `#383b38` | Hover borders                           |
+| `control`     | `#8a897f` | `#6c6f69` | Input borders (3:1 non-text)            |
+| `fg`          | `#121211` | `#edede8` | Text, primary button                    |
+| `fg-2`        | `#3b3b37` | `#c4c5bf` | Body copy                               |
+| `muted`       | `#66655e` | `#9a9c95` | Meta text, 5.2:1 on canvas              |
+| `faint`       | `#a3a29a` | `#5d605a` | Icons only, never text                  |
+| `accent-500`  | `#1fa45a` | `#3ccf78` | Progress, XP, fills                     |
+| `accent-600`  | `#12733f` | `#5ee08e` | Links, focus ring, text                 |
+| `accent-700`  | `#0c5a31` | `#8eecb0` | Hover, text on `accent-50`              |
+| `warning-500` | `#e08a0b` | same      | Streak flame, icons                     |
+| `warning-700` | `#8f4c05` | `#f5b54a` | Warning text                            |
+| `danger-600`  | `#c2301f` | `#ff8070` | Errors, failing checks                  |
+| `term-bg`     | `#0d0e0d` | same      | Terminal, dark hero cards               |
+| `term-accent` | `#5ee08e` | same      | Prompt, cursor, focus on dark           |
+
+Rules:
+
+- Green is for success, progress and links. Never decoration.
+- Primary buttons are ink (`fg`), not green. A green button competes with a passing check.
+- `success-*` equals `accent-*` on purpose. Keep both names for meaning.
+- Every text pair meets 4.5:1. Borders that identify a control meet 3:1.
+
+### Type
+
+Inter Variable for UI (features `cv11`, `ss01`, `ss03`), JetBrains Mono Variable for everything a machine prints: commands, counters, XP, timers, eyebrows, badges. Both were already installed.
+
+| Token       | Size / line | Tracking | Use                      |
+| ----------- | ----------- | -------- | ------------------------ |
+| `text-2xs`  | 11 / 16     | +0.04em  | Mono eyebrows and badges |
+| `text-xs`   | 12 / 16     | 0        | Meta, mono counters      |
+| `text-sm`   | 14 / 20     | 0        | UI default               |
+| `text-base` | 16 / 24     | 0        | Body                     |
+| `text-lg`   | 18 / 26     | 0        | Lead paragraphs          |
+| `text-xl`   | 20 / 28     | -0.012em | Panel titles             |
+| `text-2xl`  | 24 / 30     | -0.018em | Page titles in the app   |
+| `text-3xl`  | 32 / 38     | -0.024em | Marketing section titles |
+| `text-4xl`  | 44 / 48     | -0.032em | Hero on mobile           |
+| `text-6xl`  | 60 / 62     | -0.04em  | Hero on desktop          |
+
+Headings use `text-balance`, lead paragraphs `text-pretty`. Numbers use `tabular-nums`.
+
+### Spacing
+
+Tailwind's 4 px scale. Fixed rhythm:
+
+- Inside a card: `p-5` (20 px). Between stacked rows inside a card: a `border-t` instead of a gap.
+- Between cards in a grid: `gap-4`.
+- Between page sections in the app: `mt-12`. On marketing pages: `py-24` desktop, `py-16` mobile.
+- Page gutter: `px-4` mobile, `px-8` from `md`.
+
+### Radii, borders, shadows
+
+| Token          | Value | Use                           |
+| -------------- | ----- | ----------------------------- |
+| `rounded-xs`   | 3 px  | kbd, inline code              |
+| `rounded-sm`   | 5 px  | Badges                        |
+| `rounded-md`   | 7 px  | Buttons, inputs, check rows   |
+| `rounded-lg`   | 10 px | Cards, panels                 |
+| `rounded-xl`   | 14 px | App window, dialogs           |
+| `rounded-full` |       | Status pills and avatars only |
+
+Borders carry structure. Cards have a 1 px `line` border and no shadow. Shadows lift floating things only: `shadow-md` for menus and toasts, `shadow-lg` for dialogs, `shadow-window` for the hero app window. `shadow-glow` marks a focused terminal.
+
+Texture: `grid-dots` draws a 20 px dot grid in `currentColor`. Use it behind the landing hero (masked) and inside dark hero cards. Nowhere else.
+
+## Components
+
+All are Tailwind utilities in `layout.css`. Use them before writing a long class list.
+
+**Buttons.** Height 36 px (`btn`), 32 px (`btn-sm`), 44 px (`btn-lg`). Press moves 1 px down.
+
+| Utility         | Look                  | Use                                                                  |
+| --------------- | --------------------- | -------------------------------------------------------------------- |
+| `btn-primary`   | Ink fill, canvas text | One per view. Check, Start free, Continue.                           |
+| `btn-accent`    | Green fill            | Only for confirming a success, such as "Next exercise" after a pass. |
+| `btn-secondary` | Surface, 1 px border  | The second action.                                                   |
+| `btn-ghost`     | Text only             | Toolbars, Prev and Next.                                             |
+
+Disabled is 50 % opacity and `cursor-not-allowed`. A button that runs shows a spinner and a verb in progress: "Checking", "Booting".
+
+**Inputs.** `field` is 36 px with a 60 % `control` border that goes solid on hover. Focus: green border plus a 3 px `accent-100` ring. `label` sits above, always visible. Errors go below the field in `danger-600` with `role="alert"`.
+
+**Cards.** `card` is border plus surface, nothing else. Interactive cards change border to `line-strong` on hover. Stack sections inside one card with `border-t` rather than nesting cards.
+
+**Badges.** `badge` is a 20 px mono label with a border. Use it for level, track and earned badges. Do not use pills for these.
+
+**Eyebrow.** `eyebrow` is an 11 px mono uppercase label in `muted`. It labels a section or a stat. It replaces the mix of tracked caps and bold 14 px labels.
+
+**Nav.** Top bar 56 px, surface with a bottom border and backdrop blur. Active item: `subtle` background, `fg` text, `aria-current="page"`. Streak and level sit right, as mono numbers.
+
+**Terminal frame.** `term-bg` with a 40 px `term-chrome` bar. The tab reads `~ bash` in mono, with the tilde in `term-accent`. Window dots are `term-line` gray, not traffic-light colors. xterm uses `src/lib/terminal-theme.ts`, which now matches the tokens. When the terminal has focus, add `shadow-glow` to the frame.
+
+**Check list.** Rows are `rounded-md` with a 1 px border, icon left, label right.
+
+| State   | Look                                                                             |
+| ------- | -------------------------------------------------------------------------------- |
+| Pending | `line` border, hollow circle in `faint`                                          |
+| Running | Spinner in `faint`                                                               |
+| Passed  | `accent-200` border, green check, plays `animate-pass` once                      |
+| Failed  | `danger-200` border on `danger-50`, red cross, output below in mono `danger-700` |
+
+The header shows the eyebrow "Checks" and a mono counter "2 of 2".
+
+**Progress.** 6 px track in `subtle`, fill in `accent-500`. Lab time fills in `fg`, and turns `warning-500` under 60 minutes. Always `role="progressbar"` with `aria-valuenow`, `aria-valuemin`, `aria-valuemax`.
+
+**Toasts.** Bottom right, `card shadow-md`, 360 px wide, `animate-fade-up` in. One line of text, one optional action. Success toasts lead with a green check, errors with a red cross. They stay until dismissed if they hold an action; otherwise 5 s. Use `role="status"` (or `alert` for errors).
+
+## Motion
+
+| Token             | Value                               | Use                            |
+| ----------------- | ----------------------------------- | ------------------------------ |
+| `--duration-fast` | 120 ms                              | Hover, press, color changes    |
+| `--duration-base` | 200 ms                              | Enter and exit of small things |
+| `--duration-slow` | 320 ms                              | Progress bars, panels          |
+| `--ease-out`      | `cubic-bezier(0.22, 1, 0.36, 1)`    | Default                        |
+| `--ease-in-out`   | `cubic-bezier(0.65, 0, 0.35, 1)`    | Loops                          |
+| `--ease-spring`   | `cubic-bezier(0.34, 1.56, 0.64, 1)` | Rewards only                   |
+
+Micro-interactions, all CSS:
+
+1. **Check passes** (`animate-pass`). The row flashes `accent-50` and a green ring expands 8 px and fades in 520 ms.
+2. **XP count-up** (`xp-count`). Set `style="--xp: 410"`. A registered `@property --xp` animates from 0 and prints through `counter()`. Pair it with a `sr-only` copy of the number, since screen readers skip generated content.
+3. **Streak flame** (`animate-flame`). The flame sways 3° over 2.4 s while the streak is above zero.
+4. **Lab booting** (`animate-boot`). A 1 px green segment slides across a track under "Starting your lab".
+5. **Cursor** (`animate-blink`). A block cursor after the `$ kubelab continue` prompt on the dashboard card.
+6. **Terminal focus.** `shadow-glow` on the frame, transitioned over `--duration-base`.
+7. **Page transitions.** Use the View Transitions API from SvelteKit's `onNavigate`, cross-fading `main` for 200 ms. Not built yet, see the handoff note.
+
+`prefers-reduced-motion: reduce` cuts every animation and transition to 0.01 ms and one iteration. Final states still show (the XP number, the passed border). `HeroWindow` already skips its typing demo.
+
+No animation library. CSS covers every case above, so no ADR is needed.
+
+## Voice
+
+KubeLab talks like a senior engineer pairing with you: plain, exact, a little dry.
+
+- Say what happens, with the number. "Your lab boots in about 20 seconds", not "Get started in no time".
+- Name the thing. "Pod web has no endpoints", not "Something went wrong".
+- Verbs on buttons, and the same verb everywhere for the same action: Start, Continue, Check, Stop.
+- One joke per screen at most, and never in an error.
+- No slogans, no "unlock", "seamless", "journey", "level up your skills". No exclamation marks.
+- Sentence case. Short sentences. No em dashes.
+- Units with a space and no abbreviation drift: "5 days", "3 h 40 min", "20 XP".
+- Errors say what happened and what to do next, in that order.
+
+Full before and after copy: `docs/design/copy.md`.
+
+## Handoff to the main session
+
+Done on branch `design/system`:
+
+- Tokens in `layout.css`. Same names, new values. Every page already looks closer to the system.
+- New utilities: `btn-accent`, `btn-lg`, `eyebrow`, `badge`, `xp-count`, `grid-dots`, motion tokens and keyframes.
+- Restyled: landing hero, `HeroWindow`, dashboard, `CourseCard`, player (top bar pill, check list, section labels, terminal tab, boot bar), xterm theme.
+- Prettier reordered one class string each in `pricing`, `admin/users`, `settings/account` and `teach/[id]`. No visual change.
+
+Roll out to every other page, in this order:
+
+1. **Remove pills.** Replace `rounded-full` chips for level, track, streak and tags with `badge`. Keep `rounded-full` for status dots, status pills and avatars. Start with the app top bar in `app/+layout.svelte`.
+2. **Labels.** Replace uppercase tracked labels and bold 14 px section labels with `eyebrow`. Counters and timers become `font-mono tabular-nums`.
+3. **Buttons.** Use `btn-lg` instead of `btn-primary px-6 py-3 text-base`. Use `btn-accent` only for the success follow-up.
+4. **Cards.** Drop `shadow-*` from static cards and `hover:shadow-lg` from links. Use `hover:border-line-strong`.
+5. **Remaining landing sections, pricing and auth.** Apply the copy in `copy.md`. Replace the `sky` backgrounds (now a plain canvas alias) with the masked `grid-dots` treatment or nothing. Then delete the `sky-*` tokens and the `sky` utility.
+6. **Toasts and the terminal focus glow** as specced above. Neither exists as a component yet.
+7. **Dark mode.** Find hardcoded `bg-white`, `text-white` and hex values first. Once each page uses only tokens, set `data-theme` on `<html>` from `prefers-color-scheme` plus a user setting. Until then dark stays opt-in, because the hardcoded whites would break.
+8. **Page transitions** with `onNavigate` in the root layout, behind the reduced-motion check.
+
+Not verified: dark mode on any real page, and the player check animation against a live gateway (the screenshot run had no gateway on its port).
