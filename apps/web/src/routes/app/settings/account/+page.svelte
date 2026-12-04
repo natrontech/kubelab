@@ -1,0 +1,199 @@
+<script lang="ts">
+	import { enhance } from '$app/forms';
+	import { authClient } from '#lib/auth-client.ts';
+
+	let { data, form } = $props();
+	let busy = $state('');
+	let linkError = $state('');
+	let confirm = $state('');
+
+	const names: Record<string, string> = { github: 'GitHub', google: 'Google' };
+
+	const submit = (name: string) => () => {
+		busy = name;
+		return async ({ update }: { update: (o?: { reset?: boolean }) => Promise<void> }) => {
+			await update({ reset: name === 'password' });
+			busy = '';
+		};
+	};
+
+	async function connect(provider: string) {
+		busy = provider;
+		linkError = '';
+		const r = await authClient.linkSocial({ provider, callbackURL: '/app/settings/account' });
+		if (r.error) {
+			linkError = `${names[provider] ?? provider} did not open. Try again.`;
+			busy = '';
+		}
+	}
+</script>
+
+<svelte:head><title>Account · Settings · KubeLab</title></svelte:head>
+
+<div class="space-y-6">
+	<section class="card p-5" aria-labelledby="email-h">
+		<h2 id="email-h" class="font-semibold">Email</h2>
+		<p class="mt-0.5 text-sm text-muted">We send sign-in links and receipts here.</p>
+		<p class="mt-4 font-mono text-sm">{data.email}</p>
+		<p class="mt-2 text-sm text-muted">
+			To change it, write to <a
+				class="text-accent-600 hover:underline"
+				href="mailto:support@kubelab.ch"
+			>
+				support@kubelab.ch
+			</a>.
+		</p>
+	</section>
+
+	<section class="card" aria-labelledby="pw-h">
+		{#if data.hasPassword}
+			<form method="POST" action="?/password" use:enhance={submit('password')}>
+				<div class="space-y-4 p-5">
+					<div>
+						<h2 id="pw-h" class="font-semibold">Password</h2>
+						<p class="mt-0.5 text-sm text-muted">Changing it signs you out on other devices.</p>
+					</div>
+					<div>
+						<label class="label" for="current">Current password</label>
+						<input
+							class="field"
+							id="current"
+							name="current"
+							type="password"
+							autocomplete="current-password"
+							required
+						/>
+					</div>
+					<div>
+						<label class="label" for="new">New password</label>
+						<input
+							class="field"
+							id="new"
+							name="new"
+							type="password"
+							autocomplete="new-password"
+							minlength="10"
+							required
+							aria-describedby="new-help"
+						/>
+						<p id="new-help" class="mt-1.5 text-sm text-muted">At least 10 characters.</p>
+					</div>
+				</div>
+				<div class="flex items-center justify-end gap-3 border-t border-line px-5 py-3">
+					{#if form?.password?.error}
+						<p class="mr-auto text-sm text-danger-700" role="alert">{form.password.error}</p>
+					{:else if form?.password?.saved}
+						<p class="mr-auto text-sm text-success-600" role="status">Password changed</p>
+					{/if}
+					<button
+						class="btn-primary btn-sm"
+						disabled={busy === 'password'}
+						aria-busy={busy === 'password'}
+					>
+						{busy === 'password' ? 'Saving' : 'Change password'}
+					</button>
+				</div>
+			</form>
+		{:else}
+			<div class="p-5">
+				<h2 id="pw-h" class="font-semibold">Password</h2>
+				<p class="mt-0.5 text-sm text-muted">
+					You sign in with an email link or a connected account. You have no password yet.
+				</p>
+				<a class="mt-4 btn-secondary btn-sm" href="/forgot-password">Set a password</a>
+			</div>
+		{/if}
+	</section>
+
+	<section class="card p-5" aria-labelledby="social-h">
+		<h2 id="social-h" class="font-semibold">Connected accounts</h2>
+		<p class="mt-0.5 text-sm text-muted">Sign in with one click through these accounts.</p>
+		{#if data.social.length}
+			<ul class="mt-4 divide-y divide-line">
+				{#each data.social as s (s.id)}
+					<li class="flex items-center justify-between gap-3 py-3">
+						<span class="text-sm">
+							<span class="font-medium">{names[s.id] ?? s.id}</span>
+							<span class="ml-2 text-muted">{s.account ? 'Connected' : 'Not connected'}</span>
+						</span>
+						{#if s.account}
+							<form method="POST" action="?/unlink" use:enhance={submit(s.id)}>
+								<input type="hidden" name="account" value={s.account} />
+								<button
+									class="btn-secondary btn-sm"
+									disabled={busy === s.id || data.signInMethods < 2}
+									title={data.signInMethods < 2 ? 'This is your only way to sign in.' : undefined}
+								>
+									Disconnect
+								</button>
+							</form>
+						{:else}
+							<button
+								class="btn-secondary btn-sm"
+								disabled={busy === s.id}
+								aria-busy={busy === s.id}
+								onclick={() => connect(s.id)}
+							>
+								Connect
+							</button>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+			{#if form?.social?.error || linkError}
+				<p class="mt-2 text-sm text-danger-700" role="alert">{form?.social?.error || linkError}</p>
+			{/if}
+		{:else}
+			<p class="mt-4 rounded-md bg-subtle px-3 py-2 text-sm text-muted">
+				No sign-in providers are available yet. Email links and passwords work.
+			</p>
+		{/if}
+	</section>
+
+	<section class="rounded-lg border border-danger-200 bg-surface shadow-xs" aria-labelledby="del-h">
+		<form method="POST" action="?/delete" use:enhance={submit('delete')}>
+			<div class="space-y-4 p-5">
+				<div>
+					<h2 id="del-h" class="font-semibold text-danger-700">Delete account</h2>
+					<p class="mt-0.5 text-sm text-muted">This cannot be undone. We delete:</p>
+					<ul class="mt-2 list-disc space-y-1 pl-5 text-sm text-fg-2">
+						<li>your profile, sign-in methods and sessions</li>
+						<li>your progress, XP, badges and certificates</li>
+						<li>your lab environment (we stop it first)</li>
+						<li>your plan: a subscription is cancelled now, without a refund</li>
+					</ul>
+					<p class="mt-2 text-sm text-muted">We keep your invoices for our accounting.</p>
+				</div>
+				<div>
+					<label class="label" for="confirm">
+						Type <span class="font-mono">{data.email}</span> to confirm
+					</label>
+					<input
+						class="field"
+						id="confirm"
+						name="confirm"
+						autocomplete="off"
+						spellcheck="false"
+						bind:value={confirm}
+						aria-describedby={form?.del?.error ? 'del-error' : undefined}
+						aria-invalid={form?.del?.error ? 'true' : undefined}
+					/>
+				</div>
+			</div>
+			<div class="flex items-center justify-end gap-3 border-t border-line px-5 py-3">
+				{#if form?.del?.error}
+					<p id="del-error" class="mr-auto text-sm text-danger-700" role="alert">
+						{form.del.error}
+					</p>
+				{/if}
+				<button
+					class="btn bg-danger-600 btn-sm text-white hover:bg-danger-700"
+					disabled={busy === 'delete' || confirm.trim().toLowerCase() !== data.email.toLowerCase()}
+					aria-busy={busy === 'delete'}
+				>
+					{busy === 'delete' ? 'Deleting' : 'Delete my account'}
+				</button>
+			</div>
+		</form>
+	</section>
+</div>

@@ -1,0 +1,186 @@
+<script lang="ts">
+	import { enhance, type SubmitFunction } from '$app/forms';
+	import { CircleAlert, Search } from '@lucide/svelte';
+
+	let { data, form } = $props();
+	let busy = $state('');
+
+	const counts = $derived([
+		{ label: 'Accounts', value: data.counts.total },
+		{ label: 'Email confirmed', value: data.counts.verified },
+		{ label: 'Admins', value: data.counts.admins },
+		{ label: 'Suspended', value: data.counts.banned }
+	]);
+	const when = (ms: number | null) =>
+		ms
+			? new Date(ms).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
+			: 'Never';
+
+	/** Asks first, then marks the row busy while the action runs. */
+	const act =
+		(id: string, question?: string): SubmitFunction =>
+		({ cancel }) => {
+			if (question && !confirm(question)) return cancel();
+			busy = id;
+			return async ({ update }) => {
+				await update();
+				busy = '';
+			};
+		};
+</script>
+
+<svelte:head><title>Users · Admin · KubeLab</title></svelte:head>
+
+<h1 class="text-2xl font-semibold tracking-tight">Users</h1>
+
+<dl class="mt-6 grid grid-cols-2 gap-4 md:grid-cols-4">
+	{#each counts as c (c.label)}
+		<div class="card p-5">
+			<dt class="text-sm text-muted">{c.label}</dt>
+			<dd class="mt-1 text-3xl font-semibold tabular-nums">{c.value}</dd>
+		</div>
+	{/each}
+</dl>
+
+<form method="GET" class="mt-8 flex max-w-xl items-end gap-2" role="search">
+	<div class="flex-1">
+		<label class="label" for="q">Search by email</label>
+		<div class="relative">
+			<Search
+				class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-faint"
+				aria-hidden="true"
+			/>
+			<input
+				id="q"
+				name="q"
+				type="search"
+				class="field pl-9"
+				value={data.q}
+				minlength="3"
+				autocomplete="off"
+				aria-describedby="q-help"
+			/>
+		</div>
+	</div>
+	<button class="btn-secondary">Search</button>
+</form>
+<p id="q-help" class="mt-1.5 text-sm text-muted">
+	At least 3 characters. Names and emails show only for matches.
+</p>
+
+<div aria-live="polite">
+	{#if form?.done}<p class="mt-4 text-sm text-success-600">{form.done}</p>{/if}
+</div>
+{#if form?.error}
+	<p
+		class="mt-4 flex gap-2 rounded-md border border-danger-200 bg-danger-50 p-3 text-sm text-danger-700"
+		role="alert"
+	>
+		<CircleAlert class="mt-0.5 size-4 shrink-0" aria-hidden="true" />{form.error}
+	</p>
+{/if}
+
+{#if data.users}
+	{#if data.users.length}
+		<div class="mt-6 overflow-x-auto card">
+			<table class="w-full text-sm">
+				<thead class="bg-subtle text-xs text-muted">
+					<tr>
+						<th scope="col" class="px-4 py-2.5 text-left font-medium">User</th>
+						<th scope="col" class="px-4 py-2.5 text-left font-medium">Plan</th>
+						<th scope="col" class="px-4 py-2.5 text-right font-medium">XP</th>
+						<th scope="col" class="px-4 py-2.5 text-left font-medium">Last active</th>
+						<th scope="col" class="px-4 py-2.5 text-left font-medium">Status</th>
+						<th scope="col" class="px-4 py-2.5 text-right font-medium">Actions</th>
+					</tr>
+				</thead>
+				<tbody>
+					{#each data.users as u (u.id)}
+						<tr class="border-t border-line">
+							<th scope="row" class="px-4 py-3 text-left font-normal">
+								<span class="block font-medium">{u.name}</span>
+								<span class="block text-muted">{u.email}</span>
+							</th>
+							<td class="px-4">{u.plan}</td>
+							<td class="px-4 text-right tabular-nums">{u.xp}</td>
+							<td class="px-4 whitespace-nowrap text-fg-2">{when(u.last)}</td>
+							<td class="px-4">
+								<span class="flex flex-wrap gap-1">
+									{#if u.role === 'admin'}<span
+											class="rounded-xs bg-accent-50 px-2 py-0.5 text-xs font-medium text-accent-700"
+										>
+											Admin
+										</span>{/if}
+									{#if u.banned}<span
+											class="rounded-xs bg-danger-50 px-2 py-0.5 text-xs font-medium text-danger-700"
+										>
+											Suspended
+										</span>{:else if !u.verified}<span
+											class="rounded-xs bg-warning-50 px-2 py-0.5 text-xs font-medium text-warning-700"
+										>
+											Unconfirmed
+										</span>{:else}<span
+											class="rounded-xs bg-subtle px-2 py-0.5 text-xs font-medium text-fg-2"
+										>
+											Active
+										</span>{/if}
+								</span>
+							</td>
+							<td class="px-4">
+								<div class="flex justify-end gap-2">
+									<form
+										method="POST"
+										action="?/role"
+										use:enhance={act(
+											u.id,
+											u.role === 'admin'
+												? undefined
+												: `Make ${u.email} an admin? Admins see every user and can stop all labs.`
+										)}
+									>
+										<input type="hidden" name="id" value={u.id} />
+										<input
+											type="hidden"
+											name="role"
+											value={u.role === 'admin' ? 'user' : 'admin'}
+										/>
+										<button class="btn-ghost btn-sm whitespace-nowrap" disabled={busy === u.id}>
+											{u.role === 'admin' ? 'Remove admin' : 'Make admin'}
+										</button>
+									</form>
+									{#if u.banned}
+										<form method="POST" action="?/unban" use:enhance={act(u.id)}>
+											<input type="hidden" name="id" value={u.id} />
+											<button class="btn-secondary btn-sm" disabled={busy === u.id}>
+												Unsuspend
+											</button>
+										</form>
+									{:else}
+										<form
+											method="POST"
+											action="?/ban"
+											use:enhance={act(
+												u.id,
+												`Suspend ${u.email}? They are signed out and cannot sign in until you unsuspend them.`
+											)}
+										>
+											<input type="hidden" name="id" value={u.id} />
+											<button
+												class="btn border border-danger-200 bg-surface btn-sm text-danger-700 hover:bg-danger-50"
+												disabled={busy === u.id}
+											>
+												Suspend
+											</button>
+										</form>
+									{/if}
+								</div>
+							</td>
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+		</div>
+	{:else}
+		<p class="mt-6 card p-5 text-sm text-muted">No account matches “{data.q}”.</p>
+	{/if}
+{/if}

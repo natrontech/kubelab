@@ -3,6 +3,7 @@ import { and, eq, isNotNull } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { exerciseProgress } from '#lib/server/db/schema.ts';
 import { courseById, exerciseById, md, neighbours, publicExercise } from '#lib/server/catalog.ts';
+import { playerWorkshop } from '#lib/server/workshop.ts';
 
 export const load = async ({ params, locals }) => {
 	const ex = exerciseById(params.id);
@@ -45,6 +46,8 @@ export const load = async ({ params, locals }) => {
 		hints: ex.hints.slice(0, progress?.hintsUsed ?? 0).map(md),
 		solution: progress?.solutionViewed ? md(ex.solution) : '',
 		firstLab: !anyDone,
-		verified: locals.user!.emailVerified
+		verified: locals.user!.emailVerified,
+		// Broadcast banner and "Ask for help" for workshop participants.
+		workshop: await playerWorkshop(locals.user!.id, ex.id)
 	};
 };

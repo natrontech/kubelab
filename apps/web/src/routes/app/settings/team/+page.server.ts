@@ -1,0 +1,155 @@
+import { fail } from '@sveltejs/kit';
+import { APIError } from 'better-auth/api';
+import { and, asc, eq, gt, inArray } from 'drizzle-orm';
+import { ORIGIN, PRICING } from '$app/env/private';
+import { auth } from '#lib/server/auth.ts';
+import { db } from '#lib/server/db/index.ts';
+import { invitation, member, organization, subscription, user } from '#lib/server/db/schema.ts';
+import { layout, send } from '#lib/server/email.ts';
+import { plans } from '#lib/plans.ts';
+
+/** The first team the user runs (owner or admin). */
+async function adminOrg(userId: string) {
+	const [m] = await db
+		.select({ id: organization.id, name: organization.name, role: member.role })
+		.from(member)
+		.innerJoin(organization, eq(organization.id, member.organizationId))
+		.where(and(eq(member.userId, userId), inArray(member.role, ['owner', 'admin'])))
+		.orderBy(asc(member.createdAt))
+		.limit(1);
+	return m ?? null;
+}
+
+async function team(orgId: string) {
+	const now = new Date();
+	const [members, invites, [sub]] = await Promise.all([
+		db
+			.select({
+				id: member.id,
+				userId: user.id,
+				name: user.name,
+				email: user.email,
+				role: member.role
+			})
+			.from(member)
+			.innerJoin(user, eq(user.id, member.userId))
+			.where(eq(member.organizationId, orgId))
+			.orderBy(asc(member.createdAt)),
+		db
+			.select({ id: invitation.id, email: invitation.email, expiresAt: invitation.expiresAt })
+			.from(invitation)
+			.where(
+				and(
+					eq(invitation.organizationId, orgId),
+					eq(invitation.status, 'pending'),
+					gt(invitation.expiresAt, now)
+				)
+			)
+			.orderBy(asc(invitation.createdAt)),
+		db
+			.select({ seats: subscription.seats, status: subscription.status })
+			.from(subscription)
+			.where(
+				and(
+					eq(subscription.organizationId, orgId),
+					inArray(subscription.status, ['active', 'trialing', 'past_due']),
+					gt(subscription.currentPeriodEnd, now)
+				)
+			)
+			.limit(1)
+	]);
+	return { members, invites, sub: sub ?? null };
+}
+
+export const load = async ({ locals }) => {
+	const org = await adminOrg(locals.user!.id);
+	return {
+		org,
+		me: locals.user!.id,
+		minSeats: plans.team.minSeats ?? 1,
+		price: PRICING.team ?? null,
+		...(org ? await team(org.id) : { members: [], invites: [], sub: null })
+	};
+};
+
+export const actions = {
+	invite: async ({ request, locals }) => {
+		const u = locals.user!;
+		const email = String((await request.formData()).get('email') ?? '')
+			.trim()
+			.toLowerCase();
+		const org = await adminOrg(u.id);
+		if (!org)
+			return fail(403, { invite: { email, error: 'You do not run a team.', sent: '' } });
+		if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))
+			return fail(400, {
+				invite: { email, error: 'Enter a valid email address.', sent: '' }
+			});
+		const t = await team(org.id);
+		if (!t.sub)
+			return fail(409, {
+				invite: { email, error: 'Start a team plan before you invite.', sent: '' }
+			});
+		if (t.members.length + t.invites.length >= t.sub.seats)
+			return fail(409, {
+				invite: { email, error: 'All seats are taken. Add seats first.', sent: '' }
+			});
+
+		let inv;
+		try {
+			inv = await auth.api.createInvitation({
+				body: { email, role: 'member', organizationId: org.id },
+				headers: request.headers
+			});
+		} catch (e) {
+			if (!(e instanceof APIError)) throw e;
+			return fail(400, {
+				invite: {
+					email,
+					error: 'This person is already in the team or already invited.',
+					sent: ''
+				}
+			});
+		}
+		// ponytail: we send the mail here; auth.ts has no sendInvitationEmail hook.
+		const url = `${ORIGIN}/app/team/accept/${inv.id}`;
+		await send({
+			to: email,
+			subject: `${u.name} invited you to ${org.name} on KubeLab`,
+			text: `${u.name} invited you to join ${org.name} on KubeLab. Accept the invite: ${url}\n\nSign in or sign up with this email address. The invite expires in 48 hours.`,
+			html: layout(
+				`Join ${org.name} on KubeLab`,
+				`${u.name} invited you to their team. Sign in or sign up with this email address, then accept. The invite expires in 48 hours.`,
+				{ label: 'Accept invite', url }
+			)
+		});
+		return { invite: { email: '', error: '', sent: email } };
+	},
+
+	cancel: async ({ request }) => {
+		const invitationId = String((await request.formData()).get('id') ?? '');
+		try {
+			await auth.api.cancelInvitation({ body: { invitationId }, headers: request.headers });
+		} catch (e) {
+			if (!(e instanceof APIError)) throw e;
+			return fail(400, { list: { error: 'The invite could not be withdrawn.', done: '' } });
+		}
+		return { list: { error: '', done: 'Invite withdrawn.' } };
+	},
+
+	remove: async ({ request, locals }) => {
+		const memberId = String((await request.formData()).get('id') ?? '');
+		const org = await adminOrg(locals.user!.id);
+		if (!org) return fail(403, { list: { error: 'You do not run a team.', done: '' } });
+		try {
+			await auth.api.removeMember({
+				body: { memberIdOrEmail: memberId, organizationId: org.id },
+				headers: request.headers
+			});
+		} catch (e) {
+			if (!(e instanceof APIError)) throw e;
+			return fail(400, { list: { error: 'This member could not be removed.', done: '' } });
+		}
+		return { list: { error: '', done: 'Member removed. Their seat is free.' } };
+	}
+};

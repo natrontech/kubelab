@@ -1,9 +1,16 @@
 import { stats } from '#lib/server/progress.ts';
 import { planFor } from '#lib/server/lab.ts';
+import { mayTeach } from '#lib/server/workshop.ts';
+import { paymentFailed } from '#lib/server/billing.ts';
 
 export const load = async ({ locals }) => {
 	const u = locals.user!;
-	const [s, { plan }] = await Promise.all([stats(u.id), planFor(u.id)]);
+	const [s, { plan }, teach, unpaid] = await Promise.all([
+		stats(u.id),
+		planFor(u.id),
+		mayTeach(u),
+		paymentFailed(u.id)
+	]);
 	return {
 		me: {
 			name: u.name,
@@ -16,6 +23,8 @@ export const load = async ({ locals }) => {
 		level: s.level,
 		streak: s.streak,
 		planName: plan.name,
-		planId: plan.id
+		planId: plan.id,
+		teach,
+		paymentFailed: unpaid
 	};
 };

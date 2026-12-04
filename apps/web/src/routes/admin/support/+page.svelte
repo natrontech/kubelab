@@ -1,0 +1,107 @@
+<script lang="ts">
+	import { enhance } from '$app/forms';
+	import { CircleAlert, Inbox } from '@lucide/svelte';
+
+	let { data, form } = $props();
+	let busy = $state('');
+	const when = (ms: number) =>
+		new Date(ms).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+	const badge: Record<string, string> = {
+		new: 'bg-accent-50 text-accent-700',
+		answered: 'bg-success-50 text-success-600',
+		escalated: 'bg-warning-50 text-warning-700',
+		closed: 'bg-subtle text-fg-2'
+	};
+</script>
+
+<svelte:head><title>Support · Admin · KubeLab</title></svelte:head>
+
+<h1 class="text-2xl font-semibold tracking-tight">Support</h1>
+<p class="mt-1 text-sm text-muted">Inbound mail and notes from the feedback button.</p>
+
+<div aria-live="polite">
+	{#if form?.done}<p class="mt-4 text-sm text-success-600">{form.done}</p>{/if}
+</div>
+{#if form?.error}
+	<p class="mt-4 flex gap-2 text-sm text-danger-700" role="alert">
+		<CircleAlert class="mt-0.5 size-4 shrink-0" aria-hidden="true" />{form.error}
+	</p>
+{/if}
+
+<section class="mt-6" aria-labelledby="mail-title">
+	<h2 id="mail-title" class="text-base font-semibold">Mail</h2>
+	{#if data.messages.length}
+		<ul class="mt-3 divide-y divide-line card">
+			{#each data.messages as m (m.id)}
+				<li class="px-5 py-4">
+					<div class="flex flex-wrap items-start gap-x-4 gap-y-2">
+						<div class="min-w-0 flex-1">
+							<p class="font-medium break-words">{m.subject || '(no subject)'}</p>
+							<p class="text-sm text-muted">{m.fromAddress} · {when(m.createdAt)}</p>
+						</div>
+						<span
+							class="rounded-xs px-2 py-0.5 text-xs font-medium {badge[m.status] ?? badge.closed}"
+						>
+							{m.status}
+						</span>
+						<form
+							method="POST"
+							action="?/status"
+							class="flex items-center gap-2"
+							use:enhance={() => {
+								busy = m.id;
+								return async ({ update }) => {
+									await update({ reset: false });
+									busy = '';
+								};
+							}}
+						>
+							<input type="hidden" name="id" value={m.id} />
+							<label class="sr-only" for="status-{m.id}">Status</label>
+							<select id="status-{m.id}" name="status" class="field w-auto py-1.5">
+								{#each data.statuses as s (s)}
+									<option value={s} selected={s === m.status}>{s}</option>
+								{/each}
+							</select>
+							<button class="btn-secondary btn-sm" disabled={busy === m.id}>Save</button>
+						</form>
+					</div>
+					<details class="mt-2">
+						<summary class="cursor-pointer text-sm text-muted hover:text-fg">Show message</summary>
+						<pre
+							class="mt-2 max-h-80 overflow-auto rounded-md bg-subtle p-3 font-sans text-sm whitespace-pre-wrap text-fg-2">{m.text}</pre>
+					</details>
+				</li>
+			{/each}
+		</ul>
+	{:else}
+		<div class="mt-3 flex flex-col items-center card px-5 py-12 text-center">
+			<span class="flex size-10 items-center justify-center rounded-full bg-subtle">
+				<Inbox class="size-5 text-faint" aria-hidden="true" />
+			</span>
+			<p class="mt-3 text-sm font-semibold">No mail</p>
+			<p class="mt-1 text-sm text-muted">Mail to the support address shows up here.</p>
+		</div>
+	{/if}
+</section>
+
+<section class="mt-8" aria-labelledby="notes-title">
+	<h2 id="notes-title" class="text-base font-semibold">Feedback notes</h2>
+	{#if data.notes === null}
+		<p class="mt-3 text-sm text-muted">
+			The feedback button is off. Set FEEDBACK_DIR to turn it on.
+		</p>
+	{:else if data.notes.length}
+		<ul class="mt-3 space-y-3">
+			{#each data.notes as n (n.name)}
+				<li class="card p-4">
+					<p class="font-mono text-xs text-muted">{n.name}</p>
+					<pre
+						class="mt-2 max-h-64 overflow-auto font-sans text-sm whitespace-pre-wrap text-fg-2">{n.text}</pre>
+				</li>
+			{/each}
+		</ul>
+	{:else}
+		<p class="mt-3 text-sm text-muted">No notes yet.</p>
+	{/if}
+</section>

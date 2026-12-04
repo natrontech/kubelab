@@ -10,7 +10,9 @@
 		CircleCheck,
 		CircleX,
 		Eye,
+		Hand,
 		Lightbulb,
+		Megaphone,
 		Loader,
 		RotateCcw,
 		Square,
@@ -219,6 +221,33 @@
 		advanced: 'text-danger-600'
 	};
 	const nextLevelXp = $derived(award ? xpForLevel(level(award.totalXp) + 1) : 0);
+
+	// Workshop participants: trainer broadcast and "Ask for help", polled for new broadcasts.
+	let ws = $derived(data.workshop);
+	let asking = $state(false);
+	async function askHelp() {
+		asking = true;
+		const r = await fetch('/api/workshop/help', {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ exerciseId: ex.id })
+		}).catch(() => null);
+		const j = await r?.json().catch(() => ({}));
+		asking = false;
+		if (r?.ok) ws = j.workshop;
+		announce = r?.ok
+			? 'Your trainer sees your request.'
+			: (j?.message ?? 'Could not send. Try again.');
+	}
+	$effect(() => {
+		if (!data.workshop) return;
+		const url = `/api/workshop/help?exercise=${encodeURIComponent(ex.id)}`;
+		const t = setInterval(async () => {
+			const r = await fetch(url).catch(() => null);
+			if (r?.ok) ws = (await r.json()).workshop;
+		}, 20_000);
+		return () => clearInterval(t);
+	});
 </script>
 
 <svelte:head><title>{ex.title} · KubeLab</title></svelte:head>
@@ -277,6 +306,12 @@
 			</a>
 		</div>
 		<div class="ml-auto flex items-center gap-2 text-sm">
+			{#if ws}
+				<button class="btn-ghost btn-sm" onclick={askHelp} disabled={asking || ws.helpOpen}>
+					<Hand class="size-4" aria-hidden="true" />
+					<span class="max-sm:sr-only">{ws.helpOpen ? 'Help requested' : 'Ask for help'}</span>
+				</button>
+			{/if}
 			<span
 				class="inline-flex items-center gap-2 rounded-full border border-line px-3 py-1 whitespace-nowrap tabular-nums"
 				role="status"
@@ -302,6 +337,18 @@
 			{/if}
 		</div>
 	</header>
+	{#if ws?.broadcast}
+		<p
+			class="flex shrink-0 items-start gap-2 border-b border-accent-200 bg-accent-50 px-4 py-2 text-sm text-accent-700"
+			role="status"
+		>
+			<Megaphone class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+			<span class="min-w-0 break-words">
+				<span class="font-medium">Trainer:</span>
+				{ws.broadcast}
+			</span>
+		</p>
+	{/if}
 
 	<div
 		class="flex shrink-0 border-b border-line bg-surface p-1 lg:hidden"

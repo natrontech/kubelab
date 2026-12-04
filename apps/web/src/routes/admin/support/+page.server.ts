@@ -1,0 +1,53 @@
+import { fail } from '@sveltejs/kit';
+import { readdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { desc, eq } from 'drizzle-orm';
+import { FEEDBACK_DIR } from '$app/env/private';
+import { db } from '#lib/server/db/index.ts';
+import { supportMessage } from '#lib/server/db/schema.ts';
+import { requireAdmin } from '#lib/server/admin.ts';
+
+const STATUSES = ['new', 'answered', 'escalated', 'closed'];
+
+/** Notes from the feedback button (files in FEEDBACK_DIR), newest first. */
+async function feedback() {
+	if (!FEEDBACK_DIR) return null;
+	const names = await readdir(FEEDBACK_DIR).catch(() => [] as string[]);
+	const latest = names
+		.filter((n) => n.endsWith('.md'))
+		.sort()
+		.reverse()
+		.slice(0, 50);
+	return Promise.all(
+		latest.map(async (name) => ({
+			name,
+			text: await readFile(join(FEEDBACK_DIR!, name), 'utf8')
+		}))
+	);
+}
+
+export const load = async ({ locals }) => {
+	requireAdmin(locals);
+	const [messages, notes] = await Promise.all([
+		db.select().from(supportMessage).orderBy(desc(supportMessage.createdAt)).limit(100),
+		feedback()
+	]);
+	return {
+		messages: messages.map((m) => ({ ...m, createdAt: m.createdAt.getTime() })),
+		notes,
+		statuses: STATUSES
+	};
+};
+
+export const actions = {
+	status: async ({ locals, request }) => {
+		requireAdmin(locals);
+		const f = await request.formData();
+		const id = String(f.get('id') ?? '');
+		const status = String(f.get('status') ?? '');
+		if (!/^[0-9a-f-]{36}$/i.test(id) || !STATUSES.includes(status))
+			return fail(400, { error: 'Pick a valid status.' });
+		await db.update(supportMessage).set({ status }).where(eq(supportMessage.id, id));
+		return { done: 'Status saved.' };
+	}
+};

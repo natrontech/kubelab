@@ -36,6 +36,10 @@ export const variables = defineEnvVars({
 		schema: (v) => v || 'ws://localhost:8081',
 		description: 'Gateway URL browsers open terminals on.'
 	},
+	LAB_MAX_VMS: {
+		schema: (v) => Number(v) || 10,
+		description: 'VM cap, shared with the orchestrator. Admin pages show usage against it.'
+	},
 	LAB_INTERNAL_TOKEN: { description: 'Shared with the gateway for /internal calls.' },
 	LAB_TERMINAL_SECRET: { description: 'Shared with the gateway to sign terminal tokens.' },
 

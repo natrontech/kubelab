@@ -1,0 +1,98 @@
+// Stripe event → subscription row. Pure, so it runs in tests without a database.
+import type Stripe from 'stripe';
+import { plans, type PlanId } from '#lib/plans.ts';
+
+/** Stripe price lookup key → plan, built from plans.ts. */
+export const planByLookupKey: Record<string, PlanId> = Object.fromEntries(
+	Object.values(plans).flatMap((p) => Object.values(p.stripe ?? {}).map((key) => [key, p.id]))
+);
+
+export type SubRow = {
+	id: string;
+	userId: string | null;
+	organizationId: string | null;
+	stripeCustomerId: string;
+	plan: PlanId;
+	status: string;
+	seats: number;
+	currentPeriodEnd: Date;
+	/** Event time. Older events never overwrite newer state. */
+	updatedAt: Date;
+};
+
+export type Change =
+	| { kind: 'upsert'; row: SubRow }
+	| { kind: 'status'; id: string; status: string; at: Date }
+	| null;
+
+const idOf = (x: string | { id: string } | null | undefined) =>
+	typeof x === 'string' ? x : (x?.id ?? null);
+
+export function changeFromEvent(e: Stripe.Event): Change {
+	const at = new Date(e.created * 1000);
+	switch (e.type) {
+		case 'checkout.session.completed':
+		case 'checkout.session.async_payment_succeeded': {
+			// Subscriptions arrive through customer.subscription.*; only the pass is paid here.
+			const s = e.data.object;
+			if (s.mode !== 'payment' || s.payment_status !== 'paid' || s.metadata?.plan !== 'pass')
+				return null;
+			const userId = s.metadata.user_id || s.client_reference_id;
+			const customer = idOf(s.customer);
+			if (!userId || !customer) return null;
+			return {
+				kind: 'upsert',
+				row: {
+					id: `pass_${s.id}`,
+					userId,
+					organizationId: null,
+					stripeCustomerId: customer,
+					plan: 'pass',
+					status: 'paid',
+					seats: 1,
+					currentPeriodEnd: new Date(
+						at.getTime() + (plans.pass.passDays ?? 0) * 86_400_000
+					),
+					updatedAt: at
+				}
+			};
+		}
+		case 'customer.subscription.created':
+		case 'customer.subscription.updated':
+		case 'customer.subscription.deleted': {
+			const s = e.data.object;
+			const item = s.items.data[0];
+			const plan = planByLookupKey[item?.price.lookup_key ?? ''] ?? s.metadata.plan;
+			const userId = s.metadata.user_id || null;
+			const organizationId = s.metadata.organization_id || null;
+			const customer = idOf(s.customer);
+			// ponytail: subscriptions made outside our checkout carry no user_id; we skip them.
+			if (
+				!item ||
+				!customer ||
+				(plan !== 'pro' && plan !== 'team') ||
+				(!userId && !organizationId)
+			)
+				return null;
+			return {
+				kind: 'upsert',
+				row: {
+					id: s.id,
+					userId,
+					organizationId,
+					stripeCustomerId: customer,
+					plan,
+					status: s.status,
+					seats: item.quantity ?? 1,
+					currentPeriodEnd: new Date(item.current_period_end * 1000),
+					updatedAt: at
+				}
+			};
+		}
+		case 'invoice.payment_failed': {
+			const sub = idOf(e.data.object.parent?.subscription_details?.subscription);
+			return sub ? { kind: 'status', id: sub, status: 'past_due', at } : null;
+		}
+	}
+	return null;
+}

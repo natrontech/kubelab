@@ -1,0 +1,375 @@
+// Stripe: checkout, customer portal, invoices and webhooks.
+// Entitlements come only from webhooks (billing-events.ts maps them).
+import Stripe from 'stripe';
+import { json } from '@sveltejs/kit';
+import { and, desc, eq, gt, inArray, lte, max, ne, notLike } from 'drizzle-orm';
+import {
+	ORIGIN,
+	STRIPE_API_BASE,
+	STRIPE_SECRET_KEY,
+	STRIPE_WEBHOOK_SECRET,
+	SUPPORT_ADDRESS
+} from '$app/env/private';
+import { db } from '#lib/server/db/index.ts';
+import { member, organization, stripeEvent, subscription, user } from '#lib/server/db/schema.ts';
+import { auth } from '#lib/server/auth.ts';
+import { plans } from '#lib/plans.ts';
+import { changeFromEvent, type Change } from '#lib/server/billing-events.ts';
+
+export class BillingError extends Error {}
+
+type Buyer = { id: string; email: string; name: string };
+export type Paid = 'pro' | 'pass' | 'team';
+export type Interval = 'month' | 'year';
+
+/** Statuses that still bill or grant access. */
+const LIVE = ['active', 'trialing', 'past_due', 'unpaid', 'incomplete', 'paid'];
+
+let client: Stripe | undefined;
+export function stripe() {
+	if (!STRIPE_SECRET_KEY) throw new BillingError('Billing is not set up yet.');
+	if (!client) {
+		const base = STRIPE_API_BASE ? new URL(STRIPE_API_BASE) : null;
+		client = new Stripe(
+			STRIPE_SECRET_KEY,
+			base
+				? {
+						host: base.hostname,
+						port: base.port,
+						protocol: base.protocol === 'http:' ? 'http' : 'https'
+					}
+				: {}
+		);
+	}
+	return client;
+}
+
+/** JSON response; billing problems become a message the UI can show. */
+export async function billingJson<T>(fn: () => Promise<T>) {
+	try {
+		return json(await fn());
+	} catch (e) {
+		if (e instanceof BillingError) return json({ message: e.message }, { status: 409 });
+		console.error('stripe', e);
+		return json(
+			{ message: `Stripe did not answer. Try again or write to ${SUPPORT_ADDRESS}.` },
+			{ status: 502 }
+		);
+	}
+}
+
+async function priceId(lookupKey: string) {
+	const { data } = await stripe().prices.list({
+		lookup_keys: [lookupKey],
+		active: true,
+		limit: 1
+	});
+	if (!data[0]) throw new BillingError('This plan is not for sale yet.');
+	return data[0].id;
+}
+
+/** The customer from an earlier purchase, if any. */
+export async function customerOf(userId: string) {
+	const [row] = await db
+		.select({ c: subscription.stripeCustomerId })
+		.from(subscription)
+		.where(eq(subscription.userId, userId))
+		.orderBy(desc(subscription.updatedAt))
+		.limit(1);
+	return row?.c ?? null;
+}
+
+async function customerFor(u: Buyer) {
+	const known = await customerOf(u.id);
+	if (known) return known;
+	// An abandoned checkout leaves a customer without a subscription row.
+	const found = await stripe().customers.search({ query: `metadata['user_id']:'${u.id}'` });
+	if (found.data[0]) return found.data[0].id;
+	const c = await stripe().customers.create(
+		{ email: u.email, name: u.name, metadata: { user_id: u.id } },
+		{ idempotencyKey: `customer-${u.id}` }
+	);
+	return c.id;
+}
+
+/** The first organization the user owns. */
+export async function ownedOrg(userId: string) {
+	const [m] = await db
+		.select({ id: member.organizationId })
+		.from(member)
+		.where(and(eq(member.userId, userId), eq(member.role, 'owner')))
+		.orderBy(member.createdAt)
+		.limit(1);
+	return m?.id ?? null;
+}
+
+async function teamOrgFor(u: Buyer) {
+	const own = await ownedOrg(u.id);
+	if (own) return own;
+	// ponytail: the org exists before payment; an abandoned checkout leaves an empty team.
+	const org = await auth.api.createOrganization({
+		body: {
+			name: `${u.name || 'My'} team`.slice(0, 80),
+			slug: `team-${crypto.randomUUID().slice(0, 8)}`,
+			userId: u.id
+		}
+	});
+	if (!org) throw new BillingError('Could not create your team.');
+	return org.id;
+}
+
+/** A live subscription for the same plan (not passes), to avoid paying twice. */
+async function liveSub(plan: 'pro' | 'team', userId: string, orgId?: string) {
+	const [s] = await db
+		.select({ id: subscription.id })
+		.from(subscription)
+		.where(
+			and(
+				eq(subscription.plan, plan),
+				inArray(subscription.status, LIVE),
+				gt(subscription.currentPeriodEnd, new Date()),
+				orgId ? eq(subscription.organizationId, orgId) : eq(subscription.userId, userId)
+			)
+		)
+		.limit(1);
+	return s ?? null;
+}
+
+/** Stripe Checkout URL. Prices are looked up by key; the amount never comes from the client. */
+export async function checkout(u: Buyer, plan: Paid, interval: Interval = 'year', seats = 0) {
+	const p = plans[plan];
+	const key =
+		plan === 'pass'
+			? p.stripe?.once
+			: interval === 'month'
+				? p.stripe?.monthly
+				: p.stripe?.yearly;
+	if (!key) throw new BillingError(`${p.name} is not sold ${interval}ly.`);
+
+	const metadata: Record<string, string> = { user_id: u.id, plan };
+	let quantity = 1;
+	if (plan === 'team') {
+		quantity = Math.min(1000, Math.max(p.minSeats ?? 1, Math.floor(seats) || 0));
+		metadata.organization_id = await teamOrgFor(u);
+		if (await liveSub('team', u.id, metadata.organization_id))
+			throw new BillingError('Your team already has a plan. Add seats under Team.');
+	}
+	if (plan === 'pro' && (await liveSub('pro', u.id)))
+		throw new BillingError('You already have Pro. Change it under Manage billing.');
+
+	const back = `${ORIGIN}/app/settings/${plan === 'team' ? 'team' : 'billing'}`;
+	const session = await stripe().checkout.sessions.create({
+		mode: plan === 'pass' ? 'payment' : 'subscription',
+		customer: await customerFor(u),
+		client_reference_id: u.id,
+		line_items: [{ price: await priceId(key), quantity }],
+		metadata,
+		...(plan === 'pass'
+			? { invoice_creation: { enabled: true } }
+			: { subscription_data: { metadata } }),
+		success_url: `${back}?checkout=done`,
+		cancel_url: `${back}?checkout=canceled`
+	});
+	if (!session.url) throw new BillingError('Checkout did not open.');
+	return session.url;
+}
+
+/** Customer Portal URL. With `subscription`, it opens straight on "update plan" (seats). */
+export async function portal(userId: string, subscriptionId?: string) {
+	const customer = await customerOf(userId);
+	if (!customer) throw new BillingError('You have no billing account yet.');
+	const params = { customer, return_url: `${ORIGIN}/app/settings/billing` };
+	if (subscriptionId) {
+		try {
+			const s = await stripe().billingPortal.sessions.create({
+				...params,
+				return_url: `${ORIGIN}/app/settings/team`,
+				flow_data: {
+					type: 'subscription_update',
+					subscription_update: { subscription: subscriptionId }
+				}
+			});
+			return s.url;
+		} catch (e) {
+			// The portal configuration may not allow quantity changes: open the plain portal.
+			console.warn('portal flow', e);
+		}
+	}
+	return (await stripe().billingPortal.sessions.create(params)).url;
+}
+
+export type Invoice = {
+	id: string;
+	number: string | null;
+	date: Date;
+	amount: number;
+	currency: string;
+	status: string;
+	url: string | null;
+};
+
+/** Invoices and whether the subscription stops at the period end. Live from Stripe. */
+export async function stripeAccount(userId: string, subscriptionId?: string) {
+	const customer = await customerOf(userId);
+	if (!customer) return { invoices: [] as Invoice[], canceling: false };
+	const [list, sub] = await Promise.all([
+		stripe().invoices.list({ customer, limit: 24 }),
+		subscriptionId ? stripe().subscriptions.retrieve(subscriptionId) : null
+	]);
+	return {
+		invoices: list.data.map((i): Invoice => ({
+			id: i.id ?? '',
+			number: i.number,
+			date: new Date(i.created * 1000),
+			// ponytail: two-decimal currencies only (CHF, EUR, USD).
+			amount: i.total / 100,
+			currency: i.currency.toUpperCase(),
+			status: i.status ?? 'draft',
+			url: i.hosted_invoice_url ?? i.invoice_pdf ?? null
+		})),
+		canceling: !!(sub && (sub.cancel_at_period_end || sub.cancel_at))
+	};
+}
+
+/** The subscription row shown on the billing page: the user's own, newest first. */
+export async function currentSub(userId: string) {
+	const [s] = await db
+		.select()
+		.from(subscription)
+		.where(
+			and(
+				eq(subscription.userId, userId),
+				inArray(subscription.status, LIVE),
+				gt(subscription.currentPeriodEnd, new Date())
+			)
+		)
+		.orderBy(desc(subscription.currentPeriodEnd))
+		.limit(1);
+	return s ?? null;
+}
+
+/** For the app shell banner. */
+export async function paymentFailed(userId: string) {
+	const [s] = await db
+		.select({ id: subscription.id })
+		.from(subscription)
+		.where(
+			and(
+				eq(subscription.userId, userId),
+				inArray(subscription.status, ['past_due', 'unpaid'])
+			)
+		)
+		.limit(1);
+	return !!s;
+}
+
+/** Before an account is deleted: stop personal subscriptions. Teams need a hand-over. */
+export async function cancelForDeletion(userId: string) {
+	const subs = await db
+		.select({ id: subscription.id, org: subscription.organizationId })
+		.from(subscription)
+		.where(
+			and(
+				eq(subscription.userId, userId),
+				inArray(subscription.status, [
+					'active',
+					'trialing',
+					'past_due',
+					'unpaid',
+					'incomplete'
+				]),
+				notLike(subscription.id, 'pass_%')
+			)
+		);
+	if (subs.some((s) => s.org))
+		throw new BillingError(
+			`You pay for a team. Write to ${SUPPORT_ADDRESS} to hand it over before you delete your account.`
+		);
+	// Cancels now, without a refund. Refunds stay with the owner.
+	for (const s of subs) await stripe().subscriptions.cancel(s.id);
+}
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+async function apply(tx: Tx, c: Change) {
+	if (!c) return;
+	if (c.kind === 'status') {
+		await tx
+			.update(subscription)
+			.set({ status: c.status, updatedAt: c.at })
+			.where(and(eq(subscription.id, c.id), lte(subscription.updatedAt, c.at)));
+		return;
+	}
+	const row = { ...c.row };
+	// The account may be gone (deleted users cancel first); a missing row would fail the FK forever.
+	if (
+		row.userId &&
+		!(await tx.select({ id: user.id }).from(user).where(eq(user.id, row.userId))).length
+	)
+		return;
+	if (
+		row.organizationId &&
+		!(
+			await tx
+				.select({ id: organization.id })
+				.from(organization)
+				.where(eq(organization.id, row.organizationId))
+		).length
+	)
+		return;
+	if (row.plan === 'pass' && row.userId) {
+		// A second pass starts when the first one ends.
+		const [p] = await tx
+			.select({ end: max(subscription.currentPeriodEnd) })
+			.from(subscription)
+			.where(
+				and(
+					eq(subscription.userId, row.userId),
+					eq(subscription.plan, 'pass'),
+					eq(subscription.status, 'paid'),
+					ne(subscription.id, row.id)
+				)
+			);
+		if (p?.end && p.end > row.updatedAt)
+			row.currentPeriodEnd = new Date(
+				p.end.getTime() + (plans.pass.passDays ?? 0) * 86_400_000
+			);
+	}
+	await tx
+		.insert(subscription)
+		.values(row)
+		.onConflictDoUpdate({
+			target: subscription.id,
+			set: {
+				userId: row.userId,
+				organizationId: row.organizationId,
+				stripeCustomerId: row.stripeCustomerId,
+				plan: row.plan,
+				status: row.status,
+				seats: row.seats,
+				currentPeriodEnd: row.currentPeriodEnd,
+				updatedAt: row.updatedAt
+			},
+			setWhere: lte(subscription.updatedAt, row.updatedAt)
+		});
+}
+
+/** Verifies the signature, records the event once, applies it. One transaction: a failure is retried by Stripe. */
+export async function handleWebhook(body: string, signature: string | null) {
+	if (!STRIPE_WEBHOOK_SECRET) throw new Error('STRIPE_WEBHOOK_SECRET is not set.');
+	let event: Stripe.Event;
+	try {
+		event = stripe().webhooks.constructEvent(body, signature ?? '', STRIPE_WEBHOOK_SECRET);
+	} catch {
+		throw new BillingError('Invalid signature.');
+	}
+	await db.transaction(async (tx) => {
+		const fresh = await tx
+			.insert(stripeEvent)
+			.values({ id: event.id, type: event.type })
+			.onConflictDoNothing()
+			.returning({ id: stripeEvent.id });
+		if (fresh.length) await apply(tx, changeFromEvent(event));
+	});
+	return event;
+}

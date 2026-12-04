@@ -1,5 +1,5 @@
 // Web side of the lab plane: plans, environments, terminal tokens, scripts.
-import { and, desc, eq, gt, inArray, isNotNull, lt, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { LAB_GATEWAY_API, LAB_INTERNAL_TOKEN, LAB_TERMINAL_SECRET } from '$app/env/private';
 import { db } from '#lib/server/db/index.ts';
 import {
@@ -26,7 +26,8 @@ export async function planFor(userId: string): Promise<{ plan: Plan; source: str
 		.from(subscription)
 		.where(
 			and(
-				inArray(subscription.status, ['active', 'trialing', 'paid']),
+				// past_due keeps access while Stripe retries; it ends at canceled or unpaid.
+				inArray(subscription.status, ['active', 'trialing', 'paid', 'past_due']),
 				gt(subscription.currentPeriodEnd, now),
 				or(
 					eq(subscription.userId, userId),
@@ -52,7 +53,8 @@ export async function planFor(userId: string): Promise<{ plan: Plan; source: str
 			and(
 				eq(workshopMember.userId, userId),
 				sql`${workshop.startsAt} - interval '1 day' < now()`,
-				gt(workshop.endsAt, now)
+				gt(workshop.endsAt, now),
+				isNull(workshop.endedAt)
 			)
 		)
 		.limit(1);

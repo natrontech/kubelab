@@ -1,0 +1,128 @@
+import { describe, expect, it } from 'vitest';
+import Stripe from 'stripe';
+import { changeFromEvent, planByLookupKey } from './billing-events.ts';
+
+const stripe = new Stripe('sk_test_123');
+const secret = 'whsec_test';
+
+// Signs a payload like Stripe does and parses it back, as the webhook route does.
+function signed(type: string, object: object, created = 1_800_000_000) {
+	const payload = JSON.stringify({
+		id: 'evt_1',
+		object: 'event',
+		type,
+		created,
+		data: { object }
+	});
+	const header = stripe.webhooks.generateTestHeaderString({ payload, secret });
+	return stripe.webhooks.constructEvent(payload, header, secret);
+}
+
+describe('changeFromEvent', () => {
+	it('maps lookup keys to plans', () => {
+		expect(planByLookupKey).toEqual({
+			pro_monthly: 'pro',
+			pro_yearly: 'pro',
+			pass_90d: 'pass',
+			team_seat_yearly: 'team'
+		});
+	});
+
+	it('rejects a forged signature', () => {
+		const payload = JSON.stringify({ id: 'evt_1', type: 'x', data: { object: {} } });
+		expect(() => stripe.webhooks.constructEvent(payload, 't=1,v1=bad', secret)).toThrow();
+	});
+
+	it('grants a pass for 90 days from the event time', () => {
+		const c = changeFromEvent(
+			signed('checkout.session.completed', {
+				id: 'cs_1',
+				mode: 'payment',
+				payment_status: 'paid',
+				customer: 'cus_1',
+				client_reference_id: 'u1',
+				metadata: { plan: 'pass', user_id: 'u1' }
+			})
+		);
+		expect(c).toMatchObject({
+			kind: 'upsert',
+			row: {
+				id: 'pass_cs_1',
+				userId: 'u1',
+				plan: 'pass',
+				status: 'paid',
+				stripeCustomerId: 'cus_1'
+			}
+		});
+		expect(c?.kind === 'upsert' && c.row.currentPeriodEnd.toISOString()).toBe(
+			new Date((1_800_000_000 + 90 * 86_400) * 1000).toISOString()
+		);
+	});
+
+	it('ignores subscription checkouts and unpaid sessions', () => {
+		expect(
+			changeFromEvent(
+				signed('checkout.session.completed', { id: 'cs_2', mode: 'subscription' })
+			)
+		).toBeNull();
+		expect(
+			changeFromEvent(
+				signed('checkout.session.completed', {
+					id: 'cs_3',
+					mode: 'payment',
+					payment_status: 'unpaid',
+					metadata: { plan: 'pass', user_id: 'u1' }
+				})
+			)
+		).toBeNull();
+	});
+
+	it('takes plan, seats and period end from a team subscription', () => {
+		const c = changeFromEvent(
+			signed('customer.subscription.updated', {
+				id: 'sub_1',
+				customer: 'cus_1',
+				status: 'active',
+				metadata: { user_id: 'u1', organization_id: 'org1', plan: 'team' },
+				items: {
+					data: [
+						{
+							quantity: 7,
+							current_period_end: 1_900_000_000,
+							price: { lookup_key: 'team_seat_yearly' }
+						}
+					]
+				}
+			})
+		);
+		expect(c).toMatchObject({
+			kind: 'upsert',
+			row: { id: 'sub_1', plan: 'team', seats: 7, organizationId: 'org1', status: 'active' }
+		});
+	});
+
+	it('marks the subscription past due when a payment fails', () => {
+		const c = changeFromEvent(
+			signed('invoice.payment_failed', {
+				id: 'in_1',
+				parent: { subscription_details: { subscription: 'sub_1' } }
+			})
+		);
+		expect(c).toMatchObject({ kind: 'status', id: 'sub_1', status: 'past_due' });
+	});
+
+	it('skips subscriptions without a known user or plan', () => {
+		const c = changeFromEvent(
+			signed('customer.subscription.created', {
+				id: 'sub_2',
+				customer: 'cus_2',
+				status: 'active',
+				metadata: {},
+				items: {
+					data: [{ quantity: 1, current_period_end: 1, price: { lookup_key: 'other' } }]
+				}
+			})
+		);
+		expect(c).toBeNull();
+	});
+});

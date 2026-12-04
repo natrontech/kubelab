@@ -1,0 +1,63 @@
+<script lang="ts">
+	import { Presentation } from '@lucide/svelte';
+	import { span } from '#lib/workshop.ts';
+
+	let { data } = $props();
+	const now = Date.now();
+	const status = (w: (typeof data.workshops)[number]) =>
+		w.endedAt || w.endsAt <= now
+			? { label: 'Ended', cls: 'bg-subtle text-fg-2' }
+			: w.startsAt <= now
+				? { label: 'Live', cls: 'bg-success-50 text-success-600' }
+				: { label: 'Upcoming', cls: 'bg-accent-50 text-accent-700' };
+</script>
+
+<svelte:head><title>Workshops · Admin · KubeLab</title></svelte:head>
+
+<h1 class="text-2xl font-semibold tracking-tight">Workshops</h1>
+<p class="mt-1 text-sm text-muted">The latest 200. Open one to see its console.</p>
+
+{#if data.workshops.length}
+	<div class="mt-6 overflow-x-auto card">
+		<table class="w-full text-sm">
+			<thead class="bg-subtle text-xs text-muted">
+				<tr>
+					<th scope="col" class="px-4 py-2.5 text-left font-medium">Workshop</th>
+					<th scope="col" class="px-4 py-2.5 text-left font-medium">When</th>
+					<th scope="col" class="px-4 py-2.5 text-left font-medium">Code</th>
+					<th scope="col" class="px-4 py-2.5 text-right font-medium">Joined</th>
+					<th scope="col" class="px-4 py-2.5 text-right font-medium">Open help</th>
+					<th scope="col" class="px-4 py-2.5 text-left font-medium">Status</th>
+				</tr>
+			</thead>
+			<tbody>
+				{#each data.workshops as w (w.id)}
+					{@const s = status(w)}
+					<tr class="border-t border-line hover:bg-subtle/60">
+						<th scope="row" class="px-4 py-3 text-left font-normal">
+							<a href="/app/teach/{w.id}" class="font-medium text-accent-600 hover:underline">
+								{w.title}
+							</a>
+							<span class="block text-muted">{w.course}</span>
+						</th>
+						<td class="px-4 whitespace-nowrap text-fg-2">{span(w.startsAt, w.endsAt)}</td>
+						<td class="px-4 font-mono">{w.code}</td>
+						<td class="px-4 text-right tabular-nums">{w.joined} of {w.seats}</td>
+						<td class="px-4 text-right tabular-nums">{w.help}</td>
+						<td class="px-4">
+							<span class="rounded-xs px-2 py-0.5 text-xs font-medium {s.cls}">{s.label}</span>
+						</td>
+					</tr>
+				{/each}
+			</tbody>
+		</table>
+	</div>
+{:else}
+	<div class="mt-6 flex flex-col items-center card px-5 py-12 text-center">
+		<span class="flex size-10 items-center justify-center rounded-full bg-subtle">
+			<Presentation class="size-5 text-faint" aria-hidden="true" />
+		</span>
+		<p class="mt-3 text-sm font-semibold">No workshops yet</p>
+		<p class="mt-1 text-sm text-muted">Trainers create them under Teach.</p>
+	</div>
+{/if}

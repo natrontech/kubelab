@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { safeNext } from '#lib/next.ts';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import AuthShell from '#lib/components/AuthShell.svelte';
@@ -6,10 +7,7 @@
 	import { authClient } from '#lib/auth-client.ts';
 
 	let { data } = $props();
-	const next = $derived.by(() => {
-		const n = page.url.searchParams.get('next') ?? '/app';
-		return n.startsWith('/') && !n.startsWith('//') ? n : '/app';
-	});
+	const next = $derived(safeNext(page.url.searchParams.get('next')));
 	let email = $state('');
 	let password = $state('');
 	let mode = $state<'password' | 'link'>('password');

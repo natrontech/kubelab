@@ -1,0 +1,329 @@
+<script lang="ts">
+	import { page } from '$app/state';
+	import { invalidateAll } from '$app/navigation';
+	import { CircleAlert, CircleCheck, ExternalLink, Receipt } from '@lucide/svelte';
+	import { money } from '#lib/money.ts';
+	import { plans } from '#lib/plans.ts';
+	import { toStripe } from '../stripe.ts';
+
+	let { data } = $props();
+	let interval = $state<'month' | 'year'>('year');
+	let busy = $state('');
+	let error = $state('');
+
+	const day = (d: Date) =>
+		d.toLocaleDateString('en-CH', {
+			day: 'numeric',
+			month: 'long',
+			year: 'numeric',
+			timeZone: 'UTC'
+		});
+	const hours = (min: number) => Math.round(min / 6) / 10;
+
+	const checkout = $derived(page.url.searchParams.get('checkout'));
+	const usedH = $derived(hours(data.usedMinutes));
+	const pct = $derived(Math.min(100, Math.round((data.usedMinutes / 60 / data.plan.hours) * 100)));
+	const now = new Date();
+	const resets = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+	const failed = $derived(data.sub?.status === 'past_due' || data.sub?.status === 'unpaid');
+	const pro = $derived(data.prices.pro);
+	const pass = $derived(data.prices.pass);
+
+	$effect(() => {
+		// The webhook usually lands a few seconds after Stripe sends the buyer back.
+		if (checkout === 'done') {
+			const t = setTimeout(invalidateAll, 3000);
+			return () => clearTimeout(t);
+		}
+	});
+
+	async function go(
+		name: string,
+		path: '/api/billing/checkout' | '/api/billing/portal',
+		body: object
+	) {
+		busy = name;
+		error = '';
+		error = (await toStripe(path, body)) ?? '';
+		if (error) busy = '';
+	}
+</script>
+
+<svelte:head><title>Billing · Settings · KubeLab</title></svelte:head>
+
+<div class="space-y-6">
+	{#if checkout === 'done'}
+		<p
+			class="flex items-start gap-2 rounded-md border border-success-200 bg-success-50 p-3 text-sm text-success-600"
+			role="status"
+		>
+			<CircleCheck class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+			Thanks for your purchase. Your plan updates within a few seconds.
+		</p>
+	{:else if checkout === 'canceled'}
+		<p class="rounded-md border border-line bg-subtle p-3 text-sm text-fg-2" role="status">
+			Checkout was cancelled. We charged nothing.
+		</p>
+	{/if}
+	{#if error}
+		<p
+			class="flex items-start gap-2 rounded-md border border-danger-200 bg-danger-50 p-3 text-sm text-danger-700"
+			role="alert"
+		>
+			<CircleAlert class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+			{error}
+		</p>
+	{/if}
+
+	<section class="card" aria-labelledby="plan-h">
+		<div class="p-5">
+			<div class="flex items-center gap-2">
+				<h2 id="plan-h" class="font-semibold">{data.plan.name} plan</h2>
+				<span
+					class="inline-flex h-5 items-center rounded-xs bg-accent-50 px-2 text-xs font-medium text-accent-700"
+				>
+					Current
+				</span>
+			</div>
+			<p class="mt-1 text-sm text-fg-2">
+				{#if data.source === 'team' && !data.sub?.team}
+					Your team pays for this plan.
+				{:else if data.source === 'workshop'}
+					Granted while your workshop runs.
+				{:else if data.sub?.plan === 'pass'}
+					Your Exam Pass ends on {day(data.sub.end)}. It does not renew.
+				{:else if data.sub}
+					{data.sub.team ? `${data.sub.seats} seats. ` : ''}{#await data.stripe}Paid until {day(
+							data.sub.end
+						)}.{:then s}{s.canceling ? 'Ends' : 'Renews'} on {day(data.sub.end)}.{:catch}Paid until {day(
+							data.sub.end
+						)}.{/await}
+				{:else}
+					{data.plan.hours} lab hours every month, free.
+				{/if}
+			</p>
+			{#if failed}
+				<p
+					class="mt-3 flex items-start gap-2 rounded-md border border-danger-200 bg-danger-50 p-3 text-sm text-danger-700"
+				>
+					<CircleAlert class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+					Your last payment failed. Update your payment method to keep {data.plan.name === 'Free'
+						? 'your plan'
+						: data.plan.name}.
+				</p>
+			{/if}
+		</div>
+		{#if data.hasCustomer || data.plan.id !== 'free'}
+			<div class="flex flex-wrap items-center justify-end gap-2 border-t border-line px-5 py-3">
+				<a class="btn-ghost btn-sm" href="/pricing">Change plan</a>
+				{#if data.hasCustomer}
+					<button
+						class="btn-primary btn-sm"
+						disabled={!!busy}
+						aria-busy={busy === 'portal'}
+						onclick={() => go('portal', '/api/billing/portal', {})}
+					>
+						{busy === 'portal' ? 'Opening Stripe' : 'Manage billing'}
+					</button>
+				{/if}
+			</div>
+		{/if}
+	</section>
+
+	{#if data.plan.id === 'free'}
+		<section aria-labelledby="up-h">
+			<div class="flex flex-wrap items-end justify-between gap-3">
+				<div>
+					<h2 id="up-h" class="font-semibold">Get more lab time</h2>
+					<p class="mt-0.5 text-sm text-muted">
+						Checkout runs on Stripe. You can cancel Pro any time.
+					</p>
+				</div>
+				<fieldset class="inline-flex rounded-md bg-subtle p-1">
+					<legend class="sr-only">Billing period for Pro</legend>
+					{#each [['month', 'Monthly'], ['year', 'Yearly']] as [value, label] (value)}
+						<label
+							class="cursor-pointer rounded-sm px-3 py-1 text-sm font-medium has-checked:bg-surface has-checked:text-fg has-checked:shadow-xs has-focus-visible:outline-2 has-focus-visible:outline-accent-600 {interval ===
+							value
+								? ''
+								: 'text-muted'}"
+						>
+							<input type="radio" class="sr-only" name="interval" {value} bind:group={interval} />
+							{label}
+						</label>
+					{/each}
+				</fieldset>
+			</div>
+			<div class="mt-4 grid gap-4 sm:grid-cols-2">
+				<div class="flex flex-col rounded-xl border-2 border-accent-600 bg-surface p-5">
+					<h3 class="font-semibold">Pro</h3>
+					<p class="mt-0.5 text-sm text-muted">For regular practice.</p>
+					<p class="mt-4">
+						{#if pro && (interval === 'month' ? pro.monthly : pro.yearly)}
+							<span class="text-3xl font-semibold tabular-nums">
+								{money(
+									interval === 'month' ? pro.monthly! : Math.round((pro.yearly! / 12) * 100) / 100,
+									pro.currency
+								)}
+							</span>
+							<span class="text-sm text-muted">/month</span>
+							{#if interval === 'year'}
+								<span class="block text-sm text-muted">
+									Billed {money(pro.yearly!, pro.currency)} a year
+								</span>
+							{/if}
+						{:else}
+							<span class="text-sm text-muted">Price shown at checkout</span>
+						{/if}
+					</p>
+					<p class="mt-3 text-sm text-fg-2">
+						{plans.pro.hoursPerMonth} lab hours a month, every course, certificates.
+					</p>
+					<button
+						class="mt-5 btn-primary"
+						disabled={!!busy}
+						aria-busy={busy === 'pro'}
+						onclick={() => go('pro', '/api/billing/checkout', { plan: 'pro', interval })}
+					>
+						{busy === 'pro' ? 'Opening checkout' : 'Get Pro'}
+					</button>
+				</div>
+				<div class="flex flex-col rounded-xl border border-line bg-surface p-5">
+					<h3 class="font-semibold">Exam Pass</h3>
+					<p class="mt-0.5 text-sm text-muted">Everything in Pro for 90 days.</p>
+					<p class="mt-4">
+						{#if pass?.once}
+							<span class="text-3xl font-semibold tabular-nums">
+								{money(pass.once, pass.currency)}
+							</span>
+							<span class="text-sm text-muted">once</span>
+						{:else}
+							<span class="text-sm text-muted">Price shown at checkout</span>
+						{/if}
+						<span class="block text-sm text-muted">One-time payment, no subscription</span>
+					</p>
+					<button
+						class="mt-auto btn-secondary"
+						disabled={!!busy}
+						aria-busy={busy === 'pass'}
+						onclick={() => go('pass', '/api/billing/checkout', { plan: 'pass' })}
+					>
+						{busy === 'pass' ? 'Opening checkout' : 'Buy Exam Pass'}
+					</button>
+				</div>
+			</div>
+			<p class="mt-3 text-sm text-muted">
+				Training a team? <a
+					class="font-medium text-accent-600 hover:underline"
+					href="/app/settings/team"
+				>
+					Start a team plan
+				</a>.
+			</p>
+		</section>
+	{/if}
+
+	<section class="card p-5" aria-labelledby="hours-h">
+		<div class="flex items-baseline justify-between gap-3">
+			<h2 id="hours-h" class="font-semibold">Lab hours</h2>
+			<p class="text-sm text-muted">Resets on {day(resets)}</p>
+		</div>
+		<p class="mt-3 text-sm tabular-nums">
+			<span class="font-medium">{usedH} of {data.plan.hours} h used</span>
+			<span class="text-muted">this month</span>
+		</p>
+		<div
+			class="mt-2 h-2 rounded-full bg-subtle"
+			role="progressbar"
+			aria-label="Lab hours used"
+			aria-valuenow={usedH}
+			aria-valuemin={0}
+			aria-valuemax={data.plan.hours}
+			aria-valuetext="{usedH} of {data.plan.hours} hours"
+		>
+			<div
+				class="h-full rounded-full {pct >= 100
+					? 'bg-danger-600'
+					: pct >= 90
+						? 'bg-warning-500'
+						: 'bg-accent-600'}"
+				style="width: {pct}%"
+			></div>
+		</div>
+	</section>
+
+	<section class="card" aria-labelledby="inv-h">
+		<div class="p-5 pb-3">
+			<h2 id="inv-h" class="font-semibold">Invoices</h2>
+		</div>
+		{#await data.stripe}
+			<div class="space-y-2 px-5 pb-5" aria-busy="true" aria-label="Loading invoices">
+				{#each [1, 2] as i (i)}<div
+						class="h-9 rounded-md bg-subtle motion-safe:animate-pulse"
+					></div>{/each}
+			</div>
+		{:then s}
+			{#if s.invoices.length}
+				<div class="overflow-x-auto">
+					<table class="w-full text-sm">
+						<thead class="bg-subtle text-left text-xs font-medium text-muted">
+							<tr>
+								<th class="px-5 py-2 font-medium">Date</th>
+								<th class="px-3 py-2 font-medium">Number</th>
+								<th class="px-3 py-2 text-right font-medium">Amount</th>
+								<th class="px-3 py-2 font-medium">Status</th>
+								<th class="px-5 py-2"><span class="sr-only">Download</span></th>
+							</tr>
+						</thead>
+						<tbody>
+							{#each s.invoices as i (i.id)}
+								<tr class="h-11 border-b border-line last:border-0">
+									<td class="px-5 whitespace-nowrap">{day(i.date)}</td>
+									<td class="px-3 font-mono text-xs">{i.number ?? 'Draft'}</td>
+									<td class="px-3 text-right tabular-nums">{money(i.amount, i.currency)}</td>
+									<td class="px-3">
+										<span
+											class="inline-flex h-5 items-center rounded-xs px-2 text-xs font-medium {i.status ===
+											'paid'
+												? 'bg-success-50 text-success-600'
+												: i.status === 'open'
+													? 'bg-warning-50 text-warning-700'
+													: 'bg-subtle text-fg-2'}"
+										>
+											{i.status[0].toUpperCase() + i.status.slice(1)}
+										</span>
+									</td>
+									<td class="px-5 text-right">
+										{#if i.url}
+											<a
+												class="inline-flex items-center gap-1 text-accent-600 hover:underline"
+												href={i.url}
+												target="_blank"
+												rel="noopener noreferrer"
+											>
+												View <ExternalLink class="size-3.5" aria-hidden="true" />
+												<span class="sr-only">invoice {i.number ?? ''} (opens in a new tab)</span>
+											</a>
+										{/if}
+									</td>
+								</tr>
+							{/each}
+						</tbody>
+					</table>
+				</div>
+			{:else}
+				<div class="flex flex-col items-center px-5 pt-2 pb-8 text-center">
+					<span class="flex size-10 items-center justify-center rounded-full bg-subtle">
+						<Receipt class="size-5 text-faint" aria-hidden="true" />
+					</span>
+					<p class="mt-3 text-sm font-semibold">No invoices yet</p>
+					<p class="mt-0.5 text-sm text-muted">Invoices appear here after your first payment.</p>
+				</div>
+			{/if}
+		{:catch}
+			<p class="mx-5 mb-5 rounded-md bg-danger-50 p-3 text-sm text-danger-700" role="alert">
+				Invoices did not load. Reload the page or open Manage billing.
+			</p>
+		{/await}
+	</section>
+</div>

@@ -1,0 +1,45 @@
+import { fail } from '@sveltejs/kit';
+import { eq } from 'drizzle-orm';
+import { auth } from '#lib/server/auth.ts';
+import { db } from '#lib/server/db/index.ts';
+import { userPref } from '#lib/server/db/schema.ts';
+
+const validZone = (tz: string) => {
+	try {
+		new Intl.DateTimeFormat('en', { timeZone: tz });
+		return true;
+	} catch {
+		return false;
+	}
+};
+
+export const load = async ({ locals }) => {
+	const [p] = await db
+		.select({ timezone: userPref.timezone })
+		.from(userPref)
+		.where(eq(userPref.userId, locals.user!.id));
+	const timezone = p?.timezone ?? 'UTC';
+	const zones = Intl.supportedValuesOf('timeZone').filter((z) => z !== timezone);
+	return { name: locals.user!.name, timezone, zones: [timezone, ...zones].sort() };
+};
+
+export const actions = {
+	default: async ({ request, locals }) => {
+		const f = await request.formData();
+		const name = String(f.get('name') ?? '')
+			.trim()
+			.slice(0, 100);
+		const timezone = String(f.get('timezone') ?? '');
+		if (!name) return fail(400, { error: 'Enter your name.' });
+		if (!validZone(timezone)) return fail(400, { error: 'Pick a time zone from the list.' });
+		await auth.api.updateUser({ body: { name }, headers: request.headers });
+		await db
+			.insert(userPref)
+			.values({ userId: locals.user!.id, timezone })
+			.onConflictDoUpdate({
+				target: userPref.userId,
+				set: { timezone, updatedAt: new Date() }
+			});
+		return { saved: true };
+	}
+};

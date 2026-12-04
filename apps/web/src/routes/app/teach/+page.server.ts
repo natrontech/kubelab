@@ -1,0 +1,139 @@
+import { error, fail, redirect } from '@sveltejs/kit';
+import { desc, eq, inArray, or, sql } from 'drizzle-orm';
+import { db } from '#lib/server/db/index.ts';
+import { poolReservation, workshop } from '#lib/server/db/schema.ts';
+import { catalog, courseById } from '#lib/server/catalog.ts';
+import { requireUser } from '#lib/server/api.ts';
+import { track } from '#lib/server/events.ts';
+import { newCode, teachScope } from '#lib/server/workshop.ts';
+
+const NOT_TEACHER = 'Workshops are for site admins and for owners or admins of an organization.';
+const MAX_HOURS = 12;
+
+export const load = async ({ locals }) => {
+	const u = locals.user!;
+	const scope = await teachScope(u);
+	if (!scope.allowed) error(403, NOT_TEACHER);
+	const rows = await db
+		.select({
+			id: workshop.id,
+			title: workshop.title,
+			code: workshop.code,
+			courseId: workshop.courseId,
+			seats: workshop.seats,
+			startsAt: workshop.startsAt,
+			endsAt: workshop.endsAt,
+			endedAt: workshop.endedAt,
+			joined: sql<number>`(select count(*) from workshop_member m where m.workshop_id = "workshop"."id" and m.role = 'learner')::int`
+		})
+		.from(workshop)
+		.where(
+			scope.orgIds.length
+				? or(eq(workshop.ownerId, u.id), inArray(workshop.organizationId, scope.orgIds))
+				: eq(workshop.ownerId, u.id)
+		)
+		.orderBy(desc(workshop.startsAt))
+		.limit(100);
+	return {
+		workshops: rows.map((w) => ({
+			...w,
+			course: courseById(w.courseId)?.title ?? w.courseId,
+			startsAt: w.startsAt.getTime(),
+			endsAt: w.endsAt.getTime(),
+			endedAt: w.endedAt?.getTime() ?? null
+		})),
+		courses: catalog().map((c) => ({ id: c.id, title: c.title }))
+	};
+};
+
+/** The browser sends ISO times from its own time zone. */
+function when(iso: FormDataEntryValue | null, local: FormDataEntryValue | null) {
+	const s = String(iso ?? '');
+	// ponytail: without JavaScript there is no ISO field; read the local time as UTC.
+	const d = s
+		? new Date(s)
+		: /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(String(local))
+			? new Date(`${local}Z`)
+			: null;
+	return d && !Number.isNaN(d.getTime()) ? d : null;
+}
+
+const unique = (e: unknown) => {
+	const x = e as { code?: string; cause?: { code?: string } };
+	return x?.code === '23505' || x?.cause?.code === '23505';
+};
+
+export const actions = {
+	create: async (event) => {
+		const u = requireUser(event);
+		const scope = await teachScope(u);
+		if (!scope.allowed) error(403, NOT_TEACHER);
+		const f = await event.request.formData();
+		const title = String(f.get('title') ?? '')
+			.trim()
+			.slice(0, 100);
+		const courseId = String(f.get('course') ?? '');
+		const seats = Number(f.get('seats'));
+		const startsAt = when(f.get('startsIso'), f.get('starts'));
+		const endsAt = when(f.get('endsIso'), f.get('ends'));
+		const values = {
+			title,
+			course: courseId,
+			seats: String(f.get('seats') ?? ''),
+			starts: String(f.get('starts') ?? ''),
+			ends: String(f.get('ends') ?? '')
+		};
+		const bad = (field: string, error: string) => fail(400, { ...values, field, error });
+		if (!title) return bad('title', 'Give the workshop a title.');
+		if (!courseById(courseId)) return bad('course', 'Pick a course.');
+		if (!Number.isInteger(seats) || seats < 1 || seats > 30)
+			return bad('seats', 'Seats must be a number from 1 to 30.');
+		if (!startsAt) return bad('starts', 'Enter a start date and time.');
+		if (!endsAt) return bad('ends', 'Enter an end date and time.');
+		if (endsAt <= startsAt) return bad('ends', 'The end must be after the start.');
+		if (endsAt <= new Date()) return bad('ends', 'The end is in the past.');
+		// Warm VMs run for the whole reservation: keep it to one working day.
+		if (endsAt.getTime() - startsAt.getTime() > MAX_HOURS * 3600_000)
+			return bad(
+				'ends',
+				`A workshop lasts up to ${MAX_HOURS} hours. For longer events, create one per day.`
+			);
+
+		let id = '';
+		for (let i = 0; i < 5 && !id; i++) {
+			try {
+				id = await db.transaction(async (tx) => {
+					const [w] = await tx
+						.insert(workshop)
+						.values({
+							ownerId: u.id,
+							// ponytail: the first organization the trainer administers; add a picker when someone has two.
+							organizationId: scope.orgIds[0] ?? null,
+							title,
+							code: newCode(),
+							courseId,
+							size: 'small',
+							seats,
+							startsAt,
+							endsAt
+						})
+						.returning({ id: workshop.id });
+					// The orchestrator warms these VMs from 10 minutes before startsAt.
+					await tx.insert(poolReservation).values({
+						workshopId: w.id,
+						size: 'small',
+						count: seats,
+						startsAt,
+						endsAt
+					});
+					return w.id;
+				});
+			} catch (e) {
+				if (!unique(e)) throw e; // a code collision: try another code
+			}
+		}
+		if (!id) return bad('title', 'Could not create the workshop. Try again.');
+		await track('workshop_create', u.id, { workshop: id, seats });
+		redirect(303, `/app/teach/${id}`);
+	}
+};

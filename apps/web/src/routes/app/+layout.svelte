@@ -8,10 +8,12 @@
 	let { data, children } = $props();
 	let menu = $state(false);
 
-	const links = [
+	const links = $derived([
 		{ href: '/app', label: 'Home' },
-		{ href: '/app/workshops', label: 'Workshops' }
-	];
+		data.teach
+			? { href: '/app/teach', label: 'Teach' }
+			: { href: '/join', label: 'Join a workshop' }
+	]);
 	const active = (href: string) =>
 		href === '/app' ? page.url.pathname === '/app' : page.url.pathname.startsWith(href);
 	const initials = $derived((data.me.name || data.me.email).slice(0, 1).toUpperCase());
@@ -136,6 +138,15 @@
 		class="border-b border-warning-200 bg-warning-50 px-5 py-2 text-center text-sm text-warning-700"
 	>
 		Confirm your email to start a lab. Check your inbox for the link.
+	</div>
+{/if}
+{#if data.paymentFailed}
+	<div
+		class="border-b border-danger-200 bg-danger-50 px-5 py-2 text-center text-sm text-danger-700"
+		role="alert"
+	>
+		Your last payment failed. Update your payment method to keep your plan.
+		<a class="ml-1 font-medium underline" href="/app/settings/billing">Update</a>
 	</div>
 {/if}
 
