@@ -1,11 +1,11 @@
-// Source: kubelab-ops/design/brief.md, section 3. Every color reaches 5.3:1 on the background.
+// Matches the term-* tokens in layout.css. Every color reaches 5.3:1 on the background.
 export const terminalTheme = {
-	background: '#0b1020',
-	foreground: '#e6eaf2',
-	cursor: '#7aa2ff',
-	cursorAccent: '#0b1020',
-	selectionBackground: '#24365e',
-	black: '#39435a',
+	background: '#0d0e0d',
+	foreground: '#e9e9e4',
+	cursor: '#5ee08e',
+	cursorAccent: '#0d0e0d',
+	selectionBackground: '#1e3a2a',
+	black: '#3a3d39',
 	red: '#ff7a85',
 	green: '#5bd68a',
 	yellow: '#f2c462',
@@ -13,7 +13,7 @@ export const terminalTheme = {
 	magenta: '#c79bff',
 	cyan: '#5ed3e0',
 	white: '#c9d1de',
-	brightBlack: '#7c89a0',
+	brightBlack: '#8e918a',
 	brightRed: '#ff9aa2',
 	brightGreen: '#7ee3a6',
 	brightYellow: '#f7d88a',
