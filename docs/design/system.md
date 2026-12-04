@@ -39,7 +39,7 @@ The first pass was judged generic. These four sections each have one element tha
 | Shopify Editions, developer hero | Colored glow bleeding out behind the product window              | `glow-accent`: blue light pooled behind the hero terminal and the dashboard card |
 | Antimetal hero                   | Fine grain on near-black                                         | `grain`: an SVG noise overlay on dark stages, so they feel printed, not flat     |
 | ToDesktop hero                   | Mono chip above the headline, a real terminal as the hero object | The hero terminal plays a real exercise: type, run, checks turn green, +20 XP    |
-| Frontify developer hero          | Serif display on a dev page                                      | Instrument Serif italic for one word per headline and for big numbers (ADR 0006) |
+| Frontify developer hero          | Serif display on a dev page                                      | Tried a serif italic accent (ADR 0006), rejected |
 
 ## Tokens
 
@@ -79,7 +79,7 @@ Rules:
 
 ### Type
 
-Three faces. Inter Variable for UI (features `cv11`, `ss01`, `ss03`). Instrument Serif italic (`font-display`, `display-accent`) for the one emphasised word in a marketing headline and for large numbers on the dashboard (XP, streak, solved). JetBrains Mono Variable for everything a machine prints: commands, counters, XP, timers, eyebrows, badges. Both were already installed.
+Inter Variable for UI (features `cv11`, `ss01`, `ss03`). JetBrains Mono Variable for everything a machine prints: commands, counters, XP, timers, eyebrows, badges. Both were already installed.
 
 | Token       | Size / line | Tracking | Use                      |
 | ----------- | ----------- | -------- | ------------------------ |
@@ -196,7 +196,7 @@ Micro-interactions, all CSS:
 
 `prefers-reduced-motion: reduce` cuts every animation and transition to 0.01 ms and one iteration. Final states still show (the XP number, the passed border). `HeroWindow` already skips its typing demo.
 
-No animation library. CSS and a few lines of Svelte cover every case above. The only new dependency is the display font (ADR 0006).
+No animation library. CSS and a few lines of Svelte cover every case above. No new dependency (the display font in ADR 0006 was rejected and removed).
 
 ## Voice
 
@@ -212,6 +212,10 @@ KubeLab talks like a senior engineer pairing with you: plain, exact, a little dr
 - Errors say what happened and what to do next, in that order.
 
 Full before and after copy: `docs/design/copy.md`.
+
+## Status: direction under review
+
+The owner rejected the current look as generic: serif accent, hairline-bordered cards, dot grids, mono eyebrows, neutral canvas, centered hero with a terminal window. The serif is removed. Three new directions are mocked up in `docs/design/directions/`. Nothing below is to be rolled out further until one is picked.
 
 ## Rollout status
 

@@ -2,8 +2,6 @@
 @import 'tailwindcss';
 @import '@fontsource-variable/inter';
 @import '@fontsource-variable/jetbrains-mono';
-@import '@fontsource/instrument-serif/latin-400.css';
-@import '@fontsource/instrument-serif/latin-400-italic.css';
 @plugin '@tailwindcss/typography';
 
 /* Dark mode is opt-in per subtree with data-theme="dark" until every page uses
@@ -63,8 +61,6 @@
 	/* Fonts */
 	--font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
 	--font-sans--font-feature-settings: 'cv11', 'ss01', 'ss03';
-	--font-display:
-		'Instrument Serif', ui-serif, Georgia, serif; /* ADR 0006: headline accents only */
 	--font-mono: 'JetBrains Mono Variable', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
 
 	/* Type scale: 12 / 13 / 14 / 16 / 18 / 20 / 24 / 32 / 44 / 60 */
@@ -364,13 +360,6 @@
 	@apply btn bg-danger-600 text-white hover:bg-danger-700;
 }
 
-/* Display accent: the one serif italic phrase in a headline */
-@utility display-accent {
-	font-family: var(--font-display);
-	font-style: italic;
-	font-weight: 400;
-	letter-spacing: -0.01em;
-}
 /* Film grain overlay. Put it on an absolutely positioned child. */
 @utility grain {
 	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E");

@@ -24,11 +24,11 @@
 	<dl class="flex gap-6 text-sm">
 		<div>
 			<dt class="eyebrow">Solved</dt>
-			<dd class="mt-1 font-display text-3xl leading-none tabular-nums">{data.done}</dd>
+			<dd class="mt-1 text-2xl leading-none font-semibold tabular-nums">{data.done}</dd>
 		</div>
 		<div>
 			<dt class="eyebrow">Streak</dt>
-			<dd class="mt-1 flex items-center gap-1 font-display text-3xl leading-none tabular-nums">
+			<dd class="mt-1 flex items-center gap-1 text-2xl leading-none font-semibold tabular-nums">
 				<Flame
 					class="size-6 text-warning-500 {data.streak ? 'origin-bottom animate-flame' : ''}"
 					aria-hidden="true"
@@ -39,7 +39,7 @@
 		</div>
 		<div>
 			<dt class="eyebrow">Badges</dt>
-			<dd class="mt-1 font-display text-3xl leading-none tabular-nums">{data.badges.length}</dd>
+			<dd class="mt-1 text-2xl leading-none font-semibold tabular-nums">{data.badges.length}</dd>
 		</div>
 	</dl>
 </div>
@@ -85,7 +85,7 @@
 			<p class="eyebrow">Level {data.level}</p>
 			<p class="mt-2 flex items-baseline gap-1.5">
 				<span
-					class="xp-count font-display text-5xl leading-none"
+					class="xp-count text-4xl leading-none font-semibold"
 					style="--xp: {data.xp}"
 					aria-hidden="true"
 				></span><span class="sr-only">{data.xp}</span>

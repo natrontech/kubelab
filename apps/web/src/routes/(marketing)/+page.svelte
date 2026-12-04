@@ -84,9 +84,7 @@
 		<h1
 			class="mx-auto mt-6 max-w-4xl text-center text-5xl font-semibold text-balance md:text-7xl md:leading-[0.98]"
 		>
-			Learn Kubernetes on a cluster that is <span class="display-accent text-accent-600">
-				yours
-			</span>.
+			Learn Kubernetes on a cluster that is <span class="text-accent-600">yours</span>.
 		</h1>
 		<p class="mx-auto mt-6 max-w-xl text-center text-lg text-pretty text-fg-2">
 			Every exercise boots a real VM with root and a browser terminal. Checks tell you what is still
