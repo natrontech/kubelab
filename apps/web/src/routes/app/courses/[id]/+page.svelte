@@ -93,7 +93,7 @@
 				<p>
 					You completed this course. <a
 						class="font-medium text-accent-600"
-						href="/certificates/{data.certificate}"
+						href="/c/{data.certificate}"
 					>
 						View certificate
 					</a>

@@ -48,15 +48,27 @@ export const actions = {
 				...values,
 				error: 'Too many sign-ups from your network. Try again later.'
 			});
+		// A plan picked on /pricing survives sign-up: the verification link opens checkout.
+		const plan = event.url.searchParams.get('plan') ?? '';
+		const callbackURL = /^(pro-(month|year)|pass|team)$/.test(plan)
+			? `/pricing?checkout=${plan}`
+			: '/app';
 		try {
 			await auth.api.signUpEmail({
-				body: { name, email, password, callbackURL: '/app' },
+				body: { name, email, password, callbackURL },
 				headers: event.request.headers
 			});
 		} catch (e) {
 			// Do not reveal whether an account exists.
 			if (!(e instanceof APIError)) throw e;
 		}
-		redirect(303, `/check-email?email=${encodeURIComponent(email)}`);
+		// The address goes in a short-lived cookie, never in the URL.
+		event.cookies.set('kl_check', email, {
+			path: '/check-email',
+			httpOnly: true,
+			sameSite: 'lax',
+			maxAge: 600
+		});
+		redirect(303, '/check-email');
 	}
 };

@@ -162,7 +162,8 @@ export const certificate = pgTable(
 			.references(() => user.id, { onDelete: 'cascade' }),
 		courseId: text('course_id').notNull(),
 		name: text('name').notNull(), // name printed on the certificate
-		issuedAt: created()
+		issuedAt: created(),
+		revokedAt: ts('revoked_at')
 	},
 	(t) => [uniqueIndex('certificate_user_course').on(t.userId, t.courseId)]
 );
@@ -184,6 +185,9 @@ export const workshop = pgTable('workshop', {
 	seats: integer('seats').notNull(),
 	startsAt: ts('starts_at').notNull(),
 	endsAt: ts('ends_at').notNull(),
+	broadcast: text('broadcast'), // banner shown in every participant's player
+	broadcastAt: ts('broadcast_at'),
+	endedAt: ts('ended_at'),
 	createdAt: created()
 });
 
@@ -266,4 +270,25 @@ export const supportMessage = pgTable('support_message', {
 	userId: text('user_id'),
 	status: text('status').notNull().default('new'), // new | answered | escalated | closed
 	createdAt: created()
+});
+
+// Per-user settings that Better Auth does not own.
+export const userPref = pgTable('user_pref', {
+	userId: text('user_id')
+		.primaryKey()
+		.references(() => user.id, { onDelete: 'cascade' }),
+	timezone: text('timezone').notNull().default('UTC'),
+	streakMail: boolean('streak_mail').notNull().default(true),
+	productMail: boolean('product_mail').notNull().default(false),
+	workshopMail: boolean('workshop_mail').notNull().default(true),
+	onboarding: jsonb('onboarding'), // answers from /app/welcome
+	updatedAt: ts('updated_at').notNull().defaultNow()
+});
+
+// Operational switches. 'labs_paused' = 'true' stops new labs (the orchestrator reads it).
+export const setting = pgTable('setting', {
+	key: text('key').primaryKey(),
+	value: text('value').notNull(),
+	updatedBy: text('updated_by'),
+	updatedAt: ts('updated_at').notNull().defaultNow()
 });

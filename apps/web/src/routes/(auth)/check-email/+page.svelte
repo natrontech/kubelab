@@ -4,7 +4,12 @@
 	import AuthShell from '#lib/components/AuthShell.svelte';
 	import { authClient } from '#lib/auth-client.ts';
 
-	const email = $derived(page.url.searchParams.get('email') ?? '');
+	import { onMount } from 'svelte';
+
+	let { data } = $props();
+	// Sign-up passes the address in a cookie; the login page in sessionStorage.
+	let email = $state('');
+	onMount(() => (email = data.email || sessionStorage.getItem('kl_check') || ''));
 	const isLink = $derived(page.url.searchParams.has('link'));
 	let sent = $state(false);
 

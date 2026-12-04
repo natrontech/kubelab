@@ -1,0 +1,32 @@
+# Privacy policy
+
+KubeLab is run by Natron Tech AG, Bern, Switzerland ("we"). This page says which personal data we process, why, and for how long.
+
+## What we collect
+
+- **Account:** name, email address, password hash, and the sign-in provider if you use GitHub or Google.
+- **Learning progress:** exercises started and completed, check results, hints used, XP, badges and certificates.
+- **Lab usage:** when your labs start and stop, and how long they run. We use this to enforce plan limits.
+- **Lab contents:** files and cluster state in your lab. When you stop a lab, we save an archive so you can continue later.
+- **Payments:** handled by Stripe. We store your Stripe customer ID and plan, never your card number.
+- **Support:** emails you send to support.
+- **Analytics:** page views without cookies through Plausible, and product events (for example "check passed") in our own database.
+
+## Why
+
+To run the service you signed up for (contract), to prevent abuse of free labs (legitimate interest), and to send the emails you need to use your account. We do not sell data and we do not show ads.
+
+## How long
+
+- Account and progress: until you delete your account.
+- Saved lab archives: deleted when you delete your account. Retention for inactive accounts: to be set before launch.
+- Lab VMs: rebuilt from a clean image before anyone else uses them.
+- Payment records: as long as Swiss law requires.
+
+## Subprocessors
+
+See [Subprocessors](/legal/subprocessors).
+
+## Your rights
+
+You can see, correct, export and delete your data. Delete your account in Settings, or write to privacy@kubelab.ch.

@@ -25,6 +25,8 @@ export S3_ACCESS_KEY ?= dev
 export S3_SECRET_KEY ?= dev
 export S3_CREATE_BUCKET ?= true
 export KUBELAB_OPS_DIR ?= $(HOME)/code/github.com/natrontech/kubelab-ops
+# Proposed display prices live in kubelab-ops until launch (no prices in this repo).
+export PRICING ?= $(shell cat $(KUBELAB_OPS_DIR)/pricing.json 2>/dev/null)
 
 .PHONY: help
 help: ## Show targets

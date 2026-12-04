@@ -104,11 +104,22 @@ func runOrchestrator(ctx context.Context, sweepOnly bool) error {
 	}
 	maxVMs, _ := strconv.Atoi(env("LAB_MAX_VMS", "10"))
 	boot, _ := time.ParseDuration(env("LAB_BOOT", "1m"))
+	pool := db(ctx)
+	killFile := env("LAB_KILL_FILE", "/tmp/kubelab-paused")
+	// Kill switch: a file on the host, or the 'labs_paused' setting from the admin page.
+	paused := func() bool {
+		if _, err := os.Stat(killFile); err == nil {
+			return true
+		}
+		var v string
+		err := pool.QueryRow(ctx, `SELECT value FROM setting WHERE key = 'labs_paused'`).Scan(&v)
+		return err == nil && v == "true"
+	}
 	o := orchestrator.New(orchestrator.Config{
-		DB: db(ctx), Driver: drv,
+		DB: pool, Driver: drv,
 		GatewayPublic: must("LAB_GATEWAY_PUBLIC"), GatewayAPI: must("LAB_GATEWAY_API"),
 		InternalToken: must("LAB_INTERNAL_TOKEN"), MinPool: minPool, MaxVMs: maxVMs, Boot: boot,
-		Paused: func() bool { _, err := os.Stat(env("LAB_KILL_FILE", "/tmp/kubelab-paused")); return err == nil },
+		Paused: paused,
 	})
 	if sweepOnly {
 		fmt.Println("swept", o.Sweep(ctx))

@@ -25,7 +25,8 @@
 		if (mode === 'link') {
 			await authClient.signIn.magicLink({ email, callbackURL: next });
 			busy = false;
-			return goto(`/check-email?email=${encodeURIComponent(email)}&link=1`);
+			sessionStorage.setItem('kl_check', email);
+			return goto('/check-email?link=1');
 		}
 		const { error: err } = await authClient.signIn.email({ email, password, callbackURL: next });
 		busy = false;
@@ -38,7 +39,8 @@
 
 	async function resend() {
 		await authClient.sendVerificationEmail({ email, callbackURL: '/app' });
-		goto(`/check-email?email=${encodeURIComponent(email)}`);
+		sessionStorage.setItem('kl_check', email);
+		goto('/check-email');
 	}
 </script>
 

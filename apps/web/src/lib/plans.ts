@@ -35,9 +35,10 @@ export const plans: Record<PlanId, Plan> = {
 		allCourses: false,
 		features: [
 			'10 lab hours per month',
-			'All beginner courses',
-			'Automated checks and hints',
-			'Your cluster state is saved'
+			'Linux and Kubernetes basics courses',
+			'Sessions up to 1 hour',
+			'Checks, hints and solutions',
+			'Your lab is saved when you stop'
 		]
 	},
 	pro: {
@@ -53,8 +54,9 @@ export const plans: Record<PlanId, Plan> = {
 		allCourses: true,
 		features: [
 			'60 lab hours per month',
-			'Every course and exam simulator',
-			'Bigger clusters, multi-node',
+			'Every course, advanced included',
+			'Larger lab VMs',
+			'Sessions up to 4 hours',
 			'Completion certificates'
 		],
 		stripe: { monthly: 'pro_monthly', yearly: 'pro_yearly' }
@@ -71,9 +73,9 @@ export const plans: Record<PlanId, Plan> = {
 		certificates: true,
 		allCourses: true,
 		features: [
-			'Everything in Pro',
-			'90 days, no subscription',
-			'Timed exam simulations',
+			'Everything in Pro for 90 days',
+			'No subscription to cancel',
+			'Every course, advanced included',
 			'Completion certificates'
 		],
 		stripe: { once: 'pass_90d' },
@@ -92,7 +94,7 @@ export const plans: Record<PlanId, Plan> = {
 		allCourses: true,
 		features: [
 			'Everything in Pro, per seat',
-			'Team progress dashboard',
+			'Seat management for admins',
 			'Invoices and central billing',
 			'Private workshops on request'
 		],

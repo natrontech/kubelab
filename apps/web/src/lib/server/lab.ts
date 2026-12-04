@@ -1,5 +1,5 @@
 // Web side of the lab plane: plans, environments, terminal tokens, scripts.
-import { and, desc, eq, gt, inArray, isNotNull, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNotNull, lt, or, sql } from 'drizzle-orm';
 import { LAB_GATEWAY_API, LAB_INTERNAL_TOKEN, LAB_TERMINAL_SECRET } from '$app/env/private';
 import { db } from '#lib/server/db/index.ts';
 import {
@@ -102,12 +102,7 @@ export async function queuePosition(requestedAt: Date) {
 	const [r] = await db
 		.select({ n: sql<number>`count(*)::int` })
 		.from(environment)
-		.where(
-			and(
-				eq(environment.state, 'requested'),
-				sql`${environment.requestedAt} < ${requestedAt}`
-			)
-		);
+		.where(and(eq(environment.state, 'requested'), lt(environment.requestedAt, requestedAt)));
 	return r?.n ?? 0;
 }
 
