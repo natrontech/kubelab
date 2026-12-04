@@ -2,6 +2,7 @@ import { error, json } from '@sveltejs/kit';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { FEEDBACK_DIR } from '$app/env/private';
+import { TYPES } from '#lib/server/feedback.ts';
 
 const clean = (s: unknown, n: number) =>
 	String(s ?? '')
@@ -13,6 +14,7 @@ export const POST = async ({ request, locals }) => {
 	const b = await request.json();
 	const note = clean(b.note, 5000).trim();
 	if (!note) error(400, 'Empty note.');
+	const type = TYPES.includes(b.type) ? b.type : 'note';
 	const now = new Date();
 	const slug =
 		note
@@ -23,6 +25,7 @@ export const POST = async ({ request, locals }) => {
 	const name = `${now.toISOString().slice(0, 19).replace(/:/g, '')}-${slug}.md`;
 	const body = `---
 status: new
+type: ${type}
 created: ${now.toISOString()}
 page: ${JSON.stringify(clean(b.url, 500))}
 element: ${JSON.stringify(clean(b.target?.selector, 500))}

@@ -7,6 +7,7 @@
 	let picking = $state(false);
 	let target = $state<{ selector: string; text: string } | null>(null);
 	let note = $state('');
+	let type = $state('bug');
 	let status = $state<'idle' | 'sending' | 'sent' | 'error'>('idle');
 	let hover: HTMLElement | null = null;
 
@@ -61,6 +62,7 @@
 			headers: { 'content-type': 'application/json' },
 			body: JSON.stringify({
 				note,
+				type,
 				url: page.url.pathname + page.url.search,
 				target,
 				viewport: `${innerWidth}x${innerHeight}`
@@ -98,6 +100,20 @@
 					Element: {target.text || target.selector}
 				</p>
 			{/if}
+			<div class="mb-2 flex gap-1" role="radiogroup" aria-label="Kind of feedback">
+				{#each ['bug', 'design', 'copy', 'idea'] as t (t)}
+					<button
+						role="radio"
+						aria-checked={type === t}
+						class="rounded-full border px-2.5 py-0.5 text-xs capitalize {type === t
+							? 'border-accent-600 bg-accent-50 text-accent-700'
+							: 'border-line text-muted hover:text-fg'}"
+						onclick={() => (type = t)}
+					>
+						{t}
+					</button>
+				{/each}
+			</div>
 			<label class="sr-only" for="fb-note">Your feedback</label>
 			<textarea
 				id="fb-note"
@@ -116,6 +132,7 @@
 					{status === 'sent' ? 'Saved' : status === 'sending' ? 'Saving' : 'Send'}
 				</button>
 			</div>
+			<a class="mt-3 block text-xs text-accent-600 hover:underline" href="/feedback">All notes</a>
 			{#if status === 'error'}<p class="mt-2 text-xs text-danger-600">
 					Could not save. Is FEEDBACK_DIR writable?
 				</p>{/if}

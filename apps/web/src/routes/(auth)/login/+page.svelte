@@ -32,7 +32,9 @@
 		unverified = err.status === 403;
 		error = unverified
 			? 'Confirm your email first. We can send the link again.'
-			: 'Email or password is wrong.';
+			: err.status === 429
+				? 'Too many attempts. Wait 10 seconds and try again.'
+				: 'Email or password is wrong.';
 	}
 
 	async function resend() {
@@ -46,7 +48,7 @@
 
 <AuthShell title="Welcome back" subtitle="Sign in to continue where you left off.">
 	<SocialButtons providers={data.providers} {next} />
-	<form class="space-y-4" onsubmit={submit}>
+	<form class="space-y-4" method="POST" onsubmit={submit}>
 		<div>
 			<label class="label" for="email">Email</label>
 			<input

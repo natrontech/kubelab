@@ -19,7 +19,7 @@
 			hour.
 		</p>
 	{:else}
-		<form class="space-y-4" onsubmit={submit}>
+		<form class="space-y-4" method="POST" onsubmit={submit}>
 			<div>
 				<label class="label" for="email">Email</label>
 				<input

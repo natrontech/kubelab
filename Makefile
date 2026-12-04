@@ -91,12 +91,15 @@ content-test: ## Run setup, checks and solutions in real environments (EX=path f
 	pnpm --filter web exec node scripts/content-test.ts $(EX)
 
 .PHONY: e2e
-e2e: ## Playwright golden paths against the local stack
+e2e: up ## Playwright golden paths against the local stack (dev server, Mailpit, demo seed)
+	pnpm --filter web exec node scripts/seed.ts
 	pnpm --filter web exec playwright test
 
 .PHONY: demo
-demo: ## Seed data and start everything with the feedback button on
+demo: up ## Seed data and start everything with the feedback button on
+	@docker image inspect kubelab-env:dev >/dev/null 2>&1 || $(MAKE) env-image
 	pnpm --filter web exec node scripts/seed.ts
+	@echo "Open http://localhost:5173. Accounts: apps/web/scripts/seed.ts. Notes: http://localhost:5173/feedback"
 	FEEDBACK_DIR=$(KUBELAB_OPS_DIR)/feedback $(MAKE) dev
 
 .PHONY: sweep

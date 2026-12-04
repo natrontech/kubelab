@@ -127,4 +127,7 @@ export const badgeLabel = (b: string) =>
 		'first-steps': 'First steps',
 		'ten-exercises': '10 exercises',
 		'fifty-exercises': '50 exercises'
-	})[b] ?? (b.startsWith('course:') ? `Finished ${b.slice(7).replace(/-/g, ' ')}` : b);
+	})[b] ?? (b.startsWith('course:') ? `Finished ${courseName(b.slice(7))}` : b);
+
+// ponytail: course ids are sentence-case titles in kebab case; look titles up if that ever stops holding.
+const courseName = (id: string) => id.charAt(0).toUpperCase() + id.slice(1).replace(/-/g, ' ');

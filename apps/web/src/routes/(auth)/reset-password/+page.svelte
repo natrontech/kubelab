@@ -22,7 +22,7 @@
 			This link is incomplete. <a class="underline" href="/forgot-password">Request a new one.</a>
 		</p>
 	{:else}
-		<form class="space-y-4" onsubmit={submit}>
+		<form class="space-y-4" method="POST" onsubmit={submit}>
 			<div>
 				<label class="label" for="password">New password</label>
 				<input

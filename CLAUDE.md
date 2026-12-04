@@ -41,3 +41,4 @@ Intent, scope and what needs the owner: the private brief in `$KUBELAB_OPS_DIR/b
 - Checks run as root inside the guest and can be faked. Certificates say "completed", never "verified".
 - Previews use a separate domain, never a kubelab.ch subdomain.
 - Library versions move fast. Check current docs before adding or upgrading a dependency.
+- Run checks through make (`make check-fast`, `make check`). `svelte-kit sync` or vitest outside the make env rewrites the generated env config and the dev server then fails with `env_invalid`.

@@ -1,0 +1,96 @@
+// Demo data for `make demo`. Local databases only; safe to run again.
+//
+// Accounts (password for all: DEMO_PASSWORD, default below):
+//   admin@example.test     admin, sees /admin
+//   learner@example.test   Pro, 5-day streak, Linux basics done with a certificate,
+//                          part of Kubernetes basics done
+//   new@example.test       Free, nothing done yet: empty states and first lab
+//   teacher@example.test   runs a live workshop (join code DEMO-2026) that learner joined
+import { randomUUID } from 'node:crypto';
+import { hashPassword } from 'better-auth/crypto';
+import postgres from 'postgres';
+import { loadContent } from '../src/lib/server/content.ts';
+
+const url = process.env.DATABASE_URL ?? 'postgres://kubelab:kubelab@127.0.0.1:55433/kubelab';
+if (!/@(127\.0\.0\.1|localhost)[:/]/.test(url)) {
+	console.error('seed: refusing to run against a non-local database');
+	process.exit(1);
+}
+const password = process.env.DEMO_PASSWORD ?? 'kubelab-demo-pass';
+const sql = postgres(url, { onnotice: () => {} });
+const courses = loadContent(process.env.CONTENT_DIR ?? '../../content');
+const course = (id: string) => {
+	const c = courses.find((c) => c.id === id);
+	if (!c) throw new Error(`course ${id} missing`);
+	return c;
+};
+
+async function account(email: string, name: string, role: string | null = null) {
+	const [u] = await sql<{ id: string }[]>`
+		INSERT INTO "user" (id, name, email, email_verified, role, created_at, updated_at)
+		VALUES (${randomUUID()}, ${name}, ${email}, true, ${role}, now() - interval '20 days', now())
+		ON CONFLICT (email) DO UPDATE SET name = EXCLUDED.name, role = EXCLUDED.role, email_verified = true
+		RETURNING id`;
+	const hash = await hashPassword(password);
+	await sql`DELETE FROM account WHERE user_id = ${u.id} AND provider_id = 'credential'`;
+	await sql`INSERT INTO account (id, account_id, provider_id, user_id, password, created_at, updated_at)
+		VALUES (${randomUUID()}, ${u.id}, 'credential', ${u.id}, ${hash}, now(), now())`;
+	return u.id;
+}
+
+/** Marks exercises done on consecutive days ending today, with XP like a real learner. */
+async function progress(userId: string, ids: string[]) {
+	await sql`DELETE FROM xp_event WHERE user_id = ${userId}`;
+	for (const [i, id] of ids.entries()) {
+		const daysAgo = Math.max(0, 4 - Math.floor((i * 5) / ids.length));
+		const at = new Date(Date.now() - daysAgo * 86_400_000);
+		const xp = 20 + (i % 3) * 10;
+		await sql`INSERT INTO exercise_progress (user_id, exercise_id, checks_passed, checks_total, created_at, completed_at, xp)
+			VALUES (${userId}, ${id}, 2, 2, ${at}, ${at}, ${xp})
+			ON CONFLICT (user_id, exercise_id) DO UPDATE SET completed_at = EXCLUDED.completed_at, xp = EXCLUDED.xp`;
+		await sql`INSERT INTO xp_event (user_id, amount, reason, ref, created_at)
+			VALUES (${userId}, ${xp}, 'exercise', ${id}, ${at})`;
+	}
+}
+
+const admin = await account('admin@example.test', 'Demo Admin', 'admin');
+const learner = await account('learner@example.test', 'Grace Hopper');
+await account('new@example.test', 'Alan Turing');
+const teacher = await account('teacher@example.test', 'Katherine Johnson');
+
+const linux = course('linux-basics').exercises.map((e) => e.id);
+const k8s = course('kubernetes-basics').exercises.map((e) => e.id);
+await progress(learner, [...linux, ...k8s.slice(0, 9)]);
+// One exercise in progress, so the dashboard has something to continue.
+await sql`INSERT INTO exercise_progress (user_id, exercise_id, checks_passed, checks_total, hints_used)
+	VALUES (${learner}, ${k8s[9]}, 1, 2, 1) ON CONFLICT DO NOTHING`;
+for (const b of ['first-steps', 'ten-exercises', 'course:linux-basics'])
+	await sql`INSERT INTO badge (user_id, badge) VALUES (${learner}, ${b}) ON CONFLICT DO NOTHING`;
+await sql`INSERT INTO certificate (user_id, course_id, name)
+	VALUES (${learner}, 'linux-basics', 'Grace Hopper') ON CONFLICT DO NOTHING`;
+await sql`INSERT INTO subscription (id, user_id, stripe_customer_id, plan, status, current_period_end)
+	VALUES ('sub_demo_learner', ${learner}, 'cus_demo_learner', 'pro', 'active', now() + interval '25 days')
+	ON CONFLICT (id) DO UPDATE SET status = 'active', current_period_end = EXCLUDED.current_period_end`;
+
+// Teaching needs an organization the teacher administers.
+const [org] = await sql<{ id: string }[]>`
+	INSERT INTO organization (id, name, slug, created_at) VALUES (${randomUUID()}, 'Demo Corp', 'demo-corp', now())
+	ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name RETURNING id`;
+await sql`DELETE FROM member WHERE organization_id = ${org.id}`;
+await sql`INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES
+	(${randomUUID()}, ${org.id}, ${teacher}, 'owner', now()),
+	(${randomUUID()}, ${org.id}, ${learner}, 'member', now())`;
+
+// A workshop running now, so the teacher console and the learner banner have data.
+const [ws] = await sql<{ id: string }[]>`
+	INSERT INTO workshop (organization_id, owner_id, title, code, course_id, seats, starts_at, ends_at)
+	VALUES (${org.id}, ${teacher}, 'Kubernetes basics, half day', 'DEMO-2026', 'kubernetes-basics', 12,
+		now() - interval '30 minutes', now() + interval '4 hours')
+	ON CONFLICT (code) DO UPDATE SET starts_at = EXCLUDED.starts_at, ends_at = EXCLUDED.ends_at,
+		ended_at = NULL, broadcast = NULL, organization_id = EXCLUDED.organization_id
+	RETURNING id`;
+await sql`INSERT INTO workshop_member (workshop_id, user_id, role) VALUES
+	(${ws.id}, ${teacher}, 'instructor'), (${ws.id}, ${learner}, 'learner') ON CONFLICT DO NOTHING`;
+
+await sql.end();
+console.log(`seeded: admin ${admin.slice(0, 8)}, learner, new, teacher; workshop DEMO-2026`);

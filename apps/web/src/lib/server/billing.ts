@@ -217,16 +217,19 @@ export async function stripeAccount(userId: string, subscriptionId?: string) {
 		subscriptionId ? stripe().subscriptions.retrieve(subscriptionId) : null
 	]);
 	return {
-		invoices: list.data.map((i): Invoice => ({
-			id: i.id ?? '',
-			number: i.number,
-			date: new Date(i.created * 1000),
-			// ponytail: two-decimal currencies only (CHF, EUR, USD).
-			amount: i.total / 100,
-			currency: i.currency.toUpperCase(),
-			status: i.status ?? 'draft',
-			url: i.hosted_invoice_url ?? i.invoice_pdf ?? null
-		})),
+		// Drafts are not final and have no number yet: customers never see them.
+		invoices: list.data
+			.filter((i) => i.status !== 'draft')
+			.map((i): Invoice => ({
+				id: i.id ?? '',
+				number: i.number,
+				date: new Date(i.created * 1000),
+				// ponytail: two-decimal currencies only (CHF, EUR, USD).
+				amount: i.total / 100,
+				currency: i.currency.toUpperCase(),
+				status: i.status ?? 'draft',
+				url: i.hosted_invoice_url ?? i.invoice_pdf ?? null
+			})),
 		canceling: !!(sub && (sub.cancel_at_period_end || sub.cancel_at))
 	};
 }
