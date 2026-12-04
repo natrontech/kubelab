@@ -123,7 +123,8 @@ func (s *Server) ipOK(r *http.Request, v vmRow) bool {
 	return addrIn(s.clientIP(r), v.ip)
 }
 
-// addrIn reports whether addr equals ip or lies in the prefix ip.
+// addrIn reports whether addr equals ip or lies in ip, an IPv6 /64. Any other
+// prefix never matches, so a bad value cannot widen the binding.
 func addrIn(addr, ip string) bool {
 	a, err := netip.ParseAddr(addr)
 	if err != nil {
@@ -131,7 +132,7 @@ func addrIn(addr, ip string) bool {
 	}
 	a = a.Unmap()
 	if p, err := netip.ParsePrefix(ip); err == nil {
-		return p.Contains(a)
+		return p.Addr().Is6() && !p.Addr().Is4In6() && p.Bits() == 64 && p.Contains(a)
 	}
 	want, err := netip.ParseAddr(ip)
 	return err == nil && want.Unmap() == a

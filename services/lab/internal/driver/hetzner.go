@@ -80,13 +80,15 @@ func (h *hetzner) Create(ctx context.Context, size string, b Boot) (string, stri
 	return strconv.FormatInt(res.Server.ID, 10), network, nil
 }
 
-// Rebuild keeps the server, its IP, its user-data and its paid hour.
-func (h *hetzner) Rebuild(ctx context.Context, id string) (string, error) {
+// Rebuild keeps the server, its IP and its paid hour. The user-data, and with
+// it the boot key, is new.
+func (h *hetzner) Rebuild(ctx context.Context, id string, b Boot) (string, error) {
 	n, err := strconv.ParseInt(id, 10, 64)
 	if err != nil {
 		return "", err
 	}
-	_, _, err = h.c.Server.RebuildWithResult(ctx, &hcloud.Server{ID: n}, hcloud.ServerRebuildOpts{Image: h.image})
+	userData := cloudInit(b)
+	_, _, err = h.c.Server.RebuildWithResult(ctx, &hcloud.Server{ID: n}, hcloud.ServerRebuildOpts{Image: h.image, UserData: &userData})
 	return id, err
 }
 

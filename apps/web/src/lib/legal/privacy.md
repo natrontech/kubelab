@@ -7,6 +7,7 @@ KubeLab is run by Natron Tech AG, Bern, Switzerland ("we"). This page says which
 - **Account:** name, email address, password hash, and the sign-in provider if you use GitHub or Google.
 - **Learning progress:** exercises started and completed, check results, hints used, XP, badges and certificates.
 - **Lab usage:** when your labs start and stop, and how long they run. We use this to enforce plan limits.
+- **Lab assignment log:** which lab VM and which IP address you used, from when to when. We need it to answer abuse reports about traffic from our lab VMs.
 - **Lab contents:** files and cluster state in your lab. When you stop a lab, we save an archive so you can continue later.
 - **Payments:** handled by Stripe. We store your Stripe customer ID and plan, never your card number.
 - **Support:** emails you send to support.
@@ -21,6 +22,7 @@ To run the service you signed up for (contract), to prevent abuse of free labs (
 - Account and progress: until you delete your account.
 - Saved lab archives: deleted when you delete your account. Retention for inactive accounts: to be set before launch.
 - Lab VMs: rebuilt from a clean image before anyone else uses them.
+- Lab assignment log: 90 days, also after you delete your account.
 - Payment records: as long as Swiss law requires.
 
 ## Subprocessors

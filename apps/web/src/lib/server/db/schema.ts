@@ -79,6 +79,29 @@ export const vm = pgTable(
 	(t) => [index('vm_state_size').on(t.state, t.size), index('vm_provider_id').on(t.providerId)]
 );
 
+// Who used which VM and address when, for abuse reports (ADR 0004). The
+// orchestrator opens a row when an environment becomes ready and closes it on
+// release. No foreign keys: rows outlive deleted accounts and VMs for 90 days.
+export const vmAssignment = pgTable(
+	'vm_assignment',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		userId: text('user_id').notNull(),
+		environmentId: uuid('environment_id').notNull(),
+		vmId: uuid('vm_id').notNull(),
+		// The VM's address or IPv6 /64, as in vm.ip.
+		ip: text('ip'),
+		startedAt: ts('started_at').notNull().defaultNow(),
+		endedAt: ts('ended_at')
+	},
+	(t) => [
+		index('vm_assignment_started').on(t.startedAt),
+		index('vm_assignment_open')
+			.on(t.environmentId)
+			.where(sql`${t.endedAt} IS NULL`)
+	]
+);
+
 // Workshops reserve warm VMs ahead of their start.
 export const poolReservation = pgTable('pool_reservation', {
 	id: uuid('id').primaryKey().defaultRandom(),

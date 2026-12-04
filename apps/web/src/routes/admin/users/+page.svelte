@@ -161,7 +161,7 @@
 											action="?/ban"
 											use:enhance={act(
 												u.id,
-												`Suspend ${u.email}? They are signed out and cannot sign in until you unsuspend them.`
+												`Suspend ${u.email}? They are signed out, their lab stops, and they cannot sign in until you unsuspend them.`
 											)}
 										>
 											<input type="hidden" name="id" value={u.id} />

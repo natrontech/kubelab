@@ -28,9 +28,11 @@ type Driver interface {
 	Name() string
 	// Create starts a VM and returns its provider id and public IP ("" if none).
 	Create(ctx context.Context, size string, b Boot) (id, ip string, err error)
-	// Rebuild wipes the VM back to the image and boots it again. It keeps the
-	// paid hour on Hetzner. Returns the (possibly new) provider id.
-	Rebuild(ctx context.Context, id string) (string, error)
+	// Rebuild wipes the VM back to the image and boots it again with a fresh
+	// boot key, so a process the last learner left behind cannot claim the
+	// rebuilt VM. It keeps the paid hour on Hetzner. Returns the (possibly new)
+	// provider id.
+	Rebuild(ctx context.Context, id string, b Boot) (string, error)
 	Delete(ctx context.Context, id string) error
 	// List returns every server this installation manages.
 	List(ctx context.Context) ([]Server, error)

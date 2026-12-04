@@ -4,7 +4,7 @@ import { asc, ilike, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { user } from '#lib/server/db/schema.ts';
 import { auth } from '#lib/server/auth.ts';
-import { planFor } from '#lib/server/lab.ts';
+import { planFor, stopEnv } from '#lib/server/lab.ts';
 import { requireAdmin } from '#lib/server/admin.ts';
 import { track } from '#lib/server/events.ts';
 
@@ -81,8 +81,10 @@ export const actions = {
 			})
 		);
 		if (failed) return failed;
+		// The lab stops too; its archive stays as evidence (ADR 0004).
+		await stopEnv(id);
 		await track('admin_ban', u.id);
-		return { done: 'Account suspended. Its sessions are signed out.' };
+		return { done: 'Account suspended. Its sessions are signed out and its lab stops.' };
 	},
 
 	unban: async ({ locals, request }) => {

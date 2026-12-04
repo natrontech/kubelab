@@ -15,7 +15,7 @@ import (
 
 // Runs the driver against a fake Hetzner API until a real test project exists.
 func TestHetzner(t *testing.T) {
-	var created map[string]any
+	var created, rebuilt map[string]any
 	var selector string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -25,6 +25,10 @@ func TestHetzner(t *testing.T) {
 			json.Unmarshal(body, &created)
 			io.WriteString(w, `{"server":{"id":42,"name":"kl-vm1","public_net":{"ipv4":null,"ipv6":{"ip":"2001:db8:1:2::/64"}}},
 				"action":{"id":1,"status":"running"},"next_actions":[]}`)
+		case r.Method == http.MethodPost && r.URL.Path == "/servers/42/actions/rebuild":
+			body, _ := io.ReadAll(r.Body)
+			json.Unmarshal(body, &rebuilt)
+			io.WriteString(w, `{"action":{"id":3,"status":"running"},"root_password":null}`)
 		case r.Method == http.MethodDelete && r.URL.Path == "/servers/42":
 			io.WriteString(w, `{"action":{"id":2,"status":"running"}}`)
 		case r.Method == http.MethodDelete:
@@ -70,6 +74,13 @@ func TestHetzner(t *testing.T) {
 	}
 	if ud, _ := created["user_data"].(string); !strings.Contains(ud, "KUBELAB_BOOT_KEY=boot-key") || strings.Contains(ud, "token") {
 		t.Errorf("user_data = %q", ud)
+	}
+
+	if _, err := h.Rebuild(ctx, "42", Boot{VMID: "vm1", GatewayURL: "https://gw.example", BootKey: "fresh-key"}); err != nil {
+		t.Fatalf("Rebuild: %v", err)
+	}
+	if ud, _ := rebuilt["user_data"].(string); !strings.Contains(ud, "KUBELAB_BOOT_KEY=fresh-key") || fmt.Sprint(rebuilt["image"]) != "100" {
+		t.Errorf("rebuild body = %v", rebuilt)
 	}
 
 	if _, _, err := h.Create(ctx, "huge", Boot{}); err == nil {

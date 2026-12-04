@@ -2,7 +2,6 @@ package driver
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"os/exec"
 	"strings"
@@ -33,9 +32,12 @@ func (d *docker) Create(ctx context.Context, size string, b Boot) (string, strin
 	if !ok {
 		return "", "", fmt.Errorf("unknown size %q", size)
 	}
-	env := []string{"KUBELAB_GATEWAY=" + b.GatewayURL, "KUBELAB_VM=" + b.VMID, "KUBELAB_BOOT_KEY=" + b.BootKey}
-	id, err := d.run(ctx, "kubelab-vm-"+b.VMID, res, env)
+	id, err := d.run(ctx, "kubelab-vm-"+b.VMID, res, bootEnv(b))
 	return id, "", err
+}
+
+func bootEnv(b Boot) []string {
+	return []string{"KUBELAB_GATEWAY=" + b.GatewayURL, "KUBELAB_VM=" + b.VMID, "KUBELAB_BOOT_KEY=" + b.BootKey}
 }
 
 func (d *docker) run(ctx context.Context, name string, res [2]string, env []string) (string, error) {
@@ -53,26 +55,19 @@ func (d *docker) run(ctx context.Context, name string, res [2]string, env []stri
 	return strings.TrimSpace(out), err
 }
 
-func (d *docker) Rebuild(ctx context.Context, id string) (string, error) {
-	out, err := cmd(ctx, "inspect", "--format", "{{json .Config.Env}}|{{.Name}}|{{index .Config.Labels \"kubelab/cpus\"}}|{{index .Config.Labels \"kubelab/memory\"}}", id)
+func (d *docker) Rebuild(ctx context.Context, id string, b Boot) (string, error) {
+	out, err := cmd(ctx, "inspect", "--format", "{{.Name}}|{{index .Config.Labels \"kubelab/cpus\"}}|{{index .Config.Labels \"kubelab/memory\"}}", id)
 	if err != nil {
 		return "", err
 	}
 	f := strings.Split(strings.TrimSpace(out), "|")
-	var env []string
-	if err := json.Unmarshal([]byte(f[0]), &env); err != nil {
-		return "", err
-	}
-	var keep []string
-	for _, e := range env {
-		if strings.HasPrefix(e, "KUBELAB_") {
-			keep = append(keep, e)
-		}
+	if len(f) != 3 {
+		return "", fmt.Errorf("docker inspect %s: unexpected output %q", id, out)
 	}
 	if err := d.Delete(ctx, id); err != nil {
 		return "", err
 	}
-	return d.run(ctx, strings.TrimPrefix(f[1], "/"), [2]string{f[2], f[3]}, keep)
+	return d.run(ctx, strings.TrimPrefix(f[0], "/"), [2]string{f[1], f[2]}, bootEnv(b))
 }
 
 func (d *docker) Delete(ctx context.Context, id string) error {

@@ -268,6 +268,11 @@ func (o *O) activate(ctx context.Context) error {
 			}
 			o.cfg.DB.Exec(ctx, `UPDATE environment SET state = 'ready', ready_at = now(), last_activity_at = now(), updated_at = now()
 				WHERE id::text = $1 AND state = 'provisioning'`, e.env)
+			// The learner gets the terminal from here on: log who holds which address.
+			o.cfg.DB.Exec(ctx, `INSERT INTO vm_assignment (user_id, environment_id, vm_id, ip)
+				SELECT e.user_id, e.id, v.id, v.ip FROM environment e JOIN vm v ON v.id = e.vm_id
+				WHERE e.id::text = $1 AND e.state = 'ready'
+				  AND NOT EXISTS (SELECT 1 FROM vm_assignment a WHERE a.environment_id = e.id AND a.ended_at IS NULL)`, e.env)
 			slog.Info("environment ready", "env", e.env, "vm", e.vm)
 		})
 	}
@@ -296,6 +301,7 @@ func (o *O) release(ctx context.Context) error {
 				}
 			}
 			o.cfg.DB.Exec(ctx, `UPDATE environment SET state = 'stopped', stopped_at = now(), updated_at = now() WHERE id::text = $1`, e.env)
+			o.cfg.DB.Exec(ctx, `UPDATE vm_assignment SET ended_at = now() WHERE environment_id::text = $1 AND ended_at IS NULL`, e.env)
 			slog.Info("environment stopped", "env", e.env)
 		})
 	}
@@ -313,12 +319,14 @@ func (o *O) recycle(ctx context.Context, e envVM) error {
 		return err
 	}
 	if sched.OnRelease(e.paid, time.Now(), avail < target) == sched.Rebuild && !o.cfg.Paused() {
-		// Clear the key first: the old agent must not serve the next learner.
-		if _, err := o.cfg.DB.Exec(ctx, `UPDATE vm SET state = 'booting', agent_key_hash = NULL, generation = generation + 1,
-			ready_at = NULL, updated_at = now() WHERE id::text = $1`, e.vm); err != nil {
+		// Swap both keys first: neither the old agent nor a process the last
+		// learner left behind with the old boot key may serve the next learner.
+		key := token.Random(32)
+		if _, err := o.cfg.DB.Exec(ctx, `UPDATE vm SET state = 'booting', agent_key_hash = NULL, boot_key_hash = $2,
+			generation = generation + 1, ready_at = NULL, updated_at = now() WHERE id::text = $1`, e.vm, token.Hash(key)); err != nil {
 			return err
 		}
-		pid, err := o.cfg.Driver.Rebuild(ctx, e.providerID)
+		pid, err := o.cfg.Driver.Rebuild(ctx, e.providerID, driver.Boot{VMID: e.vm, GatewayURL: o.cfg.GatewayPublic, BootKey: key})
 		if err != nil {
 			return o.deleteVM(ctx, e.vm, e.providerID)
 		}
@@ -432,6 +440,12 @@ func (o *O) reap(ctx context.Context) error {
 // Sweep deletes provider servers without a live VM row. They cost money and
 // nobody would ever notice them otherwise.
 func (o *O) Sweep(ctx context.Context) int {
+	// Assignments: close rows a crash left open, keep 90 days (ADR 0004).
+	o.cfg.DB.Exec(ctx, `UPDATE vm_assignment a SET ended_at = coalesce(e.stopped_at, now()) FROM environment e
+		WHERE a.environment_id = e.id AND a.ended_at IS NULL AND e.state IN ('stopped', 'failed')`)
+	o.cfg.DB.Exec(ctx, `UPDATE vm_assignment a SET ended_at = now() WHERE a.ended_at IS NULL
+		AND NOT EXISTS (SELECT 1 FROM environment e WHERE e.id = a.environment_id)`)
+	o.cfg.DB.Exec(ctx, `DELETE FROM vm_assignment WHERE coalesce(ended_at, started_at) < now() - interval '90 days'`)
 	servers, err := o.cfg.Driver.List(ctx)
 	if err != nil {
 		slog.Error("sweep list failed", "err", err)
