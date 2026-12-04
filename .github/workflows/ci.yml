@@ -152,6 +152,7 @@ jobs:
     env:
       LAB_DRIVER: docker
       LAB_GATEWAY_PUBLIC: http://host.docker.internal:8081
+      LAB_GATEWAY_API: http://127.0.0.1:8081
       LAB_MIN_POOL: small=0
       LAB_MAX_VMS: '2'
       S3_ENDPOINT: http://127.0.0.1:59000
