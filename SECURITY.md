@@ -2,7 +2,7 @@
 
 Report vulnerabilities privately: open the repository's **Security** tab and choose **Report a vulnerability**. Do not open a public issue.
 
-We confirm receipt within two working days and keep you updated until the fix ships.
+We keep you updated until the fix ships and credit you in the release notes if you want.
 
 ## Scope
 
