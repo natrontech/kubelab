@@ -26,11 +26,6 @@
 	--color-muted: #66655e; /* meta, captions (5.6:1 on white, 5.2:1 on canvas) */
 	--color-faint: #a3a29a; /* icons and pending dots only, never text */
 
-	/* Sky: kept as an alias so old pages compile; maps to paper tints */
-	--color-sky-50: #f6f6f3;
-	--color-sky-100: #efefea;
-	--color-sky-200: #e4e3dd;
-
 	/* Signal: the one brand color. Green means "it works". */
 	--color-accent-50: #ebf7ef;
 	--color-accent-100: #d3eedc;
@@ -195,6 +190,13 @@
 	initial-value: 0;
 }
 
+/* Page transitions: SvelteKit onNavigate calls document.startViewTransition. */
+::view-transition-old(root),
+::view-transition-new(root) {
+	animation-duration: var(--duration-base);
+	animation-timing-function: var(--ease-out);
+}
+
 @layer base {
 	html {
 		background: var(--color-canvas);
@@ -331,9 +333,6 @@
 		--xp: 0;
 	}
 }
-@utility sky {
-	background-color: var(--color-canvas);
-}
 /* Dotted grid: the KubeLab surface texture for heroes and dark panels */
 @utility grid-dots {
 	background-image: radial-gradient(
@@ -342,4 +341,7 @@
 		transparent 0
 	);
 	background-size: 20px 20px;
+}
+@utility btn-danger {
+	@apply btn bg-danger-600 text-white hover:bg-danger-700;
 }

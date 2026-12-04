@@ -32,7 +32,7 @@
 				<Award class="size-3.5" /> Done
 			</span>{/if}
 	</div>
-	<h3 class="mt-3 font-semibold tracking-tight">{c.title}</h3>
+	<h3 class="mt-3 font-semibold">{c.title}</h3>
 	<p class="mt-1 line-clamp-2 text-sm text-muted">{c.summary}</p>
 	<div class="mt-auto pt-5">
 		<div class="flex justify-between font-mono text-xs text-muted tabular-nums">

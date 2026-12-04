@@ -15,7 +15,7 @@
 
 <svelte:head><title>Fleet · Admin · KubeLab</title></svelte:head>
 
-<h1 class="text-2xl font-semibold tracking-tight">Fleet</h1>
+<h1 class="text-2xl font-semibold">Fleet</h1>
 <p class="mt-1 text-sm text-muted tabular-nums">
 	{live} of {data.cap} lab machines in use or warm.
 	{#if data.kill.paused}<span class="font-medium text-danger-700">New labs are paused.</span>{/if}

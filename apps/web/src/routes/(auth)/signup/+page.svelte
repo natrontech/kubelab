@@ -13,7 +13,7 @@
 
 <svelte:head><title>Create your account · KubeLab</title></svelte:head>
 
-<AuthShell title="Start learning for free" subtitle="10 lab hours every month. No credit card.">
+<AuthShell title="Create your account" subtitle="10 lab hours a month free. No credit card.">
 	<SocialButtons providers={data.providers} next="/app" />
 	<form
 		method="POST"
@@ -61,7 +61,7 @@
 				required
 				aria-describedby="pw-help"
 			/>
-			<p id="pw-help" class="mt-1.5 text-xs text-muted">At least 10 characters.</p>
+			<p id="pw-help" class="mt-1.5 text-xs text-muted">10 characters or more.</p>
 		</div>
 		<label class="flex items-start gap-2.5 text-sm text-muted">
 			<input
@@ -89,7 +89,7 @@
 				{form.error}
 			</p>{/if}
 		<button class="btn-primary w-full" disabled={busy}>
-			{busy ? 'Creating your account' : 'Create free account'}
+			{busy ? 'Creating your account' : 'Create account'}
 		</button>
 	</form>
 	<p class="mt-6 text-center text-sm text-muted">

@@ -23,26 +23,16 @@
 <div class="mt-4 grid gap-8 lg:grid-cols-[1fr_300px]">
 	<div>
 		<div class="flex items-center gap-2 text-xs">
-			<span
-				class="rounded-full bg-surface px-2 py-0.5 font-medium text-muted capitalize ring-1 ring-line"
-			>
-				{c.level}
-			</span>
-			{#if c.track}<span
-					class="rounded-full bg-accent-50 px-2 py-0.5 font-medium text-accent-600 uppercase"
-				>
-					{c.track} prep
-				</span>{/if}
+			<span class="badge capitalize">{c.level}</span>
+			{#if c.track}<span class="badge text-accent-700">{c.track.toUpperCase()} track</span>{/if}
 		</div>
-		<h1 class="mt-3 text-2xl font-semibold tracking-tight">{c.title}</h1>
+		<h1 class="mt-3 text-2xl font-semibold">{c.title}</h1>
 		<p class="mt-2 max-w-2xl text-muted">{c.summary}</p>
 
 		{#each data.modules as m, mi (m.id)}
 			<section class="mt-8">
-				<h2 class="text-sm font-semibold">
-					<span class="text-muted">Module {mi + 1} ·</span>
-					{m.title}
-				</h2>
+				<p class="eyebrow">Module {String(mi + 1).padStart(2, '0')}</p>
+				<h2 class="mt-1 text-sm font-semibold">{m.title}</h2>
 				<ol class="mt-3 divide-y divide-line card">
 					{#each m.exercises as e (e.id)}
 						<li>
@@ -73,7 +63,7 @@
 		<div class="card p-5">
 			<p class="text-sm font-medium">{pct}% complete</p>
 			<div class="mt-2 h-1.5 rounded-full bg-subtle">
-				<div class="h-full rounded-full bg-accent-600" style="width: {pct}%"></div>
+				<div class="h-full rounded-full bg-accent-500" style="width: {pct}%"></div>
 			</div>
 			<p class="mt-2 text-xs text-muted">
 				{c.completed} of {c.total} exercises · {c.modules} modules · {duration(c.minutes)}

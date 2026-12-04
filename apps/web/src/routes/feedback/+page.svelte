@@ -18,7 +18,7 @@
 <svelte:head><title>Feedback · KubeLab demo</title></svelte:head>
 
 <main class="mx-auto max-w-3xl px-4 py-10">
-	<p class="text-xs font-medium tracking-wide text-muted uppercase">Demo</p>
+	<p class="eyebrow">Demo</p>
 	<h1 class="mt-1 text-2xl font-semibold">Feedback notes</h1>
 	<p class="mt-2 text-sm text-muted">
 		Every note from the Feedback button. Claude marks a note done and links the change.

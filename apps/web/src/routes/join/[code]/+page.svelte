@@ -30,7 +30,7 @@
 
 <div class="card p-6">
 	{#if !w}
-		<h1 class="text-2xl font-semibold tracking-tight">Join a workshop</h1>
+		<h1 class="text-2xl font-semibold">Join a workshop</h1>
 		<p
 			class="mt-4 mb-6 flex gap-2 rounded-md border border-danger-200 bg-danger-50 p-3 text-sm text-danger-700"
 			role="alert"
@@ -41,7 +41,7 @@
 		<CodeForm code={data.code} />
 	{:else}
 		<p class="font-mono text-sm tracking-wider text-muted">{data.code}</p>
-		<h1 class="mt-1 text-2xl font-semibold tracking-tight break-words">{w.title}</h1>
+		<h1 class="mt-1 text-2xl font-semibold break-words">{w.title}</h1>
 		<dl class="mt-4 space-y-2 text-sm text-fg-2">
 			{#if w.trainer}
 				<div class="flex items-center gap-2">

@@ -31,7 +31,7 @@
 
 <svelte:head><title>Users · Admin · KubeLab</title></svelte:head>
 
-<h1 class="text-2xl font-semibold tracking-tight">Users</h1>
+<h1 class="text-2xl font-semibold">Users</h1>
 
 <dl class="mt-6 grid grid-cols-2 gap-4 md:grid-cols-4">
 	{#each counts as c (c.label)}

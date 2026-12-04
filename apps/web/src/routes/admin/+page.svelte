@@ -54,7 +54,7 @@
 <svelte:head><title>Overview · Admin · KubeLab</title></svelte:head>
 
 <div class="flex flex-wrap items-center justify-between gap-4">
-	<h1 class="text-2xl font-semibold tracking-tight">Overview</h1>
+	<h1 class="text-2xl font-semibold">Overview</h1>
 	<nav aria-label="Time range" class="inline-flex rounded-md bg-subtle p-1">
 		{#each ranges as [id, label] (id)}
 			<a
@@ -245,12 +245,7 @@
 					the end of their paid hour.
 				</p>
 			</div>
-			<button
-				class="btn bg-danger-600 text-white hover:bg-danger-700"
-				onclick={() => killDlg?.showModal()}
-			>
-				Stop all new labs
-			</button>
+			<button class="btn-danger" onclick={() => killDlg?.showModal()}> Stop all new labs </button>
 		</div>
 	{/if}
 </section>
@@ -277,7 +272,7 @@
 		<div class="mt-6 flex justify-end gap-2">
 			<button type="button" class="btn-secondary" onclick={() => killDlg?.close()}>Cancel</button>
 			<button
-				class="btn bg-danger-600 text-white hover:bg-danger-700"
+				class="btn-danger"
 				disabled={busy || confirmText.trim().toLowerCase() !== 'stop labs'}
 				aria-busy={busy}
 			>

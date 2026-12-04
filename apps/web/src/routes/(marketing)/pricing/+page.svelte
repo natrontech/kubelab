@@ -20,7 +20,8 @@
 		});
 		const j = await r.json().catch(() => ({}));
 		if (r.ok && j.url) location.href = j.url;
-		else error = 'Checkout did not open. Try again or write to support@kubelab.ch.';
+		else
+			error = 'Checkout did not open. Try again. If it fails twice, write to support@kubelab.ch.';
 	}
 
 	async function buyTeam() {
@@ -46,7 +47,7 @@
 			[
 				['Lab hours per month', (p) => `${p.hoursPerMonth} h`],
 				['Session length', (p) => `up to ${p.sessionMinutes / 60} h`],
-				['Stops after idle', (p) => `${p.idleMinutes} min`],
+				['Idle stop after', (p) => `${p.idleMinutes} min`],
 				['Lab sizes', (p) => p.sizes.join(', ')],
 				['Saved lab state', (p) => p.persist]
 			]
@@ -56,7 +57,7 @@
 			[
 				['Linux and Kubernetes basics', () => true],
 				['Advanced course', (p) => p.allCourses],
-				['Checks, hints and solutions', () => true]
+				['Checks, hints, solutions', () => true]
 			]
 		],
 		[
@@ -86,10 +87,19 @@
 	/>
 </svelte:head>
 
-<section class="-mt-topbar sky pt-topbar">
-	<div class="mx-auto max-w-page px-4 pt-16 pb-12 text-center md:px-8 md:pt-24">
-		<h1 class="text-4xl font-semibold md:text-5xl">Pricing</h1>
-		<p class="mt-4 text-lg text-fg-2">Start free. Pay when you need more lab time.</p>
+<section class="relative -mt-topbar overflow-hidden pt-topbar">
+	<div
+		class="absolute inset-0 grid-dots [mask-image:radial-gradient(50rem_24rem_at_50%_0%,black,transparent_75%)] text-fg"
+		aria-hidden="true"
+	></div>
+	<div class="relative mx-auto max-w-page px-4 pt-16 pb-12 text-center md:px-8 md:pt-24">
+		<p class="eyebrow">Pricing</p>
+		<h1 class="mt-3 text-4xl font-semibold text-balance md:text-5xl">
+			Pay for lab hours, not for content
+		</h1>
+		<p class="mt-4 text-lg text-fg-2">
+			Every exercise is free. Plans add lab time and certificates.
+		</p>
 	</div>
 </section>
 
@@ -137,7 +147,7 @@
 	{#if error}<p class="mt-4 text-center text-sm text-danger-600" role="alert">{error}</p>{/if}
 </section>
 
-<section class="mx-auto max-w-page px-4 py-20 md:px-8">
+<section class="mx-auto max-w-page px-4 py-16 md:px-8 md:py-24">
 	<h2 class="text-2xl font-semibold">Compare plans</h2>
 	<div class="mt-6 overflow-x-auto rounded-lg border border-line bg-surface">
 		<table class="w-full min-w-[40rem] text-sm">

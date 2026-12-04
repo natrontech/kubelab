@@ -82,7 +82,7 @@
 	);
 	const hoursLeft = $derived(
 		env.minutesLeft >= 60
-			? `${Math.round(env.minutesLeft / 6) / 10} h left`
+			? `${Math.floor(env.minutesLeft / 60)} h ${env.minutesLeft % 60} min left`
 			: `${env.minutesLeft} min left`
 	);
 	const passing = $derived(
@@ -383,7 +383,7 @@
 					<div class="mb-6 animate-fade-up rounded-lg border border-success-200 bg-success-50 p-4">
 						<div class="flex items-center gap-2">
 							<CircleCheck class="size-5 text-success-600" />
-							<p class="font-semibold">Exercise complete</p>
+							<p class="font-semibold">All checks pass</p>
 							{#if award?.xp}<span
 									class="ml-auto animate-pop font-semibold text-success-600 tabular-nums"
 								>
@@ -592,7 +592,7 @@
 							class="absolute inset-x-0 top-0 border-b border-term-line bg-term-chrome/95 px-4 py-2.5 text-sm text-term-muted"
 							role="status"
 						>
-							Connection lost. Reconnecting.
+							Terminal disconnected. Reconnecting. Your lab keeps running.
 						</div>
 					{/if}
 				{:else}
@@ -603,7 +603,7 @@
 								<p class="mt-2 text-sm">We sent you a link. Your lab starts right after.</p>
 							{:else if starting}
 								<p class="text-lg font-semibold text-term-fg">
-									Starting your lab <span class="font-normal text-term-muted tabular-nums">
+									Booting your lab <span class="font-normal text-term-muted tabular-nums">
 										{elapsed} s
 									</span>
 								</p>
@@ -624,7 +624,7 @@
 									{/each}
 								</ol>
 								{#if env.status?.env?.queue}<p class="mt-5 text-sm">
-										All lab machines are busy. Keep this page open; your lab starts by itself.
+										Every lab VM is busy. Keep this tab open and the lab starts on its own.
 									</p>{/if}
 							{:else if env.state === 'stopping'}
 								<p class="text-lg font-semibold text-term-fg">Saving your lab</p>
@@ -668,7 +668,9 @@
 					? 'text-term-accent'
 					: 'text-term-muted'}"
 			>
-				{tabMoves ? 'Tab moves focus · Ctrl Shift M to turn off' : 'Ctrl Shift M: Tab moves focus'}
+				{tabMoves
+					? 'Tab moves focus · Ctrl Shift M to turn off'
+					: 'Ctrl Shift M lets Tab leave the terminal'}
 			</p>
 		</section>
 	</div>

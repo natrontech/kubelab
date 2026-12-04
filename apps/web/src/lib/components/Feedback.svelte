@@ -35,7 +35,7 @@
 		const move = (ev: MouseEvent) => {
 			hover?.style.removeProperty('outline');
 			hover = ev.target as HTMLElement;
-			hover.style.outline = '2px solid #2557d6';
+			hover.style.outline = '2px solid #12733f';
 		};
 		const click = (ev: MouseEvent) => {
 			ev.preventDefault();
@@ -105,7 +105,7 @@
 					<button
 						role="radio"
 						aria-checked={type === t}
-						class="rounded-full border px-2.5 py-0.5 text-xs capitalize {type === t
+						class="h-6 rounded-sm border px-2 font-mono text-2xs capitalize {type === t
 							? 'border-accent-600 bg-accent-50 text-accent-700'
 							: 'border-line text-muted hover:text-fg'}"
 						onclick={() => (type = t)}
@@ -138,7 +138,7 @@
 				</p>{/if}
 		</div>
 	{/if}
-	<button class="btn-primary rounded-full shadow-lg" onclick={() => (open = !open)}>
+	<button class="btn-primary shadow-md" onclick={() => (open = !open)}>
 		<MessageSquarePlus class="size-4" /> Feedback
 	</button>
 </div>

@@ -14,7 +14,7 @@
 
 <svelte:head><title>Workshops · Admin · KubeLab</title></svelte:head>
 
-<h1 class="text-2xl font-semibold tracking-tight">Workshops</h1>
+<h1 class="text-2xl font-semibold">Workshops</h1>
 <p class="mt-1 text-sm text-muted">The latest 200. Open one to see its console.</p>
 
 {#if data.workshops.length}
