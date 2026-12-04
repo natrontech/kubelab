@@ -1,0 +1,60 @@
+#!/bin/sh
+# Runs resolver, proxy and mirror in Docker the way the platform pod does
+# (one network namespace) and checks the allowlist from a client container.
+# Needs Docker and internet access. IPv4 here; production answers AAAA.
+set -eu
+here=$(cd "$(dirname "$0")" && pwd)
+net=kubelab-egress-test
+addr=172.31.53.2
+mirror=mirror.kubelab.test
+work=$(mktemp -d)
+COREDNS=coredns/coredns:1.15.0
+NGINX=nginx:1.30-alpine
+ZOT=ghcr.io/project-zot/zot:v2.1.23
+
+cleanup() {
+	docker rm -f egress-dns egress-proxy egress-mirror >/dev/null 2>&1 || true
+	docker network rm $net >/dev/null 2>&1 || true
+	rm -rf "$work"
+}
+trap cleanup EXIT
+cleanup
+mkdir -p "$work/conf" "$work/tls"
+
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 1 \
+	-subj "/CN=$mirror" -addext "subjectAltName=DNS:$mirror" \
+	-keyout "$work/tls/tls.key" -out "$work/tls/tls.crt" 2>/dev/null
+chmod 644 "$work/tls/tls.key"
+EGRESS_ADDR=$addr MIRROR_HOST=$mirror ZOT_TLS_DIR=/tls sh "$here/render.sh" "$here/allowlist.txt" "$work/conf"
+# The configs reference their own directory: mount it at the same path.
+docker network create --subnet 172.31.53.0/24 $net >/dev/null
+docker run -d --name egress-dns --network $net --ip $addr -v "$work/conf:$work/conf:ro" \
+	$COREDNS -conf "$work/conf/Corefile" >/dev/null
+docker run -d --name egress-proxy --network container:egress-dns -v "$work/conf:$work/conf:ro" \
+	$NGINX nginx -c "$work/conf/nginx.conf" -g 'daemon off;' >/dev/null
+docker run -d --name egress-mirror --network container:egress-dns -v "$work/conf:$work/conf:ro" -v "$work/tls:/tls:ro" \
+	$ZOT serve "$work/conf/zot.json" >/dev/null
+printf 'FROM alpine:3.22\nRUN apk add --no-cache curl bind-tools\n' | docker build -q -t kubelab-egress-client - >/dev/null
+sleep 2
+
+fail=0
+check() { # name, expected substring, command...
+	name=$1 want=$2
+	shift 2
+	got=$(docker run --rm --network $net --dns $addr -v "$work/tls:/tls:ro" kubelab-egress-client sh -c "$*" 2>&1 || true)
+	case $got in
+	*"$want"*) echo "ok   $name" ;;
+	*) echo "FAIL $name: want '$want', got: $(printf '%s' "$got" | tail -3)"; fail=1 ;;
+	esac
+}
+check "allowlisted name resolves to the egress address" "$addr" "dig +short github.com @$addr"
+check "AAAA-only in production, A here: no other records" "NOERROR" "dig MX github.com @$addr | grep status"
+check "unknown name is NXDOMAIN" "NXDOMAIN" "dig example.com @$addr | grep status"
+check "HTTPS to an allowlisted name passes" "HTTP/2 200" "curl -sI https://dl.k8s.io/release/stable.txt -L | grep -i '^HTTP/2 200'"
+check "HTTPS by SNI to an unlisted name is cut" "curl: (35)" "curl -sS --resolve example.com:443:$addr https://example.com"
+check "HTTP to an allowlisted name passes" "200" "curl -s -o /dev/null -w '%{http_code}' http://deb.debian.org/debian/dists/stable/Release"
+check "HTTP to an unlisted name is refused" "403" "curl -s -o /dev/null -w '%{http_code}' --resolve example.com:80:$addr http://example.com/"
+check "mirror pulls on demand" "200" "curl -s -o /dev/null -w '%{http_code}' --cacert /tls/tls.crt -H 'Accept: application/vnd.oci.image.index.v1+json' https://$mirror/v2/docker.io/library/busybox/manifests/latest"
+check "mirror refuses pushes" "40" "curl -s -o /dev/null -w '%{http_code}' --cacert /tls/tls.crt -X POST https://$mirror/v2/docker.io/library/evil/blobs/uploads/"
+[ $fail = 0 ] || { docker logs egress-mirror 2>&1 | tail -5; docker logs egress-proxy 2>&1 | tail -5; }
+exit $fail
