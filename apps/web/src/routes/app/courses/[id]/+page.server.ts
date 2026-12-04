@@ -1,0 +1,43 @@
+import { error } from '@sveltejs/kit';
+import { and, eq } from 'drizzle-orm';
+import { db } from '#lib/server/db/index.ts';
+import { certificate } from '#lib/server/db/schema.ts';
+import { courseById, md, summarize } from '#lib/server/catalog.ts';
+import { stats } from '#lib/server/progress.ts';
+import { planFor } from '#lib/server/lab.ts';
+
+export const load = async ({ params, locals }) => {
+	const c = courseById(params.id);
+	if (!c) error(404, 'This course does not exist.');
+	const u = locals.user!;
+	const [s, { plan }, [cert]] = await Promise.all([
+		stats(u.id),
+		planFor(u.id),
+		db
+			.select({ id: certificate.id })
+			.from(certificate)
+			.where(and(eq(certificate.userId, u.id), eq(certificate.courseId, c.id)))
+	]);
+	return {
+		course: summarize(c, s.progress),
+		locked: !plan.allCourses && c.level !== 'beginner',
+		certificates: plan.certificates,
+		certificate: cert?.id ?? null,
+		modules: c.modules.map((m) => ({
+			id: m.id,
+			title: m.title,
+			intro: m.intro ? md(m.intro) : '',
+			exercises: m.exercises.map((e) => {
+				const p = s.progress.get(e.id);
+				return {
+					id: e.id,
+					title: e.title,
+					difficulty: e.difficulty,
+					minutes: e.minutes,
+					xp: e.xp,
+					status: p?.completedAt ? 'done' : p ? 'started' : 'new'
+				};
+			})
+		}))
+	};
+};

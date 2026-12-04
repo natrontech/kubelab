@@ -1,0 +1,23 @@
+import { error } from '@sveltejs/kit';
+import { guarded, requireUser } from '#lib/server/api.ts';
+import { md } from '#lib/server/catalog.ts';
+import { runChecks, startExercise, useHint, viewSolution } from '#lib/server/progress.ts';
+
+export const POST = (event) =>
+	guarded(async () => {
+		const u = requireUser(event);
+		const { id, index } = await event.request.json();
+		if (typeof id !== 'string' || id.length > 200) error(400, 'Bad exercise id.');
+		switch (event.params.action) {
+			case 'start':
+				await startExercise(u.id, id);
+				return { ok: true };
+			case 'check':
+				return runChecks(u.id, id);
+			case 'hint':
+				return { html: md(await useHint(u.id, id, Number(index))) };
+			case 'solution':
+				return { html: md(await viewSolution(u.id, id)) };
+		}
+		error(404, 'Unknown action.');
+	});

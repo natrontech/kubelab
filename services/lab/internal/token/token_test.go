@@ -24,7 +24,7 @@ func TestRoundTrip(t *testing.T) {
 	}
 }
 
-// Same vector as apps/web/src/lib/server/lab.test.ts.
+// Same vector as apps/web/src/lib/server/token.test.ts.
 func TestCrossLanguageVector(t *testing.T) {
 	got := Sign([]byte("test-secret"), "e", "u", time.Unix(2000000000, 0))
 	const want = "djE6ZTp1OjIwMDAwMDAwMDA.S4rDlYjt6_Yz42fozj9iRyxDoN0OByHZ7Ga8QCj7Fa8"

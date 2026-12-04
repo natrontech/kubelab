@@ -1,0 +1,100 @@
+# 0004: Lab security: lock the boundary, free the inside
+
+- Status: accepted (implementation in progress)
+- Date: 2026-12-04
+- Extends: 0001 (lab plane), 0003 (previews)
+
+## Context
+
+Anyone can sign up and gets root in a VM. Learners need that freedom: privileged pods, kernel modules, network tools, broken clusters to repair. Restricting what runs inside the VM would break CKS-style exercises and protect nothing, because root can undo any restriction.
+
+Almost every real abuse needs something outside the VM:
+
+| Abuse | Needs |
+|---|---|
+| Crypto mining | A mining pool on the internet |
+| Spam | Outbound SMTP |
+| Port scanning, DDoS | Arbitrary outbound connections |
+| Phishing, malware hosting | A public URL |
+| Proxying illegal traffic, torrents | Arbitrary outbound connections |
+| Data exfiltration, command and control | Outbound connections or DNS |
+| Attacks on other learners | A network path to their VMs |
+| Attacks on KubeLab | The gateway, or secrets in the VM |
+| Free-tier farming | Cheap new accounts |
+
+## Decision
+
+Learners keep full root inside their VM, with no restrictions there. Everything around the VM is locked down and logged.
+
+### 1. Network
+
+- **Inbound:** the Hetzner Firewall denies everything. The agent dials out (0001).
+- **Outbound:** the Hetzner Firewall allows four destinations, all on Natron-controlled IPs:
+
+  | Destination | Port | Purpose |
+  |---|---|---|
+  | Gateway | 443 | Agent tunnel |
+  | DNS resolver | 53 (UDP and TCP) | Split DNS, see below |
+  | SNI proxy | 80, 443 | Allowlisted domains |
+  | Registry mirror | 443 | Container images, pull only |
+
+  All other traffic is dropped, including SMTP, DNS-over-TLS and DNS-over-HTTPS to public resolvers, and mining ports. IPv6 is off.
+- **Split DNS and an SNI proxy instead of an explicit HTTP proxy.** The resolver answers allowlisted names with the proxy's IP and returns NXDOMAIN for everything else. The proxy forwards by TLS SNI or HTTP Host header to the real destination. `curl`, `apt`, `helm` and `git` work without proxy settings. DNS tunnelling fails because unknown names never resolve upstream.
+- **Allowlist** in `images/env/egress-allowlist.txt`, reviewed like code. It starts with what exercises and everyday Kubernetes work need: Debian mirrors, GitHub (releases, raw, codeload), get.helm.sh, artifacthub.io, Kubernetes docs and release downloads, PyPI and npm. A new entry needs a reason in the PR and a `security-reviewer` run.
+- **Registry mirror:** a pull-through cache for docker.io, ghcr.io, quay.io, registry.k8s.io and gcr.io, wired into k3s through `registries.yaml` and into Docker and Podman through their mirror config. Pull only, never push.
+- **Per-VM limits** at the proxy and the mirror: bandwidth, connection rate, bytes per session. Requests are logged with the VM id. Denied lookups are counted.
+- **No private networks**, so learner VMs cannot reach each other (0001).
+
+### 2. Provider account
+
+Providers handle abuse reports per account, so learner VMs run in an account or tenant dedicated to KubeLab. On Hetzner, KubeLab is the only production workload in its account. The orchestrator's token is scoped to the lab project.
+
+The rules in this ADR are provider-agnostic. A new driver (Infomaniak, Natron Cloud) maps them to that provider's tools: firewall or security groups for inbound deny and the egress allowlist, no shared networks between learner VMs, and a dedicated project or tenant.
+
+### 3. Gateway
+
+The gateway is the only KubeLab component a VM can reach. Everything it receives from an agent is hostile.
+
+- Already in place: read limits per socket, capped exec output and stderr, an archive size cap, timeouts on every stream, constant-time key comparison, the boot key bound to the VM's IP on Hetzner, and the agent key cleared and rotated on every rebuild.
+- To add: rate limits on agent connects per IP and per VM, fuzz tests for the agent protocol, and a Cilium policy that lets the gateway reach Postgres and object storage only.
+- The gateway never holds provider credentials. Only the orchestrator does, and the orchestrator is not reachable from VMs.
+
+### 4. Secrets in the VM
+
+None. User-data holds the gateway URL, the VM id and a boot key that is useless without the VM's IP. Golden snapshots contain no keys. State archives pass through the tunnel. VMs never hold storage credentials.
+
+### 5. Time and resources
+
+- Idle stop after the plan's idle timeout, counted from terminal input. A miner left running dies with the session.
+- A hard session length, monthly hour quotas and one active environment per learner, enforced by the control plane.
+- Global and per-size VM caps, the kill switch and the orphan sweeper bound the worst case in cost.
+- The orchestrator reads CPU and network metrics from the Hetzner API. A VM near full CPU for a long time, or with unusual traffic, is flagged for review. It is not stopped automatically, because CPU-heavy exercises are legitimate.
+
+### 6. Previews
+
+Previews use `kubelab.run` (0003) and are owner-only by default. A page a learner builds cannot phish anyone, because only its owner can open it. Public share links come later, with expiry, a visible "learner content" banner and an abuse report link.
+
+### 7. Accounts
+
+- Email verification, ALTCHA proof of work, a disposable-domain blocklist, rate limits per IP and per account.
+- Free hours are capped. Higher limits require a paid plan; the Stripe payment is the identity signal.
+- Admins can ban a user. A ban stops their environment and revokes their sessions.
+
+### 8. Traceability and response
+
+- Every assignment of a VM to a learner is logged: user, environment, VM, public IP, start and end. VMs keep their IP across rebuilds, so the IP alone does not identify a learner. Logs are kept for 90 days for abuse handling and named in the privacy policy.
+- Abuse report playbook (`docs/runbooks/abuse.md`): look up IP and time, ban the user, stop the environment, keep the evidence, reply to the provider within one hour.
+
+## Flexibility kept
+
+- Full root and full Kubernetes: privileged pods, host networking, any CNI, kernel modules, `kind` and `k3d` inside the VM.
+- Any public container image, through the mirror.
+- The common download sources, without proxy settings.
+- Learners can ask for more domains through support. An open-egress mode may follow for verified enterprise customers, with rate limits and its own ADR.
+
+## Consequences
+
+- Exercises cannot assume open internet access. Content CI runs with the same allowlist.
+- Each region needs an egress host (resolver, SNI proxy, registry mirror) with fixed IPs. It must be highly available: if it is down, labs cannot pull images.
+- Some tools break without matching allowlist entries. Support turns those requests into allowlist PRs.
+- The docker driver runs privileged containers and isolates nothing. It is for local development and CI only.

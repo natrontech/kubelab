@@ -1,0 +1,50 @@
+import { error } from '@sveltejs/kit';
+import { and, eq, isNotNull } from 'drizzle-orm';
+import { db } from '#lib/server/db/index.ts';
+import { exerciseProgress } from '#lib/server/db/schema.ts';
+import { courseById, exerciseById, md, neighbours, publicExercise } from '#lib/server/catalog.ts';
+
+export const load = async ({ params, locals }) => {
+	const ex = exerciseById(params.id);
+	if (!ex) error(404, 'This exercise does not exist.');
+	const [progress] = await db
+		.select()
+		.from(exerciseProgress)
+		.where(
+			and(
+				eq(exerciseProgress.userId, locals.user!.id),
+				eq(exerciseProgress.exerciseId, ex.id)
+			)
+		);
+	const course = courseById(ex.courseId)!;
+	const [anyDone] = await db
+		.select({ id: exerciseProgress.exerciseId })
+		.from(exerciseProgress)
+		.where(
+			and(
+				eq(exerciseProgress.userId, locals.user!.id),
+				isNotNull(exerciseProgress.completedAt)
+			)
+		)
+		.limit(1);
+	return {
+		exercise: publicExercise(ex),
+		course: { id: course.id, title: course.title },
+		module: course.modules.find((m) => m.id === ex.moduleId)?.title ?? '',
+		nav: neighbours(ex),
+		progress: progress
+			? {
+					completed: Boolean(progress.completedAt),
+					checksPassed: progress.checksPassed,
+					hintsUsed: progress.hintsUsed,
+					solutionViewed: progress.solutionViewed,
+					xp: progress.xp
+				}
+			: null,
+		// Hints and the solution the learner already opened stay visible.
+		hints: ex.hints.slice(0, progress?.hintsUsed ?? 0).map(md),
+		solution: progress?.solutionViewed ? md(ex.solution) : '',
+		firstLab: !anyDone,
+		verified: locals.user!.emailVerified
+	};
+};

@@ -1,0 +1,234 @@
+// Checks, XP, streaks, badges and certificates.
+import { and, desc, eq, sql } from 'drizzle-orm';
+import { db } from '#lib/server/db/index.ts';
+import {
+	badge,
+	certificate,
+	checkRun,
+	exerciseProgress,
+	user,
+	xpEvent
+} from '#lib/server/db/schema.ts';
+import { catalog, courseById, exerciseById } from '#lib/server/catalog.ts';
+import { activeEnv, exec, LabError, planFor } from '#lib/server/lab.ts';
+import { track } from '#lib/server/events.ts';
+import { level } from '#lib/plans.ts';
+import { earnedXp, streakFromDays } from '#lib/server/streak-xp.ts';
+
+export { earnedXp, streakFromDays };
+
+export type CheckResult = { id: string; title: string; passed: boolean; output: string };
+
+export async function stats(userId: string) {
+	const [{ xp }] = await db
+		.select({ xp: sql<number>`coalesce(sum(${xpEvent.amount}), 0)::int` })
+		.from(xpEvent)
+		.where(eq(xpEvent.userId, userId));
+	const days = await db
+		.selectDistinct({
+			d: sql<string>`to_char(${xpEvent.createdAt} at time zone 'UTC', 'YYYY-MM-DD')`
+		})
+		.from(xpEvent)
+		.where(
+			and(eq(xpEvent.userId, userId), sql`${xpEvent.createdAt} > now() - interval '400 days'`)
+		);
+	const done = await db
+		.select({
+			id: exerciseProgress.exerciseId,
+			completedAt: exerciseProgress.completedAt,
+			checksPassed: exerciseProgress.checksPassed,
+			checksTotal: exerciseProgress.checksTotal
+		})
+		.from(exerciseProgress)
+		.where(eq(exerciseProgress.userId, userId));
+	const badges = await db.select().from(badge).where(eq(badge.userId, userId));
+	return {
+		xp,
+		level: level(xp),
+		streak: streakFromDays(days.map((d) => d.d)),
+		progress: new Map(done.map((p) => [p.id, p])),
+		badges: badges.map((b) => b.badge)
+	};
+}
+
+export async function startExercise(userId: string, exerciseId: string) {
+	const ex = exerciseById(exerciseId);
+	if (!ex) throw new LabError('Unknown exercise.');
+	const { plan } = await planFor(userId);
+	if (!plan.allCourses && courseById(ex.courseId)?.level !== 'beginner')
+		throw new LabError('This course is part of the Pro plan.');
+	const env = await activeEnv(userId);
+	if (!env || env.state !== 'ready') throw new LabError('Your environment is not ready.');
+	await db
+		.insert(exerciseProgress)
+		.values({ userId, exerciseId, checksTotal: ex.checks.length })
+		.onConflictDoNothing();
+	if (ex.setup) {
+		const r = await exec(env.id, ex.setup, 180);
+		if (r.exit_code !== 0)
+			throw new LabError(
+				'The exercise could not be prepared. Reset your environment and try again.'
+			);
+	}
+	await track('exercise_start', userId, { exercise: exerciseId });
+}
+
+export async function runChecks(userId: string, exerciseId: string) {
+	const ex = exerciseById(exerciseId);
+	if (!ex) throw new LabError('Unknown exercise.');
+	const env = await activeEnv(userId);
+	if (!env || env.state !== 'ready') throw new LabError('Your environment is not ready.');
+	const results: CheckResult[] = [];
+	for (const c of ex.checks) {
+		const r = await exec(env.id, c.script, 30);
+		results.push({
+			id: c.id,
+			title: c.title,
+			passed: r.exit_code === 0,
+			output: (r.stdout + r.stderr).trim().slice(-500)
+		});
+	}
+	const passed = results.filter((r) => r.passed).length;
+	await db
+		.insert(checkRun)
+		.values({ userId, envId: env.id, exerciseId, passed, total: results.length, results });
+	await db
+		.insert(exerciseProgress)
+		.values({ userId, exerciseId, checksTotal: results.length, checksPassed: passed })
+		.onConflictDoUpdate({
+			target: [exerciseProgress.userId, exerciseProgress.exerciseId],
+			set: {
+				checksTotal: results.length,
+				checksPassed: sql`greatest(${exerciseProgress.checksPassed}, ${passed})`
+			}
+		});
+
+	let award: {
+		xp: number;
+		badges: string[];
+		certificate?: string;
+		totalXp: number;
+		streak: number;
+	} | null = null;
+	if (passed === results.length) {
+		const done = await complete(userId, exerciseId, ex.xp);
+		if (done) {
+			const s = await stats(userId);
+			award = { ...done, totalXp: s.xp, streak: s.streak };
+		}
+	}
+	await track('check_run', userId, { exercise: exerciseId, passed, total: results.length });
+	return { results, passed, total: results.length, award };
+}
+
+/** First completion only: XP, badges, certificate. Idempotent. */
+async function complete(userId: string, exerciseId: string, baseXp: number) {
+	return db.transaction(async (tx) => {
+		const [p] = await tx
+			.update(exerciseProgress)
+			.set({ completedAt: new Date() })
+			.where(
+				and(
+					eq(exerciseProgress.userId, userId),
+					eq(exerciseProgress.exerciseId, exerciseId),
+					sql`${exerciseProgress.completedAt} IS NULL`
+				)
+			)
+			.returning();
+		if (!p) return null;
+		const xp = earnedXp(baseXp, p.hintsUsed, p.solutionViewed);
+		await tx
+			.update(exerciseProgress)
+			.set({ xp })
+			.where(
+				and(
+					eq(exerciseProgress.userId, userId),
+					eq(exerciseProgress.exerciseId, exerciseId)
+				)
+			);
+		if (xp > 0)
+			await tx
+				.insert(xpEvent)
+				.values({ userId, amount: xp, reason: 'exercise', ref: exerciseId });
+
+		const done = await tx
+			.select({ id: exerciseProgress.exerciseId })
+			.from(exerciseProgress)
+			.where(
+				and(
+					eq(exerciseProgress.userId, userId),
+					sql`${exerciseProgress.completedAt} IS NOT NULL`
+				)
+			);
+		const doneIds = new Set(done.map((d) => d.id));
+		const want: string[] = [];
+		if (doneIds.size >= 1) want.push('first-steps');
+		if (doneIds.size >= 10) want.push('ten-exercises');
+		if (doneIds.size >= 50) want.push('fifty-exercises');
+		let cert: string | undefined;
+		for (const c of catalog()) {
+			if (c.exercises.length && c.exercises.every((e) => doneIds.has(e.id))) {
+				want.push(`course:${c.id}`);
+				const { plan } = await planFor(userId);
+				if (c.certificate && plan.certificates) {
+					const [u] = await tx
+						.select({ name: user.name })
+						.from(user)
+						.where(eq(user.id, userId));
+					const [row] = await tx
+						.insert(certificate)
+						.values({ userId, courseId: c.id, name: u?.name ?? '' })
+						.onConflictDoNothing()
+						.returning();
+					if (row) cert = row.id;
+				}
+			}
+		}
+		const added = await tx
+			.insert(badge)
+			.values(want.map((b) => ({ userId, badge: b })))
+			.onConflictDoNothing()
+			.returning();
+		await track('exercise_complete', userId, { exercise: exerciseId, xp });
+		return { xp, badges: added.map((b) => b.badge), certificate: cert };
+	});
+}
+
+export async function useHint(userId: string, exerciseId: string, index: number) {
+	const ex = exerciseById(exerciseId);
+	if (!ex || index < 0 || index >= ex.hints.length) throw new LabError('Unknown hint.');
+	await db
+		.insert(exerciseProgress)
+		.values({ userId, exerciseId, checksTotal: ex.checks.length, hintsUsed: index + 1 })
+		.onConflictDoUpdate({
+			target: [exerciseProgress.userId, exerciseProgress.exerciseId],
+			set: { hintsUsed: sql`greatest(${exerciseProgress.hintsUsed}, ${index + 1})` }
+		});
+	return ex.hints[index];
+}
+
+export async function viewSolution(userId: string, exerciseId: string) {
+	const ex = exerciseById(exerciseId);
+	if (!ex) throw new LabError('Unknown exercise.');
+	await db
+		.insert(exerciseProgress)
+		.values({ userId, exerciseId, checksTotal: ex.checks.length, solutionViewed: true })
+		.onConflictDoUpdate({
+			target: [exerciseProgress.userId, exerciseProgress.exerciseId],
+			set: { solutionViewed: true }
+		});
+	return ex.solution;
+}
+
+export async function recentActivity(userId: string, limit = 5) {
+	return db
+		.select({
+			exerciseId: exerciseProgress.exerciseId,
+			completedAt: exerciseProgress.completedAt,
+			startedAt: exerciseProgress.startedAt
+		})
+		.from(exerciseProgress)
+		.where(eq(exerciseProgress.userId, userId))
+		.orderBy(desc(exerciseProgress.startedAt))
+		.limit(limit);
+}

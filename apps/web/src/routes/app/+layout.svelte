@@ -1,0 +1,144 @@
+<script lang="ts">
+	import { page } from '$app/state';
+	import { goto } from '$app/navigation';
+	import { Flame, Zap, LogOut, Settings, Shield, Users } from '@lucide/svelte';
+	import Logo from '#lib/components/Logo.svelte';
+	import { authClient } from '#lib/auth-client.ts';
+
+	let { data, children } = $props();
+	let menu = $state(false);
+
+	const links = [
+		{ href: '/app', label: 'Home' },
+		{ href: '/app/workshops', label: 'Workshops' }
+	];
+	const active = (href: string) =>
+		href === '/app' ? page.url.pathname === '/app' : page.url.pathname.startsWith(href);
+	const initials = $derived((data.me.name || data.me.email).slice(0, 1).toUpperCase());
+
+	async function signOut() {
+		await authClient.signOut();
+		goto('/');
+	}
+</script>
+
+<svelte:window onkeydown={(e) => e.key === 'Escape' && (menu = false)} />
+
+<header class="sticky top-0 z-30 border-b border-line bg-surface/90 backdrop-blur">
+	<div class="mx-auto flex h-14 max-w-6xl items-center gap-6 px-5">
+		<Logo href="/app" />
+		<nav class="hidden gap-1 sm:flex" aria-label="Main">
+			{#each links as l (l.href)}
+				<a
+					href={l.href}
+					class="rounded-md px-3 py-1.5 text-sm font-medium {active(l.href)
+						? 'bg-canvas text-fg'
+						: 'text-muted hover:text-fg'}"
+					aria-current={active(l.href) ? 'page' : undefined}
+				>
+					{l.label}
+				</a>
+			{/each}
+		</nav>
+		<div class="ml-auto flex items-center gap-2 text-sm">
+			<span
+				class="hidden items-center gap-1 rounded-full bg-warning-50 px-2.5 py-1 font-medium text-warning-700 sm:inline-flex"
+				title="Days in a row with progress"
+			>
+				<Flame class="size-3.5" />
+				{data.streak}
+			</span>
+			<span
+				class="hidden items-center gap-1 rounded-full bg-accent-50 px-2.5 py-1 font-medium text-accent-600 sm:inline-flex"
+				title="{data.xp} XP"
+			>
+				<Zap class="size-3.5" /> Level {data.level}
+			</span>
+			<div class="relative">
+				<button
+					class="flex size-9 items-center justify-center rounded-full border border-line bg-canvas font-semibold"
+					onclick={() => (menu = !menu)}
+					aria-expanded={menu}
+					aria-haspopup="menu"
+					aria-label="Account menu"
+				>
+					{#if data.me.image}<img
+							src={data.me.image}
+							alt=""
+							class="size-9 rounded-full"
+						/>{:else}{initials}{/if}
+				</button>
+				{#if menu}
+					<button
+						class="fixed inset-0 z-10 cursor-default"
+						aria-label="Close menu"
+						onclick={() => (menu = false)}
+					></button>
+					<div class="absolute right-0 z-20 mt-2 w-60 card p-1.5 shadow-lg" role="menu">
+						<div class="px-3 py-2">
+							<p class="truncate text-sm font-medium">{data.me.name}</p>
+							<p class="truncate text-xs text-muted">{data.me.email}</p>
+							<p class="mt-1 text-xs text-muted">{data.planName} plan</p>
+						</div>
+						<hr class="my-1 border-line" />
+						<a
+							href="/app/settings"
+							class="flex items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-subtle"
+							role="menuitem"
+							onclick={() => (menu = false)}
+						>
+							<Settings class="size-4" /> Settings and billing
+						</a>
+						<a
+							href="/app/team"
+							class="flex items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-subtle"
+							role="menuitem"
+							onclick={() => (menu = false)}
+						>
+							<Users class="size-4" /> Team
+						</a>
+						{#if data.me.role === 'admin'}<a
+								href="/admin"
+								class="flex items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-subtle"
+								role="menuitem"
+								onclick={() => (menu = false)}
+							>
+								<Shield class="size-4" /> Admin
+							</a>{/if}
+						<button
+							class="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-subtle"
+							role="menuitem"
+							onclick={signOut}
+						>
+							<LogOut class="size-4" /> Sign out
+						</button>
+					</div>
+				{/if}
+			</div>
+		</div>
+	</div>
+	<nav class="flex gap-1 border-t border-line px-3 py-1.5 sm:hidden" aria-label="Main mobile">
+		{#each links as l (l.href)}
+			<a
+				href={l.href}
+				class="rounded-md px-3 py-1.5 text-sm font-medium {active(l.href)
+					? 'bg-canvas text-fg'
+					: 'text-muted'}"
+			>
+				{l.label}
+			</a>
+		{/each}
+	</nav>
+</header>
+
+{#if !data.me.verified}
+	<div
+		class="border-b border-warning-200 bg-warning-50 px-5 py-2 text-center text-sm text-warning-700"
+	>
+		Confirm your email to start a lab. Check your inbox for the link.
+	</div>
+{/if}
+
+<main class="mx-auto max-w-6xl px-5 py-8">
+	{@render children()}
+</main>

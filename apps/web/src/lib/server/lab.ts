@@ -1,0 +1,176 @@
+// Web side of the lab plane: plans, environments, terminal tokens, scripts.
+import { and, desc, eq, gt, inArray, isNotNull, or, sql } from 'drizzle-orm';
+import { LAB_GATEWAY_API, LAB_INTERNAL_TOKEN, LAB_TERMINAL_SECRET } from '$app/env/private';
+import { db } from '#lib/server/db/index.ts';
+import {
+	environment,
+	member,
+	subscription,
+	workshop,
+	workshopMember
+} from '#lib/server/db/schema.ts';
+import { signTerminalToken } from '#lib/server/token.ts';
+import { better, plans, type Plan, type PlanId, type Size } from '#lib/plans.ts';
+
+export const ACTIVE = ['requested', 'provisioning', 'ready', 'stopping'] as const;
+
+export const terminalToken = (env: string, user: string) =>
+	signTerminalToken(LAB_TERMINAL_SECRET, env, user, Math.floor(Date.now() / 1000) + 60);
+
+export async function planFor(userId: string): Promise<{ plan: Plan; source: string }> {
+	const now = new Date();
+	let id: PlanId = 'free';
+	let source = 'free';
+	const subs = await db
+		.select({ plan: subscription.plan, org: subscription.organizationId })
+		.from(subscription)
+		.where(
+			and(
+				inArray(subscription.status, ['active', 'trialing', 'paid']),
+				gt(subscription.currentPeriodEnd, now),
+				or(
+					eq(subscription.userId, userId),
+					inArray(
+						subscription.organizationId,
+						db
+							.select({ id: member.organizationId })
+							.from(member)
+							.where(eq(member.userId, userId))
+					)
+				)
+			)
+		);
+	for (const s of subs) {
+		const next = better(s.plan as PlanId, id);
+		if (next !== id) [id, source] = [next, s.org ? 'team' : 'subscription'];
+	}
+	const [ws] = await db
+		.select({ id: workshop.id })
+		.from(workshopMember)
+		.innerJoin(workshop, eq(workshop.id, workshopMember.workshopId))
+		.where(
+			and(
+				eq(workshopMember.userId, userId),
+				sql`${workshop.startsAt} - interval '1 day' < now()`,
+				gt(workshop.endsAt, now)
+			)
+		)
+		.limit(1);
+	if (ws && better('workshop', id) === 'workshop') [id, source] = ['workshop', 'workshop'];
+	return { plan: plans[id], source };
+}
+
+/** Lab minutes used since the start of the month (UTC). */
+export async function minutesUsed(userId: string) {
+	const [r] = await db
+		.select({
+			m: sql<number>`coalesce(sum(extract(epoch from (coalesce(${environment.stoppedAt}, now()) - greatest(${environment.readyAt}, date_trunc('month', now())))) / 60), 0)::int`
+		})
+		.from(environment)
+		.where(
+			and(
+				eq(environment.userId, userId),
+				isNotNull(environment.readyAt),
+				sql`coalesce(${environment.stoppedAt}, now()) > date_trunc('month', now())`
+			)
+		);
+	return Math.max(0, r?.m ?? 0);
+}
+
+export async function activeEnv(userId: string) {
+	const [e] = await db
+		.select()
+		.from(environment)
+		.where(and(eq(environment.userId, userId), inArray(environment.state, [...ACTIVE])))
+		.orderBy(desc(environment.requestedAt))
+		.limit(1);
+	return e ?? null;
+}
+
+export async function lastEnv(userId: string) {
+	const [e] = await db
+		.select()
+		.from(environment)
+		.where(eq(environment.userId, userId))
+		.orderBy(desc(environment.requestedAt))
+		.limit(1);
+	return e ?? null;
+}
+
+/** How many start requests wait ahead of this one (0 when a VM is free). */
+export async function queuePosition(requestedAt: Date) {
+	const [r] = await db
+		.select({ n: sql<number>`count(*)::int` })
+		.from(environment)
+		.where(
+			and(
+				eq(environment.state, 'requested'),
+				sql`${environment.requestedAt} < ${requestedAt}`
+			)
+		);
+	return r?.n ?? 0;
+}
+
+export class LabError extends Error {}
+
+export async function startEnv(userId: string, size: Size = 'small', workshopId?: string) {
+	const existing = await activeEnv(userId);
+	if (existing) return existing;
+	const { plan } = await planFor(userId);
+	if (!plan.sizes.includes(size)) throw new LabError(`The ${size} size needs a paid plan.`);
+	const left = plan.hoursPerMonth * 60 - (await minutesUsed(userId));
+	if (left < 1) throw new LabError(`You used your ${plan.hoursPerMonth} lab hours this month.`);
+	const minutes = Math.min(plan.sessionMinutes, left);
+	try {
+		const [e] = await db
+			.insert(environment)
+			.values({
+				userId,
+				size,
+				persist: plan.persist,
+				idleMinutes: plan.idleMinutes,
+				workshopId,
+				expiresAt: new Date(Date.now() + minutes * 60_000)
+			})
+			.returning();
+		return e;
+	} catch {
+		// The partial unique index: another request won the race.
+		const e = await activeEnv(userId);
+		if (e) return e;
+		throw new LabError('Could not start an environment.');
+	}
+}
+
+export async function stopEnv(userId: string) {
+	await db
+		.update(environment)
+		.set({ state: 'stopping', updatedAt: new Date() })
+		.where(
+			and(
+				eq(environment.userId, userId),
+				inArray(environment.state, ['requested', 'provisioning', 'ready'])
+			)
+		);
+}
+
+export type ExecResult = { exit_code: number; stdout: string; stderr: string; truncated: boolean };
+
+export async function exec(envId: string, script: string, timeout = 60): Promise<ExecResult> {
+	const r = await fetch(`${LAB_GATEWAY_API}/internal/exec`, {
+		method: 'POST',
+		headers: {
+			authorization: `Bearer ${LAB_INTERNAL_TOKEN}`,
+			'content-type': 'application/json'
+		},
+		body: JSON.stringify({ env_id: envId, script, timeout }),
+		signal: AbortSignal.timeout((timeout + 30) * 1000)
+	});
+	if (!r.ok)
+		throw new LabError(
+			r.status === 409
+				? 'Your environment is not ready.'
+				: `The environment did not answer (${r.status}).`
+		);
+	return r.json();
+}

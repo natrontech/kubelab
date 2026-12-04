@@ -1,2 +1,228 @@
+/* Design tokens. Source: kubelab-ops/design/brief.md, section 3. */
 @import 'tailwindcss';
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/jetbrains-mono';
 @plugin '@tailwindcss/typography';
+
+@theme {
+	/* Colors: only these exist */
+	--color-*: initial;
+	--color-white: #ffffff;
+	--color-black: #000000;
+
+	/* Neutrals */
+	--color-canvas: #f7f9fc; /* page and app background */
+	--color-surface: #ffffff; /* cards, panels, inputs, popovers */
+	--color-subtle: #eef2f7; /* table header, hover row, inline code, progress track */
+	--color-line: #e3e8ef; /* dividers, card borders */
+	--color-line-strong: #c3ccd8; /* hover borders, decorative only */
+	--color-control: #808c9f; /* input, checkbox, radio borders (3.4:1 on white) */
+	--color-fg: #0f1726; /* primary text */
+	--color-fg-2: #334155; /* body copy, secondary text */
+	--color-muted: #5b6778; /* meta, captions, placeholders (5.7:1 on white) */
+	--color-faint: #8792a3; /* icons and pending dots only, never text */
+
+	/* Sky: marketing backgrounds only */
+	--color-sky-50: #f3f8ff;
+	--color-sky-100: #e4f0ff;
+	--color-sky-200: #cfe3ff;
+
+	/* Accent: the one brand color */
+	--color-accent-50: #eef3ff;
+	--color-accent-100: #dce6ff;
+	--color-accent-200: #bacdff;
+	--color-accent-500: #3b6ff0; /* chart lines, fills; not for text on white */
+	--color-accent-600: #2557d6; /* primary button, links, focus ring, progress */
+	--color-accent-700: #1d46b0; /* hover and pressed, text on accent-50/100 */
+
+	/* Semantic */
+	--color-success-50: #ebf8f0;
+	--color-success-200: #b5e3c6;
+	--color-success-600: #16803c;
+	--color-warning-50: #fff7e8;
+	--color-warning-200: #fbd9a5;
+	--color-warning-500: #d97706; /* icons only (3.2:1) */
+	--color-warning-700: #a04a06; /* warning text */
+	--color-danger-50: #fef1f0;
+	--color-danger-200: #f8c9c4;
+	--color-danger-600: #c8281d;
+	--color-danger-700: #b42318;
+
+	/* Terminal and dark window */
+	--color-term-bg: #0b1020;
+	--color-term-chrome: #141b2d;
+	--color-term-line: #232c42;
+	--color-term-fg: #e6eaf2;
+	--color-term-muted: #8b97ad;
+	--color-term-accent: #7aa2ff; /* cursor, focus ring on dark */
+	--color-term-success: #5bd68a;
+	--color-term-danger: #ff7a85;
+	--color-term-selection: #24365e;
+
+	/* Fonts */
+	--font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+	--font-sans--font-feature-settings: 'cv11';
+	--font-mono: 'JetBrains Mono Variable', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+	/* Type scale: size, line height, tracking */
+	--text-xs: 0.75rem;
+	--text-xs--line-height: 1rem;
+	--text-sm: 0.875rem;
+	--text-sm--line-height: 1.25rem;
+	--text-base: 1rem;
+	--text-base--line-height: 1.5rem;
+	--text-lg: 1.125rem;
+	--text-lg--line-height: 1.75rem;
+	--text-xl: 1.25rem;
+	--text-xl--line-height: 1.75rem;
+	--text-xl--letter-spacing: -0.01em;
+	--text-2xl: 1.5rem;
+	--text-2xl--line-height: 2rem;
+	--text-2xl--letter-spacing: -0.015em;
+	--text-3xl: 1.875rem;
+	--text-3xl--line-height: 2.25rem;
+	--text-3xl--letter-spacing: -0.02em;
+	--text-4xl: 2.25rem;
+	--text-4xl--line-height: 2.5rem;
+	--text-4xl--letter-spacing: -0.025em;
+	--text-5xl: 3rem;
+	--text-5xl--line-height: 3.25rem;
+	--text-5xl--letter-spacing: -0.03em;
+	--text-6xl: 3.75rem;
+	--text-6xl--line-height: 4rem;
+	--text-6xl--letter-spacing: -0.035em;
+
+	/* Radii */
+	--radius-xs: 4px; /* badges, kbd */
+	--radius-sm: 6px; /* chips, small buttons */
+	--radius-md: 8px; /* buttons, inputs */
+	--radius-lg: 12px; /* cards, panels, dialogs */
+	--radius-xl: 16px; /* app window, pricing cards */
+	--radius-2xl: 24px; /* marketing bands */
+
+	/* Shadows: cool, low */
+	--shadow-xs: 0 1px 2px rgb(15 23 38 / 0.06);
+	--shadow-sm: 0 1px 3px rgb(15 23 38 / 0.08), 0 1px 2px rgb(15 23 38 / 0.04);
+	--shadow-md: 0 6px 16px -4px rgb(15 23 38 / 0.1), 0 2px 4px -2px rgb(15 23 38 / 0.06);
+	--shadow-lg: 0 16px 40px -12px rgb(15 23 38 / 0.18), 0 4px 8px -4px rgb(15 23 38 / 0.06);
+	--shadow-window: 0 40px 80px -24px rgb(29 70 176 / 0.3), 0 18px 36px -18px rgb(15 23 38 / 0.35);
+
+	/* Layout */
+	--container-page: 72rem; /* max-w-page: marketing and app content */
+	--container-prose: 42rem; /* max-w-prose: docs, legal, certificate text */
+	--spacing-topbar: 3.5rem; /* h-topbar: app and marketing top bar */
+	--spacing-playerbar: 3rem; /* h-playerbar: player top bar */
+	--spacing-taskpane: 26rem; /* w-taskpane: default task pane width */
+
+	/* Motion */
+	--ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+	--animate-pop: pop 240ms var(--ease-out);
+	--animate-fade-up: fade-up 200ms var(--ease-out);
+	@keyframes pop {
+		0% {
+			transform: scale(0.6);
+			opacity: 0;
+		}
+		70% {
+			transform: scale(1.12);
+			opacity: 1;
+		}
+		100% {
+			transform: scale(1);
+		}
+	}
+	@keyframes fade-up {
+		from {
+			opacity: 0;
+			transform: translateY(4px);
+		}
+		to {
+			opacity: 1;
+			transform: none;
+		}
+	}
+}
+
+@layer base {
+	html {
+		background: var(--color-canvas);
+		color: var(--color-fg);
+		-webkit-font-smoothing: antialiased;
+	}
+	html {
+		scroll-padding-top: calc(var(--spacing-topbar) + 1rem);
+	}
+	:focus-visible {
+		outline: 2px solid var(--color-accent-600);
+		outline-offset: 2px;
+	}
+	.on-dark :focus-visible {
+		outline-color: var(--color-term-accent);
+	}
+	::selection {
+		background: var(--color-accent-100);
+	}
+	@media (prefers-reduced-motion: reduce) {
+		*,
+		::before,
+		::after {
+			animation-duration: 0.01ms !important;
+			transition-duration: 0.01ms !important;
+		}
+	}
+}
+
+@utility prose-kubelab {
+	--tw-prose-body: var(--color-fg-2);
+	--tw-prose-headings: var(--color-fg);
+	--tw-prose-links: var(--color-accent-600);
+	--tw-prose-bold: var(--color-fg);
+	--tw-prose-code: var(--color-fg);
+	--tw-prose-bullets: var(--color-faint);
+	--tw-prose-hr: var(--color-line);
+	--tw-prose-pre-bg: var(--color-term-bg);
+	--tw-prose-pre-code: var(--color-term-fg);
+	& :where(code):not(:where(pre code))::before,
+	& :where(code):not(:where(pre code))::after {
+		content: none;
+	}
+	& :where(code):not(:where(pre code)) {
+		background: var(--color-subtle);
+		border-radius: var(--radius-xs);
+		padding: 0.1em 0.35em;
+		font-weight: 500;
+	}
+}
+
+@utility card {
+	@apply rounded-lg border border-line bg-surface shadow-xs;
+}
+@utility btn {
+	@apply inline-flex items-center justify-center gap-2 rounded-md px-4 py-2.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+}
+@utility btn-primary {
+	@apply btn bg-accent-600 text-white hover:bg-accent-700;
+}
+@utility btn-secondary {
+	@apply btn border border-line bg-surface text-fg hover:border-line-strong hover:bg-subtle;
+}
+@utility btn-ghost {
+	@apply btn text-fg-2 hover:bg-subtle hover:text-fg;
+}
+@utility btn-sm {
+	@apply px-3 py-1.5 text-sm;
+}
+@utility field {
+	@apply block w-full rounded-md border border-control bg-surface px-3 py-2.5 text-sm text-fg placeholder:text-muted focus:border-accent-600 focus:ring-2 focus:ring-accent-100 focus:outline-none;
+}
+@utility label {
+	@apply mb-1.5 block text-sm font-medium text-fg;
+}
+@utility kbd {
+	@apply rounded-xs border border-current/25 px-1 font-mono text-[11px] font-normal;
+}
+@utility sky {
+	background:
+		radial-gradient(60rem 30rem at 50% -10%, var(--color-sky-200), transparent 70%),
+		linear-gradient(var(--color-sky-50), var(--color-canvas));
+}

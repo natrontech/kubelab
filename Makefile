@@ -16,7 +16,6 @@ export LAB_ORIGINS ?= localhost:5173,localhost:4173,127.0.0.1:5173
 export LAB_DRIVER ?= docker
 export LAB_MIN_POOL ?= small=1
 export LAB_MAX_VMS ?= 4
-export ALTCHA_HMAC_KEY ?= dev-altcha-key
 export STRIPE_SECRET_KEY ?= sk_test_123
 export STRIPE_API_BASE ?= http://127.0.0.1:12111
 export STRIPE_WEBHOOK_SECRET ?= whsec_dev
@@ -58,6 +57,10 @@ gateway: ## Run the gateway on the host
 orchestrator: ## Run the orchestrator on the host (docker driver)
 	cd $(LAB) && go run . orchestrator
 
+.PHONY: web
+web: ## Only the web app (gateway and orchestrator run elsewhere)
+	pnpm --filter web dev --host 127.0.0.1
+
 .PHONY: dev
 dev: up ## Web, gateway and orchestrator together (Ctrl-C stops all)
 	@cd $(LAB) && go build -o bin/lab .
@@ -76,9 +79,9 @@ check: check-fast content-lint ## Everything except e2e and content runs
 
 .PHONY: content-lint content-test
 content-lint: ## Validate content structure
-	pnpm --filter web exec vite-node scripts/content-lint.ts
+	pnpm --filter web exec node scripts/content-lint.ts
 content-test: ## Run setup, checks and solutions in real environments (EX=path for one)
-	pnpm --filter web exec vite-node scripts/content-test.ts $(EX)
+	pnpm --filter web exec node scripts/content-test.ts $(EX)
 
 .PHONY: e2e
 e2e: ## Playwright golden paths against the local stack
@@ -86,7 +89,7 @@ e2e: ## Playwright golden paths against the local stack
 
 .PHONY: demo
 demo: ## Seed data and start everything with the feedback button on
-	pnpm --filter web exec vite-node scripts/seed.ts
+	pnpm --filter web exec node scripts/seed.ts
 	FEEDBACK_DIR=$(KUBELAB_OPS_DIR)/feedback $(MAKE) dev
 
 .PHONY: sweep

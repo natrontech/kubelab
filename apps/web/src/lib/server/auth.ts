@@ -27,6 +27,8 @@ export const auth = betterAuth({
 	baseURL: ORIGIN,
 	secret: BETTER_AUTH_SECRET,
 	database: drizzleAdapter(db, { provider: 'pg' }),
+	// Sign-up goes through our form action (ALTCHA, disposable-mail block).
+	disabledPaths: ['/sign-up/email'],
 	emailAndPassword: {
 		enabled: true,
 		requireEmailVerification: true,
@@ -36,7 +38,11 @@ export const auth = betterAuth({
 				to: user.email,
 				subject: 'Reset your KubeLab password',
 				text: `Reset your password: ${url}\n\nIf you did not ask for this, ignore this mail.`,
-				html: layout('Reset your password', 'Click the button to choose a new password. The link expires in one hour. If you did not ask for this, ignore this mail.', { label: 'Reset password', url })
+				html: layout(
+					'Reset your password',
+					'Click the button to choose a new password. The link expires in one hour. If you did not ask for this, ignore this mail.',
+					{ label: 'Reset password', url }
+				)
 			});
 		}
 	},
@@ -48,7 +54,11 @@ export const auth = betterAuth({
 				to: user.email,
 				subject: 'Confirm your email for KubeLab',
 				text: `Confirm your email and start your first lab: ${url}`,
-				html: layout('Confirm your email', 'One click and your first Kubernetes lab is ready.', { label: 'Confirm email', url })
+				html: layout(
+					'Confirm your email',
+					'One click and your first Kubernetes lab is ready.',
+					{ label: 'Confirm email', url }
+				)
 			});
 		}
 	},
@@ -59,7 +69,10 @@ export const auth = betterAuth({
 		user: {
 			create: {
 				before: async (u) => ({
-					data: { ...u, role: ADMIN_EMAILS.includes(u.email.toLowerCase()) ? 'admin' : 'user' }
+					data: {
+						...u,
+						role: ADMIN_EMAILS.includes(u.email.toLowerCase()) ? 'admin' : 'user'
+					}
 				}),
 				after: async (u) => {
 					await track('signup', u.id, {});
@@ -69,12 +82,17 @@ export const auth = betterAuth({
 	},
 	plugins: [
 		magicLink({
+			disableSignUp: true,
 			sendMagicLink: async ({ email, url }) => {
 				await send({
 					to: email,
 					subject: 'Your KubeLab sign-in link',
 					text: `Sign in to KubeLab: ${url}\n\nThe link expires in 5 minutes.`,
-					html: layout('Sign in to KubeLab', 'The link expires in 5 minutes and works once.', { label: 'Sign in', url })
+					html: layout(
+						'Sign in to KubeLab',
+						'The link expires in 5 minutes and works once.',
+						{ label: 'Sign in', url }
+					)
 				});
 			}
 		}),
