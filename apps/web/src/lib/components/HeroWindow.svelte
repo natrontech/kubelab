@@ -32,9 +32,9 @@
 	aria-hidden="true"
 >
 	<div class="flex h-10 items-center gap-2 bg-term-chrome px-4">
-		<span class="size-3 rounded-full bg-[#ff5f57]"></span><span
-			class="size-3 rounded-full bg-[#febc2e]"
-		></span><span class="size-3 rounded-full bg-[#28c840]"></span>
+		<span class="size-2.5 rounded-full bg-term-line"></span><span
+			class="size-2.5 rounded-full bg-term-line"
+		></span><span class="size-2.5 rounded-full bg-term-line"></span>
 		<span class="ml-4 truncate font-mono text-xs text-term-muted">
 			kubelab.ch/app/learn/kubernetes-basics/first-steps/run-pod
 		</span>

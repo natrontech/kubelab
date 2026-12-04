@@ -187,7 +187,7 @@
 					</p>
 				{/if}
 				<button
-					class="btn bg-danger-600 btn-sm text-white hover:bg-danger-700"
+					class="btn btn-sm bg-danger-600 text-white hover:bg-danger-700"
 					disabled={busy === 'delete' || confirm.trim().toLowerCase() !== data.email.toLowerCase()}
 					aria-busy={busy === 'delete'}
 				>

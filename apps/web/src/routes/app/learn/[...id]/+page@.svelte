@@ -199,9 +199,8 @@
 	const pill = $derived.by(() => {
 		if (env.status?.lastError && env.state === 'none')
 			return { dot: 'bg-danger-600', text: 'Lab failed' };
-		if (ready) return { dot: 'bg-success-600', text: `Running · ${sessionLeft} min` };
-		if (starting)
-			return { dot: 'bg-warning-500 animate-pulse', text: `Starting lab, ${elapsed} s` };
+		if (ready) return { dot: 'bg-success-600', text: `Running · ${sessionLeft} min left` };
+		if (starting) return { dot: 'bg-warning-500 animate-pulse', text: `Booting · ${elapsed} s` };
 		if (env.state === 'stopping') return { dot: 'bg-warning-500 animate-pulse', text: 'Saving' };
 		return { dot: 'bg-faint', text: 'Stopped' };
 	});
@@ -313,13 +312,14 @@
 				</button>
 			{/if}
 			<span
-				class="inline-flex items-center gap-2 rounded-full border border-line px-3 py-1 whitespace-nowrap tabular-nums"
+				class="inline-flex h-7 items-center gap-2 rounded-full border border-line bg-canvas px-2.5 font-mono text-xs whitespace-nowrap text-fg-2 tabular-nums"
 				role="status"
 			>
 				<span class="size-2 rounded-full {pill.dot}"></span>{pill.text}
 			</span>
 			<span
-				class="hidden whitespace-nowrap tabular-nums sm:inline {env.minutesLeft < 60
+				class="hidden font-mono text-xs whitespace-nowrap tabular-nums sm:inline {env.minutesLeft <
+				60
 					? 'text-warning-700'
 					: 'text-muted'}"
 			>
@@ -422,7 +422,7 @@
 					</div>
 				{/if}
 
-				<h1 class="text-xl font-semibold">{ex.title}</h1>
+				<h1 class="text-xl font-semibold text-balance">{ex.title}</h1>
 				<p class="mt-1 flex flex-wrap gap-x-2 text-sm text-muted">
 					<span class="capitalize {diff[ex.difficulty] ?? ''}">{ex.difficulty}</span><span
 						aria-hidden="true"
@@ -448,16 +448,21 @@
 				</article>
 
 				<div class="mt-8 flex items-baseline justify-between">
-					<h2 class="text-sm font-semibold">Checks</h2>
-					<span class="text-xs text-muted tabular-nums">{passing} of {ex.checks.length}</span>
+					<h2 class="eyebrow">Checks</h2>
+					<span class="font-mono text-xs text-muted tabular-nums">
+						{passing} of {ex.checks.length}
+					</span>
 				</div>
 				<ul class="mt-2 space-y-2">
 					{#each ex.checks as c (c.id)}
 						{@const r = results?.find((x) => x.id === c.id)}
 						<li
-							class="flex gap-3 rounded-lg border px-3.5 py-3 text-sm {r && !r.passed
+							class="flex gap-3 rounded-md border px-3.5 py-3 text-sm transition-colors duration-(--duration-base) {r &&
+							!r.passed
 								? 'border-danger-200 bg-danger-50'
-								: 'border-line'}"
+								: r?.passed
+									? 'animate-pass border-accent-200'
+									: 'border-line'}"
 						>
 							{#if checking}<Loader class="mt-0.5 size-4 shrink-0 animate-spin text-faint" /><span
 									class="sr-only"
@@ -487,8 +492,10 @@
 
 				{#if ex.hintCount}
 					<div class="mt-8 flex items-baseline justify-between">
-						<h2 class="text-sm font-semibold">Hints</h2>
-						<span class="text-xs text-muted tabular-nums">{hints.length} of {ex.hintCount}</span>
+						<h2 class="eyebrow">Hints</h2>
+						<span class="font-mono text-xs text-muted tabular-nums">
+							{hints.length} of {ex.hintCount}
+						</span>
 					</div>
 					{#each hints as h, i (i)}
 						<div class="mt-2 rounded-lg border border-warning-200 bg-warning-50 px-4 py-3 text-sm">
@@ -509,7 +516,7 @@
 				{/if}
 
 				<div class="mt-8 flex items-baseline justify-between">
-					<h2 class="text-sm font-semibold">Solution</h2>
+					<h2 class="eyebrow">Solution</h2>
 					{#if !solution}<button class="btn-ghost btn-sm" onclick={showSolution}>
 							<Eye class="size-4" /> Show solution
 						</button>{/if}
@@ -551,7 +558,9 @@
 			<div
 				class="flex h-10 shrink-0 items-center gap-1 border-b border-term-line bg-term-chrome px-2 text-sm"
 			>
-				<span class="rounded-md bg-term-bg px-3 py-1 text-term-fg">Terminal</span>
+				<span class="rounded-md bg-term-bg px-3 py-1 font-mono text-xs text-term-fg">
+					<span class="text-term-accent">~</span> bash
+				</span>
 				{#if ready}
 					<button
 						class="ml-auto inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-term-muted hover:bg-white/5 hover:text-term-fg"
@@ -598,6 +607,9 @@
 										{elapsed} s
 									</span>
 								</p>
+								<div class="mt-4 h-px overflow-hidden bg-term-line" aria-hidden="true">
+									<div class="h-full w-2/5 animate-boot bg-term-accent"></div>
+								</div>
 								<ol class="mt-5 space-y-2.5 font-mono text-sm">
 									{#each steps as s, i (i)}
 										{@const current = !s.done && (i === 0 || steps[i - 1].done)}

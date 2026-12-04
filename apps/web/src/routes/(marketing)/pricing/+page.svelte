@@ -86,7 +86,7 @@
 	/>
 </svelte:head>
 
-<section class="-mt-topbar pt-topbar sky">
+<section class="-mt-topbar sky pt-topbar">
 	<div class="mx-auto max-w-page px-4 pt-16 pb-12 text-center md:px-8 md:pt-24">
 		<h1 class="text-4xl font-semibold md:text-5xl">Pricing</h1>
 		<p class="mt-4 text-lg text-fg-2">Start free. Pay when you need more lab time.</p>

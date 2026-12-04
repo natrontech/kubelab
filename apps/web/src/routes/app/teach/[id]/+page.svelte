@@ -154,7 +154,7 @@
 		</a>
 		{#if !w.endedAt}
 			<button
-				class="btn bg-danger-600 btn-sm text-white hover:bg-danger-700"
+				class="btn btn-sm bg-danger-600 text-white hover:bg-danger-700"
 				onclick={() => endDlg?.showModal()}
 			>
 				<Square class="size-4" aria-hidden="true" /> End workshop

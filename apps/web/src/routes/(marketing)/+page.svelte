@@ -69,19 +69,29 @@
 	/>
 </svelte:head>
 
-<section class="-mt-topbar pt-topbar sky">
-	<div class="mx-auto max-w-page px-4 pt-20 pb-16 text-center md:px-8 md:pt-28">
-		<h1 class="mx-auto max-w-3xl text-4xl font-semibold md:text-6xl">
-			Learn Kubernetes on a cluster of your own.
+<section class="relative -mt-topbar overflow-hidden pt-topbar">
+	<div
+		class="absolute inset-0 grid-dots [mask-image:radial-gradient(60rem_32rem_at_50%_0%,black,transparent_75%)] text-fg"
+		aria-hidden="true"
+	></div>
+	<div class="relative mx-auto max-w-page px-4 pt-20 pb-16 md:px-8 md:pt-28">
+		<p class="flex justify-center">
+			<span class="badge">
+				<span class="size-1.5 rounded-full bg-accent-500" aria-hidden="true"></span>
+				{f.exercises} exercises · CKAD and CKS tracks
+			</span>
+		</p>
+		<h1 class="mx-auto mt-6 max-w-3xl text-center text-4xl font-semibold text-balance md:text-6xl">
+			Learn Kubernetes on a cluster that is yours.
 		</h1>
-		<p class="mx-auto mt-5 max-w-2xl text-lg text-fg-2">
-			A real VM with root, a browser terminal and checks that tell you what went wrong. {f.freeHours}
-			free lab hours a month.
+		<p class="mx-auto mt-5 max-w-xl text-center text-lg text-pretty text-fg-2">
+			Every exercise boots a real VM with root and a browser terminal. Checks tell you what is still
+			broken, not just that something is.
 		</p>
 		<div class="mt-8 flex flex-wrap justify-center gap-3">
 			<a
 				href="/signup"
-				class="btn-primary px-6 py-3 text-base"
+				class="btn-primary btn-lg"
 				data-event="cta_clicked"
 				data-cta="hero_start_free"
 			>
@@ -89,15 +99,17 @@
 			</a>
 			<a
 				href="#teams"
-				class="btn-secondary px-6 py-3 text-base"
+				class="btn-secondary btn-lg"
 				data-event="cta_clicked"
 				data-cta="hero_workshop"
 			>
 				Book a team workshop
 			</a>
 		</div>
-		<p class="mt-4 text-sm text-muted">No credit card. Made in Switzerland, labs in Germany.</p>
-		<div class="mx-auto mt-14 max-w-5xl"><HeroWindow /></div>
+		<p class="mt-4 text-center font-mono text-xs text-muted">
+			{f.freeHours} lab hours a month free · no credit card
+		</p>
+		<div class="mx-auto mt-16 max-w-5xl"><HeroWindow /></div>
 	</div>
 </section>
 
@@ -342,7 +354,7 @@
 </section>
 
 <section class="mx-auto max-w-page px-4 md:px-8">
-	<div class="rounded-2xl px-6 py-16 text-center sky">
+	<div class="rounded-2xl sky px-6 py-16 text-center">
 		<h2 class="text-3xl font-semibold md:text-4xl">Open a terminal in your own cluster</h2>
 		<p class="mt-3 text-lg text-fg-2">
 			Free account, {f.freeHours} lab hours a month, no credit card.

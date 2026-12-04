@@ -166,7 +166,7 @@
 										>
 											<input type="hidden" name="id" value={u.id} />
 											<button
-												class="btn border border-danger-200 bg-surface btn-sm text-danger-700 hover:bg-danger-50"
+												class="btn btn-sm border border-danger-200 bg-surface text-danger-700 hover:bg-danger-50"
 												disabled={busy === u.id}
 											>
 												Suspend
