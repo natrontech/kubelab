@@ -1,0 +1,35 @@
+# Throwaway database for the kind test (production uses CNPG).
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: kubelab-db
+spec:
+  serviceName: kubelab-db
+  selector:
+    matchLabels: { app.kubernetes.io/name: kubelab-db }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: kubelab-db }
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:18-alpine
+          env:
+            - { name: POSTGRES_USER, value: kubelab }
+            - { name: POSTGRES_PASSWORD, value: kubelab }
+            - { name: POSTGRES_DB, value: kubelab }
+          ports:
+            - { name: pg, containerPort: 5432 }
+          readinessProbe:
+            exec: { command: [pg_isready, -U, kubelab] }
+            periodSeconds: 2
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kubelab-db
+spec:
+  type: NodePort
+  selector: { app.kubernetes.io/name: kubelab-db }
+  ports:
+    - { name: pg, port: 5432, targetPort: pg, nodePort: 30432 }

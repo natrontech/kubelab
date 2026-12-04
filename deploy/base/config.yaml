@@ -1,0 +1,16 @@
+# Settings without secrets. Overlays replace the URLs.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kubelab-config
+data:
+  ORIGIN: https://kubelab.example
+  LAB_GATEWAY_API: http://kubelab-gateway:8081
+  LAB_GATEWAY_WS: wss://gateway.kubelab.example
+  LAB_GATEWAY_PUBLIC: https://gateway.kubelab.example
+  LAB_ORIGINS: kubelab.example
+  LAB_TRUST_PROXY: 'true'
+  LAB_DRIVER: hetzner
+  LAB_MAX_VMS: '10'
+  LAB_MIN_POOL: small=1
+  S3_BUCKET: kubelab-archives

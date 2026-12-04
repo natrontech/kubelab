@@ -1,0 +1,41 @@
+# Creates, recycles and deletes lab VMs. Exactly one may run: no leader lock.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kubelab-orchestrator
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app.kubernetes.io/name: kubelab-orchestrator }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: kubelab-orchestrator }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: orchestrator
+          image: kubelab-lab
+          args: [orchestrator]
+          envFrom:
+            - configMapRef: { name: kubelab-config }
+            - secretRef: { name: kubelab-orchestrator }
+          env:
+            - name: DATABASE_URL
+              valueFrom: { secretKeyRef: { name: kubelab-db-app, key: uri } }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { memory: 256Mi }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: {}

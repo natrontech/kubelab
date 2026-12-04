@@ -1,0 +1,70 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kubelab-web
+spec:
+  replicas: 1 # ponytail: sign-up rate limit and ALTCHA replay store are per process
+  selector:
+    matchLabels: { app.kubernetes.io/name: kubelab-web }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: kubelab-web }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
+      initContainers:
+        - name: migrate
+          image: kubelab-web
+          command: [node, scripts/migrate.ts]
+          env:
+            - name: DATABASE_URL
+              valueFrom: { secretKeyRef: { name: kubelab-db-app, key: uri } }
+          securityContext: &restricted
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { memory: 256Mi }
+      containers:
+        - name: web
+          image: kubelab-web
+          ports:
+            - { name: http, containerPort: 3000 }
+          envFrom:
+            - configMapRef: { name: kubelab-config }
+            - secretRef: { name: kubelab-web }
+          env:
+            - name: DATABASE_URL
+              valueFrom: { secretKeyRef: { name: kubelab-db-app, key: uri } }
+            - name: ADDRESS_HEADER
+              value: x-forwarded-for
+            - name: XFF_DEPTH
+              value: '1'
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 20
+          securityContext: *restricted
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { memory: 512Mi }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kubelab-web
+spec:
+  selector: { app.kubernetes.io/name: kubelab-web }
+  ports:
+    - { name: http, port: 3000, targetPort: http }

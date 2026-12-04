@@ -1,0 +1,61 @@
+# Local deployment test. Dev values only; nothing here is a real secret.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: kubelab
+resources:
+  - namespace.yaml
+  - postgres.yaml
+  - ../base
+images:
+  - { name: ghcr.io/natrontech/kubelab-web, newName: kubelab-web, newTag: kind }
+  - { name: ghcr.io/natrontech/kubelab-lab, newName: kubelab-lab, newTag: kind }
+generatorOptions:
+  disableNameSuffixHash: true
+secretGenerator:
+  - name: kubelab-db-app
+    literals: [uri=postgres://kubelab:kubelab@kubelab-db:5432/kubelab]
+  - name: kubelab-web
+    literals:
+      - BETTER_AUTH_SECRET=kind-only-secret-not-for-production-00
+      - LAB_INTERNAL_TOKEN=kind-internal-token
+      - LAB_TERMINAL_SECRET=kind-terminal-secret
+      - ALTCHA_HMAC_KEY=kind-altcha-key
+  - name: kubelab-gateway
+    literals:
+      - LAB_INTERNAL_TOKEN=kind-internal-token
+      - LAB_TERMINAL_SECRET=kind-terminal-secret
+  - name: kubelab-orchestrator
+    literals: [LAB_INTERNAL_TOKEN=kind-internal-token]
+patches:
+  - target: { kind: ConfigMap, name: kubelab-config }
+    patch: |-
+      - { op: replace, path: /data/ORIGIN, value: 'http://localhost:30080' }
+      - { op: replace, path: /data/LAB_GATEWAY_WS, value: 'ws://localhost:30081' }
+      - { op: replace, path: /data/LAB_GATEWAY_PUBLIC, value: 'http://host.docker.internal:30081' }
+      - { op: replace, path: /data/LAB_ORIGINS, value: 'localhost:30080' }
+      - { op: replace, path: /data/LAB_TRUST_PROXY, value: 'false' }
+      - { op: replace, path: /data/LAB_DRIVER, value: docker }
+      - { op: replace, path: /data/LAB_MAX_VMS, value: '2' }
+      - { op: replace, path: /data/LAB_MIN_POOL, value: small=0 }
+      - { op: add, path: /data/LAB_OWNER, value: kubelab-kind }
+      - { op: add, path: /data/LAB_DOCKER_IMAGE, value: 'kubelab-env:dev' }
+  - target: { kind: Service, name: kubelab-web }
+    patch: |-
+      - { op: add, path: /spec/type, value: NodePort }
+      - { op: add, path: /spec/ports/0/nodePort, value: 30080 }
+  - target: { kind: Service, name: kubelab-gateway }
+    patch: |-
+      - { op: add, path: /spec/type, value: NodePort }
+      - { op: add, path: /spec/ports/0/nodePort, value: 30081 }
+  # The docker driver needs the Docker CLI and the host socket, so it runs as
+  # root. Production uses the hetzner driver and the restricted profile.
+  - target: { kind: Deployment, name: kubelab-orchestrator }
+    patch: |-
+      - { op: replace, path: /spec/template/spec/containers/0/image, value: 'kubelab-lab-docker:kind' }
+      - { op: replace, path: /spec/template/spec/securityContext, value: { runAsUser: 0 } }
+      - op: add
+        path: /spec/template/spec/volumes/-
+        value: { name: docker, hostPath: { path: /var/run/docker.sock, type: Socket } }
+      - op: add
+        path: /spec/template/spec/containers/0/volumeMounts/-
+        value: { name: docker, mountPath: /var/run/docker.sock }

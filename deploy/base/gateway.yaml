@@ -1,0 +1,54 @@
+# Terminals and agent tunnels. Expose only /term and /agent/ publicly:
+# /internal/ is for the web app and the orchestrator (token-protected anyway).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kubelab-gateway
+spec:
+  replicas: 1 # agents and pending streams live in memory
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app.kubernetes.io/name: kubelab-gateway }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: kubelab-gateway }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: gateway
+          image: kubelab-lab
+          args: [gateway]
+          ports:
+            - { name: http, containerPort: 8081 }
+          envFrom:
+            - configMapRef: { name: kubelab-config }
+            - secretRef: { name: kubelab-gateway }
+          env:
+            - name: DATABASE_URL
+              valueFrom: { secretKeyRef: { name: kubelab-db-app, key: uri } }
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 20
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { memory: 512Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kubelab-gateway
+spec:
+  selector: { app.kubernetes.io/name: kubelab-gateway }
+  ports:
+    - { name: http, port: 8081, targetPort: http }

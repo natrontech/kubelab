@@ -1,0 +1,24 @@
+# KubeLab on any cluster. Overlays add the database, secrets, ingress and
+# network policies. Expected objects, created by the overlay:
+#   Secret kubelab-db-app (key uri)   Postgres URL, the CNPG <cluster>-app secret
+#   Secret kubelab-web                BETTER_AUTH_SECRET, LAB_INTERNAL_TOKEN, LAB_TERMINAL_SECRET,
+#                                     SMTP_URL, STRIPE_*, ALTCHA_HMAC_KEY, RESEND_WEBHOOK_SECRET
+#   Secret kubelab-gateway            LAB_INTERNAL_TOKEN, LAB_TERMINAL_SECRET, S3_ACCESS_KEY, S3_SECRET_KEY
+#   Secret kubelab-orchestrator       LAB_INTERNAL_TOKEN, HCLOUD_TOKEN
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: kubelab
+resources:
+  - config.yaml
+  - web.yaml
+  - gateway.yaml
+  - orchestrator.yaml
+images:
+  - name: kubelab-web
+    newName: ghcr.io/natrontech/kubelab-web
+    newTag: latest
+  - name: kubelab-lab
+    newName: ghcr.io/natrontech/kubelab-lab
+    newTag: latest
