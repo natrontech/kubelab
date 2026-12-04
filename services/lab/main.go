@@ -1,0 +1,153 @@
+// lab is the KubeLab lab plane: orchestrator, gateway and the in-VM agent.
+// Configuration comes from environment variables (see README.md).
+package main
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"os"
+	"os/signal"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/minio/minio-go/v7"
+	"github.com/minio/minio-go/v7/pkg/credentials"
+
+	"github.com/natrontech/kubelab/services/lab/internal/agent"
+	"github.com/natrontech/kubelab/services/lab/internal/driver"
+	"github.com/natrontech/kubelab/services/lab/internal/gateway"
+	"github.com/natrontech/kubelab/services/lab/internal/orchestrator"
+)
+
+var version = "dev"
+
+func main() {
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, nil)))
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if len(os.Args) < 2 {
+		fmt.Fprintln(os.Stderr, "usage: lab orchestrator|gateway|agent|sweep|version")
+		os.Exit(2)
+	}
+	var err error
+	switch os.Args[1] {
+	case "orchestrator":
+		err = runOrchestrator(ctx, false)
+	case "sweep":
+		err = runOrchestrator(ctx, true)
+	case "gateway":
+		err = runGateway(ctx)
+	case "agent":
+		err = agent.Run(ctx, agent.Config{
+			Gateway: env("KUBELAB_GATEWAY", ""), VM: env("KUBELAB_VM", ""),
+			BootKey: env("KUBELAB_BOOT_KEY", ""), KeyFile: env("KUBELAB_KEY_FILE", "/var/lib/kubelab/agent.key"),
+		})
+	case "version":
+		fmt.Println(version)
+	default:
+		err = fmt.Errorf("unknown command %q", os.Args[1])
+	}
+	if err != nil && ctx.Err() == nil {
+		slog.Error("exit", "err", err)
+		os.Exit(1)
+	}
+}
+
+func env(k, def string) string {
+	if v := os.Getenv(k); v != "" {
+		return v
+	}
+	return def
+}
+
+func must(k string) string {
+	v := os.Getenv(k)
+	if v == "" {
+		slog.Error("missing environment variable", "name", k)
+		os.Exit(1)
+	}
+	return v
+}
+
+func db(ctx context.Context) *pgxpool.Pool {
+	p, err := pgxpool.New(ctx, must("DATABASE_URL"))
+	if err != nil {
+		slog.Error("database", "err", err)
+		os.Exit(1)
+	}
+	return p
+}
+
+func runOrchestrator(ctx context.Context, sweepOnly bool) error {
+	cfg := map[string]string{
+		"token": os.Getenv("HCLOUD_TOKEN"), "owner": env("LAB_OWNER", "kubelab-local"),
+		"image": os.Getenv("HCLOUD_IMAGE"), "firewall": os.Getenv("HCLOUD_FIREWALL"),
+		"location": os.Getenv("HCLOUD_LOCATION"), "types": os.Getenv("HCLOUD_TYPES"),
+	}
+	if d := os.Getenv("LAB_DOCKER_IMAGE"); d != "" {
+		cfg["image"] = d
+	}
+	drv, err := driver.New(env("LAB_DRIVER", "docker"), cfg)
+	if err != nil {
+		return err
+	}
+	minPool := map[string]int{}
+	for _, kv := range strings.Split(env("LAB_MIN_POOL", "small=1"), ",") {
+		k, v, _ := strings.Cut(kv, "=")
+		minPool[k], _ = strconv.Atoi(v)
+	}
+	maxVMs, _ := strconv.Atoi(env("LAB_MAX_VMS", "10"))
+	boot, _ := time.ParseDuration(env("LAB_BOOT", "1m"))
+	o := orchestrator.New(orchestrator.Config{
+		DB: db(ctx), Driver: drv,
+		GatewayPublic: must("LAB_GATEWAY_PUBLIC"), GatewayAPI: must("LAB_GATEWAY_API"),
+		InternalToken: must("LAB_INTERNAL_TOKEN"), MinPool: minPool, MaxVMs: maxVMs, Boot: boot,
+		Paused: func() bool { _, err := os.Stat(env("LAB_KILL_FILE", "/tmp/kubelab-paused")); return err == nil },
+	})
+	if sweepOnly {
+		fmt.Println("swept", o.Sweep(ctx))
+		return nil
+	}
+	slog.Info("orchestrator started", "driver", drv.Name(), "version", version)
+	return o.Run(ctx)
+}
+
+func runGateway(ctx context.Context) error {
+	cfg := gateway.Config{
+		DB: db(ctx), TermSecret: []byte(must("LAB_TERMINAL_SECRET")), InternalToken: must("LAB_INTERNAL_TOKEN"),
+		Origins:    strings.Split(env("LAB_ORIGINS", "localhost:5173"), ","),
+		TrustProxy: env("LAB_TRUST_PROXY", "") == "true",
+		Bucket:     env("S3_BUCKET", "kubelab-archives"),
+	}
+	if ep := os.Getenv("S3_ENDPOINT"); ep != "" {
+		u, err := url.Parse(ep)
+		if err != nil {
+			return err
+		}
+		cfg.S3, err = minio.New(u.Host, &minio.Options{
+			Creds:  credentials.NewStaticV4(os.Getenv("S3_ACCESS_KEY"), os.Getenv("S3_SECRET_KEY"), ""),
+			Secure: u.Scheme == "https", Region: env("S3_REGION", "fsn1"),
+		})
+		if err != nil {
+			return err
+		}
+		if ok, _ := cfg.S3.BucketExists(ctx, cfg.Bucket); !ok && env("S3_CREATE_BUCKET", "") == "true" {
+			if err := cfg.S3.MakeBucket(ctx, cfg.Bucket, minio.MakeBucketOptions{}); err != nil {
+				return err
+			}
+		}
+	}
+	srv := &http.Server{Addr: env("LAB_ADDR", ":8081"), Handler: gateway.New(cfg).Handler(), ReadHeaderTimeout: 10 * time.Second}
+	go func() { <-ctx.Done(); sctx, c := context.WithTimeout(context.Background(), 10*time.Second); defer c(); srv.Shutdown(sctx) }()
+	slog.Info("gateway listening", "addr", srv.Addr, "version", version)
+	if err := srv.ListenAndServe(); err != http.ErrServerClosed {
+		return err
+	}
+	return nil
+}

@@ -1,0 +1,29 @@
+# Local stack for development, tests and the demo. Not for production.
+name: kubelab
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: kubelab
+      POSTGRES_PASSWORD: kubelab
+      POSTGRES_DB: kubelab
+    ports: ["127.0.0.1:55433:5432"]
+    volumes: [pg:/var/lib/postgresql]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "kubelab"]
+      interval: 2s
+      retries: 30
+  mailpit:
+    image: axllent/mailpit:latest
+    ports: ["127.0.0.1:51025:1025", "127.0.0.1:58025:8025"]
+  stripe-mock:
+    image: stripe/stripe-mock:latest
+    ports: ["127.0.0.1:12111:12111"]
+  s3:
+    image: chrislusf/seaweedfs:latest
+    command: server -s3 -dir=/data -s3.port=9000
+    ports: ["127.0.0.1:59000:9000"]
+    volumes: [s3:/data]
+volumes:
+  pg: {}
+  s3: {}

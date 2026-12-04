@@ -1,0 +1,10 @@
+{
+	"name": "kubelab",
+	"private": true,
+	"packageManager": "pnpm@12.14.0",
+	"scripts": {
+		"check": "pnpm -r check",
+		"lint": "pnpm -r lint",
+		"test": "pnpm -r test:unit --run"
+	}
+}

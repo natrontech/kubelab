@@ -1,0 +1,544 @@
+// Package gateway is the only component learner VMs talk to. Agents dial in,
+// browsers open terminals with short-lived tokens, and the web app and the
+// orchestrator run scripts through the internal API.
+package gateway
+
+import (
+	"context"
+	"crypto/subtle"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/coder/websocket"
+	"github.com/coder/websocket/wsjson"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/minio/minio-go/v7"
+
+	"github.com/natrontech/kubelab/services/lab/internal/proto"
+	"github.com/natrontech/kubelab/services/lab/internal/token"
+)
+
+type Config struct {
+	DB            *pgxpool.Pool
+	TermSecret    []byte
+	InternalToken string
+	Origins       []string // browser origins allowed to open terminals
+	TrustProxy    bool     // take the client IP from X-Forwarded-For
+	S3            *minio.Client
+	Bucket        string
+	MaxArchive    int64
+}
+
+// ponytail: agents and pending streams live in memory, so the gateway runs as
+// one replica. Route by VM (consistent hashing or LISTEN/NOTIFY) to scale out.
+type Server struct {
+	cfg     Config
+	mu      sync.Mutex
+	agents  map[string]*agentConn
+	pending map[string]*pending
+	touched sync.Map // env id -> time.Time of the last activity write
+}
+
+type agentConn struct {
+	c       *websocket.Conn
+	keyHash string
+}
+
+type pending struct {
+	vm string
+	ch chan streamConn
+}
+
+type streamConn struct {
+	c    *websocket.Conn
+	done chan struct{}
+}
+
+func New(cfg Config) *Server {
+	if cfg.MaxArchive == 0 {
+		cfg.MaxArchive = 2 << 30
+	}
+	return &Server{cfg: cfg, agents: map[string]*agentConn{}, pending: map[string]*pending{}}
+}
+
+func (s *Server) Handler() http.Handler {
+	m := http.NewServeMux()
+	m.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
+	m.HandleFunc("GET /agent/connect", s.agentConnect)
+	m.HandleFunc("GET /agent/stream", s.agentStream)
+	m.HandleFunc("GET /term", s.term)
+	m.HandleFunc("POST /internal/exec", s.internal(s.exec))
+	m.HandleFunc("POST /internal/archive", s.internal(s.archive))
+	m.HandleFunc("POST /internal/restore", s.internal(s.restore))
+	m.HandleFunc("GET /internal/agents", s.internal(s.listAgents))
+	return m
+}
+
+func (s *Server) clientIP(r *http.Request) string {
+	if s.cfg.TrustProxy {
+		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+			parts := strings.Split(xff, ",")
+			return strings.TrimSpace(parts[len(parts)-1])
+		}
+	}
+	h, _, _ := net.SplitHostPort(r.RemoteAddr)
+	return h
+}
+
+type vmRow struct {
+	state, provider, ip, bootHash, agentHash string
+}
+
+func (s *Server) loadVM(ctx context.Context, id string) (vmRow, error) {
+	var v vmRow
+	err := s.cfg.DB.QueryRow(ctx, `SELECT state, provider, coalesce(ip,''), boot_key_hash, coalesce(agent_key_hash,'')
+		FROM vm WHERE id::text = $1 AND state NOT IN ('deleting','deleted')`, id).
+		Scan(&v.state, &v.provider, &v.ip, &v.bootHash, &v.agentHash)
+	return v, err
+}
+
+func bearer(r *http.Request) string {
+	return strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+}
+
+// ipOK binds agents to their VM's address on providers that give us one. The
+// boot key is readable by the learner and survives a rebuild, so it alone
+// must not be enough to impersonate the VM for the next learner.
+func (s *Server) ipOK(r *http.Request, v vmRow) bool {
+	return v.provider != "hetzner" || (v.ip != "" && s.clientIP(r) == v.ip)
+}
+
+func (s *Server) agentConnect(w http.ResponseWriter, r *http.Request) {
+	vm, key := r.Header.Get("X-Kubelab-Vm"), bearer(r)
+	v, err := s.loadVM(r.Context(), vm)
+	if err != nil || key == "" || !s.ipOK(r, v) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	h := token.Hash(key)
+	var issued string
+	switch {
+	case v.agentHash != "" && subtle.ConstantTimeCompare([]byte(h), []byte(v.agentHash)) == 1:
+		// Reconnect of a known agent.
+	case v.state == "booting" && subtle.ConstantTimeCompare([]byte(h), []byte(v.bootHash)) == 1:
+		issued = token.Random(32)
+		tag, err := s.cfg.DB.Exec(r.Context(), `UPDATE vm SET agent_key_hash = $2, state = 'ready', ready_at = now(),
+			last_seen_at = now(), updated_at = now() WHERE id::text = $1 AND state = 'booting'`, vm, token.Hash(issued))
+		if err != nil || tag.RowsAffected() != 1 {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		h = token.Hash(issued)
+	default:
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	c, err := websocket.Accept(w, r, nil)
+	if err != nil {
+		return
+	}
+	c.SetReadLimit(64 << 10)
+	if err := wsjson.Write(r.Context(), c, proto.Hello{Op: "hello", AgentKey: issued}); err != nil {
+		c.CloseNow()
+		return
+	}
+	ac := &agentConn{c: c, keyHash: h}
+	s.mu.Lock()
+	if old := s.agents[vm]; old != nil {
+		old.c.Close(websocket.StatusPolicyViolation, "replaced")
+	}
+	s.agents[vm] = ac
+	s.mu.Unlock()
+	slog.Info("agent connected", "vm", vm, "new", issued != "")
+
+	ctx := r.Context()
+	last := time.Time{}
+	for {
+		// Agents send nothing but pings (handled by the library); a read
+		// error means the socket is gone.
+		if _, _, err := c.Read(ctx); err != nil {
+			break
+		}
+		if time.Since(last) > 30*time.Second {
+			last = time.Now()
+			s.cfg.DB.Exec(ctx, `UPDATE vm SET last_seen_at = now() WHERE id::text = $1`, vm)
+		}
+	}
+	s.mu.Lock()
+	if s.agents[vm] == ac {
+		delete(s.agents, vm)
+	}
+	s.mu.Unlock()
+	slog.Info("agent disconnected", "vm", vm)
+}
+
+func (s *Server) agentStream(w http.ResponseWriter, r *http.Request) {
+	vm, id := r.Header.Get("X-Kubelab-Vm"), r.URL.Query().Get("id")
+	s.mu.Lock()
+	ac, p := s.agents[vm], s.pending[id]
+	s.mu.Unlock()
+	if ac == nil || p == nil || p.vm != vm || subtle.ConstantTimeCompare([]byte(token.Hash(bearer(r))), []byte(ac.keyHash)) != 1 {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	c, err := websocket.Accept(w, r, nil)
+	if err != nil {
+		return
+	}
+	c.SetReadLimit(1 << 20)
+	sc := streamConn{c: c, done: make(chan struct{})}
+	select {
+	case p.ch <- sc:
+		<-sc.done
+	default:
+		c.Close(websocket.StatusPolicyViolation, "duplicate stream")
+	}
+}
+
+var errOffline = errors.New("environment agent is offline")
+
+// open asks the VM's agent for a new stream and waits for it to dial in.
+func (s *Server) open(ctx context.Context, vm string, o proto.Open) (streamConn, error) {
+	s.mu.Lock()
+	ac := s.agents[vm]
+	s.mu.Unlock()
+	if ac == nil {
+		return streamConn{}, errOffline
+	}
+	// The agent key must still be current: a rebuild clears it.
+	var cur string
+	if err := s.cfg.DB.QueryRow(ctx, `SELECT coalesce(agent_key_hash,'') FROM vm WHERE id::text = $1`, vm).Scan(&cur); err != nil || cur != ac.keyHash {
+		return streamConn{}, errOffline
+	}
+	o.Op, o.ID = "open", token.Random(16)
+	p := &pending{vm: vm, ch: make(chan streamConn, 1)}
+	s.mu.Lock()
+	s.pending[o.ID] = p
+	s.mu.Unlock()
+	defer func() { s.mu.Lock(); delete(s.pending, o.ID); s.mu.Unlock() }()
+	if err := wsjson.Write(ctx, ac.c, o); err != nil {
+		return streamConn{}, errOffline
+	}
+	select {
+	case sc := <-p.ch:
+		return sc, nil
+	case <-time.After(15 * time.Second):
+		return streamConn{}, errors.New("agent did not open the stream")
+	case <-ctx.Done():
+		return streamConn{}, ctx.Err()
+	}
+}
+
+func (s *Server) touch(ctx context.Context, env string) {
+	if t, ok := s.touched.Load(env); ok && time.Since(t.(time.Time)) < 30*time.Second {
+		return
+	}
+	s.touched.Store(env, time.Now())
+	s.cfg.DB.Exec(ctx, `UPDATE environment SET last_activity_at = now() WHERE id::text = $1`, env)
+}
+
+func (s *Server) readyVM(ctx context.Context, env, user string) (string, error) {
+	var vm, owner string
+	err := s.cfg.DB.QueryRow(ctx, `SELECT vm_id::text, user_id FROM environment WHERE id::text = $1 AND state = 'ready' AND vm_id IS NOT NULL`, env).Scan(&vm, &owner)
+	if err != nil {
+		return "", errors.New("environment not ready")
+	}
+	if user != "" && owner != user {
+		return "", errors.New("not your environment")
+	}
+	return vm, nil
+}
+
+// term serves a browser terminal. The token binds environment, user and expiry.
+func (s *Server) term(w http.ResponseWriter, r *http.Request) {
+	env, user, err := token.Verify(s.cfg.TermSecret, r.URL.Query().Get("token"), time.Now())
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusUnauthorized)
+		return
+	}
+	vm, err := s.readyVM(r.Context(), env, user)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusConflict)
+		return
+	}
+	b, err := websocket.Accept(w, r, &websocket.AcceptOptions{OriginPatterns: s.cfg.Origins})
+	if err != nil {
+		return
+	}
+	defer b.CloseNow()
+	b.SetReadLimit(64 << 10)
+	cols, _ := strconv.Atoi(r.URL.Query().Get("cols"))
+	rows, _ := strconv.Atoi(r.URL.Query().Get("rows"))
+	ctx := r.Context()
+	a, err := s.open(ctx, vm, proto.Open{Kind: proto.KindPTY, Cols: uint16(cols), Rows: uint16(rows)})
+	if err != nil {
+		b.Close(websocket.StatusTryAgainLater, err.Error())
+		return
+	}
+	defer close(a.done)
+	defer a.c.CloseNow()
+	s.touch(ctx, env)
+
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	go func() {
+		defer cancel()
+		for {
+			typ, data, err := a.c.Read(ctx)
+			if err != nil || b.Write(ctx, typ, data) != nil {
+				return
+			}
+		}
+	}()
+	for {
+		typ, data, err := b.Read(ctx)
+		if err != nil || a.c.Write(ctx, typ, data) != nil {
+			return
+		}
+		s.touch(ctx, env)
+	}
+}
+
+func (s *Server) internal(h func(http.ResponseWriter, *http.Request)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if s.cfg.InternalToken == "" || subtle.ConstantTimeCompare([]byte(bearer(r)), []byte(s.cfg.InternalToken)) != 1 {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+		h(w, r)
+	}
+}
+
+type execReq struct {
+	Env     string `json:"env_id"`
+	VM      string `json:"vm_id"`
+	Script  string `json:"script"`
+	Timeout int    `json:"timeout"`
+	Key     string `json:"key"`
+}
+
+func (s *Server) decode(w http.ResponseWriter, r *http.Request) (execReq, string, bool) {
+	var q execReq
+	if err := json.NewDecoder(r.Body).Decode(&q); err != nil || q.Script == "" {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return q, "", false
+	}
+	q.Timeout = min(max(q.Timeout, 1), 600)
+	vm := q.VM
+	if q.Env != "" {
+		v, err := s.readyVM(r.Context(), q.Env, "")
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusConflict)
+			return q, "", false
+		}
+		vm = v
+		s.touch(r.Context(), q.Env)
+	}
+	if vm == "" {
+		http.Error(w, "env_id or vm_id required", http.StatusBadRequest)
+		return q, "", false
+	}
+	return q, vm, true
+}
+
+type execResult struct {
+	Exit      int    `json:"exit_code"`
+	Stdout    string `json:"stdout"`
+	Stderr    string `json:"stderr"`
+	Truncated bool   `json:"truncated"`
+}
+
+// collect reads a stream until the exit frame, passing binary frames to out.
+func collect(ctx context.Context, c *websocket.Conn, out func([]byte) error) (proto.Ctrl, error) {
+	for {
+		typ, data, err := c.Read(ctx)
+		if err != nil {
+			return proto.Ctrl{}, fmt.Errorf("stream ended without exit: %w", err)
+		}
+		if typ == websocket.MessageBinary {
+			if err := out(data); err != nil {
+				return proto.Ctrl{}, err
+			}
+			continue
+		}
+		var m proto.Ctrl
+		if json.Unmarshal(data, &m) == nil && m.Type == "exit" {
+			if len(m.Stderr) > proto.MaxStderr {
+				m.Stderr = m.Stderr[:proto.MaxStderr]
+			}
+			return m, nil
+		}
+	}
+}
+
+func (s *Server) exec(w http.ResponseWriter, r *http.Request) {
+	q, vm, ok := s.decode(w, r)
+	if !ok {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), time.Duration(q.Timeout+20)*time.Second)
+	defer cancel()
+	sc, err := s.open(ctx, vm, proto.Open{Kind: proto.KindExec, Script: q.Script, Timeout: q.Timeout})
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusServiceUnavailable)
+		return
+	}
+	defer close(sc.done)
+	defer sc.c.CloseNow()
+	var res execResult
+	var buf []byte
+	end, err := collect(ctx, sc.c, func(b []byte) error {
+		if room := proto.MaxExecOutput - len(buf); room > 0 {
+			buf = append(buf, b[:min(len(b), room)]...)
+		}
+		if len(buf) >= proto.MaxExecOutput {
+			res.Truncated = true
+		}
+		return nil
+	})
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	res.Exit, res.Stdout, res.Stderr = end.Code, string(buf), end.Stderr
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(res)
+}
+
+// archive runs a script whose stdout is a tarball and stores it under key.
+// It writes to a temporary object first so a failed run keeps the old state.
+func (s *Server) archive(w http.ResponseWriter, r *http.Request) {
+	if s.cfg.S3 == nil {
+		http.Error(w, "object storage not configured", http.StatusNotImplemented)
+		return
+	}
+	q, vm, ok := s.decode(w, r)
+	if !ok || q.Key == "" {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), time.Duration(q.Timeout+60)*time.Second)
+	defer cancel()
+	sc, err := s.open(ctx, vm, proto.Open{Kind: proto.KindExec, Script: q.Script, Timeout: q.Timeout})
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusServiceUnavailable)
+		return
+	}
+	defer close(sc.done)
+	defer sc.c.CloseNow()
+
+	tmp := q.Key + ".tmp"
+	pr, pw := io.Pipe()
+	put := make(chan error, 1)
+	go func() {
+		_, err := s.cfg.S3.PutObject(ctx, s.cfg.Bucket, tmp, pr, -1, minio.PutObjectOptions{ContentType: "application/gzip", PartSize: 16 << 20})
+		pr.CloseWithError(err)
+		put <- err
+	}()
+	var n int64
+	end, err := collect(ctx, sc.c, func(b []byte) error {
+		if n += int64(len(b)); n > s.cfg.MaxArchive {
+			return errors.New("archive too large")
+		}
+		_, err := pw.Write(b)
+		return err
+	})
+	if err == nil && end.Code != 0 {
+		err = fmt.Errorf("archive script exited %d: %s", end.Code, end.Stderr)
+	}
+	if err != nil {
+		pw.CloseWithError(err)
+		<-put
+		s.cfg.S3.RemoveObject(context.Background(), s.cfg.Bucket, tmp, minio.RemoveObjectOptions{})
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	pw.Close()
+	if err := <-put; err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	if _, err := s.cfg.S3.CopyObject(ctx, minio.CopyDestOptions{Bucket: s.cfg.Bucket, Object: q.Key}, minio.CopySrcOptions{Bucket: s.cfg.Bucket, Object: tmp}); err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	s.cfg.S3.RemoveObject(ctx, s.cfg.Bucket, tmp, minio.RemoveObjectOptions{})
+	json.NewEncoder(w).Encode(map[string]int64{"bytes": n})
+}
+
+// restore streams the object under key into a script's stdin.
+// 204 when there is nothing to restore.
+func (s *Server) restore(w http.ResponseWriter, r *http.Request) {
+	if s.cfg.S3 == nil {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	q, vm, ok := s.decode(w, r)
+	if !ok || q.Key == "" {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), time.Duration(q.Timeout+60)*time.Second)
+	defer cancel()
+	obj, err := s.cfg.S3.GetObject(ctx, s.cfg.Bucket, q.Key, minio.GetObjectOptions{})
+	if err == nil {
+		_, err = obj.Stat()
+	}
+	if err != nil {
+		if minio.ToErrorResponse(err).Code == "NoSuchKey" {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	defer obj.Close()
+	sc, err := s.open(ctx, vm, proto.Open{Kind: proto.KindExec, Script: q.Script, Timeout: q.Timeout, Stdin: true})
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusServiceUnavailable)
+		return
+	}
+	defer close(sc.done)
+	defer sc.c.CloseNow()
+	go func() {
+		buf := make([]byte, 256<<10)
+		for {
+			n, err := obj.Read(buf)
+			if n > 0 && sc.c.Write(ctx, websocket.MessageBinary, buf[:n]) != nil {
+				return
+			}
+			if err != nil {
+				wsjson.Write(ctx, sc.c, proto.Ctrl{Type: "eof"})
+				return
+			}
+		}
+	}()
+	end, err := collect(ctx, sc.c, func([]byte) error { return nil })
+	if err == nil && end.Code != 0 {
+		err = fmt.Errorf("restore script exited %d: %s", end.Code, end.Stderr)
+	}
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	json.NewEncoder(w).Encode(map[string]bool{"restored": true})
+}
+
+func (s *Server) listAgents(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	ids := make([]string, 0, len(s.agents))
+	for id := range s.agents {
+		ids = append(ids, id)
+	}
+	s.mu.Unlock()
+	json.NewEncoder(w).Encode(ids)
+}
+

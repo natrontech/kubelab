@@ -1,0 +1,269 @@
+import { sql } from 'drizzle-orm';
+import {
+	boolean,
+	index,
+	integer,
+	jsonb,
+	pgTable,
+	primaryKey,
+	text,
+	timestamp,
+	uniqueIndex,
+	uuid
+} from 'drizzle-orm/pg-core';
+import { user, organization } from './auth.schema';
+
+export * from './auth.schema';
+
+const ts = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
+const created = () => ts('created_at').notNull().defaultNow();
+
+// Lab plane. The Go orchestrator and gateway read and write these with plain
+// SQL (services/lab). Keep column names in sync.
+
+export const environment = pgTable(
+	'environment',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		size: text('size').notNull().default('small'),
+		topology: text('topology').notNull().default('k3s'),
+		// requested | provisioning | ready | stopping | stopped | failed
+		state: text('state').notNull().default('requested'),
+		vmId: uuid('vm_id'),
+		persist: boolean('persist').notNull().default(true),
+		workshopId: uuid('workshop_id'),
+		idleMinutes: integer('idle_minutes').notNull().default(15),
+		requestedAt: ts('requested_at').notNull().defaultNow(),
+		readyAt: ts('ready_at'),
+		lastActivityAt: ts('last_activity_at').notNull().defaultNow(),
+		expiresAt: ts('expires_at').notNull(),
+		stoppedAt: ts('stopped_at'),
+		updatedAt: ts('updated_at').notNull().defaultNow(),
+		error: text('error')
+	},
+	(t) => [
+		// One active environment per learner.
+		uniqueIndex('environment_one_active')
+			.on(t.userId)
+			.where(sql`state IN ('requested','provisioning','ready','stopping')`),
+		index('environment_state').on(t.state),
+		index('environment_user_requested').on(t.userId, t.requestedAt)
+	]
+);
+
+export const vm = pgTable(
+	'vm',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		provider: text('provider').notNull(),
+		providerId: text('provider_id'),
+		size: text('size').notNull(),
+		// creating | booting | ready | deleting | deleted
+		state: text('state').notNull(),
+		envId: uuid('env_id'),
+		ip: text('ip'),
+		bootKeyHash: text('boot_key_hash').notNull(),
+		agentKeyHash: text('agent_key_hash'),
+		generation: integer('generation').notNull().default(1),
+		createdAt: created(),
+		paidUntil: ts('paid_until').notNull(),
+		readyAt: ts('ready_at'),
+		lastSeenAt: ts('last_seen_at'),
+		deletedAt: ts('deleted_at'),
+		updatedAt: ts('updated_at').notNull().defaultNow(),
+		error: text('error')
+	},
+	(t) => [index('vm_state_size').on(t.state, t.size), index('vm_provider_id').on(t.providerId)]
+);
+
+// Workshops reserve warm VMs ahead of their start.
+export const poolReservation = pgTable('pool_reservation', {
+	id: uuid('id').primaryKey().defaultRandom(),
+	workshopId: uuid('workshop_id'),
+	size: text('size').notNull(),
+	count: integer('count').notNull(),
+	startsAt: ts('starts_at').notNull(),
+	endsAt: ts('ends_at').notNull()
+});
+
+// Learning.
+
+export const exerciseProgress = pgTable(
+	'exercise_progress',
+	{
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		exerciseId: text('exercise_id').notNull(),
+		checksPassed: integer('checks_passed').notNull().default(0),
+		checksTotal: integer('checks_total').notNull().default(0),
+		hintsUsed: integer('hints_used').notNull().default(0),
+		solutionViewed: boolean('solution_viewed').notNull().default(false),
+		startedAt: created(),
+		completedAt: ts('completed_at'),
+		xp: integer('xp').notNull().default(0)
+	},
+	(t) => [primaryKey({ columns: [t.userId, t.exerciseId] })]
+);
+
+export const checkRun = pgTable(
+	'check_run',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		envId: uuid('env_id'),
+		exerciseId: text('exercise_id').notNull(),
+		passed: integer('passed').notNull(),
+		total: integer('total').notNull(),
+		results: jsonb('results').notNull(),
+		createdAt: created()
+	},
+	(t) => [index('check_run_user').on(t.userId, t.createdAt)]
+);
+
+export const xpEvent = pgTable(
+	'xp_event',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		amount: integer('amount').notNull(),
+		reason: text('reason').notNull(), // exercise | streak | badge
+		ref: text('ref'),
+		createdAt: created()
+	},
+	(t) => [index('xp_event_user').on(t.userId, t.createdAt)]
+);
+
+export const badge = pgTable(
+	'badge',
+	{
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		badge: text('badge').notNull(),
+		awardedAt: created()
+	},
+	(t) => [primaryKey({ columns: [t.userId, t.badge] })]
+);
+
+export const certificate = pgTable(
+	'certificate',
+	{
+		id: uuid('id').primaryKey().defaultRandom(), // public verification id
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		courseId: text('course_id').notNull(),
+		name: text('name').notNull(), // name printed on the certificate
+		issuedAt: created()
+	},
+	(t) => [uniqueIndex('certificate_user_course').on(t.userId, t.courseId)]
+);
+
+// Workshops.
+
+export const workshop = pgTable('workshop', {
+	id: uuid('id').primaryKey().defaultRandom(),
+	organizationId: text('organization_id').references(() => organization.id, {
+		onDelete: 'set null'
+	}),
+	ownerId: text('owner_id')
+		.notNull()
+		.references(() => user.id, { onDelete: 'cascade' }),
+	title: text('title').notNull(),
+	code: text('code').notNull().unique(),
+	courseId: text('course_id').notNull(),
+	size: text('size').notNull().default('small'),
+	seats: integer('seats').notNull(),
+	startsAt: ts('starts_at').notNull(),
+	endsAt: ts('ends_at').notNull(),
+	createdAt: created()
+});
+
+export const workshopMember = pgTable(
+	'workshop_member',
+	{
+		workshopId: uuid('workshop_id')
+			.notNull()
+			.references(() => workshop.id, { onDelete: 'cascade' }),
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		role: text('role').notNull().default('learner'), // learner | instructor
+		joinedAt: created()
+	},
+	(t) => [primaryKey({ columns: [t.workshopId, t.userId] })]
+);
+
+export const helpRequest = pgTable('help_request', {
+	id: uuid('id').primaryKey().defaultRandom(),
+	workshopId: uuid('workshop_id')
+		.notNull()
+		.references(() => workshop.id, { onDelete: 'cascade' }),
+	userId: text('user_id')
+		.notNull()
+		.references(() => user.id, { onDelete: 'cascade' }),
+	exerciseId: text('exercise_id'),
+	message: text('message').notNull(),
+	status: text('status').notNull().default('open'), // open | resolved
+	resolvedBy: text('resolved_by'),
+	createdAt: created(),
+	resolvedAt: ts('resolved_at')
+});
+
+// Billing. Entitlements are derived from Stripe webhooks only.
+
+export const subscription = pgTable(
+	'subscription',
+	{
+		id: text('id').primaryKey(), // Stripe subscription id, or 'pass_<checkout id>'
+		userId: text('user_id').references(() => user.id, { onDelete: 'cascade' }),
+		organizationId: text('organization_id').references(() => organization.id, {
+			onDelete: 'cascade'
+		}),
+		stripeCustomerId: text('stripe_customer_id').notNull(),
+		plan: text('plan').notNull(),
+		status: text('status').notNull(),
+		seats: integer('seats').notNull().default(1),
+		currentPeriodEnd: ts('current_period_end').notNull(),
+		updatedAt: ts('updated_at').notNull().defaultNow()
+	},
+	(t) => [index('subscription_user').on(t.userId), index('subscription_org').on(t.organizationId)]
+);
+
+export const stripeEvent = pgTable('stripe_event', {
+	id: text('id').primaryKey(),
+	type: text('type').notNull(),
+	receivedAt: created()
+});
+
+// Product analytics: our own events, no third party.
+export const event = pgTable(
+	'event',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		userId: text('user_id'),
+		name: text('name').notNull(),
+		props: jsonb('props'),
+		createdAt: created()
+	},
+	(t) => [index('event_name_created').on(t.name, t.createdAt)]
+);
+
+// Inbound support mail (Resend webhook). Read by the support agent.
+export const supportMessage = pgTable('support_message', {
+	id: uuid('id').primaryKey().defaultRandom(),
+	fromAddress: text('from_address').notNull(),
+	subject: text('subject').notNull(),
+	text: text('text').notNull(),
+	userId: text('user_id'),
+	status: text('status').notNull().default('new'), // new | answered | escalated | closed
+	createdAt: created()
+});

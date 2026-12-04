@@ -1,0 +1,491 @@
+// Package orchestrator reconciles environment rows (written by the web app)
+// with VMs on the provider. It is the only component with provider
+// credentials. Run exactly one replica.
+package orchestrator
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"sync"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/natrontech/kubelab/services/lab/internal/driver"
+	"github.com/natrontech/kubelab/services/lab/internal/sched"
+	"github.com/natrontech/kubelab/services/lab/internal/token"
+)
+
+type Config struct {
+	DB            *pgxpool.Pool
+	Driver        driver.Driver
+	GatewayPublic string // URL agents dial
+	GatewayAPI    string // internal URL for archive and restore
+	InternalToken string
+	MinPool       map[string]int // idle VMs per size, at least
+	MaxVMs        int            // hard cap across all sizes
+	Boot          time.Duration  // expected cold boot time, for the pool target
+	Paused        func() bool    // kill switch: no new VMs while true
+}
+
+type O struct {
+	cfg      Config
+	inflight sync.Map // env id -> struct{}
+	http     *http.Client
+}
+
+func New(cfg Config) *O {
+	if cfg.MaxVMs == 0 {
+		cfg.MaxVMs = 20
+	}
+	if cfg.Boot == 0 {
+		cfg.Boot = time.Minute
+	}
+	if cfg.Paused == nil {
+		cfg.Paused = func() bool { return false }
+	}
+	return &O{cfg: cfg, http: &http.Client{Timeout: 15 * time.Minute}}
+}
+
+func (o *O) Run(ctx context.Context) error {
+	tick := time.NewTicker(2 * time.Second)
+	sweep := time.NewTicker(5 * time.Minute)
+	defer tick.Stop()
+	defer sweep.Stop()
+	o.Sweep(ctx)
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-sweep.C:
+			o.Sweep(ctx)
+		case <-tick.C:
+			o.Tick(ctx)
+		}
+	}
+}
+
+// Tick runs one reconcile pass. Exported for tests.
+func (o *O) Tick(ctx context.Context) {
+	for _, step := range []struct {
+		name string
+		fn   func(context.Context) error
+	}{
+		{"expire", o.expire},
+		{"assign", o.assign},
+		{"activate", o.activate},
+		{"release", o.release},
+		{"pool", o.pool},
+		{"reap", o.reap},
+	} {
+		if err := step.fn(ctx); err != nil {
+			slog.Error("reconcile step failed", "step", step.name, "err", err)
+		}
+	}
+}
+
+// expire stops environments past their hard limit or idle timeout, and fails
+// requests nobody could serve.
+func (o *O) expire(ctx context.Context) error {
+	_, err := o.cfg.DB.Exec(ctx, `
+		UPDATE environment SET state = 'stopping', updated_at = now()
+		WHERE (state IN ('provisioning','ready') AND expires_at < now())
+		   OR (state = 'ready' AND last_activity_at < now() - make_interval(mins => idle_minutes))`)
+	if err != nil {
+		return err
+	}
+	_, err = o.cfg.DB.Exec(ctx, `
+		UPDATE environment SET state = 'failed', error = 'no capacity', updated_at = now()
+		WHERE state = 'requested' AND requested_at < now() - interval '10 minutes'`)
+	return err
+}
+
+func (o *O) assign(ctx context.Context) error {
+	rows, err := o.cfg.DB.Query(ctx, `SELECT id::text, size FROM environment WHERE state = 'requested' ORDER BY requested_at LIMIT 50`)
+	if err != nil {
+		return err
+	}
+	type req struct{ id, size string }
+	reqs, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (req, error) {
+		var q req
+		return q, r.Scan(&q.id, &q.size)
+	})
+	if err != nil {
+		return err
+	}
+	for _, q := range reqs {
+		claimed, err := o.claim(ctx, q.id, q.size)
+		if err != nil {
+			return err
+		}
+		if !claimed {
+			if _, err := o.createVM(ctx, q.size, q.id); err != nil {
+				slog.Warn("no VM for environment", "env", q.id, "err", err)
+			}
+		}
+	}
+	return nil
+}
+
+// claim hands the best idle VM to an environment (sched.Pick).
+func (o *O) claim(ctx context.Context, env, size string) (bool, error) {
+	tx, err := o.cfg.DB.Begin(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback(ctx)
+	rows, err := tx.Query(ctx, `SELECT id::text, state, paid_until FROM vm
+		WHERE size = $1 AND env_id IS NULL AND state IN ('creating','booting','ready')
+		FOR UPDATE SKIP LOCKED`, size)
+	if err != nil {
+		return false, err
+	}
+	var ids []string
+	var vms []sched.VM
+	for rows.Next() {
+		var id, state string
+		var paid time.Time
+		if err := rows.Scan(&id, &state, &paid); err != nil {
+			return false, err
+		}
+		ids = append(ids, id)
+		vms = append(vms, sched.VM{Ready: state == "ready", PaidUntil: paid})
+	}
+	if err := rows.Err(); err != nil {
+		return false, err
+	}
+	i := sched.Pick(vms)
+	if i < 0 {
+		return false, nil
+	}
+	if _, err := tx.Exec(ctx, `UPDATE vm SET env_id = $2::uuid, updated_at = now() WHERE id::text = $1`, ids[i], env); err != nil {
+		return false, err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE environment SET vm_id = $2::uuid, state = 'provisioning', updated_at = now() WHERE id::text = $1`, env, ids[i]); err != nil {
+		return false, err
+	}
+	slog.Info("claimed VM", "env", env, "vm", ids[i], "warm", vms[i].Ready)
+	return true, tx.Commit(ctx)
+}
+
+// createVM inserts the row first so a crash never leaves an untracked server.
+func (o *O) createVM(ctx context.Context, size, env string) (string, error) {
+	if o.cfg.Paused() {
+		return "", fmt.Errorf("paused by kill switch")
+	}
+	var live int
+	if err := o.cfg.DB.QueryRow(ctx, `SELECT count(*) FROM vm WHERE state NOT IN ('deleted')`).Scan(&live); err != nil {
+		return "", err
+	}
+	if live >= o.cfg.MaxVMs {
+		return "", fmt.Errorf("VM cap %d reached", o.cfg.MaxVMs)
+	}
+	key := token.Random(32)
+	var id string
+	err := o.cfg.DB.QueryRow(ctx, `INSERT INTO vm (provider, size, state, env_id, boot_key_hash, paid_until)
+		VALUES ($1, $2, 'creating', nullif($3,'')::uuid, $4, now() + interval '1 hour') RETURNING id::text`,
+		o.cfg.Driver.Name(), size, env, token.Hash(key)).Scan(&id)
+	if err != nil {
+		return "", err
+	}
+	if env != "" {
+		if _, err := o.cfg.DB.Exec(ctx, `UPDATE environment SET vm_id = $2::uuid, state = 'provisioning', updated_at = now() WHERE id::text = $1`, env, id); err != nil {
+			return "", err
+		}
+	}
+	pid, ip, err := o.cfg.Driver.Create(ctx, size, driver.Boot{VMID: id, GatewayURL: o.cfg.GatewayPublic, BootKey: key})
+	if err != nil {
+		o.cfg.DB.Exec(ctx, `UPDATE vm SET state = 'deleted', error = $2, deleted_at = now(), updated_at = now() WHERE id::text = $1`, id, err.Error())
+		if env != "" {
+			o.cfg.DB.Exec(ctx, `UPDATE environment SET vm_id = NULL, state = 'requested', updated_at = now() WHERE id::text = $1`, env)
+		}
+		return "", err
+	}
+	_, err = o.cfg.DB.Exec(ctx, `UPDATE vm SET provider_id = $2, ip = nullif($3,''), state = 'booting', created_at = now(),
+		paid_until = now() + interval '1 hour', updated_at = now() WHERE id::text = $1`, id, pid, ip)
+	slog.Info("created VM", "vm", id, "size", size, "env", env)
+	return id, err
+}
+
+type envVM struct {
+	env, user, size, vm, vmState, providerID string
+	persist                                  bool
+	paid                                     time.Time
+}
+
+func (o *O) envs(ctx context.Context, where string) ([]envVM, error) {
+	rows, err := o.cfg.DB.Query(ctx, `SELECT e.id::text, e.user_id, e.size, e.persist,
+		coalesce(v.id::text,''), coalesce(v.state,''), coalesce(v.provider_id,''), coalesce(v.paid_until, now())
+		FROM environment e LEFT JOIN vm v ON v.id = e.vm_id WHERE `+where)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (envVM, error) {
+		var e envVM
+		return e, r.Scan(&e.env, &e.user, &e.size, &e.persist, &e.vm, &e.vmState, &e.providerID, &e.paid)
+	})
+}
+
+// async runs fn once per environment at a time.
+func (o *O) async(env string, fn func()) {
+	if _, busy := o.inflight.LoadOrStore(env, struct{}{}); busy {
+		return
+	}
+	go func() {
+		defer o.inflight.Delete(env)
+		fn()
+	}()
+}
+
+func stateKey(user string) string { return "state/" + user + ".tar.gz" }
+
+// activate restores state into a freshly claimed VM and waits for Kubernetes.
+func (o *O) activate(ctx context.Context) error {
+	list, err := o.envs(ctx, `e.state = 'provisioning' AND v.state = 'ready'`)
+	if err != nil {
+		return err
+	}
+	for _, e := range list {
+		o.async(e.env, func() {
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Minute)
+			defer cancel()
+			if e.persist {
+				if _, err := o.gateway(ctx, "/internal/restore", map[string]any{"vm_id": e.vm, "key": stateKey(e.user), "script": restoreScript, "timeout": 300}); err != nil {
+					// Never archive over state we failed to restore.
+					slog.Error("restore failed, environment starts fresh", "env", e.env, "err", err)
+					o.cfg.DB.Exec(ctx, `UPDATE environment SET persist = false, error = 'restore failed' WHERE id::text = $1`, e.env)
+				}
+			}
+			if _, err := o.gateway(ctx, "/internal/exec", map[string]any{"vm_id": e.vm, "script": waitScript, "timeout": 180}); err != nil {
+				slog.Error("cluster did not start, stopping environment", "env", e.env, "err", err)
+				o.cfg.DB.Exec(ctx, `UPDATE environment SET state = 'stopping', persist = false, error = 'cluster did not start', updated_at = now() WHERE id::text = $1`, e.env)
+				return
+			}
+			o.cfg.DB.Exec(ctx, `UPDATE environment SET state = 'ready', ready_at = now(), last_activity_at = now(), updated_at = now()
+				WHERE id::text = $1 AND state = 'provisioning'`, e.env)
+			slog.Info("environment ready", "env", e.env, "vm", e.vm)
+		})
+	}
+	return nil
+}
+
+// release archives state and recycles or deletes the VM (sched.OnRelease).
+func (o *O) release(ctx context.Context) error {
+	list, err := o.envs(ctx, `e.state = 'stopping'`)
+	if err != nil {
+		return err
+	}
+	for _, e := range list {
+		o.async(e.env, func() {
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Minute)
+			defer cancel()
+			if e.persist && e.vmState == "ready" {
+				if _, err := o.gateway(ctx, "/internal/archive", map[string]any{"vm_id": e.vm, "key": stateKey(e.user), "script": archiveScript, "timeout": 300}); err != nil {
+					slog.Error("archive failed", "env", e.env, "err", err)
+				}
+			}
+			if e.vm != "" {
+				if err := o.recycle(ctx, e); err != nil {
+					slog.Error("recycle failed", "vm", e.vm, "err", err)
+					return
+				}
+			}
+			o.cfg.DB.Exec(ctx, `UPDATE environment SET state = 'stopped', stopped_at = now(), updated_at = now() WHERE id::text = $1`, e.env)
+			slog.Info("environment stopped", "env", e.env)
+		})
+	}
+	return nil
+}
+
+func (o *O) recycle(ctx context.Context, e envVM) error {
+	// Untouched VMs (still booting) go straight back to the pool.
+	if e.vmState == "creating" || e.vmState == "booting" {
+		_, err := o.cfg.DB.Exec(ctx, `UPDATE vm SET env_id = NULL, updated_at = now() WHERE id::text = $1`, e.vm)
+		return err
+	}
+	avail, target, err := o.poolState(ctx, e.size)
+	if err != nil {
+		return err
+	}
+	if sched.OnRelease(e.paid, time.Now(), avail < target) == sched.Rebuild && !o.cfg.Paused() {
+		// Clear the key first: the old agent must not serve the next learner.
+		if _, err := o.cfg.DB.Exec(ctx, `UPDATE vm SET state = 'booting', agent_key_hash = NULL, generation = generation + 1,
+			ready_at = NULL, updated_at = now() WHERE id::text = $1`, e.vm); err != nil {
+			return err
+		}
+		pid, err := o.cfg.Driver.Rebuild(ctx, e.providerID)
+		if err != nil {
+			return o.deleteVM(ctx, e.vm, e.providerID)
+		}
+		_, err = o.cfg.DB.Exec(ctx, `UPDATE vm SET env_id = NULL, provider_id = $2, updated_at = now() WHERE id::text = $1`, e.vm, pid)
+		slog.Info("rebuilt VM into pool", "vm", e.vm, "paid_left", time.Until(e.paid).Round(time.Minute).String())
+		return err
+	}
+	return o.deleteVM(ctx, e.vm, e.providerID)
+}
+
+func (o *O) deleteVM(ctx context.Context, id, providerID string) error {
+	o.cfg.DB.Exec(ctx, `UPDATE vm SET state = 'deleting', agent_key_hash = NULL, updated_at = now() WHERE id::text = $1`, id)
+	if providerID != "" {
+		if err := o.cfg.Driver.Delete(ctx, providerID); err != nil {
+			return err // stays 'deleting'; the sweeper and reap retry
+		}
+	}
+	_, err := o.cfg.DB.Exec(ctx, `UPDATE vm SET state = 'deleted', env_id = NULL, deleted_at = now(), updated_at = now() WHERE id::text = $1`, id)
+	slog.Info("deleted VM", "vm", id)
+	return err
+}
+
+// poolState returns idle VMs and the target for one size.
+func (o *O) poolState(ctx context.Context, size string) (avail, target int, err error) {
+	var lambda float64
+	var reserved int
+	err = o.cfg.DB.QueryRow(ctx, `SELECT
+		(SELECT count(*) FROM vm WHERE size = $1 AND env_id IS NULL AND state IN ('creating','booting','ready')),
+		(SELECT count(*) / 4.0 FROM environment WHERE size = $1 AND requested_at > now() - interval '28 days'
+			AND extract(isodow FROM requested_at) = extract(isodow FROM now())
+			AND extract(hour FROM requested_at) = extract(hour FROM now())),
+		(SELECT coalesce(sum(count), 0) FROM pool_reservation WHERE size = $1
+			AND starts_at - interval '10 minutes' < now() AND ends_at > now())`, size).Scan(&avail, &lambda, &reserved)
+	return avail, sched.Target(lambda, o.cfg.Boot, o.cfg.MinPool[size]) + reserved, err
+}
+
+func (o *O) pool(ctx context.Context) error {
+	for size := range o.cfg.MinPool {
+		avail, target, err := o.poolState(ctx, size)
+		if err != nil {
+			return err
+		}
+		for ; avail < target; avail++ {
+			if _, err := o.createVM(ctx, size, ""); err != nil {
+				slog.Warn("pool fill stopped", "size", size, "err", err)
+				break
+			}
+		}
+		// Paid-hour boundary: extend or drop (sched.AtBoundary).
+		rows, err := o.cfg.DB.Query(ctx, `SELECT id::text, env_id IS NOT NULL, coalesce(provider_id,''), paid_until FROM vm
+			WHERE size = $1 AND state IN ('booting','ready') AND paid_until < now() + $2::interval ORDER BY paid_until`,
+			size, fmt.Sprintf("%d seconds", int(sched.DeleteMargin.Seconds())))
+		if err != nil {
+			return err
+		}
+		type b struct {
+			id, pid  string
+			assigned bool
+			paid     time.Time
+		}
+		due, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (b, error) {
+			var x b
+			return x, r.Scan(&x.id, &x.assigned, &x.pid, &x.paid)
+		})
+		if err != nil {
+			return err
+		}
+		for _, x := range due {
+			if sched.AtBoundary(x.assigned, avail, target) == sched.Drop || (o.cfg.Paused() && !x.assigned) {
+				if err := o.deleteVM(ctx, x.id, x.pid); err != nil {
+					return err
+				}
+				avail--
+				continue
+			}
+			o.cfg.DB.Exec(ctx, `UPDATE vm SET paid_until = paid_until + interval '1 hour' WHERE id::text = $1`, x.id)
+		}
+	}
+	return nil
+}
+
+// reap deletes VMs that never came up and retries stuck deletes.
+func (o *O) reap(ctx context.Context) error {
+	rows, err := o.cfg.DB.Query(ctx, `SELECT id::text, coalesce(provider_id,''), coalesce(env_id::text,'') FROM vm
+		WHERE (state IN ('creating','booting') AND updated_at < now() - interval '10 minutes')
+		   OR (state = 'deleting' AND updated_at < now() - interval '2 minutes')`)
+	if err != nil {
+		return err
+	}
+	type s struct{ id, pid, env string }
+	stuck, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (s, error) {
+		var x s
+		return x, r.Scan(&x.id, &x.pid, &x.env)
+	})
+	if err != nil {
+		return err
+	}
+	for _, x := range stuck {
+		slog.Warn("reaping stuck VM", "vm", x.id)
+		if x.env != "" {
+			o.cfg.DB.Exec(ctx, `UPDATE environment SET vm_id = NULL, state = 'requested', updated_at = now()
+				WHERE id::text = $1 AND state = 'provisioning'`, x.env)
+		}
+		if err := o.deleteVM(ctx, x.id, x.pid); err != nil {
+			slog.Error("reap delete failed", "vm", x.id, "err", err)
+		}
+	}
+	return nil
+}
+
+// Sweep deletes provider servers without a live VM row. They cost money and
+// nobody would ever notice them otherwise.
+func (o *O) Sweep(ctx context.Context) int {
+	servers, err := o.cfg.Driver.List(ctx)
+	if err != nil {
+		slog.Error("sweep list failed", "err", err)
+		return 0
+	}
+	n := 0
+	for _, s := range servers {
+		var live bool
+		o.cfg.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM vm WHERE provider_id = $1 AND state NOT IN ('deleted'))`, s.ID).Scan(&live)
+		if live || time.Since(s.Created) < 2*time.Minute {
+			continue
+		}
+		if err := o.cfg.Driver.Delete(ctx, s.ID); err != nil {
+			slog.Error("sweep delete failed", "server", s.ID, "err", err)
+			continue
+		}
+		n++
+		slog.Warn("swept orphan server", "server", s.ID, "vm", s.VMID)
+	}
+	return n
+}
+
+func (o *O) gateway(ctx context.Context, path string, body any) (int, error) {
+	b, _ := json.Marshal(body)
+	req, _ := http.NewRequestWithContext(ctx, "POST", o.cfg.GatewayAPI+path, bytes.NewReader(b))
+	req.Header.Set("Authorization", "Bearer "+o.cfg.InternalToken)
+	req.Header.Set("Content-Type", "application/json")
+	res, err := o.http.Do(req)
+	if err != nil {
+		return 0, err
+	}
+	defer res.Body.Close()
+	var out bytes.Buffer
+	out.ReadFrom(res.Body)
+	if res.StatusCode >= 300 && res.StatusCode != http.StatusNoContent {
+		return res.StatusCode, fmt.Errorf("%s: %d %s", path, res.StatusCode, bytes.TrimSpace(out.Bytes()))
+	}
+	if path == "/internal/exec" {
+		var r struct {
+			Exit   int    `json:"exit_code"`
+			Stderr string `json:"stderr"`
+		}
+		json.Unmarshal(out.Bytes(), &r)
+		if r.Exit != 0 {
+			return res.StatusCode, fmt.Errorf("exit %d: %s", r.Exit, r.Stderr)
+		}
+	}
+	return res.StatusCode, nil
+}
+
+// Scripts run as root in the environment through the gateway.
+// kubelab-k3s is part of images/env.
+const (
+	waitScript    = `kubelab-k3s wait`
+	archiveScript = `kubelab-k3s stop >&2 && tar -C / -czf - --ignore-failed-read var/lib/rancher/k3s/server/db var/lib/rancher/k3s/server/tls var/lib/rancher/k3s/server/cred var/lib/rancher/k3s/server/token var/lib/rancher/k3s/storage root 2>/dev/null; rc=$?; [ $rc -le 1 ]`
+	restoreScript = `set -e; kubelab-k3s stop >&2; rm -rf /var/lib/rancher/k3s/server/db /var/lib/rancher/k3s/server/tls /var/lib/rancher/k3s/server/cred /var/lib/rancher/k3s/storage; tar -C / -xzf - --no-same-owner --no-overwrite-dir; kubelab-k3s start >&2`
+)

@@ -1,0 +1,266 @@
+// Package agent runs inside the learner VM. It dials the gateway, keeps a
+// control socket open and serves terminals and script runs on stream sockets.
+package agent
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/exec"
+	"strings"
+	"sync/atomic"
+	"syscall"
+	"time"
+
+	"github.com/coder/websocket"
+	"github.com/coder/websocket/wsjson"
+	"github.com/creack/pty"
+
+	"github.com/natrontech/kubelab/services/lab/internal/proto"
+)
+
+type Config struct {
+	Gateway string // http(s)://host:port
+	VM      string
+	BootKey string
+	KeyFile string // where the agent key survives agent restarts
+}
+
+func Run(ctx context.Context, cfg Config) error {
+	if cfg.Gateway == "" || cfg.VM == "" || cfg.BootKey == "" {
+		return errors.New("KUBELAB_GATEWAY, KUBELAB_VM and KUBELAB_BOOT_KEY are required")
+	}
+	a := &agent{cfg: cfg}
+	if b, err := os.ReadFile(cfg.KeyFile); err == nil {
+		a.key.Store(strings.TrimSpace(string(b)))
+	}
+	backoff := time.Second
+	for ctx.Err() == nil {
+		start := time.Now()
+		err := a.session(ctx)
+		slog.Warn("control socket closed", "err", err)
+		if time.Since(start) > time.Minute {
+			backoff = time.Second
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(backoff):
+		}
+		backoff = min(backoff*2, 30*time.Second)
+	}
+	return ctx.Err()
+}
+
+type agent struct {
+	cfg Config
+	key atomic.Value // string: agent key once the gateway issued one
+}
+
+func (a *agent) header(useBoot bool) http.Header {
+	k, _ := a.key.Load().(string)
+	if k == "" || useBoot {
+		k = a.cfg.BootKey
+	}
+	return http.Header{"Authorization": {"Bearer " + k}, "X-Kubelab-Vm": {a.cfg.VM}}
+}
+
+func wsURL(base, path string) string {
+	return strings.Replace(strings.Replace(base, "https://", "wss://", 1), "http://", "ws://", 1) + path
+}
+
+func (a *agent) session(ctx context.Context) error {
+	c, _, err := websocket.Dial(ctx, wsURL(a.cfg.Gateway, "/agent/connect"), &websocket.DialOptions{HTTPHeader: a.header(false)})
+	if err != nil && a.key.Load() != nil {
+		// A stale agent key after a rebuild: fall back to the boot key.
+		c, _, err = websocket.Dial(ctx, wsURL(a.cfg.Gateway, "/agent/connect"), &websocket.DialOptions{HTTPHeader: a.header(true)})
+	}
+	if err != nil {
+		return err
+	}
+	defer c.CloseNow()
+	c.SetReadLimit(1 << 20)
+	slog.Info("connected", "gateway", a.cfg.Gateway)
+
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	go func() {
+		for ctx.Err() == nil {
+			time.Sleep(20 * time.Second)
+			pctx, pc := context.WithTimeout(ctx, 10*time.Second)
+			if err := c.Ping(pctx); err != nil {
+				pc()
+				c.CloseNow()
+				return
+			}
+			pc()
+		}
+	}()
+
+	for {
+		var m proto.Open // Hello shares the op field
+		var raw json.RawMessage
+		if err := wsjson.Read(ctx, c, &raw); err != nil {
+			return err
+		}
+		if err := json.Unmarshal(raw, &m); err != nil {
+			continue
+		}
+		switch m.Op {
+		case "hello":
+			var h proto.Hello
+			json.Unmarshal(raw, &h)
+			if h.AgentKey != "" {
+				a.key.Store(h.AgentKey)
+				if a.cfg.KeyFile != "" {
+					os.WriteFile(a.cfg.KeyFile, []byte(h.AgentKey), 0o600)
+				}
+			}
+		case "open":
+			go func() {
+				if err := a.stream(ctx, m); err != nil {
+					slog.Warn("stream failed", "kind", m.Kind, "err", err)
+				}
+			}()
+		}
+	}
+}
+
+func (a *agent) stream(ctx context.Context, o proto.Open) error {
+	c, _, err := websocket.Dial(ctx, wsURL(a.cfg.Gateway, "/agent/stream?id="+o.ID), &websocket.DialOptions{HTTPHeader: a.header(false)})
+	if err != nil {
+		return err
+	}
+	defer c.CloseNow()
+	c.SetReadLimit(1 << 20)
+	switch o.Kind {
+	case proto.KindPTY:
+		return runPTY(ctx, c, o)
+	case proto.KindExec:
+		return runExec(ctx, c, o)
+	}
+	return errors.New("unknown kind " + o.Kind)
+}
+
+// shellEnv is the environment for learner processes, without agent secrets.
+func shellEnv() []string {
+	env := []string{"TERM=xterm-256color", "HOME=/root", "KUBECONFIG=/etc/rancher/k3s/k3s.yaml", "LANG=C.UTF-8"}
+	for _, e := range os.Environ() {
+		if !strings.HasPrefix(e, "KUBELAB_") && !strings.HasPrefix(e, "HOME=") && !strings.HasPrefix(e, "TERM=") {
+			env = append(env, e)
+		}
+	}
+	return env
+}
+
+func runPTY(ctx context.Context, c *websocket.Conn, o proto.Open) error {
+	cmd := exec.Command("bash", "-l")
+	cmd.Dir, cmd.Env = "/root", shellEnv()
+	f, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: max(o.Cols, 20), Rows: max(o.Rows, 5)})
+	if err != nil {
+		return err
+	}
+	defer func() { cmd.Process.Kill(); cmd.Wait(); f.Close() }()
+	go func() {
+		buf := make([]byte, 32<<10)
+		for {
+			n, err := f.Read(buf)
+			if n > 0 && c.Write(ctx, websocket.MessageBinary, buf[:n]) != nil {
+				return
+			}
+			if err != nil {
+				c.Close(websocket.StatusNormalClosure, "shell exited")
+				return
+			}
+		}
+	}()
+	for {
+		typ, data, err := c.Read(ctx)
+		if err != nil {
+			return nil
+		}
+		if typ == websocket.MessageBinary {
+			f.Write(data)
+			continue
+		}
+		var m proto.Ctrl
+		if json.Unmarshal(data, &m) == nil && m.Type == "resize" && m.Cols > 0 && m.Rows > 0 {
+			pty.Setsize(f, &pty.Winsize{Cols: m.Cols, Rows: m.Rows})
+		}
+	}
+}
+
+type frameWriter struct {
+	ctx context.Context
+	c   *websocket.Conn
+}
+
+func (w frameWriter) Write(p []byte) (int, error) {
+	return len(p), w.c.Write(w.ctx, websocket.MessageBinary, p)
+}
+
+type capped struct {
+	bytes.Buffer
+	max int
+}
+
+func (b *capped) Write(p []byte) (int, error) {
+	if room := b.max - b.Len(); room > 0 {
+		b.Buffer.Write(p[:min(len(p), room)])
+	}
+	return len(p), nil
+}
+
+func runExec(ctx context.Context, c *websocket.Conn, o proto.Open) error {
+	timeout := time.Duration(max(o.Timeout, 1)) * time.Second
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "bash", "-c", o.Script)
+	cmd.Dir, cmd.Env = "/root", shellEnv()
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.WaitDelay = 3 * time.Second
+	stderr := &capped{max: proto.MaxStderr}
+	cmd.Stdout, cmd.Stderr = frameWriter{ctx, c}, stderr
+
+	if o.Stdin {
+		pr, pw := io.Pipe()
+		cmd.Stdin = pr
+		go func() {
+			for {
+				typ, data, err := c.Read(ctx)
+				if err != nil {
+					pw.CloseWithError(err)
+					return
+				}
+				if typ == websocket.MessageBinary {
+					if _, err := pw.Write(data); err != nil {
+						return
+					}
+				} else {
+					pw.Close()
+				}
+			}
+		}()
+	} else {
+		c.CloseRead(ctx)
+	}
+
+	code := 0
+	if err := cmd.Run(); err != nil {
+		var ee *exec.ExitError
+		if errors.As(err, &ee) && ee.ExitCode() >= 0 {
+			code = ee.ExitCode()
+		} else {
+			code = 124 // timeout or start failure
+			stderr.Write([]byte("\n" + err.Error()))
+		}
+	}
+	wsjson.Write(context.Background(), c, proto.Ctrl{Type: "exit", Code: code, Stderr: stderr.String()})
+	c.Close(websocket.StatusNormalClosure, "")
+	return nil
+}

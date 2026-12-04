@@ -1,0 +1,98 @@
+# KubeLab monorepo. `make help` lists targets.
+SHELL := /bin/bash
+LAB := services/lab
+BIN := $(LAB)/bin
+
+# Development values only. Production gets real secrets from OpenBao.
+export DATABASE_URL ?= postgres://kubelab:kubelab@127.0.0.1:55433/kubelab
+export ORIGIN ?= http://localhost:5173
+export BETTER_AUTH_SECRET ?= dev-only-secret-not-for-production-0000
+export LAB_INTERNAL_TOKEN ?= dev-internal-token
+export LAB_TERMINAL_SECRET ?= dev-terminal-secret
+export LAB_GATEWAY_API ?= http://127.0.0.1:8081
+export LAB_GATEWAY_WS ?= ws://localhost:8081
+export LAB_GATEWAY_PUBLIC ?= http://host.docker.internal:8081
+export LAB_ORIGINS ?= localhost:5173,localhost:4173,127.0.0.1:5173
+export LAB_DRIVER ?= docker
+export LAB_MIN_POOL ?= small=1
+export LAB_MAX_VMS ?= 4
+export ALTCHA_HMAC_KEY ?= dev-altcha-key
+export STRIPE_SECRET_KEY ?= sk_test_123
+export STRIPE_API_BASE ?= http://127.0.0.1:12111
+export STRIPE_WEBHOOK_SECRET ?= whsec_dev
+export SMTP_URL ?= smtp://127.0.0.1:51025
+export S3_ENDPOINT ?= http://127.0.0.1:59000
+export S3_ACCESS_KEY ?= dev
+export S3_SECRET_KEY ?= dev
+export S3_CREATE_BUCKET ?= true
+export KUBELAB_OPS_DIR ?= $(HOME)/code/github.com/natrontech/kubelab-ops
+
+.PHONY: help
+help: ## Show targets
+	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*## "}{printf "  \033[36m%-16s\033[0m %s\n",$$1,$$2}'
+
+.PHONY: install
+install: ## Install dependencies
+	pnpm install
+	cd $(LAB) && go mod download
+
+.PHONY: up down
+up: ## Start Postgres, Mailpit, stripe-mock and S3, apply migrations
+	docker compose up -d --wait
+	pnpm --filter web db:migrate
+down: ## Stop the local stack
+	docker compose down
+
+.PHONY: env-image
+env-image: ## Build the learner environment image (docker driver)
+	docker build -f images/env/Dockerfile -t kubelab-env:dev .
+
+.PHONY: build
+build: ## Build the lab binary and the web app
+	cd $(LAB) && CGO_ENABLED=0 go build -o bin/lab .
+	pnpm --filter web build
+
+.PHONY: gateway orchestrator
+gateway: ## Run the gateway on the host
+	cd $(LAB) && go run . gateway
+orchestrator: ## Run the orchestrator on the host (docker driver)
+	cd $(LAB) && go run . orchestrator
+
+.PHONY: dev
+dev: up ## Web, gateway and orchestrator together (Ctrl-C stops all)
+	@cd $(LAB) && go build -o bin/lab .
+	@trap 'kill 0' EXIT; \
+	  $(BIN)/lab gateway 2>&1 | sed 's/^/[gateway] /' & \
+	  $(BIN)/lab orchestrator 2>&1 | sed 's/^/[orch] /' & \
+	  pnpm --filter web dev --host 127.0.0.1 2>&1 | sed 's/^/[web] /'
+
+.PHONY: check-fast check test
+check-fast: ## Lint, types and unit tests (under 2 min)
+	cd $(LAB) && go vet ./... && go test ./...
+	pnpm --filter web check
+	pnpm --filter web exec vitest run
+check: check-fast content-lint ## Everything except e2e and content runs
+	pnpm --filter web lint
+
+.PHONY: content-lint content-test
+content-lint: ## Validate content structure
+	pnpm --filter web exec vite-node scripts/content-lint.ts
+content-test: ## Run setup, checks and solutions in real environments (EX=path for one)
+	pnpm --filter web exec vite-node scripts/content-test.ts $(EX)
+
+.PHONY: e2e
+e2e: ## Playwright golden paths against the local stack
+	pnpm --filter web exec playwright test
+
+.PHONY: demo
+demo: ## Seed data and start everything with the feedback button on
+	pnpm --filter web exec vite-node scripts/seed.ts
+	FEEDBACK_DIR=$(KUBELAB_OPS_DIR)/feedback $(MAKE) dev
+
+.PHONY: sweep
+sweep: ## Delete provider servers without a live record
+	cd $(LAB) && go run . sweep
+
+.PHONY: kind-test
+kind-test: ## Deploy the Kustomize base to a kind cluster and smoke test it
+	./deploy/kind-test.sh

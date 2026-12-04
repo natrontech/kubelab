@@ -35,3 +35,14 @@ dist/
 _temp/
 local_userlist_november.csv
 venv/
+
+# v2
+node_modules/
+.claude/.state/
+.claude/settings.local.json
+apps/web/.svelte-kit/
+apps/web/build/
+services/lab/bin/
+test-results/
+playwright-report/
+apps/web/.env.example

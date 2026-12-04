@@ -1,0 +1,24 @@
+#!/bin/sh
+# start | stop | wait: manage k3s under systemd (VM) or without it (container).
+set -u
+systemd() { [ -d /run/systemd/system ]; }
+case "${1:-}" in
+  start)
+    if systemd; then systemctl start k3s; else
+      pgrep -f 'k3s server' >/dev/null || nohup k3s server >/var/log/k3s.log 2>&1 &
+    fi ;;
+  stop)
+    if systemd; then systemctl stop k3s; else pkill -f 'k3s server'; fi
+    for _ in $(seq 60); do pgrep -f 'k3s server' >/dev/null || break; sleep 1; done
+    pkill -f containerd-shim 2>/dev/null; true ;;
+  wait)
+    export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+    for _ in $(seq 170); do
+      if kubectl get --raw /readyz >/dev/null 2>&1 \
+        && kubectl get nodes 2>/dev/null | grep -q ' Ready' \
+        && kubectl -n default get serviceaccount default >/dev/null 2>&1; then exit 0; fi
+      sleep 1
+    done
+    echo "k3s not ready after 170s" >&2; exit 1 ;;
+  *) echo "usage: kubelab-k3s start|stop|wait" >&2; exit 2 ;;
+esac

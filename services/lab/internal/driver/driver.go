@@ -1,0 +1,50 @@
+// Package driver creates, rebuilds and deletes learner VMs on a provider.
+package driver
+
+import (
+	"context"
+	"fmt"
+	"time"
+)
+
+// Boot is everything a fresh VM needs to dial the gateway. All of it is
+// readable by the learner (user-data, container env), so it holds no secret
+// beyond the boot key, which the gateway binds to the VM (state, and the
+// source IP on Hetzner).
+type Boot struct {
+	VMID       string
+	GatewayURL string
+	BootKey    string
+}
+
+// Server is a provider resource that belongs to KubeLab.
+type Server struct {
+	ID      string
+	VMID    string
+	Created time.Time
+}
+
+type Driver interface {
+	Name() string
+	// Create starts a VM and returns its provider id and public IP ("" if none).
+	Create(ctx context.Context, size string, b Boot) (id, ip string, err error)
+	// Rebuild wipes the VM back to the image and boots it again. It keeps the
+	// paid hour on Hetzner. Returns the (possibly new) provider id.
+	Rebuild(ctx context.Context, id string) (string, error)
+	Delete(ctx context.Context, id string) error
+	// List returns every server this installation manages.
+	List(ctx context.Context) ([]Server, error)
+}
+
+// ManagedBy labels every resource so the sweeper can find leftovers.
+const ManagedBy = "kubelab/managed-by"
+
+func New(name string, cfg map[string]string) (Driver, error) {
+	switch name {
+	case "docker":
+		return newDocker(cfg), nil
+	case "hetzner":
+		return newHetzner(cfg)
+	}
+	return nil, fmt.Errorf("unknown driver %q", name)
+}
