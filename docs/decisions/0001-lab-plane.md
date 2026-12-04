@@ -33,7 +33,7 @@ Anyone can sign up and gets root. The legacy system ran privileged vClusters on 
 
 **Persistence.** Only single-node k3s environments keep state. On release the agent streams a tar.zst of the k3s data and the home directory through the tunnel; the gateway writes it to object storage. On the next start it streams back. VMs never hold storage credentials.
 
-**Cleanup.** Every server carries labels `kubelab/managed-by` (the installation) and `kubelab/env` (the VM record). The sweeper deletes servers without a live record. Global and per-size caps and a kill switch stop runaway cost.
+**Cleanup.** Every server carries labels `kubelab/managed-by` (the installation) and `kubelab/vm` (the VM record). The sweeper deletes servers without a live record. Global and per-size caps and a kill switch stop runaway cost.
 
 **Image freshness.** Packer rebuilds the snapshot every week. A canary VM boots it, checks boot time, the egress lockdown, archive and restore and a few exercises, then is deleted. That costs about one VM-hour per week.
 

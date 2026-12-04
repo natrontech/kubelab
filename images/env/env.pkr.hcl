@@ -39,11 +39,11 @@ source "hcloud" "env" {
   server_type   = var.server_type
   ssh_username  = "root"
   server_name   = "kubelab-packer-${var.version}"
-  server_labels = { "kubelab-managed-by" = "packer" }
+  server_labels = { "kubelab/managed-by" = "packer" }
   snapshot_name = "kubelab-env-${var.version}"
   snapshot_labels = {
-    "kubelab-image"   = "env"
-    "kubelab-version" = var.version
+    "kubelab/image"   = "env"
+    "kubelab/version" = var.version
   }
 }
 

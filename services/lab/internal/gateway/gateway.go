@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 	"sync"
@@ -113,9 +114,27 @@ func bearer(r *http.Request) string {
 
 // ipOK binds agents to their VM's address on providers that give us one. The
 // boot key is readable by the learner and survives a rebuild, so it alone
-// must not be enough to impersonate the VM for the next learner.
+// must not be enough to impersonate the VM for the next learner. Hetzner VMs
+// are IPv6-only and v.ip holds their /64: the source address inside it varies.
 func (s *Server) ipOK(r *http.Request, v vmRow) bool {
-	return v.provider != "hetzner" || (v.ip != "" && s.clientIP(r) == v.ip)
+	if v.provider != "hetzner" {
+		return true
+	}
+	return addrIn(s.clientIP(r), v.ip)
+}
+
+// addrIn reports whether addr equals ip or lies in the prefix ip.
+func addrIn(addr, ip string) bool {
+	a, err := netip.ParseAddr(addr)
+	if err != nil {
+		return false
+	}
+	a = a.Unmap()
+	if p, err := netip.ParsePrefix(ip); err == nil {
+		return p.Contains(a)
+	}
+	want, err := netip.ParseAddr(ip)
+	return err == nil && want.Unmap() == a
 }
 
 func (s *Server) agentConnect(w http.ResponseWriter, r *http.Request) {

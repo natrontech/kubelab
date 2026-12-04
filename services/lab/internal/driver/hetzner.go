@@ -10,8 +10,9 @@ import (
 	"github.com/hetznercloud/hcloud-go/v2/hcloud"
 )
 
-// hetzner creates one Cloud server per VM from the golden snapshot, behind a
-// firewall that denies inbound traffic and limits egress (see ADR 0001).
+// hetzner creates one IPv6-only Cloud server per VM from the golden snapshot,
+// behind a firewall that denies inbound traffic and limits egress to the
+// platform node (ADR 0001, 0004).
 type hetzner struct {
 	c        *hcloud.Client
 	owner    string
@@ -63,15 +64,20 @@ func (h *hetzner) Create(ctx context.Context, size string, b Boot) (string, stri
 		Image:            h.image,
 		Location:         &hcloud.Location{Name: h.location},
 		UserData:         cloudInit(b),
-		Labels:           map[string]string{"kubelab-managed-by": h.owner, "kubelab-vm": b.VMID},
+		Labels:           map[string]string{ManagedBy: h.owner, "kubelab/vm": b.VMID},
 		Firewalls:        []*hcloud.ServerCreateFirewall{{Firewall: *h.firewall}},
-		PublicNet:        &hcloud.ServerCreatePublicNet{EnableIPv4: true, EnableIPv6: false},
+		PublicNet:        &hcloud.ServerCreatePublicNet{EnableIPv4: false, EnableIPv6: true},
 		StartAfterCreate: &start,
 	})
 	if err != nil {
 		return "", "", err
 	}
-	return strconv.FormatInt(res.Server.ID, 10), res.Server.PublicNet.IPv4.IP.String(), nil
+	// The /64, not one address: the agent's source address inside it may differ.
+	network := ""
+	if n := res.Server.PublicNet.IPv6.Network; n != nil {
+		network = n.String()
+	}
+	return strconv.FormatInt(res.Server.ID, 10), network, nil
 }
 
 // Rebuild keeps the server, its IP, its user-data and its paid hour.
@@ -98,14 +104,14 @@ func (h *hetzner) Delete(ctx context.Context, id string) error {
 
 func (h *hetzner) List(ctx context.Context) ([]Server, error) {
 	all, err := h.c.Server.AllWithOpts(ctx, hcloud.ServerListOpts{
-		ListOpts: hcloud.ListOpts{LabelSelector: "kubelab-managed-by=" + h.owner},
+		ListOpts: hcloud.ListOpts{LabelSelector: ManagedBy + "=" + h.owner},
 	})
 	if err != nil {
 		return nil, err
 	}
 	out := make([]Server, 0, len(all))
 	for _, s := range all {
-		out = append(out, Server{ID: strconv.FormatInt(s.ID, 10), VMID: s.Labels["kubelab-vm"], Created: s.Created})
+		out = append(out, Server{ID: strconv.FormatInt(s.ID, 10), VMID: s.Labels["kubelab/vm"], Created: s.Created})
 	}
 	return out, nil
 }

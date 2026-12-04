@@ -23,7 +23,7 @@ func TestHetzner(t *testing.T) {
 		case r.Method == http.MethodPost && r.URL.Path == "/servers":
 			body, _ := io.ReadAll(r.Body)
 			json.Unmarshal(body, &created)
-			io.WriteString(w, `{"server":{"id":42,"name":"kl-vm1","public_net":{"ipv4":{"ip":"203.0.113.7"}}},
+			io.WriteString(w, `{"server":{"id":42,"name":"kl-vm1","public_net":{"ipv4":null,"ipv6":{"ip":"2001:db8:1:2::/64"}}},
 				"action":{"id":1,"status":"running"},"next_actions":[]}`)
 		case r.Method == http.MethodDelete && r.URL.Path == "/servers/42":
 			io.WriteString(w, `{"action":{"id":2,"status":"running"}}`)
@@ -32,7 +32,7 @@ func TestHetzner(t *testing.T) {
 			io.WriteString(w, `{"error":{"code":"not_found","message":"server not found"}}`)
 		case r.Method == http.MethodGet && r.URL.Path == "/servers":
 			selector = r.URL.Query().Get("label_selector")
-			io.WriteString(w, `{"servers":[{"id":42,"labels":{"kubelab-vm":"vm1"},"created":"2026-12-04T10:00:00Z"}],
+			io.WriteString(w, `{"servers":[{"id":42,"labels":{"kubelab/vm":"vm1"},"created":"2026-12-04T10:00:00Z"}],
 				"meta":{"pagination":{"page":1,"per_page":50,"last_page":1,"total_entries":1}}}`)
 		default:
 			t.Errorf("unexpected %s %s", r.Method, r.URL)
@@ -49,7 +49,7 @@ func TestHetzner(t *testing.T) {
 	ctx := context.Background()
 
 	id, ip, err := h.Create(ctx, "small", Boot{VMID: "vm1", GatewayURL: "https://gw.example", BootKey: "boot-key"})
-	if err != nil || id != "42" || ip != "203.0.113.7" {
+	if err != nil || id != "42" || ip != "2001:db8:1:2::/64" {
 		t.Fatalf("Create = %q, %q, %v", id, ip, err)
 	}
 	if created["server_type"] != "cpx12" || fmt.Sprint(created["image"]) != "100" || created["location"] != "fsn1" {
@@ -58,14 +58,14 @@ func TestHetzner(t *testing.T) {
 	if fw, _ := json.Marshal(created["firewalls"]); string(fw) != `[{"firewall":200}]` {
 		t.Errorf("firewalls = %s", fw)
 	}
-	if pn, _ := json.Marshal(created["public_net"]); !strings.Contains(string(pn), `"enable_ipv6":false`) {
+	if pn, _ := json.Marshal(created["public_net"]); !strings.Contains(string(pn), `"enable_ipv4":false`) || !strings.Contains(string(pn), `"enable_ipv6":true`) {
 		t.Errorf("public_net = %s", pn)
 	}
 	if _, ok := created["networks"]; ok {
 		t.Error("learner VMs must not join a private network")
 	}
 	labels, _ := created["labels"].(map[string]any)
-	if labels["kubelab-managed-by"] != "kubelab-test" || labels["kubelab-vm"] != "vm1" {
+	if labels[ManagedBy] != "kubelab-test" || labels["kubelab/vm"] != "vm1" {
 		t.Errorf("labels = %v", labels)
 	}
 	if ud, _ := created["user_data"].(string); !strings.Contains(ud, "KUBELAB_BOOT_KEY=boot-key") || strings.Contains(ud, "token") {
@@ -86,7 +86,7 @@ func TestHetzner(t *testing.T) {
 	if err != nil || len(list) != 1 || list[0].ID != "42" || list[0].VMID != "vm1" {
 		t.Fatalf("List = %+v, %v", list, err)
 	}
-	if selector != "kubelab-managed-by=kubelab-test" {
+	if selector != "kubelab/managed-by=kubelab-test" {
 		t.Errorf("label_selector = %q", selector)
 	}
 }
