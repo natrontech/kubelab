@@ -1,0 +1,6 @@
+title: "Run a Pod as a specific user"
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+legacy_source: kubelab-workshops/kubernetes-basics/10_security_and_rbac/03_create_pod_security_context

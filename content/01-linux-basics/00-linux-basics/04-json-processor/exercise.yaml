@@ -1,0 +1,7 @@
+title: "Change JSON with jq"
+summary: "Append to an array and update a nested field with jq."
+difficulty: beginner
+minutes: 5
+xp: 15
+topology: linux
+legacy_source: kubelab-workshops/linux-basics/00_linux_basics/04_json_processor

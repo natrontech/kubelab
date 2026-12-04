@@ -1,0 +1,6 @@
+title: "Expose a pod through an ingress"
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+legacy_source: kubelab-workshops/kubernetes-basics/04_networking/03_create_service_2

@@ -1,0 +1,5 @@
+title: Kubernetes basics
+summary: "Pods, Deployments, Services, storage, Jobs, ConfigMaps, RBAC and Helm, hands-on in your own cluster."
+level: beginner
+certificate: true
+track: ckad

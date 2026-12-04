@@ -1,0 +1,6 @@
+title: "Scale and update a deployment"
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+legacy_source: kubelab-workshops/kubernetes-basics/03_deploy_and_scale/05_scaling_updating

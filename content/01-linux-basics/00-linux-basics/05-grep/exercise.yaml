@@ -1,0 +1,7 @@
+title: "Search text with grep"
+summary: "Find matching lines in a file and count them."
+difficulty: beginner
+minutes: 5
+xp: 15
+topology: linux
+legacy_source: kubelab-workshops/linux-basics/00_linux_basics/05_grep

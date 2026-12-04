@@ -1,0 +1,7 @@
+title: "Rename a container"
+summary: "Change an immutable pod field by replacing the pod."
+difficulty: beginner
+minutes: 10
+xp: 25
+topology: k3s
+legacy_source: kubelab-workshops/kubernetes-basics/02_first_steps/05_edit_pod_2

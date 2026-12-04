@@ -1,0 +1,7 @@
+title: "Find a pod's name"
+summary: "List the pods in a namespace and save the name of one."
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+legacy_source: kubelab-workshops/kubernetes-basics/01_introduction/03_get_pod_info

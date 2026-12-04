@@ -1,0 +1,6 @@
+title: "Call a service from a pod"
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+legacy_source: kubelab-workshops/kubernetes-basics/04_networking/05_pod_and_service_communication

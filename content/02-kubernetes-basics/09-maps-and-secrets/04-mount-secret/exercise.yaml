@@ -1,0 +1,6 @@
+title: "Mount a Secret as a volume"
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+legacy_source: kubelab-workshops/kubernetes-basics/09_maps_and_secrets/04_mount_secret

@@ -1,0 +1,6 @@
+title: "Count the CRDs in the cluster"
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+legacy_source: kubelab-workshops/kubernetes-basics/30_optional/02_list_crds

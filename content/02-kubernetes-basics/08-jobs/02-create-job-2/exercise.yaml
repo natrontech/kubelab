@@ -1,0 +1,6 @@
+title: "Run a Job several times in parallel"
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+legacy_source: kubelab-workshops/kubernetes-basics/08_jobs/02_create_job_2

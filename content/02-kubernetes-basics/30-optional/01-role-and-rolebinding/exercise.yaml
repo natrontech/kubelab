@@ -1,0 +1,6 @@
+title: "Create a Role and a RoleBinding"
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+legacy_source: kubelab-workshops/kubernetes-basics/30_optional/01_role_and_rolebinding

@@ -1,0 +1,6 @@
+title: "Create a ConfigMap"
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+legacy_source: kubelab-workshops/kubernetes-basics/09_maps_and_secrets/01_create_configmap

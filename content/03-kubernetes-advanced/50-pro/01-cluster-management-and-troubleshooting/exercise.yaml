@@ -1,0 +1,7 @@
+title: "Fix a misconfigured namespace"
+summary: "Repair a Deployment, Service, ConfigMap, Secret, PV and PVC."
+difficulty: advanced
+minutes: 20
+xp: 80
+topology: k3s
+legacy_source: kubelab-workshops/kubernetes-advanced/50_pro/01_cluster_management_and_troubleshooting

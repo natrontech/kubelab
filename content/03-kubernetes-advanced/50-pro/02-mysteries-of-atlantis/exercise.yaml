@@ -1,0 +1,7 @@
+title: "Mysteries of Atlantis"
+summary: "Build a web app and a database with Secrets, a ConfigMap, a PVC, Services and a NetworkPolicy."
+difficulty: advanced
+minutes: 30
+xp: 100
+topology: k3s
+legacy_source: kubelab-workshops/kubernetes-advanced/50_pro/02_mysteries_of_atlantis

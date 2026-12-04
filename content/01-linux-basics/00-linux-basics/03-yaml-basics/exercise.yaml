@@ -1,0 +1,7 @@
+title: "Edit a YAML file"
+summary: "Change a boolean, a list and a nested value in YAML."
+difficulty: beginner
+minutes: 5
+xp: 15
+topology: linux
+legacy_source: kubelab-workshops/linux-basics/00_linux_basics/03_yaml_basics

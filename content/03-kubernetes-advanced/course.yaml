@@ -1,0 +1,5 @@
+title: Kubernetes advanced
+summary: "Cluster management and troubleshooting puzzles in the style of the CKAD and CKA exams."
+level: advanced
+certificate: true
+track: cka

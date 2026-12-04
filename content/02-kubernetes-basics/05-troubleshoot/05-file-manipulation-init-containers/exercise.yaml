@@ -1,0 +1,6 @@
+title: "Fix an init container"
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+legacy_source: kubelab-workshops/kubernetes-basics/05_troubleshoot/05_file_manipulation_init_containers

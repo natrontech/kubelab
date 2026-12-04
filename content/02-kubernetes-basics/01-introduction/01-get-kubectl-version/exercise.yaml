@@ -1,0 +1,7 @@
+title: "Check the kubectl version"
+summary: "Find the kubectl client version and save it to a file."
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+legacy_source: kubelab-workshops/kubernetes-basics/01_introduction/01_get_kubectl_version
