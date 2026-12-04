@@ -2,6 +2,8 @@
 @import 'tailwindcss';
 @import '@fontsource-variable/inter';
 @import '@fontsource-variable/jetbrains-mono';
+@import '@fontsource/instrument-serif/latin-400.css';
+@import '@fontsource/instrument-serif/latin-400-italic.css';
 @plugin '@tailwindcss/typography';
 
 /* Dark mode is opt-in per subtree with data-theme="dark" until every page uses
@@ -61,6 +63,8 @@
 	/* Fonts */
 	--font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
 	--font-sans--font-feature-settings: 'cv11', 'ss01', 'ss03';
+	--font-display:
+		'Instrument Serif', ui-serif, Georgia, serif; /* ADR 0006: headline accents only */
 	--font-mono: 'JetBrains Mono Variable', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
 
 	/* Type scale: 12 / 13 / 14 / 16 / 18 / 20 / 24 / 32 / 44 / 60 */
@@ -93,6 +97,9 @@
 	--text-6xl: 3.75rem;
 	--text-6xl--line-height: 3.875rem;
 	--text-6xl--letter-spacing: -0.04em;
+	--text-7xl: 4.5rem;
+	--text-7xl--line-height: 4.5rem;
+	--text-7xl--letter-spacing: -0.045em;
 
 	/* Radii: small and consistent. Pills only for status. */
 	--radius-xs: 3px; /* kbd, inline code */
@@ -127,6 +134,17 @@
 	--animate-flame: flame 2.4s var(--ease-in-out) infinite;
 	--animate-boot: boot 1.4s var(--ease-in-out) infinite;
 	--animate-blink: blink 1.1s steps(1) infinite;
+	--animate-burst: burst 560ms var(--ease-out) both;
+	@keyframes burst {
+		from {
+			transform: scale(0.3);
+			opacity: 1;
+		}
+		to {
+			transform: scale(1.5);
+			opacity: 0;
+		}
+	}
 	@keyframes pop {
 		0% {
 			transform: scale(0.6);
@@ -344,4 +362,50 @@
 }
 @utility btn-danger {
 	@apply btn bg-danger-600 text-white hover:bg-danger-700;
+}
+
+/* Display accent: the one serif italic phrase in a headline */
+@utility display-accent {
+	font-family: var(--font-display);
+	font-style: italic;
+	font-weight: 400;
+	letter-spacing: -0.01em;
+}
+/* Film grain overlay. Put it on an absolutely positioned child. */
+@utility grain {
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E");
+	mix-blend-mode: overlay;
+	opacity: 0.35;
+	pointer-events: none;
+}
+/* Blue glow pooled behind a dark object */
+@utility glow-accent {
+	background:
+		radial-gradient(45% 55% at 50% 75%, rgb(59 111 240 / 0.7), transparent 70%),
+		radial-gradient(80% 60% at 50% 100%, rgb(37 87 214 / 0.5), transparent 75%);
+	pointer-events: none;
+}
+/* Check pass burst: eight dots fly out of the icon once */
+@utility burst {
+	&::after {
+		content: '';
+		position: absolute;
+		inset: 50%;
+		width: 3px;
+		height: 3px;
+		margin: -1.5px;
+		border-radius: 9999px;
+		color: var(--burst-color, var(--color-success-600));
+		box-shadow:
+			0 -12px,
+			8.5px -8.5px,
+			12px 0,
+			8.5px 8.5px,
+			0 12px,
+			-8.5px 8.5px,
+			-12px 0,
+			-8.5px -8.5px;
+		animation: var(--animate-burst);
+		pointer-events: none;
+	}
 }

@@ -24,13 +24,13 @@
 	<dl class="flex gap-6 text-sm">
 		<div>
 			<dt class="eyebrow">Solved</dt>
-			<dd class="mt-0.5 font-semibold tabular-nums">{data.done}</dd>
+			<dd class="mt-1 font-display text-3xl leading-none tabular-nums">{data.done}</dd>
 		</div>
 		<div>
 			<dt class="eyebrow">Streak</dt>
-			<dd class="mt-0.5 flex items-center gap-1 font-semibold tabular-nums">
+			<dd class="mt-1 flex items-center gap-1 font-display text-3xl leading-none tabular-nums">
 				<Flame
-					class="size-4 text-warning-500 {data.streak ? 'origin-bottom animate-flame' : ''}"
+					class="size-6 text-warning-500 {data.streak ? 'origin-bottom animate-flame' : ''}"
 					aria-hidden="true"
 				/>
 				{data.streak}
@@ -39,7 +39,7 @@
 		</div>
 		<div>
 			<dt class="eyebrow">Badges</dt>
-			<dd class="mt-0.5 font-semibold tabular-nums">{data.badges.length}</dd>
+			<dd class="mt-1 font-display text-3xl leading-none tabular-nums">{data.badges.length}</dd>
 		</div>
 	</dl>
 </div>
@@ -50,7 +50,12 @@
 			href="/app/learn/{data.next.id}"
 			class="group on-dark relative overflow-hidden rounded-lg bg-term-bg p-6 text-term-fg lg:col-span-2"
 		>
-			<div class="absolute inset-0 grid-dots text-term-fg opacity-60" aria-hidden="true"></div>
+			<div
+				class="glow-accent absolute -right-24 -bottom-40 size-[28rem] opacity-80 transition-opacity duration-(--duration-slow) group-hover:opacity-100"
+				aria-hidden="true"
+			></div>
+			<div class="absolute inset-0 grid-dots text-term-fg opacity-50" aria-hidden="true"></div>
+			<div class="grain absolute inset-0" aria-hidden="true"></div>
 			<div class="relative">
 				<p class="font-mono text-xs text-term-muted">
 					<span class="text-term-accent">$</span>
@@ -59,7 +64,7 @@
 						aria-hidden="true"
 					></span>
 				</p>
-				<h2 class="mt-5 text-2xl font-semibold text-white">{data.next.title}</h2>
+				<h2 class="mt-6 text-3xl font-semibold text-white">{data.next.title}</h2>
 				<p class="mt-1 text-sm text-term-muted">{data.next.course} · {data.next.minutes} min</p>
 				{#if data.fresh}<p class="mt-4 max-w-md text-sm text-term-fg">
 						You get a VM with Kubernetes. It boots in about 20 seconds. Type commands, press Check,
@@ -75,19 +80,17 @@
 		</a>
 	{/if}
 
-	<div class="flex flex-col card">
+	<div class="relative flex flex-col card shadow-md">
 		<div class="p-5">
-			<div class="flex items-baseline justify-between">
-				<p class="eyebrow">Level {data.level}</p>
-				<p class="font-mono text-xs text-muted tabular-nums">
-					<span class="xp-count text-fg" style="--xp: {data.xp}" aria-hidden="true"></span><span
-						class="sr-only"
-					>
-						{data.xp}
-					</span>
-					/ {lvlTo} XP
-				</p>
-			</div>
+			<p class="eyebrow">Level {data.level}</p>
+			<p class="mt-2 flex items-baseline gap-1.5">
+				<span
+					class="xp-count font-display text-5xl leading-none"
+					style="--xp: {data.xp}"
+					aria-hidden="true"
+				></span><span class="sr-only">{data.xp}</span>
+				<span class="font-mono text-xs text-muted tabular-nums">/ {lvlTo} XP</span>
+			</p>
 			<div
 				class="mt-3 h-1.5 overflow-hidden rounded-full bg-subtle"
 				role="progressbar"

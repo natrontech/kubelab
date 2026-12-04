@@ -74,17 +74,21 @@
 		class="absolute inset-0 grid-dots [mask-image:radial-gradient(60rem_32rem_at_50%_0%,black,transparent_75%)] text-fg"
 		aria-hidden="true"
 	></div>
-	<div class="relative mx-auto max-w-page px-4 pt-20 pb-16 md:px-8 md:pt-28">
+	<div class="relative mx-auto max-w-page px-4 pt-20 md:px-8 md:pt-28">
 		<p class="flex justify-center">
 			<span class="badge">
 				<span class="size-1.5 rounded-full bg-accent-500" aria-hidden="true"></span>
 				{f.exercises} exercises · CKAD and CKS tracks
 			</span>
 		</p>
-		<h1 class="mx-auto mt-6 max-w-3xl text-center text-4xl font-semibold text-balance md:text-6xl">
-			Learn Kubernetes on a cluster that is yours.
+		<h1
+			class="mx-auto mt-6 max-w-4xl text-center text-5xl font-semibold text-balance md:text-7xl md:leading-[0.98]"
+		>
+			Learn Kubernetes on a cluster that is <span class="display-accent text-accent-600">
+				yours
+			</span>.
 		</h1>
-		<p class="mx-auto mt-5 max-w-xl text-center text-lg text-pretty text-fg-2">
+		<p class="mx-auto mt-6 max-w-xl text-center text-lg text-pretty text-fg-2">
 			Every exercise boots a real VM with root and a browser terminal. Checks tell you what is still
 			broken, not just that something is.
 		</p>
@@ -109,7 +113,19 @@
 		<p class="mt-4 text-center font-mono text-xs text-muted">
 			{f.freeHours} lab hours a month free · no credit card
 		</p>
-		<div class="mx-auto mt-16 max-w-5xl"><HeroWindow /></div>
+	</div>
+	<div class="relative mx-auto mt-16 max-w-page px-4 pb-16 md:px-8">
+		<div
+			class="on-dark relative overflow-hidden rounded-2xl bg-term-bg px-4 pt-12 pb-0 md:px-14 md:pt-16"
+		>
+			<div class="glow-accent absolute inset-x-0 bottom-0 h-2/3" aria-hidden="true"></div>
+			<div class="absolute inset-0 grid-dots text-white opacity-40" aria-hidden="true"></div>
+			<div class="grain absolute inset-0" aria-hidden="true"></div>
+			<p class="relative mb-6 text-center font-mono text-xs text-term-muted">
+				<span class="text-term-accent">●</span> live: a real exercise, played back
+			</p>
+			<div class="relative mx-auto max-w-5xl translate-y-px"><HeroWindow /></div>
+		</div>
 	</div>
 </section>
 

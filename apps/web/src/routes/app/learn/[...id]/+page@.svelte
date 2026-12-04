@@ -337,6 +337,19 @@
 			{/if}
 		</div>
 	</header>
+	<div
+		class="h-0.5 shrink-0 bg-line"
+		role="progressbar"
+		aria-label="Course progress"
+		aria-valuenow={data.nav.index}
+		aria-valuemin={1}
+		aria-valuemax={data.nav.total}
+	>
+		<div
+			class="h-full bg-accent-500 shadow-[0_0_8px_rgb(59_111_240/0.6)]"
+			style="width: {(data.nav.index / data.nav.total) * 100}%"
+		></div>
+	</div>
 	{#if ws?.broadcast}
 		<p
 			class="flex shrink-0 items-start gap-2 border-b border-accent-200 bg-accent-50 px-4 py-2 text-sm text-accent-700"
@@ -387,7 +400,11 @@
 							{#if award?.xp}<span
 									class="ml-auto animate-pop font-semibold text-success-600 tabular-nums"
 								>
-									+{award.xp} XP
+									+<span class="xp-count" style="--xp: {award.xp}" aria-hidden="true"></span><span
+										class="sr-only"
+									>
+										{award.xp}
+									</span> XP
 								</span>{/if}
 						</div>
 						{#if award}
@@ -422,7 +439,8 @@
 					</div>
 				{/if}
 
-				<h1 class="text-xl font-semibold text-balance">{ex.title}</h1>
+				<p class="eyebrow">Exercise {data.nav.index} of {data.nav.total}</p>
+				<h1 class="mt-2 text-2xl font-semibold text-balance">{ex.title}</h1>
 				<p class="mt-1 flex flex-wrap gap-x-2 text-sm text-muted">
 					<span class="capitalize {diff[ex.difficulty] ?? ''}">{ex.difficulty}</span><span
 						aria-hidden="true"
@@ -469,9 +487,11 @@
 								>
 									Running:
 								</span>
-							{:else if r?.passed || (!results && completed)}<CircleCheck
-									class="mt-0.5 size-4 shrink-0 text-success-600"
-								/><span class="sr-only">Passed:</span>
+							{:else if r?.passed || (!results && completed)}<span
+									class="relative mt-0.5 flex shrink-0 {r?.passed ? 'burst' : ''}"
+								>
+									<CircleCheck class="size-4 text-success-600 {r?.passed ? 'animate-pop' : ''}" />
+								</span><span class="sr-only">Passed:</span>
 							{:else if r}<CircleX class="mt-0.5 size-4 shrink-0 text-danger-600" /><span
 									class="sr-only"
 								>
@@ -550,7 +570,8 @@
 
 		<section
 			id="terminal"
-			class="on-dark relative min-h-0 min-w-0 flex-1 flex-col bg-term-bg lg:flex {tab === 'terminal'
+			class="on-dark relative min-h-0 min-w-0 flex-1 flex-col bg-term-bg ring-1 ring-transparent transition-shadow duration-(--duration-base) ring-inset focus-within:shadow-[inset_0_0_48px_-12px_rgb(122_162_255/0.25)] focus-within:ring-term-accent/40 lg:flex {tab ===
+			'terminal'
 				? 'flex'
 				: 'hidden'}"
 			aria-label="Your lab"
