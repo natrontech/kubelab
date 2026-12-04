@@ -37,8 +37,6 @@
 		"auth": "^1.7.25",
 		"better-auth": "^1.7.25",
 		"drizzle-kit": "^0.31.11",
-		"drizzle-orm": "^0.45.4",
-		"postgres": "^4.1.1",
 		"prettier": "^3.10.1",
 		"prettier-plugin-svelte": "^4.1.1",
 		"prettier-plugin-tailwindcss": "^0.8.1",
@@ -58,8 +56,10 @@
 		"@xterm/xterm": "^6.0.0",
 		"altcha": "^3.8.0",
 		"altcha-lib": "^2.10.0",
+		"drizzle-orm": "^0.45.4",
 		"marked": "^18.4.0",
 		"nodemailer": "^10.6.3",
+		"postgres": "^4.2.0",
 		"stripe": "^23.2.0",
 		"yaml": "^2.9.1"
 	}

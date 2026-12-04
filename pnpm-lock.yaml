@@ -192,12 +192,18 @@ importers:
       altcha-lib:
         specifier: ^2.10.0
         version: 2.10.0(@sveltejs/kit@3.4.1(@sveltejs/vite-plugin-svelte@7.3.3(svelte@5.60.1)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))(svelte@5.60.1)(typescript@6.0.3)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))
+      drizzle-orm:
+        specifier: ^0.45.4
+        version: 0.45.4(kysely@0.29.9)(postgres@4.2.0)
       marked:
         specifier: ^18.4.0
         version: 18.4.0
       nodemailer:
         specifier: ^10.6.3
         version: 10.6.3
+      postgres:
+        specifier: ^4.2.0
+        version: 4.2.0
       stripe:
         specifier: ^23.2.0
         version: 23.2.0(@types/node@24.19.4)
@@ -238,12 +244,6 @@ importers:
       drizzle-kit:
         specifier: ^0.31.11
         version: 0.31.11
-      drizzle-orm:
-        specifier: ^0.45.4
-        version: 0.45.4(kysely@0.29.9)(postgres@4.2.0)
-      postgres:
-        specifier: ^4.1.1
-        version: 4.2.0
       prettier:
         specifier: ^3.10.1
         version: 3.10.2

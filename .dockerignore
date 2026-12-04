@@ -1,6 +1,15 @@
-assets/
-README.md
-SECURITY.md
-CODE_OF_CONDUCT.md
-CODEOWNERS
-LICENSE
+# Allowlist: images get only what they build from. Never .env files.
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!apps/web/
+!services/lab/
+!images/env/
+!content/
+**/node_modules
+**/.svelte-kit
+**/build
+**/bin
+**/.env*
+**/*.test.ts

@@ -1,0 +1,32 @@
+# Web app. Build from the repository root: docker build -f apps/web/Dockerfile .
+FROM node:26-slim AS base
+RUN npm install -g pnpm@12.14.0
+WORKDIR /src
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY apps/web/package.json apps/web/
+
+FROM base AS build
+RUN pnpm install --frozen-lockfile --filter web
+COPY apps/web apps/web
+# The build runs the server once to analyse routes. It needs values that
+# parse; none of them end up in the output.
+RUN cd apps/web && DATABASE_URL=postgres://build/build ORIGIN=http://build BETTER_AUTH_SECRET=build \
+    LAB_INTERNAL_TOKEN=build LAB_TERMINAL_SECRET=build pnpm build
+
+FROM base AS deps
+RUN pnpm install --frozen-lockfile --prod --ignore-scripts --filter web
+
+FROM node:26-slim
+ENV NODE_ENV=production PORT=3000 CONTENT_DIR=/app/content
+WORKDIR /app/apps/web
+COPY --from=deps /src/node_modules /app/node_modules
+COPY --from=deps /src/apps/web/node_modules ./node_modules
+COPY --from=build /src/apps/web/build ./build
+COPY apps/web/package.json ./
+COPY apps/web/drizzle ./drizzle
+COPY apps/web/scripts/migrate.ts ./scripts/
+COPY content /app/content
+USER node
+EXPOSE 3000
+# Migrations: run `node scripts/migrate.ts` as an init container.
+CMD ["node", "build"]

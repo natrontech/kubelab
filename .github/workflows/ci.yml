@@ -1,52 +1,162 @@
 name: CI
 on:
   push:
-    branches: [main]
+    branches: [v2, main]
   pull_request:
-    branches: ['*']
+  schedule:
+    - cron: '30 2 * * *' # nightly content run
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Throwaway values for builds and tests. Production secrets come from OpenBao.
+env:
+  DATABASE_URL: postgres://kubelab:kubelab@127.0.0.1:5432/kubelab
+  ORIGIN: http://localhost:5173
+  BETTER_AUTH_SECRET: ci-only-secret-not-for-production-0000
+  LAB_INTERNAL_TOKEN: ci-internal-token
+  LAB_TERMINAL_SECRET: ci-terminal-secret
 
 jobs:
-  go-build:
-    name: Backend Build
+  lab:
+    name: Lab plane
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env: { POSTGRES_USER: kubelab, POSTGRES_PASSWORD: kubelab, POSTGRES_DB: kubelab }
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U kubelab" --health-interval 2s --health-retries 30
     defaults:
       run:
-        working-directory: kubelab-backend
+        working-directory: services/lab
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: kubelab-backend/go.mod
-          cache-dependency-path: kubelab-backend/go.sum
-      - name: Verify dependencies
-        run: go mod verify
-      - name: Test
-        run: go test ./...
-      - name: Build
-        run: go build ./...
+          go-version-file: services/lab/go.mod
+          cache-dependency-path: services/lab/go.sum
+      - name: Schema
+        run: for f in ../../apps/web/drizzle/*.sql; do psql -q -v ON_ERROR_STOP=1 "$DATABASE_URL" -f "$f"; done
+      - name: Format
+        run: test -z "$(gofmt -l . | tee /dev/stderr)"
+      - run: go vet ./...
+      - run: go test -race ./...
+      - run: CGO_ENABLED=0 go build -o bin/lab .
 
-  ui-build:
-    name: Frontend Build
+  web:
+    name: Web app
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: kubelab-ui
+        working-directory: apps/web
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
-          cache: npm
-          cache-dependency-path: kubelab-ui/package-lock.json
-      - name: Install dependencies
-        run: npm ci
-      - name: Check
-        run: npm run check
-      - name: Lint
-        run: npm run lint
-      - name: Install browser for regression test
-        run: npx playwright install --with-deps chromium
-      - name: Test
-        run: npm test
-      - name: Build
-        run: npm run build
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: pnpm lint
+      - run: pnpm exec vitest run
+      - run: node scripts/content-lint.ts
+      - run: pnpm build
+
+  images:
+    name: Images
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        image: [web, lab]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ${{ matrix.image == 'web' && 'apps/web/Dockerfile' || 'services/lab/Dockerfile' }}
+          push: false
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+
+  changes:
+    name: Changed paths
+    runs-on: ubuntu-latest
+    outputs:
+      content: ${{ steps.diff.outputs.content }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ "${{ github.event_name }}" != pull_request ] && [ "${{ github.event_name }}" != push ]; then
+            echo content=true >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if git diff --name-only "$BASE" HEAD 2>/dev/null | grep -qE '^(content|images/env|services/lab|apps/web/scripts/content-test\.ts)/?'; then
+            echo content=true >> "$GITHUB_OUTPUT"
+          else
+            echo content=false >> "$GITHUB_OUTPUT"
+          fi
+
+  content:
+    name: Content in real environments
+    needs: [changes, lab]
+    if: needs.changes.outputs.content == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      LAB_DRIVER: docker
+      LAB_GATEWAY_PUBLIC: http://host.docker.internal:8081
+      LAB_MIN_POOL: small=0
+      LAB_MAX_VMS: '2'
+      S3_ENDPOINT: http://127.0.0.1:59000
+      S3_ACCESS_KEY: dev
+      S3_SECRET_KEY: dev
+      S3_CREATE_BUCKET: 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: services/lab/go.mod
+          cache-dependency-path: services/lab/go.sum
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: pnpm
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Environment image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: images/env/Dockerfile
+          tags: kubelab-env:dev
+          load: true
+          cache-from: type=gha,scope=env
+          cache-to: type=gha,mode=max,scope=env
+      - name: Stack
+        run: |
+          sed -i 's/127.0.0.1:55433:5432/127.0.0.1:5432:5432/' compose.yaml
+          docker compose up -d --wait postgres s3
+          pnpm install --frozen-lockfile
+          pnpm --filter web exec node scripts/migrate.ts
+      - name: Lab plane
+        run: |
+          cd services/lab && go build -o bin/lab .
+          (bin/lab gateway > /tmp/gateway.log 2>&1 &)
+          (bin/lab orchestrator > /tmp/orchestrator.log 2>&1 &)
+      - name: Run every exercise
+        run: pnpm --filter web exec node scripts/content-test.ts
+      - name: Lab plane logs
+        if: failure()
+        run: tail -n 200 /tmp/gateway.log /tmp/orchestrator.log

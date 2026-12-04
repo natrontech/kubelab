@@ -15,6 +15,9 @@ export default defineConfig({
 			adapter: adapter()
 		})
 	],
+	// altcha-lib's SvelteKit helper imports @sveltejs/kit, a build-time package:
+	// bundle it so the production image needs no devDependencies.
+	ssr: { noExternal: ['altcha-lib'] },
 	test: {
 		expect: { requireAssertions: true },
 		projects: [
