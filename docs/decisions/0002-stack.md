@@ -13,7 +13,8 @@
 - **Payments:** Stripe Checkout, Billing and Customer Portal. Local tests against stripe-mock.
 - **Bot protection:** ALTCHA proof of work, self-hosted.
 - **Analytics:** Plausible on marketing pages. Product events go to Postgres.
-- **Deployment:** container images in GHCR. Kustomize base in `deploy/`, tested on kind. Production runs on Natron's shared Kubernetes cluster through Argo CD, with secrets from OpenBao via External Secrets and Postgres via CloudNativePG.
+- **Deployment:** container images in GHCR. Kustomize base in `deploy/`, tested on kind. Production runs on one dual-stack Hetzner VM with single-node k3s, in a Hetzner project of its own and in the learner VMs' location. It runs web, orchestrator, gateway, Postgres (CloudNativePG, barman-cloud backups to Hetzner Object Storage), DNS resolver, SNI proxy and registry mirror. All internal traffic stays on the node. The Hetzner Firewall opens 80 and 443 to the internet and the Kubernetes API only to the operator's IPs. Learner VMs reach the node over IPv6. The orchestrator's token belongs to the lab project, so it cannot touch the platform node.
+- **Operations:** Argo CD manages the node as an external cluster. Secrets are sops files encrypted with age. A second node joins only when load requires it, over a private network for control-plane nodes only.
 
 ## Why
 

@@ -12,10 +12,12 @@ Anyone can sign up and gets root. The legacy system ran privileged vClusters on 
 **Isolation.** Every environment is a dedicated Hetzner Cloud VM. The hypervisor is the tenant boundary. Learners are root inside it.
 
 **Network.**
-- Each VM has a public IPv4 (Hetzner needs one for egress without a NAT VM). The Hetzner Firewall denies all inbound traffic.
-- Outbound is limited by the firewall to the gateway, the egress proxy, the registry mirror and the DNS resolver, all on Natron-controlled IPs. No direct public DNS, so no DNS tunnelling.
-- No private networks: Hetzner Cloud Firewalls do not filter them.
+- Learner VMs are IPv6-only. A Primary IPv6 costs nothing, and the account's 100 Primary IPs then cover 100 concurrent VMs instead of 50 (an IPv4 and an IPv6 each count).
+- The Hetzner Firewall denies all inbound traffic. Outbound it allows only the platform node's IPv6: gateway 443, DNS resolver 53, SNI proxy 80 and 443, registry mirror 443 (0004). No direct public DNS, so no DNS tunnelling.
+- The platform node is dual-stack. Its proxy reaches IPv4-only destinations for the VM, so the VM never needs an IPv4.
+- No private networks: Hetzner Cloud Firewalls do not filter traffic inside them.
 - The agent in the VM dials the gateway over WebSocket. Terminal, checks, file access and previews go through that tunnel.
+- The gateway binds a boot key to the VM's /64. The agent's source address inside the /64 can differ from the address Hetzner reports.
 
 **Boot and identity.** VMs boot from a golden snapshot (Packer, `images/env`). Cloud-init carries only a single-use bootstrap token and the gateway URL. The learner can read both; the token is worthless after the first connect. The assignment to a learner arrives over the tunnel at claim time.
 
@@ -31,12 +33,14 @@ Anyone can sign up and gets root. The legacy system ran privileged vClusters on 
 
 **Persistence.** Only single-node k3s environments keep state. On release the agent streams a tar.zst of the k3s data and the home directory through the tunnel; the gateway writes it to object storage. On the next start it streams back. VMs never hold storage credentials.
 
-**Cleanup.** Every server carries labels `kubelab/env`, `kubelab/managed-by` and `kubelab/expires`. The sweeper deletes servers without a live record. Global and per-size caps and a kill switch stop runaway cost.
+**Cleanup.** Every server carries labels `kubelab/managed-by` (the installation) and `kubelab/env` (the VM record). The sweeper deletes servers without a live record. Global and per-size caps and a kill switch stop runaway cost.
+
+**Image freshness.** Packer rebuilds the snapshot every week. A canary VM boots it, checks boot time, the egress lockdown, archive and restore and a few exercises, then is deleted. That costs about one VM-hour per week.
 
 **Drivers.** `hetzner` for production, `docker` for local development, demo and content CI (the environment image runs as a privileged container), `fake` for unit tests and the simulation.
 
 ## Consequences
 
 - Checks run as root in the guest and can be faked. Certificates state completion, not verification.
-- A public IPv4 per VM costs extra per hour and needs the strict firewall above.
+- IPv6-only VMs depend on the platform node for every outbound connection. If it is down, labs cannot pull images or reach the internet.
 - Rebuild keeps the paid hour. If Hetzner billing treats a rebuild differently, the scheduler falls back to delete and create.

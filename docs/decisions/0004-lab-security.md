@@ -29,7 +29,7 @@ Learners keep full root inside their VM, with no restrictions there. Everything 
 ### 1. Network
 
 - **Inbound:** the Hetzner Firewall denies everything. The agent dials out (0001).
-- **Outbound:** the Hetzner Firewall allows four destinations, all on Natron-controlled IPs:
+- **Outbound:** the Hetzner Firewall allows four destinations, all on the platform node's IPv6 (0001, 0002):
 
   | Destination | Port | Purpose |
   |---|---|---|
@@ -38,8 +38,8 @@ Learners keep full root inside their VM, with no restrictions there. Everything 
   | SNI proxy | 80, 443 | Allowlisted domains |
   | Registry mirror | 443 | Container images, pull only |
 
-  All other traffic is dropped, including SMTP, DNS-over-TLS and DNS-over-HTTPS to public resolvers, and mining ports. IPv6 is off.
-- **Split DNS and an SNI proxy instead of an explicit HTTP proxy.** The resolver answers allowlisted names with the proxy's IP and returns NXDOMAIN for everything else. The proxy forwards by TLS SNI or HTTP Host header to the real destination. `curl`, `apt`, `helm` and `git` work without proxy settings. DNS tunnelling fails because unknown names never resolve upstream.
+  All other traffic is dropped, including SMTP, DNS-over-TLS and DNS-over-HTTPS to public resolvers, and mining ports. Learner VMs have no IPv4 (0001).
+- **Split DNS and an SNI proxy instead of an explicit HTTP proxy.** The resolver answers allowlisted names with an AAAA record for the proxy's IPv6 and no A record, and returns NXDOMAIN for everything else. The proxy forwards by TLS SNI or HTTP Host header to the real destination. `curl`, `apt`, `helm` and `git` work without proxy settings. DNS tunnelling fails because unknown names never resolve upstream.
 - **Allowlist** in `images/env/egress-allowlist.txt`, reviewed like code. It starts with what exercises and everyday Kubernetes work need: Debian mirrors, GitHub (releases, raw, codeload), get.helm.sh, artifacthub.io, Kubernetes docs and release downloads, PyPI and npm. A new entry needs a reason in the PR and a `security-reviewer` run.
 - **Registry mirror:** a pull-through cache for docker.io, ghcr.io, quay.io, registry.k8s.io and gcr.io, wired into k3s through `registries.yaml` and into Docker and Podman through their mirror config. Pull only, never push.
 - **Per-VM limits** at the proxy and the mirror: bandwidth, connection rate, bytes per session. Requests are logged with the VM id. Denied lookups are counted.
