@@ -1,0 +1,15 @@
+# Egress for learner VMs. Overlays set the addresses and names in the
+# kubelab-egress ConfigMap and the Certificate's dnsNames.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: kubelab-egress
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: kubelab
+resources:
+  - egress.yaml
+configMapGenerator:
+  - name: kubelab-egress-src
+    files:
+      - allowlist.txt
+      - render.sh

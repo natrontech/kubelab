@@ -2,6 +2,8 @@
 # line; a leading "." also allows subdomains. Container images do not go
 # here: they come through the registry mirror.
 # A new entry needs a reason in the PR and a security-reviewer run.
+# Never a leading "." where users own subdomains (github.io, workers.dev,
+# netlify.app): every such name would be reachable, and each lookup leaks labels.
 
 # Debian packages (apt)
 deb.debian.org

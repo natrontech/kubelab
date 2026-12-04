@@ -126,6 +126,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       content: ${{ steps.diff.outputs.content }}
+      egress: ${{ steps.diff.outputs.egress }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -135,13 +136,28 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           if [ "${{ github.event_name }}" != pull_request ] && [ "${{ github.event_name }}" != push ]; then
-            echo content=true >> "$GITHUB_OUTPUT"; exit 0
+            echo content=true >> "$GITHUB_OUTPUT"; echo egress=true >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if git diff --name-only "$BASE" HEAD 2>/dev/null | grep -q '^deploy/egress/'; then
+            echo egress=true >> "$GITHUB_OUTPUT"
+          else
+            echo egress=false >> "$GITHUB_OUTPUT"
           fi
           if git diff --name-only "$BASE" HEAD 2>/dev/null | grep -qE '^(content|images/env|services/lab|apps/web/scripts/content-test\.ts)/?'; then
             echo content=true >> "$GITHUB_OUTPUT"
           else
             echo content=false >> "$GITHUB_OUTPUT"
           fi
+
+  egress:
+    name: Egress allowlist
+    needs: [changes]
+    if: needs.changes.outputs.egress == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Resolver, SNI proxy and mirror in Docker, checked from a client container.
+      - run: sh deploy/egress/test.sh
 
   content:
     name: Content in real environments

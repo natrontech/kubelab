@@ -1,46 +1,54 @@
 #!/bin/sh
 # Renders the egress configs from the allowlist (ADR 0004):
 #   Corefile    split DNS: allowlisted names and the mirror resolve to the
-#               egress address, everything else is NXDOMAIN. Never asks upstream.
+#               egress address, the gateway's name to the gateway's address,
+#               everything else is NXDOMAIN. Never asks upstream.
 #   nginx.conf  SNI proxy on 443 and Host proxy on 80 for allowlisted names;
 #               the mirror's name goes to zot.
 #   zot.json    pull-through cache for five registries, read-only.
 # Usage: render.sh <allowlist> <outdir>
 # Env:   EGRESS_ADDR  address learner VMs reach (IPv6 in production)
 #        MIRROR_HOST  the mirror's name, also its TLS certificate's name
+#        GATEWAY_HOST the gateway's name and GATEWAY_ADDR its address: agents
+#                     must reach it directly, or the gateway would see the
+#                     proxy's address instead of the VM's /64
 #        UPSTREAM_DNS resolver the proxy and zot use (default Quad9)
 #        ZOT_TLS_DIR  directory with tls.crt and tls.key (empty: plain HTTP, tests only)
 set -eu
 list=$1
 out=$2
-: "${EGRESS_ADDR:?}" "${MIRROR_HOST:?}"
+: "${EGRESS_ADDR:?}" "${MIRROR_HOST:?}" "${GATEWAY_HOST:?}" "${GATEWAY_ADDR:?}"
 UPSTREAM_DNS=${UPSTREAM_DNS:-9.9.9.9 [2620:fe::fe]}
 ZOT_TLS_DIR=${ZOT_TLS_DIR:-}
 
 names=$(sed 's/#.*//; s/[[:space:]]//g; /^$/d' "$list" | tr 'A-Z' 'a-z' | sort -u)
 label='[a-z0-9]([a-z0-9-]*[a-z0-9])?'
-if printf '%s\n' "$names" "$MIRROR_HOST" | grep -Evq "^\.?$label(\.$label)+$"; then
-	echo "render.sh: invalid name in $list or MIRROR_HOST" >&2
+if printf '%s\n' "$names" "$MIRROR_HOST" "$GATEWAY_HOST" | grep -Evq "^\.?$label(\.$label)+$"; then
+	echo "render.sh: invalid name in $list, MIRROR_HOST or GATEWAY_HOST" >&2
 	exit 1
 fi
 
+# The pod listens on all its addresses; a Service maps the node's egress
+# address to it. IPv4-only Docker in local tests has no [::].
 case $EGRESS_ADDR in
-*:*) rr=AAAA listen="[$EGRESS_ADDR]" ;;
-*) rr=A listen=$EGRESS_ADDR ;; # local tests on IPv4-only Docker
+*:*) rr=AAAA l443='[::]:443 ipv6only=off' l80='[::]:80 ipv6only=off' ;;
+*) rr=A l443=443 l80=80 ;;
+esac
+case $GATEWAY_ADDR in
+*:*) grr=AAAA ;;
+*) grr=A ;;
 esac
 mkdir -p "$out"
 
 zones=$(printf '%s\n' $names "$MIRROR_HOST" | sed 's/^\.//' | sort -u | tr '\n' ' ')
 cat >"$out/Corefile" <<EOF
 . {
-	bind $EGRESS_ADDR
 	log . "{remote} denied {name} {type}"
 	template ANY ANY {
 		rcode NXDOMAIN
 	}
 }
 $zones{
-	bind $EGRESS_ADDR
 	template IN $rr {
 		answer "{{ .Name }} 60 IN $rr $EGRESS_ADDR"
 	}
@@ -48,8 +56,20 @@ $zones{
 		rcode NOERROR
 	}
 }
+$GATEWAY_HOST {
+	template IN $grr {
+		answer "{{ .Name }} 60 IN $grr $GATEWAY_ADDR"
+	}
+	template ANY ANY {
+		rcode NOERROR
+	}
+}
 EOF
 
+# The proxy resolves upstreams over IPv4 only: k3s's network policy does not
+# enforce the egress pod's IPv6 rules (seen on the dev node), so an AAAA
+# answer could reach cluster addresses. The IPv4 rules hold.
+#
 # nginx "hostnames" maps match the allowlist syntax: ".x.org" is x.org and
 # every subdomain, "x.org" is that name only.
 {
@@ -64,11 +84,15 @@ pid /tmp/nginx.pid;
 events {}
 
 stream {
-	resolver $UPSTREAM_DNS valid=60s;
-	# ponytail: per /64 only when the first four groups are written out
-	# (Hetzner prefixes are); a compressed prefix counts per address.
+	resolver $UPSTREAM_DNS valid=60s ipv6=off;
+	# Key per /64: the first four groups. A "::" inside them stands for
+	# zero groups, written out so both spellings of one /64 share a key.
+	# IPv4: per address.
 	map \$remote_addr \$src {
 		"~^(?<p>[0-9a-f]+:[0-9a-f]+:[0-9a-f]+:[0-9a-f]+):" \$p;
+		"~^(?<p>[0-9a-f]+:[0-9a-f]+:[0-9a-f]+)::" \$p:0;
+		"~^(?<p>[0-9a-f]+:[0-9a-f]+)::" \$p:0:0;
+		"~^(?<p>[0-9a-f]+)::" \$p:0:0:0;
 		default \$remote_addr;
 	}
 	map \$ssl_preread_server_name \$upstream {
@@ -80,21 +104,27 @@ stream {
 	log_format egress '\$time_iso8601 tls \$remote_addr \$ssl_preread_server_name \$upstream \$status \$bytes_sent \$bytes_received \$session_time';
 	access_log /dev/stdout egress;
 	server {
-		listen $listen:443;
+		listen $l443;
 		ssl_preread on;
-		limit_conn src 64;
+		# ponytail: 16 x 5 MB/s per /64 here and as much again over HTTP, so
+		# up to 160 MB/s. Add an nftables byte meter per /64 if one learner
+		# crowds the node's uplink.
+		limit_conn src 16;
 		proxy_pass \$upstream;
 		proxy_connect_timeout 10s;
 		proxy_timeout 5m;
-		proxy_download_rate 10m;
+		proxy_download_rate 5m;
 		proxy_upload_rate 1m;
 	}
 }
 
 http {
-	resolver $UPSTREAM_DNS valid=60s;
+	resolver $UPSTREAM_DNS valid=60s ipv6=off;
 	map \$remote_addr \$src {
 		"~^(?<p>[0-9a-f]+:[0-9a-f]+:[0-9a-f]+:[0-9a-f]+):" \$p;
+		"~^(?<p>[0-9a-f]+:[0-9a-f]+:[0-9a-f]+)::" \$p:0;
+		"~^(?<p>[0-9a-f]+:[0-9a-f]+)::" \$p:0:0;
+		"~^(?<p>[0-9a-f]+)::" \$p:0:0:0;
 		default \$remote_addr;
 	}
 	map \$host \$allowed {
@@ -112,9 +142,9 @@ http {
 	scgi_temp_path /tmp/scgi;
 	server_tokens off;
 	server {
-		listen $listen:80;
-		limit_conn src_http 64;
-		limit_rate 10m;
+		listen $l80;
+		limit_conn src_http 16;
+		limit_rate 5m;
 		client_max_body_size 10m;
 		if (\$allowed = 0) {
 			return 403 "Not on the KubeLab egress allowlist: \$host\n";

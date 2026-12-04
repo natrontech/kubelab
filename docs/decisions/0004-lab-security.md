@@ -39,10 +39,11 @@ Learners keep full root inside their VM, with no restrictions there. Everything 
   | Registry mirror | 443 | Container images, pull only |
 
   All other traffic is dropped, including SMTP, DNS-over-TLS and DNS-over-HTTPS to public resolvers, and mining ports. Learner VMs have no IPv4 (0001).
-- **Split DNS and an SNI proxy instead of an explicit HTTP proxy.** The resolver answers allowlisted names with an AAAA record for the proxy's IPv6 and no A record, and returns NXDOMAIN for everything else. The proxy forwards by TLS SNI or HTTP Host header to the real destination. `curl`, `apt`, `helm` and `git` work without proxy settings. DNS tunnelling fails because unknown names never resolve upstream.
+- **Split DNS and an SNI proxy instead of an explicit HTTP proxy.** The resolver answers allowlisted names with an AAAA record for the proxy's IPv6 and no A record, and returns NXDOMAIN for everything else. The proxy forwards by TLS SNI or HTTP Host header to the real destination. `curl`, `apt`, `helm` and `git` work without proxy settings. Our resolver never asks upstream, so it cannot carry a DNS tunnel.
 - **Allowlist** in `deploy/egress/allowlist.txt`, reviewed like code. It starts with what exercises and everyday Kubernetes work need: Debian mirrors, GitHub (releases, raw, codeload), get.helm.sh, artifacthub.io, Kubernetes docs and release downloads, PyPI and npm. A new entry needs a reason in the PR and a `security-reviewer` run.
 - **Registry mirror:** a pull-through cache for docker.io, ghcr.io, quay.io, registry.k8s.io and gcr.io, wired into k3s through `registries.yaml` and into Docker and Podman through their mirror config. Pull only, never push.
-- **Per-VM limits** at the proxy and the mirror: bandwidth, connection rate, bytes per session. Requests are logged with the VM id. Denied lookups are counted.
+- **Per-VM limits** at the proxy and the mirror, keyed by the VM's /64: 16 connections, 5 MB/s each. Requests are logged with the source address, which the assignment log maps to a user. Denied lookups are logged.
+- **Only Hetzner sources** reach the egress address (nftables on the node, `2a01:4f8::/29`). The proxy cannot reach private, cluster, metadata or node addresses, whatever public DNS answers: it resolves upstreams over IPv4 only, and a NetworkPolicy blocks those IPv4 ranges. k3s's policy controller does not enforce the pod's IPv6 rules.
 - **No private networks**, so learner VMs cannot reach each other (0001).
 
 ### 2. Provider account
@@ -84,6 +85,14 @@ Previews use `kubelab.run` (0003) and are owner-only by default. A page a learne
 
 - Every assignment of a VM to a learner is logged: user, environment, VM, public IP, start and end. VMs keep their IP across rebuilds, so the IP alone does not identify a learner. Logs are kept for 90 days for abuse handling and named in the privacy policy.
 - Abuse report playbook (`docs/runbooks/abuse.md`): look up IP and time, ban the user, stop the environment, keep the evidence, reply to the provider within one hour.
+
+## Residual risks
+
+- **DNS through Hetzner's resolvers.** Hetzner's firewall always lets traffic to its own DNS resolvers through, whatever the outbound rules say. A learner can point a VM at them, resolve any name and tunnel data over DNS (a few KB/s). VMs use our resolver by default; nothing at the firewall can close this.
+
+- **Domain fronting.** The proxy checks only the outer TLS name. Behind a CDN-hosted entry (npm on Cloudflare, PyPI on Fastly, kubernetes.io on Netlify), a client could send a different Host header or an ECH inner name and reach another site on that CDN. Cloudflare and Fastly reject a mismatched Host; ECH is not tested. Accepted for launch: it needs a deliberate client, and the traffic still leaves through our logs and limits.
+- **Other Hetzner customers** can use the egress services within the same per-/64 limits, and nobody in the assignment log stands behind them. Before launch, the node lets in only the /64s of live learner VMs (an nftables set filled from the `vm` table).
+- **The mirror** keeps images pulled within 30 days on a fixed 30 GB filesystem. When it is full, pulls through the mirror fail until garbage collection frees space; Postgres is not affected.
 
 ## Flexibility kept
 

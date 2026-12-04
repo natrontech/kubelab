@@ -1,0 +1,27 @@
+# Web, gateway, orchestrator and Postgres. The Secrets kubelab-web,
+# kubelab-gateway, kubelab-orchestrator and kubelab-backup-s3 come from
+# sops files (docs/runbooks/platform.md), never from this repo in clear text.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: kubelab
+resources:
+  - namespace.yaml
+  - ../../base
+  - postgres.yaml
+  - ingress.yaml
+images: # a release tag, filled by deploy/platform.sh
+  - { name: ghcr.io/natrontech/kubelab-web, newTag: TAG-PLACEHOLDER }
+  - { name: ghcr.io/natrontech/kubelab-lab, newTag: TAG-PLACEHOLDER }
+patches:
+  - target: { kind: ConfigMap, name: kubelab-config }
+    patch: |-
+      - { op: replace, path: /data/ORIGIN, value: 'https://@HOST@' }
+      - { op: replace, path: /data/LAB_GATEWAY_WS, value: 'wss://gateway.@HOST@' }
+      - { op: replace, path: /data/LAB_GATEWAY_PUBLIC, value: 'https://gateway.@HOST@' }
+      - { op: replace, path: /data/LAB_ORIGINS, value: '@HOST@' }
+      - { op: replace, path: /data/HCLOUD_IMAGE, value: '@HCLOUD_IMAGE@' }
+      - { op: replace, path: /data/HCLOUD_FIREWALL, value: '@HCLOUD_FIREWALL@' }
+      - { op: replace, path: /data/HCLOUD_GATEWAY_IPV6, value: '@GATEWAY6@' }
+      - { op: replace, path: /data/HCLOUD_EGRESS_IPV6, value: '@EGRESS6@' }
+      - { op: replace, path: /data/HCLOUD_MIRROR_HOST, value: 'mirror.@HOST@' }
+      - { op: replace, path: /data/S3_ENDPOINT, value: 'https://fsn1.your-objectstorage.com' }

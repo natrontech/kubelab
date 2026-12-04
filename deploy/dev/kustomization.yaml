@@ -1,0 +1,33 @@
+# Dev: the production overlay on a throwaway Hetzner VM, with real learner
+# VMs. deploy/platform.sh fills the @PLACEHOLDERS@; names and addresses are
+# never committed. Differences from production: images built on the node,
+# Mailpit instead of SMTP, no Postgres backups, no lab archives.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../platform
+  - mailpit.yaml
+images:
+  - { name: ghcr.io/natrontech/kubelab-web, newName: docker.io/library/kubelab-web, newTag: TAG-PLACEHOLDER }
+  - { name: ghcr.io/natrontech/kubelab-lab, newName: docker.io/library/kubelab-lab, newTag: TAG-PLACEHOLDER }
+patches:
+  - target: { kind: ConfigMap, name: kubelab-config }
+    patch: |-
+      - { op: replace, path: /data/LAB_OWNER, value: kubelab-dev }
+      - { op: replace, path: /data/LAB_MAX_VMS, value: '2' }
+      - { op: replace, path: /data/LAB_MIN_POOL, value: small=0 }
+      - { op: replace, path: /data/S3_ENDPOINT, value: '' }
+  - target: { kind: Cluster, name: kubelab-db }
+    patch: |-
+      - { op: remove, path: /spec/plugins }
+      - { op: replace, path: /spec/storage/size, value: 5Gi }
+  - patch: |-
+      $patch: delete
+      apiVersion: barmancloud.cnpg.io/v1
+      kind: ObjectStore
+      metadata: { name: kubelab-backups, namespace: kubelab }
+  - patch: |-
+      $patch: delete
+      apiVersion: postgresql.cnpg.io/v1
+      kind: ScheduledBackup
+      metadata: { name: kubelab-db-daily, namespace: kubelab }

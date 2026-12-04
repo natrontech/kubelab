@@ -25,15 +25,17 @@ openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 1 \
 	-subj "/CN=$mirror" -addext "subjectAltName=DNS:$mirror" \
 	-keyout "$work/tls/tls.key" -out "$work/tls/tls.crt" 2>/dev/null
 chmod 644 "$work/tls/tls.key"
-EGRESS_ADDR=$addr MIRROR_HOST=$mirror ZOT_TLS_DIR=/tls sh "$here/render.sh" "$here/allowlist.txt" "$work/conf"
+EGRESS_ADDR=$addr MIRROR_HOST=$mirror GATEWAY_HOST=gateway.kubelab.test GATEWAY_ADDR=192.0.2.80 ZOT_TLS_DIR=/tls sh "$here/render.sh" "$here/allowlist.txt" "$work/conf"
 # The configs reference their own directory: mount it at the same path.
 docker network create --subnet 172.31.53.0/24 $net >/dev/null
+# Same hardening as the platform pod: read-only root, minimal capabilities.
+hard="--read-only --tmpfs /tmp --security-opt no-new-privileges --cap-drop ALL"
 docker run -d --name egress-dns --network $net --ip $addr -v "$work/conf:$work/conf:ro" \
-	$COREDNS -conf "$work/conf/Corefile" >/dev/null
+	$hard --cap-add NET_BIND_SERVICE --user 0 $COREDNS -conf "$work/conf/Corefile" >/dev/null
 docker run -d --name egress-proxy --network container:egress-dns -v "$work/conf:$work/conf:ro" \
-	$NGINX nginx -c "$work/conf/nginx.conf" -g 'daemon off;' >/dev/null
+	$hard --cap-add NET_BIND_SERVICE --cap-add SETUID --cap-add SETGID --cap-add CHOWN $NGINX nginx -c "$work/conf/nginx.conf" -g 'daemon off;' >/dev/null
 docker run -d --name egress-mirror --network container:egress-dns -v "$work/conf:$work/conf:ro" -v "$work/tls:/tls:ro" \
-	$ZOT serve "$work/conf/zot.json" >/dev/null
+	$hard --tmpfs /var/lib/zot --user 65532 $ZOT serve "$work/conf/zot.json" >/dev/null
 printf 'FROM alpine:3.22\nRUN apk add --no-cache curl bind-tools\n' | docker build -q -t kubelab-egress-client - >/dev/null
 sleep 2
 
@@ -48,6 +50,7 @@ check() { # name, expected substring, command...
 	esac
 }
 check "allowlisted name resolves to the egress address" "$addr" "dig +short github.com @$addr"
+check "the gateway resolves to itself, not the proxy" "192.0.2.80" "dig +short gateway.kubelab.test @$addr"
 check "AAAA-only in production, A here: no other records" "NOERROR" "dig MX github.com @$addr | grep status"
 check "unknown name is NXDOMAIN" "NXDOMAIN" "dig example.com @$addr | grep status"
 check "HTTPS to an allowlisted name passes" "HTTP/2 200" "curl -sI https://dl.k8s.io/release/stable.txt -L | grep -i '^HTTP/2 200'"

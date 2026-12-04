@@ -1,0 +1,10 @@
+# Production: one dual-stack Hetzner node with k3s (ADR 0002). Bootstrap,
+# secrets and restore: docs/runbooks/platform.md. Deploy with
+# `make deploy ENV=prod`: deploy/platform.sh fills the @PLACEHOLDERS@ from the
+# node (/root/kubelab-addresses) and the Hetzner project.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - system.yaml
+  - app
+  - ../egress

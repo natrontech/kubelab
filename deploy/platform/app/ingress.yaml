@@ -1,0 +1,35 @@
+# Traefik terminates TLS. It is the only proxy hop, and its Service keeps the
+# client address (externalTrafficPolicy: Local, cloud-init.yaml): the web
+# app's rate limits and the gateway's /64 binding read X-Forwarded-For.
+# deploy/platform.sh fills @HOST@.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: kubelab
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts: ['@HOST@', gateway.@HOST@]
+      secretName: kubelab-tls
+  rules:
+    - host: '@HOST@'
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend: { service: { name: kubelab-web, port: { name: http } } }
+    # Only the agent and terminal routes. /internal/* stays in the cluster.
+    - host: gateway.@HOST@
+      http:
+        paths:
+          - path: /agent
+            pathType: Prefix
+            backend: { service: { name: kubelab-gateway, port: { name: http } } }
+          - path: /term
+            pathType: Exact
+            backend: { service: { name: kubelab-gateway, port: { name: http } } }
+          - path: /healthz
+            pathType: Exact
+            backend: { service: { name: kubelab-gateway, port: { name: http } } }

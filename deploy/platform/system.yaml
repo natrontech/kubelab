@@ -1,0 +1,52 @@
+# Cluster add-ons, installed by k3s's Helm controller. Pinned versions;
+# Dependabot does not see these, so bump them by hand.
+apiVersion: helm.cattle.io/v1
+kind: HelmChart
+metadata:
+  name: cert-manager
+  namespace: kube-system
+spec:
+  repo: https://charts.jetstack.io
+  chart: cert-manager
+  version: v1.21.3
+  targetNamespace: cert-manager
+  createNamespace: true
+  valuesContent: |-
+    crds:
+      enabled: true
+---
+apiVersion: helm.cattle.io/v1
+kind: HelmChart
+metadata:
+  name: cloudnative-pg
+  namespace: kube-system
+spec:
+  repo: https://cloudnative-pg.github.io/charts
+  chart: cloudnative-pg
+  version: 0.29.2
+  targetNamespace: cnpg-system
+  createNamespace: true
+---
+# Backups through the Barman Cloud plugin: the in-tree barmanObjectStore is deprecated.
+apiVersion: helm.cattle.io/v1
+kind: HelmChart
+metadata:
+  name: plugin-barman-cloud
+  namespace: kube-system
+spec:
+  repo: https://cloudnative-pg.github.io/charts
+  chart: plugin-barman-cloud
+  version: 0.9.0
+  targetNamespace: cnpg-system
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    privateKeySecretRef: { name: letsencrypt-account }
+    solvers:
+      - http01:
+          ingress: { ingressClassName: traefik }

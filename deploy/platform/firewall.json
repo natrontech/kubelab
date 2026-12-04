@@ -1,0 +1,8 @@
+[
+  { "direction": "in", "protocol": "tcp", "port": "22", "source_ips": ["0.0.0.0/0", "::/0"], "description": "ssh, key only" },
+  { "direction": "in", "protocol": "tcp", "port": "80", "source_ips": ["0.0.0.0/0", "::/0"], "description": "web, ACME" },
+  { "direction": "in", "protocol": "tcp", "port": "443", "source_ips": ["0.0.0.0/0", "::/0"], "description": "web, gateway, proxy, mirror" },
+  { "direction": "in", "protocol": "udp", "port": "53", "source_ips": ["::/0"], "description": "resolver for learner VMs" },
+  { "direction": "in", "protocol": "tcp", "port": "53", "source_ips": ["::/0"], "description": "resolver for learner VMs" },
+  { "direction": "in", "protocol": "icmp", "source_ips": ["0.0.0.0/0", "::/0"], "description": "ping, path MTU" }
+]

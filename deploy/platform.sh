@@ -1,0 +1,238 @@
+#!/usr/bin/env bash
+# Platform node lifecycle (ADR 0002). Built for agents: every command is
+# idempotent, asks nothing and ends with one summary line.
+#   up     ENV        server, firewalls, SSH key; cloud-init installs k3s
+#   deploy ENV        dev: build images on the node from this tree. Apply,
+#                     wait, smoke test, roll back the apps on failure.
+#   test   ENV [EX]   one exercise in a real learner VM (costs a VM hour)
+#   down   ENV        delete the node, its learner VMs and firewalls (dev only)
+#   ssh    ENV [cmd]  a shell or one command on the node
+#   mail   ENV        Mailpit on http://localhost:8025 until Ctrl-C (dev)
+# ENV dev: everything in the hcloud context "kubelab", names on sslip.io.
+# The dev node runs unreviewed builds, so dev and prod never share a project.
+# ENV prod: node in "kubelab-platform", learner VMs in "kubelab-labs", a
+# release (VERSION=x.y.z) with its snapshot (HCLOUD_IMAGE), and CONFIRM=prod
+# after the owner's OK.
+# Secrets never reach the repo or the output: dev generates its own on the
+# node; prod expects the sops-managed Secrets (docs/runbooks/platform.md).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+cmd=${1:-} env=${2:-}
+case $env in
+dev) ctx=${HCLOUD_CONTEXT:-kubelab} lab_ctx=$ctx ;;
+prod)
+	ctx=${HCLOUD_CONTEXT:-kubelab-platform} lab_ctx=${HCLOUD_LAB_CONTEXT:-kubelab-labs}
+	[ "$cmd" = ssh ] || [ "${CONFIRM:-}" = prod ] || { echo "prod: set CONFIRM=prod, and only with the owner's OK" >&2; exit 2; }
+	for c in "$ctx" "$lab_ctx"; do
+		[ "$c" != "${HCLOUD_DEV_CONTEXT:-kubelab}" ] || { echo "prod must not use the dev project ($c)" >&2; exit 2; }
+	done
+	;;
+*) echo "usage: $0 up|deploy|test|down|ssh|mail dev|prod" >&2; exit 2 ;;
+esac
+name=kubelab-$env owner=kubelab-$env
+key=$HOME/.ssh/$name
+hc() { hcloud --context "$ctx" "$@"; }
+lab() { hcloud --context "$lab_ctx" "$@"; }
+quiet() { "$@" >/dev/null 2>&1; }
+ip4() { hc server ip "$name"; }
+sshopts=(-i "$key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="$key.known_hosts" -o ConnectTimeout=10 -o ServerAliveInterval=30)
+r() { ssh "${sshopts[@]}" root@"$(ip4)" "$@"; }
+k() { r k3s kubectl "$@"; }
+
+# The node's addresses, from cloud-init: IPV4, GATEWAY6, EGRESS6.
+addresses() {
+	eval "$(r cat /root/kubelab-addresses | grep -E '^(IPV4|GATEWAY6|EGRESS6)=[0-9a-f.:]+$')"
+	: "${IPV4:?} ${GATEWAY6:?} ${EGRESS6:?}"
+	case $env in
+	dev) host=$(echo "$IPV4" | tr . -).sslip.io ;;
+	prod) host=kubelab.ch ;;
+	esac
+}
+
+# The token of an hcloud context, for the orchestrator's Secret. Read from
+# the CLI's config, never printed.
+token() {
+	awk -v c="$1" -F'"' '/^\[\[contexts\]\]/ { n = "" } /^ *name *=/ { n = $2 } n == c && /^ *token *=/ { print $2; exit }' \
+		"${HCLOUD_CONFIG:-$HOME/.config/hcloud/cli.toml}"
+}
+
+up() {
+	[ -f "$key" ] || ssh-keygen -q -t ed25519 -N '' -C "$name" -f "$key"
+	quiet hc ssh-key describe "$name" || hc ssh-key create --name "$name" --public-key-from-file "$key.pub" >/dev/null
+	quiet hc firewall describe "$name" || hc firewall create --name "$name" --rules-file deploy/platform/firewall.json >/dev/null
+	# Rules are written by the orchestrator at start (ADR 0004).
+	quiet lab firewall describe "$name-labs" || lab firewall create --name "$name-labs" --label "kubelab/lab-firewall=$owner" >/dev/null
+	quiet hc server describe "$name" ||
+		hc server create --name "$name" --type "${TYPE:-cpx32}" --image ubuntu-24.04 --location "${LOCATION:-fsn1}" \
+			--ssh-key "$name" --firewall "$name" --user-data-from-file deploy/platform/cloud-init.yaml >/dev/null
+	for _ in $(seq 60); do quiet r true && break; sleep 5; done
+	r cloud-init status --wait >/dev/null || { r tail -40 /var/log/cloud-init-output.log; exit 1; }
+	addresses
+	echo "up: $name at $IPV4, gateway $GATEWAY6, egress $EGRESS6, https://$host"
+}
+
+deploy() {
+	addresses
+	local fw image tag
+	fw=$(lab firewall describe "$name-labs" -o json | jq -r .id)
+	if [ "$env" = dev ]; then
+		image=${HCLOUD_IMAGE:-$(lab image list -t snapshot -l kubelab/image=env -o json | jq -r 'sort_by(.created) | last | .id // empty')}
+		tag=dev-$(git rev-parse --short HEAD)-$(date +%s)
+	else
+		: "${VERSION:?prod deploys a release: VERSION=x.y.z}" "${HCLOUD_IMAGE:?prod pins the release snapshot: HCLOUD_IMAGE=<id>}"
+		image=$HCLOUD_IMAGE
+		tag=v$VERSION
+	fi
+	[ -n "$image" ] || { echo "no learner snapshot in context $lab_ctx: make snapshot" >&2; exit 1; }
+
+	out=$(mktemp)
+	trap 'rm -f "$out" "$out.log"' EXIT
+	kustomize build "deploy/$( [ "$env" = dev ] && echo dev || echo platform )" |
+		sed -e "s/@HOST@/$host/g" -e "s/@IPV4@/$IPV4/g" -e "s/@GATEWAY6@/$GATEWAY6/g" -e "s/@EGRESS6@/$EGRESS6/g" \
+			-e "s/@HCLOUD_IMAGE@/$image/g" -e "s/@HCLOUD_FIREWALL@/$fw/g" -e "s/TAG-PLACEHOLDER/$tag/g" >"$out"
+	if grep -nE '@[A-Z0-9_]+@|TAG-PLACEHOLDER' "$out"; then echo "unfilled placeholders" >&2; exit 1; fi
+
+	if [ "$env" = dev ]; then
+		echo "== build $tag on the node"
+		# Tracked and new files only: nothing gitignored (.env, reports) leaves this machine.
+		git ls-files -co --exclude-standard | grep -v '^\.claude/' | while read -r f; do [ -e "$f" ] && echo "$f"; done |
+			rsync -az --files-from=- -e "ssh ${sshopts[*]}" ./ root@"$(ip4)":/root/kubelab/
+		r "set -e
+			if ! command -v docker >/dev/null; then
+				apt-get update -q >/dev/null && DEBIAN_FRONTEND=noninteractive apt-get install -yq docker.io docker-buildx >/dev/null
+				# Builds use the host network; Docker leaves k3s's iptables alone.
+				echo '{\"iptables\": false, \"ip6tables\": false, \"bridge\": \"none\"}' >/etc/docker/daemon.json
+				systemctl restart docker
+			fi
+			cd /root/kubelab
+			docker build -q --network host -f apps/web/Dockerfile -t kubelab-web:$tag . >/dev/null
+			docker build -q --network host -f services/lab/Dockerfile -t kubelab-lab:$tag . >/dev/null
+			docker save kubelab-web:$tag kubelab-lab:$tag | k3s ctr images import - >/dev/null"
+	fi
+
+	echo "== apply (CRD-backed objects retry until their add-ons are installed)"
+	local i
+	for i in $(seq 30); do
+		r k3s kubectl apply -f - <"$out" >"$out.log" 2>&1 && break
+		[ "$i" = 30 ] && { tail -20 "$out.log"; exit 1; }
+		sleep 10
+	done
+
+	if ! quiet k -n kubelab get secret kubelab-web kubelab-gateway kubelab-orchestrator; then
+		[ "$env" = dev ] || { echo "Secrets missing: apply them from sops first (docs/runbooks/platform.md)" >&2; exit 1; }
+		echo "== dev secrets"
+		# One manifest on stdin: no secret on a command line, all three or none.
+		local internal terminal
+		internal=$(openssl rand -hex 32) terminal=$(openssl rand -hex 32)
+		k apply -f - >/dev/null <<EOF
+apiVersion: v1
+kind: Secret
+metadata: { name: kubelab-web, namespace: kubelab }
+stringData:
+  BETTER_AUTH_SECRET: $(openssl rand -hex 32)
+  LAB_INTERNAL_TOKEN: $internal
+  LAB_TERMINAL_SECRET: $terminal
+  ALTCHA_HMAC_KEY: $(openssl rand -hex 32)
+  SMTP_URL: smtp://mailpit:1025
+  MAIL_FROM: 'KubeLab Dev <dev@kubelab.test>'
+---
+apiVersion: v1
+kind: Secret
+metadata: { name: kubelab-gateway, namespace: kubelab }
+stringData:
+  LAB_INTERNAL_TOKEN: $internal
+  LAB_TERMINAL_SECRET: $terminal
+---
+apiVersion: v1
+kind: Secret
+metadata: { name: kubelab-orchestrator, namespace: kubelab }
+stringData:
+  LAB_INTERNAL_TOKEN: $internal
+  HCLOUD_TOKEN: '$(token "$lab_ctx")'
+EOF
+		# Pods that started before their Secrets existed pick them up on restart.
+		k -n kubelab rollout restart deploy/kubelab-web deploy/kubelab-gateway deploy/kubelab-orchestrator >/dev/null
+	fi
+
+	echo "== wait"
+	local ok=1
+	k -n kubelab wait cluster.postgresql.cnpg.io/kubelab-db --for=condition=Ready --timeout=600s >/dev/null || ok=0
+	for d in kubelab/kubelab-web kubelab/kubelab-gateway kubelab/kubelab-orchestrator kubelab-egress/kubelab-egress; do
+		k -n "${d%/*}" rollout status "deploy/${d#*/}" --timeout=300s >/dev/null || { echo "not ready: $d"; ok=0; }
+	done
+	[ $ok = 1 ] && smoke || {
+		echo "== failed: rolling back the apps"
+		k -n kubelab get pods
+		k -n kubelab logs deploy/kubelab-orchestrator --tail=30 || true
+		for d in kubelab-web kubelab-gateway kubelab-orchestrator; do k -n kubelab rollout undo "deploy/$d" >/dev/null 2>&1 || true; done
+		exit 1
+	}
+	echo "deploy: $tag on https://$host (gateway.$host, mirror.$host)"
+}
+
+smoke() {
+	echo "== smoke"
+	local fail=0
+	check() { # what, expected, actual
+		if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: got '$3', want '$2'"; fail=1; fi
+	}
+	# Certificates can take a minute after the first deploy.
+	for _ in $(seq 18); do quiet curl -fsS "https://$host/healthz" && break; sleep 10; done
+	check "web over IPv4 with a valid certificate" 200 "$(curl -s -o /dev/null -w '%{http_code}' "https://$host/healthz")"
+	check "gateway health" 200 "$(curl -s -o /dev/null -w '%{http_code}' "https://gateway.$host/healthz")"
+	check "gateway /internal stays inside" 404 "$(curl -s -o /dev/null -w '%{http_code}' "https://gateway.$host/internal/agents")"
+	check "resolver answers allowlisted names with the egress address" "$EGRESS6" "$(r dig +short +time=3 "@$EGRESS6" github.com AAAA)"
+	check "resolver refuses other names" NXDOMAIN "$(r dig +time=3 "@$EGRESS6" example.com | sed -n 's/.*status: \([A-Z]*\).*/\1/p')"
+	for _ in $(seq 12); do quiet r curl -fsS --resolve "mirror.$host:443:[$EGRESS6]" "https://mirror.$host/v2/" && break; sleep 10; done
+	check "mirror on the egress address with a valid certificate" 200 \
+		"$(r curl -s -o /dev/null -w '%{http_code}' --resolve "mirror.$host:443:[$EGRESS6]" "https://mirror.$host/v2/")"
+	check "orchestrator wrote the learner firewall's five rules" 5 "$(lab firewall describe "$name-labs" -o json | jq '.rules | length')"
+	# The NetworkPolicy keeps the proxy off the node and the cluster.
+	local e="k -n kubelab-egress exec deploy/kubelab-egress -c proxy --"
+	check "proxy reaches public addresses (control for the two below)" open "$($e nc -z -w 3 9.9.9.9 53 >/dev/null 2>&1 && echo open || echo blocked)"
+	check "proxy cannot reach the node's Kubernetes API" blocked "$($e nc -z -w 3 "$IPV4" 6443 >/dev/null 2>&1 && echo open || echo blocked)"
+	check "proxy cannot reach a cluster pod over IPv4" blocked "$($e nc -z -w 3 "$(k -n kubelab get pod kubelab-db-1 -o jsonpath='{.status.podIP}')" 5432 >/dev/null 2>&1 && echo open || echo blocked)"
+	# k3s does not enforce the pod's IPv6 rules, so nginx must not resolve AAAA.
+	check "proxy resolves upstreams over IPv4 only" 2 "$($e grep -c 'ipv6=off' /run/egress/nginx.conf)"
+	return $fail
+}
+
+# One exercise end to end in a real learner VM, through tunnels to the
+# node's Postgres and the gateway's internal API.
+labtest() {
+	local pg gw uri internal port=$((20000 + RANDOM % 10000))
+	pg=$(k -n kubelab get svc kubelab-db-rw -o jsonpath='{.spec.clusterIP}')
+	gw=$(k -n kubelab get svc kubelab-gateway -o jsonpath='{.spec.clusterIP}')
+	uri=$(k -n kubelab get secret kubelab-db-app -o jsonpath='{.data.uri}' | base64 -d | sed "s#@[^/]*/#@127.0.0.1:$port/#")
+	internal=$(k -n kubelab get secret kubelab-gateway -o jsonpath='{.data.LAB_INTERNAL_TOKEN}' | base64 -d)
+	ssh "${sshopts[@]}" -o ExitOnForwardFailure=yes -N -L "$port:$pg:5432" -L "$((port + 1)):$gw:8081" root@"$(ip4)" &
+	tunnel=$!
+	trap 'kill $tunnel 2>/dev/null' EXIT
+	for _ in $(seq 30); do nc -z 127.0.0.1 "$port" 2>/dev/null && nc -z 127.0.0.1 "$((port + 1))" 2>/dev/null && break; sleep 1; done
+	DATABASE_URL=$uri LAB_GATEWAY_API=http://127.0.0.1:$((port + 1)) LAB_INTERNAL_TOKEN=$internal \
+		pnpm --filter web exec node scripts/content-test.ts "${1:-kubernetes-basics/introduction/get-kubectl-version}"
+	echo "test: passed in a real learner VM"
+}
+
+down() {
+	[ "$env" = dev ] || { echo "down only deletes dev" >&2; exit 2; }
+	local ids
+	ids=$(lab server list -l "kubelab/managed-by=$owner" -o noheader -o columns=id)
+	[ -z "$ids" ] || lab server delete $ids >/dev/null
+	quiet hc server describe "$name" && hc server delete "$name" >/dev/null
+	quiet hc firewall describe "$name" && hc firewall delete "$name" >/dev/null
+	quiet lab firewall describe "$name-labs" && lab firewall delete "$name-labs" >/dev/null
+	quiet hc ssh-key describe "$name" && hc ssh-key delete "$name" >/dev/null
+	rm -f "$key.known_hosts"
+	echo "down: $name, its learner VMs and firewalls deleted. Snapshots stay."
+}
+
+case $cmd in
+up) up ;;
+deploy) deploy ;;
+test) labtest "${3:-}" ;;
+down) down ;;
+ssh) shift 2; r "$@" ;;
+mail) echo "Mailpit: http://localhost:8025"; ssh "${sshopts[@]}" -N -L 8025:127.0.0.1:8025 root@"$(ip4)" ;;
+*) echo "usage: $0 up|deploy|test|down|ssh|mail dev|prod" >&2; exit 2 ;;
+esac

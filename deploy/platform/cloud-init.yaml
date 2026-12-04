@@ -1,0 +1,94 @@
+#cloud-config
+# Platform node (ADR 0002): Ubuntu 24.04 on Hetzner, dual-stack, single-node
+# k3s. Hetzner gives the server <prefix>::1/64; this adds <prefix>::2 for the
+# egress services (ADR 0004). No ServiceLB: Traefik's Service takes the IPv4
+# and <prefix>::1 as external IPs, the egress Service takes <prefix>::2, both
+# with externalTrafficPolicy Local so the client address survives.
+# Writes /root/kubelab-addresses (IPV4, GATEWAY6, EGRESS6) for
+# deploy/platform.sh. Nothing here is secret: Hetzner keeps user data.
+# ponytail: not run on Hetzner yet; check every step on the first bootstrap.
+packages: [nftables, bind9-dnsutils]
+write_files:
+  - path: /usr/local/sbin/kubelab-platform-init
+    permissions: '0755'
+    content: |
+      #!/bin/sh
+      set -eu
+      dev=$(ip -6 route show default | awk '{print $5; exit}')
+      gw6=$(ip -6 addr show dev "$dev" scope global | awk '/inet6/ {print $2; exit}' | cut -d/ -f1)
+      case $gw6 in *::1) ;; *) echo "expected <prefix>::1 on $dev, got $gw6" >&2; exit 1 ;; esac
+      eg6=${gw6%::1}::2
+      v4=$(ip -4 addr show dev "$dev" scope global | awk '/inet / {print $2; exit}' | cut -d/ -f1)
+
+      # Only Hetzner addresses reach the egress services: learner VMs live
+      # there, and the proxy and mirror are no relay for the whole internet.
+      # ponytail: any Hetzner customer still can; a set of live VM /64s
+      # is the upgrade if that gets abused.
+      cat >/etc/kubelab-egress.nft <<EOF
+      table inet kubelab_egress
+      delete table inet kubelab_egress
+      table inet kubelab_egress {
+        chain pre {
+          type filter hook prerouting priority raw; policy accept;
+          ip6 daddr $eg6 meta l4proto { tcp, udp } th dport { 53, 80, 443 } ip6 saddr != 2a01:4f8::/29 drop
+        }
+      }
+      EOF
+      cat >/etc/systemd/system/kubelab-egress-address.service <<EOF
+      [Unit]
+      Description=Egress address for learner VMs (ADR 0004)
+      After=network-online.target
+      Wants=network-online.target
+      Before=k3s.service
+      [Service]
+      Type=oneshot
+      RemainAfterExit=yes
+      # preferred_lft 0: never the node's source address for its own traffic.
+      ExecStart=/usr/sbin/ip -6 addr replace $eg6/64 dev $dev nodad preferred_lft 0
+      ExecStart=/usr/sbin/nft -f /etc/kubelab-egress.nft
+      [Install]
+      WantedBy=multi-user.target
+      EOF
+      systemctl daemon-reload
+      systemctl enable --now kubelab-egress-address.service
+
+      # The registry mirror's cache: a fixed-size filesystem, so pulls
+      # through it cannot fill the disk Postgres writes to.
+      img=/var/lib/kubelab-mirror.img
+      if [ ! -f $img ]; then
+        fallocate -l 30G $img
+        mkfs.ext4 -q -F $img
+        echo "$img /var/lib/kubelab-mirror ext4 loop,nofail 0 2" >>/etc/fstab
+      fi
+      mkdir -p /var/lib/kubelab-mirror
+      mountpoint -q /var/lib/kubelab-mirror || mount /var/lib/kubelab-mirror
+      install -d -o 65532 -g 65532 /var/lib/kubelab-mirror/zot
+
+      mkdir -p /var/lib/rancher/k3s/server/manifests
+      cat >/var/lib/rancher/k3s/server/manifests/traefik-config.yaml <<EOF
+      apiVersion: helm.cattle.io/v1
+      kind: HelmChartConfig
+      metadata:
+        name: traefik
+        namespace: kube-system
+      spec:
+        valuesContent: |-
+          service:
+            spec:
+              type: LoadBalancer
+              allocateLoadBalancerNodePorts: false
+              externalTrafficPolicy: Local
+              ipFamilyPolicy: PreferDualStack
+              externalIPs: ["$v4", "$gw6"]
+      EOF
+
+      curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION=v1.37.3+k3s1 sh -s - server \
+        --disable=servicelb \
+        --node-ip="$v4,$gw6" \
+        --cluster-cidr=10.42.0.0/16,fd42:42::/56 \
+        --service-cidr=10.43.0.0/16,fd42:43::/112 \
+        --flannel-ipv6-masq \
+        --secrets-encryption
+      printf 'IPV4=%s\nGATEWAY6=%s\nEGRESS6=%s\n' "$v4" "$gw6" "$eg6" >/root/kubelab-addresses
+runcmd:
+  - [/usr/local/sbin/kubelab-platform-init]

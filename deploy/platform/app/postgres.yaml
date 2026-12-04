@@ -1,0 +1,50 @@
+# One Postgres instance. WAL is archived continuously and a base backup runs
+# daily to Hetzner Object Storage; restore: docs/runbooks/platform.md.
+# CNPG writes the Secret kubelab-db-app (key uri) that the base expects.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: kubelab-db
+spec:
+  instances: 1
+  storage:
+    size: 20Gi
+  bootstrap:
+    initdb:
+      database: kubelab
+      owner: kubelab
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      isWALArchiver: true
+      parameters:
+        barmanObjectName: kubelab-backups
+---
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata:
+  name: kubelab-backups
+spec:
+  retentionPolicy: 30d
+  configuration:
+    destinationPath: s3://kubelab-backups/
+    endpointURL: https://fsn1.your-objectstorage.com
+    s3Credentials:
+      accessKeyId: { name: kubelab-backup-s3, key: ACCESS_KEY_ID }
+      secretAccessKey: { name: kubelab-backup-s3, key: ACCESS_SECRET_KEY }
+    wal:
+      compression: gzip
+    data:
+      compression: gzip
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: kubelab-db-daily
+spec:
+  schedule: '0 0 3 * * *' # 03:00 UTC, six fields with seconds
+  backupOwnerReference: self
+  cluster:
+    name: kubelab-db
+  method: plugin
+  pluginConfiguration:
+    name: barman-cloud.cloudnative-pg.io

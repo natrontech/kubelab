@@ -106,6 +106,24 @@ demo: up ## Seed data and start everything with the feedback button on
 sweep: ## Delete provider servers without a live record
 	cd $(LAB) && go run . sweep
 
+.PHONY: platform-up deploy platform-test platform-down release
+platform-up: ## Create the Hetzner platform node (ENV=dev, the default, or prod)
+	./deploy/platform.sh up $(or $(ENV),dev)
+
+deploy: ## Build, apply and smoke test on the platform node (ENV=dev; prod needs VERSION and CONFIRM=prod)
+	./deploy/platform.sh deploy $(or $(ENV),dev)
+
+platform-test: ## Run one exercise in a real learner VM on the platform node (EX=path)
+	./deploy/platform.sh test $(or $(ENV),dev) $(EX)
+
+platform-down: ## Delete the dev platform node, its learner VMs and firewalls
+	./deploy/platform.sh down $(or $(ENV),dev)
+
+release: ## Tag vVERSION and push the tag: CI builds the images and writes the release notes
+	@test -n "$(VERSION)" || { echo "usage: make release VERSION=x.y.z" >&2; exit 2; }
+	@git diff --quiet HEAD || { echo "commit first" >&2; exit 1; }
+	git tag -a v$(VERSION) -m v$(VERSION) && git push origin v$(VERSION)
+
 .PHONY: kind-test
 kind-test: ## Deploy the Kustomize base to a kind cluster and smoke test it
 	./deploy/kind-test.sh
