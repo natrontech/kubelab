@@ -1,0 +1,16 @@
+# Started by cloud-init once it wrote agent.env (see the hetzner driver).
+[Unit]
+Description=KubeLab agent
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/etc/kubelab/agent.env
+
+[Service]
+EnvironmentFile=/etc/kubelab/agent.env
+Environment=KUBELAB_KEY_FILE=/var/lib/kubelab/agent.key
+ExecStart=/usr/local/bin/lab agent
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

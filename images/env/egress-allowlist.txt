@@ -1,0 +1,31 @@
+# Names learner VMs may reach through the SNI proxy (ADR 0004). One name per
+# line; a leading "." also allows subdomains. Container images do not go
+# here: they come through the registry mirror.
+# A new entry needs a reason in the PR and a security-reviewer run.
+
+# Debian packages (apt)
+deb.debian.org
+security.debian.org
+
+# GitHub downloads: releases, raw files, git clone
+github.com
+codeload.github.com
+objects.githubusercontent.com
+raw.githubusercontent.com
+release-assets.githubusercontent.com
+
+# Helm: binary, chart index, OCI charts on GHCR (podinfo in kubernetes-basics/helm)
+get.helm.sh
+artifacthub.io
+ghcr.io
+pkg-containers.githubusercontent.com
+
+# Kubernetes docs and release downloads (kubectl explain links, binaries)
+kubernetes.io
+dl.k8s.io
+cdn.dl.k8s.io
+
+# Language package indexes for app exercises
+pypi.org
+files.pythonhosted.org
+registry.npmjs.org

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Installs the learner environment. Used by the local container image
-# (Dockerfile) and the Hetzner golden snapshot (packer/env.pkr.hcl).
+# (Dockerfile) and the Hetzner golden snapshot (images/env/env.pkr.hcl).
 set -eu
 K3S_VERSION="${K3S_VERSION:-v1.37.3+k3s1}"
 HELM_VERSION="${HELM_VERSION:-v4.3.2}"
