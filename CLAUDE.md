@@ -22,7 +22,7 @@ Intent, scope and what needs the owner: the private brief in `$KUBELAB_OPS_DIR/b
 - One Go test: `cd services/lab && go test ./internal/sched -run TestName`
 - One TS test file: `pnpm --filter web exec vitest run src/lib/x.test.ts`
 - E2E: `make e2e`
-- Content tests: `make content-test` (one exercise: `make content-test EX=kubernetes-basics/02-first-steps/01-pods`)
+- Content tests: `make content-test` (one exercise: `make content-test EX=kubernetes-basics/first-steps/run-pod`)
 - Demo with seed data and the feedback button: `make demo`
 - Kind deployment test: `make kind-test`
 

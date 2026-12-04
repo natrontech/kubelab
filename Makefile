@@ -30,7 +30,7 @@ export PRICING ?= $(shell cat $(KUBELAB_OPS_DIR)/pricing.json 2>/dev/null)
 
 .PHONY: help
 help: ## Show targets
-	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*## "}{printf "  \033[36m%-16s\033[0m %s\n",$$1,$$2}'
+	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*## "}{printf "  \033[36m%-16s\033[0m %s\n",$$1,$$2}'
 
 .PHONY: install
 install: ## Install dependencies
