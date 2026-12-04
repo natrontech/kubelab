@@ -1,0 +1,104 @@
+package gateway
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/coder/websocket"
+	"github.com/coder/websocket/wsjson"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/natrontech/kubelab/services/lab/internal/proto"
+	"github.com/natrontech/kubelab/services/lab/internal/token"
+)
+
+// TestOpenRetry: the agent ignores the first open (a request lost in a dead
+// socket) and answers late; open must still return exactly one stream.
+func TestOpenRetry(t *testing.T) {
+	dsn := os.Getenv("DATABASE_URL")
+	if dsn == "" {
+		t.Skip("DATABASE_URL not set")
+	}
+	ctx := context.Background()
+	db, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	key := token.Random(32)
+	var vm string
+	if err := db.QueryRow(ctx, `INSERT INTO vm (provider, size, state, boot_key_hash, agent_key_hash, paid_until)
+		VALUES ('docker', 'small', 'ready', 'x', $1, now()) RETURNING id::text`, token.Hash(key)).Scan(&vm); err != nil {
+		t.Fatal(err)
+	}
+	defer db.Exec(ctx, `DELETE FROM vm WHERE id::text = $1`, vm)
+
+	streamWait = 300 * time.Millisecond
+	s := New(Config{DB: db})
+	ts := httptest.NewServer(s.Handler())
+	defer ts.Close()
+	hdr := http.Header{"Authorization": {"Bearer " + key}, "X-Kubelab-Vm": {vm}}
+	ws := "ws" + strings.TrimPrefix(ts.URL, "http")
+
+	c, _, err := websocket.Dial(ctx, ws+"/agent/connect", &websocket.DialOptions{HTTPHeader: hdr})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.CloseNow()
+	var streams atomic.Int32
+	go func() {
+		n := 0
+		for {
+			var m proto.Open
+			if err := wsjson.Read(ctx, c, &m); err != nil {
+				return
+			}
+			if m.Op != "open" {
+				continue
+			}
+			n++
+			if n == 1 { // lost: dial far too late, must be refused
+				go func(id string) {
+					time.Sleep(time.Second)
+					if sc, _, err := websocket.Dial(ctx, ws+"/agent/stream?id="+id, &websocket.DialOptions{HTTPHeader: hdr}); err == nil {
+						streams.Add(1)
+						sc.CloseNow()
+					}
+				}(m.ID)
+				continue
+			}
+			go func(id string) {
+				if sc, _, err := websocket.Dial(ctx, ws+"/agent/stream?id="+id, &websocket.DialOptions{HTTPHeader: hdr}); err == nil {
+					streams.Add(1)
+					sc.Read(ctx)
+				}
+			}(m.ID)
+		}
+	}()
+	for {
+		s.mu.Lock()
+		n := len(s.agents)
+		s.mu.Unlock()
+		if n > 0 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	sc, err := s.open(ctx, vm, proto.Open{Kind: proto.KindExec, Script: "true", Timeout: 1})
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	sc.c.CloseNow()
+	close(sc.done)
+	time.Sleep(1500 * time.Millisecond)
+	if n := streams.Load(); n != 1 {
+		t.Fatalf("agent opened %d streams, want 1", n)
+	}
+}

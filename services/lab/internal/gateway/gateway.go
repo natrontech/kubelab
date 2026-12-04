@@ -54,8 +54,9 @@ type agentConn struct {
 }
 
 type pending struct {
-	vm string
-	ch chan streamConn
+	vm   string
+	ch   chan streamConn // capacity 1, filled at most once
+	done bool            // guarded by Server.mu: a stream arrived or open gave up
 }
 
 type streamConn struct {
@@ -196,18 +197,41 @@ func (s *Server) agentStream(w http.ResponseWriter, r *http.Request) {
 	}
 	c.SetReadLimit(1 << 20)
 	sc := streamConn{c: c, done: make(chan struct{})}
-	select {
-	case p.ch <- sc:
-		<-sc.done
-	default:
-		c.Close(websocket.StatusPolicyViolation, "duplicate stream")
+	s.mu.Lock()
+	ok := !p.done
+	if ok {
+		p.done = true
+		p.ch <- sc
 	}
+	s.mu.Unlock()
+	if !ok {
+		c.Close(websocket.StatusPolicyViolation, "stream expired or duplicate")
+		return
+	}
+	<-sc.done
 }
 
 var errOffline = errors.New("environment agent is offline")
 
-// open asks the VM's agent for a new stream and waits for it to dial in.
+var (
+	errNoStream = errors.New("agent did not open the stream")
+	streamWait  = 15 * time.Second // a var so tests can shorten it
+)
+
+// open asks the VM's agent for a new stream and waits for it to dial in. A
+// loaded VM can drop its control socket and reconnect while the request sits
+// in a dead buffer, so a missing stream is asked for once more. Retrying is
+// safe: the agent runs nothing until its stream is accepted.
 func (s *Server) open(ctx context.Context, vm string, o proto.Open) (streamConn, error) {
+	sc, err := s.openOnce(ctx, vm, o)
+	if errors.Is(err, errNoStream) {
+		slog.Warn("agent did not open the stream, retrying", "vm", vm)
+		sc, err = s.openOnce(ctx, vm, o)
+	}
+	return sc, err
+}
+
+func (s *Server) openOnce(ctx context.Context, vm string, o proto.Open) (streamConn, error) {
 	s.mu.Lock()
 	ac := s.agents[vm]
 	s.mu.Unlock()
@@ -228,14 +252,30 @@ func (s *Server) open(ctx context.Context, vm string, o proto.Open) (streamConn,
 	if err := wsjson.Write(ctx, ac.c, o); err != nil {
 		return streamConn{}, errOffline
 	}
+	var err error
 	select {
 	case sc := <-p.ch:
 		return sc, nil
-	case <-time.After(15 * time.Second):
-		return streamConn{}, errors.New("agent did not open the stream")
+	case <-time.After(streamWait):
+		err = errNoStream
 	case <-ctx.Done():
-		return streamConn{}, ctx.Err()
+		err = ctx.Err()
 	}
+	// Give up, unless a stream slipped in just now.
+	s.mu.Lock()
+	late := p.done
+	p.done = true
+	s.mu.Unlock()
+	if !late {
+		return streamConn{}, err
+	}
+	sc := <-p.ch
+	if err == errNoStream {
+		return sc, nil
+	}
+	sc.c.CloseNow()
+	close(sc.done)
+	return streamConn{}, err
 }
 
 func (s *Server) touch(ctx context.Context, env string) {
@@ -541,4 +581,3 @@ func (s *Server) listAgents(w http.ResponseWriter, r *http.Request) {
 	s.mu.Unlock()
 	json.NewEncoder(w).Encode(ids)
 }
-
