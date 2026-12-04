@@ -6,6 +6,8 @@
 	let { data, children } = $props();
 	let scrolled = $state(false);
 	let open = $state(false);
+	// Over the blue hero the header goes white until the page scrolls.
+	const onBlue = $derived(page.url.pathname === '/' && !scrolled && !open);
 	const links = [
 		{ href: '/courses', label: 'Courses' },
 		{ href: '/pricing', label: 'Pricing' },
@@ -25,21 +27,38 @@
 <header
 	class="sticky top-0 z-40 transition-colors {scrolled || open
 		? 'border-b border-line bg-surface/80 backdrop-blur'
-		: 'border-b border-transparent'}"
+		: 'border-b border-transparent'} {onBlue ? 'on-dark text-white' : ''}"
 >
 	<div class="mx-auto flex h-topbar max-w-page items-center gap-8 px-4 md:px-8">
-		<Logo />
-		<nav class="hidden gap-6 text-sm font-medium text-fg-2 md:flex" aria-label="Main">
-			{#each links as l (l.href)}<a href={l.href} class="hover:text-fg">{l.label}</a>{/each}
+		<Logo class={onBlue ? 'text-white' : ''} />
+		<nav
+			class="hidden gap-6 text-sm font-medium md:flex {onBlue ? 'text-white' : 'text-fg-2'}"
+			aria-label="Main"
+		>
+			{#each links as l (l.href)}<a
+					href={l.href}
+					class={onBlue ? 'hover:underline' : 'hover:text-fg'}
+				>
+					{l.label}
+				</a>{/each}
 		</nav>
 		<div class="ml-auto flex items-center gap-2">
 			{#if data.user}
 				<a href="/app" class="btn-primary btn-sm">Open KubeLab</a>
 			{:else}
-				<a href="/login" class="btn-ghost hidden btn-sm sm:inline-flex">Log in</a>
+				<a
+					href="/login"
+					class="btn-ghost hidden btn-sm sm:inline-flex {onBlue
+						? 'text-white hover:bg-white/10 hover:text-white'
+						: ''}"
+				>
+					Log in
+				</a>
 				<a
 					href="/signup"
-					class="btn-primary btn-sm"
+					class="btn-sm {onBlue
+						? 'btn bg-white text-accent-700 hover:bg-accent-50'
+						: 'btn-primary'}"
 					data-event="cta_clicked"
 					data-cta="nav_start_free"
 				>

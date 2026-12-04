@@ -88,10 +88,6 @@
 </svelte:head>
 
 <section class="relative -mt-topbar overflow-hidden pt-topbar">
-	<div
-		class="absolute inset-0 grid-dots [mask-image:radial-gradient(50rem_24rem_at_50%_0%,black,transparent_75%)] text-fg"
-		aria-hidden="true"
-	></div>
 	<div class="relative mx-auto max-w-page px-4 pt-16 pb-12 text-center md:px-8 md:pt-24">
 		<p class="eyebrow">Pricing</p>
 		<h1 class="mt-3 text-4xl font-semibold text-balance md:text-5xl">

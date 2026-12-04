@@ -2,6 +2,7 @@
 @import 'tailwindcss';
 @import '@fontsource-variable/inter';
 @import '@fontsource-variable/jetbrains-mono';
+@import '@fontsource-variable/bricolage-grotesque';
 @plugin '@tailwindcss/typography';
 
 /* Dark mode is opt-in per subtree with data-theme="dark" until every page uses
@@ -14,12 +15,12 @@
 	--color-white: #ffffff;
 	--color-black: #000000;
 
-	/* Neutrals: warm graphite on paper */
-	--color-canvas: #f6f6f3; /* page and app background */
-	--color-surface: #ffffff; /* cards, panels, inputs, popovers */
-	--color-subtle: #efefea; /* hover row, inline code, progress track */
-	--color-line: #e4e3dd; /* dividers, card borders */
-	--color-line-strong: #cdccc4; /* hover borders, decorative only */
+	/* Neutrals: white page, blue-tinted fills */
+	--color-canvas: #ffffff; /* page and app background */
+	--color-surface: #ffffff; /* panels, inputs, popovers */
+	--color-subtle: #f0f3fa; /* card fill, hover row, inline code, progress track */
+	--color-line: #e1e6f0; /* dividers, input borders */
+	--color-line-strong: #c9d1e2; /* hover borders, decorative only */
 	--color-control: #8a897f; /* input and checkbox borders (3.5:1 on white) */
 	--color-fg: #121211; /* primary text, primary button */
 	--color-fg-2: #3b3b37; /* body copy */
@@ -33,6 +34,10 @@
 	--color-accent-500: #3b6ff0; /* fills, progress, XP; not for text on white */
 	--color-accent-600: #2557d6; /* links, focus ring, text on white (6.0:1) */
 	--color-accent-700: #1d46b0; /* hover and pressed, text on accent-50 */
+
+	/* Pop colors: tiles and stickers on the blue field only, never text on white */
+	--color-pop-yellow: #ffd23f;
+	--color-pop-coral: #ff6b4a;
 
 	/* Semantic. Green is reserved for success: a passing check. */
 	--color-success-50: #ebf8f0;
@@ -61,6 +66,7 @@
 	/* Fonts */
 	--font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
 	--font-sans--font-feature-settings: 'cv11', 'ss01', 'ss03';
+	--font-display: 'Bricolage Grotesque Variable', 'Inter Variable', ui-sans-serif, sans-serif;
 	--font-mono: 'JetBrains Mono Variable', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
 
 	/* Type scale: 12 / 13 / 14 / 16 / 18 / 20 / 24 / 32 / 44 / 60 */
@@ -249,6 +255,11 @@
 		--color-danger-700: #ffa597;
 		color-scheme: dark;
 	}
+	h1,
+	h2,
+	h3 {
+		font-family: var(--font-display);
+	}
 	:focus-visible {
 		outline: 2px solid var(--color-accent-600);
 		outline-offset: 2px;
@@ -296,19 +307,19 @@
 
 /* Components */
 @utility card {
-	@apply rounded-lg border border-line bg-surface;
+	@apply rounded-2xl bg-subtle;
 }
 @utility btn {
-	@apply inline-flex h-9 items-center justify-center gap-2 rounded-md px-3.5 text-sm font-medium whitespace-nowrap transition-[background-color,border-color,color,transform] duration-(--duration-fast) select-none active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50;
+	@apply inline-flex h-9 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold whitespace-nowrap transition-[background-color,border-color,color,transform] duration-(--duration-fast) select-none active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50;
 }
 @utility btn-primary {
-	@apply btn bg-fg text-canvas shadow-xs hover:bg-fg-2;
+	@apply btn bg-accent-600 text-white hover:bg-accent-700;
 }
 @utility btn-accent {
 	@apply btn bg-accent-600 text-white hover:bg-accent-700;
 }
 @utility btn-secondary {
-	@apply btn border border-line bg-surface text-fg shadow-xs hover:border-line-strong hover:bg-subtle;
+	@apply btn bg-subtle text-fg hover:bg-accent-100;
 }
 @utility btn-ghost {
 	@apply btn text-fg-2 hover:bg-subtle hover:text-fg;
@@ -328,12 +339,12 @@
 @utility kbd {
 	@apply rounded-xs border border-current/25 px-1 font-mono text-[11px] font-normal;
 }
-/* Mono eyebrow: section labels, counters, metadata */
+/* Section label: plain sentence case, blue */
 @utility eyebrow {
-	@apply font-mono text-2xs font-medium text-muted uppercase;
+	@apply text-sm font-semibold text-accent-600;
 }
 @utility badge {
-	@apply inline-flex h-5 items-center gap-1 rounded-sm border border-line bg-surface px-1.5 font-mono text-2xs font-medium text-fg-2;
+	@apply inline-flex h-6 items-center gap-1 rounded-full bg-accent-50 px-2.5 text-xs font-semibold text-accent-700;
 }
 @utility xp-count {
 	animation: xp-count 900ms var(--ease-out) both;
@@ -347,32 +358,14 @@
 		--xp: 0;
 	}
 }
-/* Dotted grid: the KubeLab surface texture for heroes and dark panels */
-@utility grid-dots {
-	background-image: radial-gradient(
-		circle at 1px 1px,
-		color-mix(in oklab, currentColor 16%, transparent) 1px,
-		transparent 0
-	);
-	background-size: 20px 20px;
-}
 @utility btn-danger {
 	@apply btn bg-danger-600 text-white hover:bg-danger-700;
 }
 
-/* Film grain overlay. Put it on an absolutely positioned child. */
-@utility grain {
-	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E");
-	mix-blend-mode: overlay;
-	opacity: 0.35;
-	pointer-events: none;
-}
-/* Blue glow pooled behind a dark object */
-@utility glow-accent {
-	background:
-		radial-gradient(45% 55% at 50% 75%, rgb(59 111 240 / 0.7), transparent 70%),
-		radial-gradient(80% 60% at 50% 100%, rgb(37 87 214 / 0.5), transparent 75%);
-	pointer-events: none;
+/* Tilted tile with a hard drop shadow: the signature object on the blue field */
+@utility tile {
+	@apply grid place-items-center rounded-[28px] font-display font-extrabold;
+	box-shadow: 0 14px 0 rgb(0 0 0 / 0.22);
 }
 /* Check pass burst: eight dots fly out of the icon once */
 @utility burst {

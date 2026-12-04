@@ -14,7 +14,6 @@
 		MapPin,
 		Lock
 	} from '@lucide/svelte';
-	import HeroWindow from '#lib/components/HeroWindow.svelte';
 	import PlanCards from '#lib/components/PlanCards.svelte';
 	import { duration } from '#lib/format.ts';
 
@@ -69,60 +68,67 @@
 	/>
 </svelte:head>
 
-<section class="relative -mt-topbar overflow-hidden pt-topbar">
+<section class="on-dark relative -mt-topbar overflow-hidden bg-accent-600 pt-topbar text-white">
 	<div
-		class="absolute inset-0 grid-dots [mask-image:radial-gradient(60rem_32rem_at_50%_0%,black,transparent_75%)] text-fg"
-		aria-hidden="true"
-	></div>
-	<div class="relative mx-auto max-w-page px-4 pt-20 md:px-8 md:pt-28">
-		<p class="flex justify-center">
-			<span class="badge">
-				<span class="size-1.5 rounded-full bg-accent-500" aria-hidden="true"></span>
+		class="relative mx-auto grid max-w-page gap-12 px-4 pt-16 pb-20 md:px-8 md:pt-24 md:pb-28 lg:grid-cols-[1.1fr_1fr]"
+	>
+		<div>
+			<p class="text-sm font-semibold text-accent-100">
 				{f.exercises} exercises · CKAD and CKS tracks
-			</span>
-		</p>
-		<h1
-			class="mx-auto mt-6 max-w-4xl text-center text-5xl font-semibold text-balance md:text-7xl md:leading-[0.98]"
-		>
-			Learn Kubernetes on a cluster that is <span class="text-accent-600">yours</span>.
-		</h1>
-		<p class="mx-auto mt-6 max-w-xl text-center text-lg text-pretty text-fg-2">
-			Every exercise boots a real VM with root and a browser terminal. Checks tell you what is still
-			broken, not just that something is.
-		</p>
-		<div class="mt-8 flex flex-wrap justify-center gap-3">
-			<a
-				href="/signup"
-				class="btn-primary btn-lg"
-				data-event="cta_clicked"
-				data-cta="hero_start_free"
-			>
-				Start free
-			</a>
-			<a
-				href="#teams"
-				class="btn-secondary btn-lg"
-				data-event="cta_clicked"
-				data-cta="hero_workshop"
-			>
-				Book a team workshop
-			</a>
-		</div>
-		<p class="mt-4 text-center font-mono text-xs text-muted">
-			{f.freeHours} lab hours a month free · no credit card
-		</p>
-	</div>
-	<div class="relative mx-auto mt-16 max-w-page px-4 pb-16 md:px-8">
-		<div
-			class="on-dark relative overflow-hidden rounded-2xl bg-term-bg px-4 pt-12 pb-0 md:px-14 md:pt-16"
-		>
-			<div class="glow-accent absolute inset-x-0 bottom-0 h-2/3" aria-hidden="true"></div>
-			<div class="absolute inset-0 grid-dots text-white opacity-40" aria-hidden="true"></div>
-			<div class="grain absolute inset-0" aria-hidden="true"></div>
-			<p class="relative mb-6 text-center font-mono text-xs text-term-muted">
-				<span class="text-term-accent">●</span> live: a real exercise, played back
 			</p>
-			<div class="relative mx-auto max-w-5xl translate-y-px"><HeroWindow /></div>
+			<h1 class="mt-5 text-6xl leading-[0.88] font-extrabold tracking-[-0.05em] md:text-[8.5rem]">
+				Break a cluster. Fix it.
+			</h1>
+			<p class="mt-8 max-w-md text-lg text-pretty text-accent-100 md:text-xl">
+				Every exercise boots your own VM with Kubernetes and root. Checks tell you what is still
+				broken.
+			</p>
+			<div class="mt-9 flex flex-wrap gap-3">
+				<a
+					href="/signup"
+					class="btn btn-lg bg-white text-accent-700 hover:bg-accent-50"
+					data-event="cta_clicked"
+					data-cta="hero_start_free"
+				>
+					Start free
+				</a>
+				<a
+					href="#teams"
+					class="btn btn-lg text-white ring-2 ring-white ring-inset hover:bg-white/10"
+					data-event="cta_clicked"
+					data-cta="hero_workshop"
+				>
+					Book a team workshop
+				</a>
+			</div>
+			<p class="mt-4 text-sm text-accent-100">
+				{f.freeHours} lab hours a month free. No credit card.
+			</p>
+		</div>
+		<div class="relative hidden h-[34rem] lg:block" aria-hidden="true">
+			<div class="absolute top-8 left-[8%] tile size-36 -rotate-12 bg-pop-yellow text-4xl text-fg">
+				pod
+			</div>
+			<div
+				class="absolute top-0 right-[6%] tile size-48 rotate-[9deg] bg-white text-5xl text-accent-600"
+			>
+				k8s
+			</div>
+			<div
+				class="absolute top-64 left-[14%] tile h-28 w-64 -rotate-[4deg] bg-term-bg font-mono text-3xl text-term-success"
+			>
+				✓ Ready
+			</div>
+			<div
+				class="absolute right-0 bottom-4 tile size-40 rotate-[14deg] bg-pop-coral text-5xl text-white"
+			>
+				+20
+			</div>
+			<div
+				class="absolute bottom-0 left-[4%] tile size-32 -rotate-[8deg] bg-accent-200 text-4xl text-accent-700"
+			>
+				svc
+			</div>
 		</div>
 	</div>
 </section>
@@ -167,7 +173,7 @@
 		<p class="flex justify-between text-sm font-semibold">
 			Checks <span class="font-normal text-muted">1 of 2</span>
 		</p>
-		<p class="flex items-center gap-3 rounded-lg border border-line px-3.5 py-3 text-sm">
+		<p class="flex items-center gap-3 rounded-lg bg-surface px-3.5 py-3 text-sm">
 			<CircleCheck class="size-4 text-success-600" /> Deployment web has 3 ready replicas
 		</p>
 		<div class="rounded-lg border border-danger-200 bg-danger-50 px-3.5 py-3 text-sm">
@@ -242,7 +248,7 @@
 	</p>
 	<div class="mt-10 grid gap-5 md:grid-cols-3">
 		{#each f.courses as c (c.id)}
-			<a href="/courses/{c.id}" class="group flex flex-col card p-6 hover:border-line-strong">
+			<a href="/courses/{c.id}" class="group flex flex-col card p-6 hover:bg-accent-50">
 				<span class="badge w-fit capitalize">
 					{c.level}
 				</span>
@@ -376,18 +382,19 @@
 
 <section class="mx-auto max-w-page px-4 md:px-8">
 	<div
-		class="on-dark relative overflow-hidden rounded-2xl bg-term-bg px-6 py-16 text-center text-term-fg"
+		class="on-dark relative overflow-hidden rounded-[2rem] bg-accent-600 px-6 py-20 text-center text-white"
 	>
-		<div class="absolute inset-0 grid-dots opacity-60" aria-hidden="true"></div>
 		<div class="relative">
-			<h2 class="text-3xl font-semibold md:text-4xl">Your cluster is 20 seconds away</h2>
-			<p class="mt-3 text-lg text-fg-2">
+			<h2 class="text-4xl font-extrabold tracking-tight md:text-6xl">
+				Your cluster is 20 seconds away
+			</h2>
+			<p class="mt-3 text-lg text-accent-100">
 				Free account, {f.freeHours} lab hours a month, no credit card.
 			</p>
 			<div class="mt-8 flex flex-wrap justify-center gap-3">
 				<a
 					href="/signup"
-					class="btn-primary btn-lg"
+					class="btn btn-lg bg-white text-accent-700 hover:bg-accent-50"
 					data-event="cta_clicked"
 					data-cta="final_start_free"
 				>

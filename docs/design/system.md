@@ -213,9 +213,18 @@ KubeLab talks like a senior engineer pairing with you: plain, exact, a little dr
 
 Full before and after copy: `docs/design/copy.md`.
 
-## Status: direction under review
+## Status: direction A, blue field
 
-The owner rejected the current look as generic: serif accent, hairline-bordered cards, dot grids, mono eyebrows, neutral canvas, centered hero with a terminal window. The serif is removed. Three new directions are mocked up in `docs/design/directions/`. Nothing below is to be rolled out further until one is picked.
+Jan picked direction A (`docs/design/directions/a-blue-field.png`). Rolled out:
+
+- Landing hero is a full blue field with a white Bricolage headline and tilted `tile` objects. The header turns white over it.
+- Canvas is white. Cards are blue-tinted fills (`bg-subtle`, `rounded-2xl`) without borders.
+- Buttons are pills. Primary is blue.
+- `eyebrow` is a blue sentence-case label, no mono. `badge` is a blue pill.
+- Removed: `grid-dots`, `grain`, `glow-accent`, `HeroWindow`.
+- Pop colors `pop-yellow` and `pop-coral` exist for tiles on blue only.
+
+Shots: `docs/design/shots/dirA-*.png`. ADR 0007 covers the font.
 
 ## Rollout status
 

@@ -4,7 +4,8 @@
 
 <a
 	{href}
-	class="inline-flex items-center gap-2 font-semibold text-fg {cls}"
+	class="inline-flex items-center gap-2 font-display font-extrabold tracking-tight {cls ||
+		'text-fg'}"
 	aria-label="KubeLab home"
 >
 	<svg viewBox="0 0 32 32" class="size-7" aria-hidden="true">

@@ -48,30 +48,20 @@
 	{#if data.next}
 		<a
 			href="/app/learn/{data.next.id}"
-			class="group on-dark relative overflow-hidden rounded-lg bg-term-bg p-6 text-term-fg lg:col-span-2"
+			class="group on-dark relative overflow-hidden rounded-lg bg-accent-600 p-7 text-white lg:col-span-2"
 		>
-			<div
-				class="glow-accent absolute -right-24 -bottom-40 size-[28rem] opacity-80 transition-opacity duration-(--duration-slow) group-hover:opacity-100"
-				aria-hidden="true"
-			></div>
-			<div class="absolute inset-0 grid-dots text-term-fg opacity-50" aria-hidden="true"></div>
-			<div class="grain absolute inset-0" aria-hidden="true"></div>
 			<div class="relative">
-				<p class="font-mono text-xs text-term-muted">
-					<span class="text-term-accent">$</span>
-					kubelab {data.fresh ? 'start' : data.next.started ? 'continue' : 'next'}<span
-						class="ml-0.5 inline-block h-3.5 w-1.5 translate-y-0.5 animate-blink bg-term-accent"
-						aria-hidden="true"
-					></span>
+				<p class="text-sm font-semibold text-accent-100">
+					{data.fresh ? 'Start here' : data.next.started ? 'Continue' : 'Up next'}
 				</p>
-				<h2 class="mt-6 text-3xl font-semibold text-white">{data.next.title}</h2>
-				<p class="mt-1 text-sm text-term-muted">{data.next.course} · {data.next.minutes} min</p>
-				{#if data.fresh}<p class="mt-4 max-w-md text-sm text-term-fg">
+				<h2 class="mt-4 text-4xl font-extrabold tracking-tight">{data.next.title}</h2>
+				<p class="mt-1 text-sm text-accent-100">{data.next.course} · {data.next.minutes} min</p>
+				{#if data.fresh}<p class="mt-4 max-w-md text-sm text-accent-100">
 						You get a VM with Kubernetes. It boots in about 20 seconds. Type commands, press Check,
 						and the checks tell you what is still missing.
 					</p>{/if}
 				<span
-					class="mt-8 inline-flex h-9 items-center gap-2 rounded-md bg-term-fg px-3.5 text-sm font-medium text-term-bg transition-[gap] duration-(--duration-base) group-hover:gap-3"
+					class="mt-8 inline-flex h-9 items-center gap-2 rounded-full bg-white px-4 text-sm font-semibold text-accent-700 transition-[gap] duration-(--duration-base) group-hover:gap-3"
 				>
 					{data.fresh ? 'Start my first lab' : data.next.started ? 'Continue' : 'Start exercise'}
 					<ArrowRight class="size-4" />
@@ -80,7 +70,7 @@
 		</a>
 	{/if}
 
-	<div class="relative flex flex-col card shadow-md">
+	<div class="relative flex flex-col card">
 		<div class="p-5">
 			<p class="eyebrow">Level {data.level}</p>
 			<p class="mt-2 flex items-baseline gap-1.5">
@@ -92,7 +82,7 @@
 				<span class="font-mono text-xs text-muted tabular-nums">/ {lvlTo} XP</span>
 			</p>
 			<div
-				class="mt-3 h-1.5 overflow-hidden rounded-full bg-subtle"
+				class="mt-3 h-1.5 overflow-hidden rounded-full bg-white"
 				role="progressbar"
 				aria-label="XP to level {data.level + 1}"
 				aria-valuenow={lvlPct}
@@ -106,12 +96,12 @@
 			</div>
 			<p class="mt-2 text-xs text-muted">{lvlTo - data.xp} XP to level {data.level + 1}</p>
 		</div>
-		<div class="border-t border-line p-5">
+		<div class="border-t border-white p-5">
 			<div class="flex items-baseline justify-between">
 				<p class="eyebrow">Lab time</p>
 				<p class="font-mono text-xs text-muted tabular-nums">{labText} left</p>
 			</div>
-			<div class="mt-3 h-1.5 overflow-hidden rounded-full bg-subtle">
+			<div class="mt-3 h-1.5 overflow-hidden rounded-full bg-white">
 				<div
 					class="h-full rounded-full {labLeft < 60 ? 'bg-warning-500' : 'bg-fg'}"
 					style="width: {Math.round((labLeft / data.lab.total) * 100)}%"
@@ -128,7 +118,7 @@
 			</p>
 		</div>
 		{#if data.badges.length}
-			<div class="mt-auto flex flex-wrap gap-1.5 border-t border-line p-5">
+			<div class="mt-auto flex flex-wrap gap-1.5 border-t border-white p-5">
 				{#each data.badges as b (b)}
 					<span class="badge"><Award class="size-3 text-warning-500" />{badgeLabel(b)}</span>
 				{/each}
