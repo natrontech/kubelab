@@ -1,6 +1,6 @@
 # 0005: Content framework
 
-- Status: proposed
+- Status: accepted 2026-12-05, built before launch
 - Date: 2026-12-04
 
 ## Problem
