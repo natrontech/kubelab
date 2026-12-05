@@ -25,6 +25,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/minio/minio-go/v7"
+	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/natrontech/kubelab/services/lab/internal/proto"
 	"github.com/natrontech/kubelab/services/lab/internal/token"
@@ -39,6 +40,7 @@ type Config struct {
 	S3            *minio.Client
 	Bucket        string
 	MaxArchive    int64
+	Metrics       prometheus.Registerer // nil: metrics are kept but never served
 }
 
 // ponytail: agents and pending streams live in memory, so the gateway runs as
@@ -51,6 +53,7 @@ type Server struct {
 	touched sync.Map // env id -> time.Time of the last activity write
 
 	connectBySource, connectByVM *limiter
+	m                            *meters
 }
 
 type agentConn struct {
@@ -73,12 +76,19 @@ func New(cfg Config) *Server {
 	if cfg.MaxArchive == 0 {
 		cfg.MaxArchive = 2 << 30
 	}
-	return &Server{cfg: cfg, agents: map[string]*agentConn{}, pending: map[string]*pending{},
+	if cfg.Metrics == nil {
+		cfg.Metrics = prometheus.NewRegistry()
+	}
+	s := &Server{cfg: cfg, agents: map[string]*agentConn{}, pending: map[string]*pending{},
 		// Agents back off from 1 s to 30 s, so a healthy one stays far below these.
 		connectBySource: newLimiter(60, time.Minute),
 		connectByVM:     newLimiter(12, time.Minute)}
+	s.m = newMeters(cfg.Metrics, s)
+	return s
 }
 
+// Handler serves the public routes (agents, terminals) and the token-protected
+// internal API. Never /metrics: that has its own listener (package metrics).
 func (s *Server) Handler() http.Handler {
 	m := http.NewServeMux()
 	m.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
@@ -168,21 +178,25 @@ func (s *Server) agentConnect(w http.ResponseWriter, r *http.Request) {
 	vm, key := r.Header.Get("X-Kubelab-Vm"), bearer(r)
 	// Before the database: a flood from one source costs a map lookup.
 	if !s.connectBySource.allow(sourceKey(s.clientIP(r)), time.Now()) {
-		http.Error(w, "too many connects", http.StatusTooManyRequests)
+		s.reject(w, "rate_source", http.StatusTooManyRequests)
 		return
 	}
-	if !isUUID(vm) {
-		http.Error(w, "forbidden", http.StatusForbidden)
+	if !isUUID(vm) || key == "" {
+		s.reject(w, "bad_request", http.StatusForbidden)
 		return
 	}
 	v, err := s.loadVM(r.Context(), vm)
-	if err != nil || key == "" || !s.ipOK(r, v) {
-		http.Error(w, "forbidden", http.StatusForbidden)
+	if err != nil {
+		s.reject(w, "unknown_vm", http.StatusForbidden)
+		return
+	}
+	if !s.ipOK(r, v) {
+		s.reject(w, "address", http.StatusForbidden)
 		return
 	}
 	// Per VM only for VMs that exist, so callers cannot fill the map with made-up ids.
 	if !s.connectByVM.allow(vm, time.Now()) {
-		http.Error(w, "too many connects", http.StatusTooManyRequests)
+		s.reject(w, "rate_vm", http.StatusTooManyRequests)
 		return
 	}
 	h := token.Hash(key)
@@ -195,12 +209,12 @@ func (s *Server) agentConnect(w http.ResponseWriter, r *http.Request) {
 		tag, err := s.cfg.DB.Exec(r.Context(), `UPDATE vm SET agent_key_hash = $2, state = 'ready', ready_at = now(),
 			last_seen_at = now(), updated_at = now() WHERE id = $1::uuid AND state = 'booting'`, vm, token.Hash(issued))
 		if err != nil || tag.RowsAffected() != 1 {
-			http.Error(w, "forbidden", http.StatusForbidden)
+			s.reject(w, "claim", http.StatusForbidden)
 			return
 		}
 		h = token.Hash(issued)
 	default:
-		http.Error(w, "forbidden", http.StatusForbidden)
+		s.reject(w, "bad_key", http.StatusForbidden)
 		return
 	}
 	c, err := websocket.Accept(w, r, nil)
@@ -240,6 +254,17 @@ func (s *Server) agentConnect(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Unlock()
 	slog.Info("agent disconnected", "vm", vm)
+}
+
+// reject refuses an agent connect. The reason is one of rejectReasons, never
+// request input; the response says no more than before.
+func (s *Server) reject(w http.ResponseWriter, reason string, code int) {
+	s.m.rejected.WithLabelValues(reason).Inc()
+	msg := "forbidden"
+	if code == http.StatusTooManyRequests {
+		msg = "too many connects"
+	}
+	http.Error(w, msg, code)
 }
 
 func (s *Server) agentStream(w http.ResponseWriter, r *http.Request) {
@@ -386,6 +411,8 @@ func (s *Server) term(w http.ResponseWriter, r *http.Request) {
 	}
 	defer close(a.done)
 	defer a.c.CloseNow()
+	s.m.terminals.Inc()
+	defer s.m.terminals.Dec()
 	s.touch(ctx, env)
 
 	ctx, cancel := context.WithCancel(ctx)
@@ -442,6 +469,7 @@ type execReq struct {
 	Script  string `json:"script"`
 	Timeout int    `json:"timeout"`
 	Key     string `json:"key"`
+	Kind    string `json:"kind"` // check, setup or wait: a metrics label, anything else counts as other
 }
 
 func (s *Server) decode(w http.ResponseWriter, r *http.Request) (execReq, string, bool) {
@@ -512,10 +540,13 @@ func (s *Server) exec(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	start, result := time.Now(), "error"
+	defer func() { s.m.observe(scriptKind(q.Kind), start, result) }()
 	ctx, cancel := context.WithTimeout(r.Context(), time.Duration(q.Timeout+20)*time.Second)
 	defer cancel()
 	sc, err := s.open(ctx, vm, proto.Open{Kind: proto.KindExec, Script: q.Script, Timeout: q.Timeout})
 	if err != nil {
+		result = outcome(0, err)
 		http.Error(w, err.Error(), http.StatusServiceUnavailable)
 		return
 	}
@@ -527,6 +558,7 @@ func (s *Server) exec(w http.ResponseWriter, r *http.Request) {
 		buf, res.Truncated = capOutput(buf, b, res.Truncated)
 		return nil
 	})
+	result = outcome(end.Code, err)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
@@ -547,10 +579,13 @@ func (s *Server) archive(w http.ResponseWriter, r *http.Request) {
 	if !ok || q.Key == "" {
 		return
 	}
+	start, result := time.Now(), "error"
+	defer func() { s.m.observe("archive", start, result) }()
 	ctx, cancel := context.WithTimeout(r.Context(), time.Duration(q.Timeout+60)*time.Second)
 	defer cancel()
 	sc, err := s.open(ctx, vm, proto.Open{Kind: proto.KindExec, Script: q.Script, Timeout: q.Timeout})
 	if err != nil {
+		result = outcome(0, err)
 		http.Error(w, err.Error(), http.StatusServiceUnavailable)
 		return
 	}
@@ -573,7 +608,7 @@ func (s *Server) archive(w http.ResponseWriter, r *http.Request) {
 		_, err := pw.Write(b)
 		return err
 	})
-	if err == nil && end.Code != 0 {
+	if result = outcome(end.Code, err); result == "failed" {
 		err = fmt.Errorf("archive script exited %d: %s", end.Code, end.Stderr)
 	}
 	if err != nil {
@@ -585,10 +620,12 @@ func (s *Server) archive(w http.ResponseWriter, r *http.Request) {
 	}
 	pw.Close()
 	if err := <-put; err != nil {
+		result = "error"
 		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
 	if _, err := s.cfg.S3.CopyObject(ctx, minio.CopyDestOptions{Bucket: s.cfg.Bucket, Object: q.Key}, minio.CopySrcOptions{Bucket: s.cfg.Bucket, Object: tmp}); err != nil {
+		result = "error"
 		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
@@ -607,6 +644,7 @@ func (s *Server) restore(w http.ResponseWriter, r *http.Request) {
 	if !ok || q.Key == "" {
 		return
 	}
+	start, result := time.Now(), "error"
 	ctx, cancel := context.WithTimeout(r.Context(), time.Duration(q.Timeout+60)*time.Second)
 	defer cancel()
 	obj, err := s.cfg.S3.GetObject(ctx, s.cfg.Bucket, q.Key, minio.GetObjectOptions{})
@@ -615,15 +653,18 @@ func (s *Server) restore(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		if minio.ToErrorResponse(err).Code == "NoSuchKey" {
-			w.WriteHeader(http.StatusNoContent)
+			w.WriteHeader(http.StatusNoContent) // nothing saved, nothing run
 			return
 		}
+		s.m.observe("restore", start, result)
 		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
+	defer func() { s.m.observe("restore", start, result) }()
 	defer obj.Close()
 	sc, err := s.open(ctx, vm, proto.Open{Kind: proto.KindExec, Script: q.Script, Timeout: q.Timeout, Stdin: true})
 	if err != nil {
+		result = outcome(0, err)
 		http.Error(w, err.Error(), http.StatusServiceUnavailable)
 		return
 	}
@@ -643,7 +684,7 @@ func (s *Server) restore(w http.ResponseWriter, r *http.Request) {
 		}
 	}()
 	end, err := collect(ctx, sc.c, func([]byte) error { return nil })
-	if err == nil && end.Code != 0 {
+	if result = outcome(end.Code, err); result == "failed" {
 		err = fmt.Errorf("restore script exited %d: %s", end.Code, end.Stderr)
 	}
 	if err != nil {

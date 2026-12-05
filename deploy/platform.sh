@@ -10,6 +10,7 @@
 #   down   ENV        delete the node, its learner VMs and firewalls (dev only)
 #   ssh    ENV [cmd]  a shell or one command on the node
 #   mail   ENV        Mailpit on http://localhost:8025 until Ctrl-C (dev)
+#   metrics ENV [app] Prometheus metrics of orchestrator (default) or gateway, once
 # ENV dev: everything in the hcloud context "kubelab", names on sslip.io.
 # The dev node runs unreviewed builds, so dev and prod never share a project.
 # ENV prod: node in "kubelab-platform", learner VMs in "kubelab-labs", a
@@ -24,12 +25,13 @@ case $env in
 dev) ctx=${HCLOUD_CONTEXT:-kubelab} lab_ctx=$ctx ;;
 prod)
 	ctx=${HCLOUD_CONTEXT:-kubelab-platform} lab_ctx=${HCLOUD_LAB_CONTEXT:-kubelab-labs}
-	[ "$cmd" = ssh ] || [ "${CONFIRM:-}" = prod ] || { echo "prod: set CONFIRM=prod, and only with the owner's OK" >&2; exit 2; }
+	# ssh and metrics change nothing by themselves.
+	[ "$cmd" = ssh ] || [ "$cmd" = metrics ] || [ "${CONFIRM:-}" = prod ] || { echo "prod: set CONFIRM=prod, and only with the owner's OK" >&2; exit 2; }
 	for c in "$ctx" "$lab_ctx"; do
 		[ "$c" != "${HCLOUD_DEV_CONTEXT:-kubelab}" ] || { echo "prod must not use the dev project ($c)" >&2; exit 2; }
 	done
 	;;
-*) echo "usage: $0 up|deploy|test|upgrade|down|ssh|mail dev|prod" >&2; exit 2 ;;
+*) echo "usage: $0 up|deploy|test|upgrade|down|ssh|mail|metrics dev|prod" >&2; exit 2 ;;
 esac
 name=kubelab-$env owner=kubelab-$env
 key=$HOME/.ssh/$name
@@ -184,6 +186,7 @@ smoke() {
 	check "web over IPv4 with a valid certificate" 200 "$(curl -s -o /dev/null -w '%{http_code}' "https://$host/healthz")"
 	check "gateway health" 200 "$(curl -s -o /dev/null -w '%{http_code}' "https://gateway.$host/healthz")"
 	check "gateway /internal stays inside" 404 "$(curl -s -o /dev/null -w '%{http_code}' "https://gateway.$host/internal/agents")"
+	check "gateway /metrics stays inside" 404 "$(curl -s -o /dev/null -w '%{http_code}' "https://gateway.$host/metrics")"
 	check "resolver answers allowlisted names with the egress address" "$EGRESS6" "$(r dig +short +time=3 "@$EGRESS6" github.com AAAA)"
 	check "resolver refuses other names" NXDOMAIN "$(r dig +time=3 "@$EGRESS6" example.com | sed -n 's/.*status: \([A-Z]*\).*/\1/p')"
 	for _ in $(seq 12); do quiet r curl -fsS --resolve "mirror.$host:443:[$EGRESS6]" "https://mirror.$host/v2/" && break; sleep 10; done
@@ -274,6 +277,21 @@ down() {
 	echo "down: $name, its learner VMs and firewalls deleted. Snapshots stay."
 }
 
+# /metrics listens on the pod's loopback only (LAB_METRICS_ADDR): no Service,
+# no Ingress. Port-forward on the node, read once, close the forward.
+metrics() {
+	local app=${1:-orchestrator} port
+	case $app in
+	orchestrator) port=9090 ;;
+	gateway) port=9091 ;;
+	*) echo "usage: $0 metrics ENV [orchestrator|gateway]" >&2; exit 2 ;;
+	esac
+	r "k3s kubectl -n kubelab port-forward deploy/kubelab-$app 1$port:$port >/dev/null & pf=\$!
+		trap 'kill \$pf' EXIT
+		for _ in \$(seq 20); do curl -fsS 127.0.0.1:1$port/metrics 2>/dev/null && exit; sleep 0.5; done
+		echo 'no metrics from kubelab-$app' >&2; exit 1"
+}
+
 case $cmd in
 up) up ;;
 deploy) deploy ;;
@@ -283,5 +301,6 @@ down) down ;;
 ssh) shift 2; r "$@" ;;
 # The Mailpit UI has no Service: port-forward it on the node, tunnel that here.
 mail) echo "Mailpit: http://localhost:8025"; ssh "${sshopts[@]}" -o ExitOnForwardFailure=yes -L 8025:127.0.0.1:18025 root@"$(ip4)" k3s kubectl -n kubelab port-forward deploy/mailpit 18025:8025 ;;
-*) echo "usage: $0 up|deploy|test|down|ssh|mail dev|prod" >&2; exit 2 ;;
+metrics) metrics "${3:-}" ;;
+*) echo "usage: $0 up|deploy|test|down|ssh|mail|metrics dev|prod" >&2; exit 2 ;;
 esac

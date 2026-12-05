@@ -22,6 +22,7 @@ import (
 	"github.com/natrontech/kubelab/services/lab/internal/agent"
 	"github.com/natrontech/kubelab/services/lab/internal/driver"
 	"github.com/natrontech/kubelab/services/lab/internal/gateway"
+	"github.com/natrontech/kubelab/services/lab/internal/metrics"
 	"github.com/natrontech/kubelab/services/lab/internal/orchestrator"
 )
 
@@ -127,26 +128,31 @@ func runOrchestrator(ctx context.Context, sweepOnly bool) error {
 		err := pool.QueryRow(ctx, `SELECT value FROM setting WHERE key = 'labs_paused'`).Scan(&v)
 		return err == nil && v == "true"
 	}
+	reg := metrics.Registry()
 	o := orchestrator.New(orchestrator.Config{
 		DB: pool, Driver: drv,
 		GatewayPublic: must("LAB_GATEWAY_PUBLIC"), GatewayAPI: must("LAB_GATEWAY_API"),
 		InternalToken: must("LAB_INTERNAL_TOKEN"), MinPool: minPool, MaxVMs: maxVMs, Boot: boot,
-		Paused: paused,
+		Paused: paused, Metrics: reg,
 	})
 	if sweepOnly {
 		fmt.Println("swept", o.Sweep(ctx))
 		return nil
 	}
+	// Loopback by default: no Service, no Ingress, port-forward only.
+	go metrics.Serve(ctx, env("LAB_METRICS_ADDR", "127.0.0.1:9090"), reg)
 	slog.Info("orchestrator started", "driver", drv.Name(), "version", version)
 	return o.Run(ctx)
 }
 
 func runGateway(ctx context.Context) error {
+	reg := metrics.Registry()
 	cfg := gateway.Config{
 		DB: db(ctx), TermSecret: []byte(must("LAB_TERMINAL_SECRET")), InternalToken: must("LAB_INTERNAL_TOKEN"),
 		Origins:    strings.Split(env("LAB_ORIGINS", "localhost:5173"), ","),
 		TrustProxy: env("LAB_TRUST_PROXY", "") == "true",
 		Bucket:     env("S3_BUCKET", "kubelab-archives"),
+		Metrics:    reg,
 	}
 	if ep := os.Getenv("S3_ENDPOINT"); ep != "" {
 		u, err := url.Parse(ep)
@@ -167,6 +173,8 @@ func runGateway(ctx context.Context) error {
 		}
 	}
 	gw := gateway.New(cfg)
+	// Its own listener, loopback by default. The public one (LAB_ADDR) never serves /metrics.
+	go metrics.Serve(ctx, env("LAB_METRICS_ADDR", "127.0.0.1:9091"), reg)
 	go func() {
 		for t := time.NewTicker(time.Hour); ; {
 			if n, err := gw.PruneArchives(ctx); err != nil || n > 0 {
