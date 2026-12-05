@@ -44,7 +44,7 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'kubectl talks to the API server',
 			points: [
-				'Every kubectl command becomes an HTTPS request.',
+				'Most kubectl commands become an HTTPS request.',
 				'The API server checks who you are and what you may do.',
 				'Your kubeconfig names the cluster and the user.'
 			],
@@ -57,7 +57,7 @@ export const decks: Record<string, Concept[]> = {
 			points: [
 				'You describe the state you want, not the steps.',
 				'Controllers compare it with what runs, in a loop.',
-				'Delete a pod a controller owns, and it comes back.'
+				'Delete a pod a controller owns, and a new pod replaces it.'
 			],
 			diagram: Reconcile,
 			steps: 2,
@@ -67,7 +67,7 @@ export const decks: Record<string, Concept[]> = {
 			title: 'Namespaces group objects',
 			points: [
 				'A namespace is a folder for objects.',
-				'Names are unique per namespace, not per cluster.',
+				'Names of pods, Services and Deployments are unique per namespace, not per cluster.',
 				'Deleting a namespace deletes everything in it.'
 			],
 			diagram: Namespaces,
@@ -81,7 +81,7 @@ export const decks: Record<string, Concept[]> = {
 			points: [
 				'Most pods run one container.',
 				'Containers in a pod share one IP address and their volumes.',
-				'Pods are disposable. Kubernetes replaces them and never repairs them.'
+				'A controller replaces lost pods. The kubelet restarts crashed containers.'
 			],
 			diagram: PodAnatomy,
 			steps: 2,
@@ -210,7 +210,7 @@ export const decks: Record<string, Concept[]> = {
 			],
 			diagram: Ingress,
 			steps: 2,
-			alt: 'A browser reaches an ingress controller. Its rules send shop.ch/ to the web Service and shop.ch/api to the api Service.'
+			alt: 'A browser reaches an ingress controller. Its rules send shop.example/ to the web Service and shop.example/api to the api Service.'
 		}
 	]
 };

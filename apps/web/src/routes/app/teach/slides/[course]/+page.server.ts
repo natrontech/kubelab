@@ -25,7 +25,8 @@ export const load = async ({ locals, params, url }) => {
 	if (!c) error(404, 'No slides for this course.');
 	// Opened from a workshop console: its join code goes on the first and last slide.
 	const wid = url.searchParams.get('w');
-	const w = wid ? await managedWorkshop(locals.user!, wid) : null;
+	const m = wid ? await managedWorkshop(locals.user!, wid) : null;
+	const w = m && m.courseId === c.id && !m.endedAt ? m : null;
 	const join = w && `${ORIGIN}/join/${w.code}`;
 	return {
 		course: { id: c.id, title: c.title, summary: c.summary, track: c.track ?? null },

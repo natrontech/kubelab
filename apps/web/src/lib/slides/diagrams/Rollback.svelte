@@ -13,7 +13,7 @@
 			y={30 + i * 62}
 			w={210}
 			h={50}
-			label="revision {r}"
+			label={r === '2' && step >= 2 ? 'revision 2, now 4' : `revision ${r}`}
 			sub={img}
 			tone={i === 2 && step >= 1 ? 'bad' : 'card'}
 			mono

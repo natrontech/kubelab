@@ -4,14 +4,22 @@
 	import Flow from '../parts/Flow.svelte';
 	import Pod from '../parts/Pod.svelte';
 	let { step }: { step: number } = $props();
+	const parts: [string, string, number][] = [
+		['web', 'Service', 45],
+		['shop', 'Namespace', 150],
+		['svc', 'Services', 245],
+		['cluster.local', 'Cluster domain', 375]
+	];
+	// A dot sits halfway between two names. Monospace: a character is 0.6em of 22px.
+	const half = (s: string) => (s.length * 13.2) / 2;
+	const dot = (i: number) =>
+		(parts[i][2] + half(parts[i][0]) + parts[i + 1][2] - half(parts[i + 1][0])) / 2;
 </script>
 
 <svg viewBox="0 0 480 300" class="diagram" aria-hidden="true">
-	{#each [['web', 'Service', 45], ['shop', 'Namespace', 150], ['svc', 'Services', 245], ['cluster.local', 'Cluster domain', 375]] as [part, what, x], i (part)}
+	{#each parts as [part, what, x], i (part)}
 		<text {x} y={90} text-anchor="middle" class="d-big d-mono d-accent">{part}</text>
-		{#if i < 3}<text x={Number(x) + 52} y={90} text-anchor="middle" class="d-big d-mono">
-				.
-			</text>{/if}
+		{#if i < 3}<text x={dot(i)} y={90} text-anchor="middle" class="d-big d-mono">.</text>{/if}
 		<text {x} y={122} text-anchor="middle" class="d-small">{what}</text>
 	{/each}
 	<Box x={20} y={160} w={210} h={90} label="From the same namespace" tone="card" show={step >= 1} />

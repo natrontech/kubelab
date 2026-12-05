@@ -61,9 +61,12 @@
 		e.preventDefault();
 		go(keys[e.key]);
 	}
+	// Start at the slide in view: after Esc and Present the talk goes on where it was.
+	// Focus leaves the Present button, so Enter cannot restart the deck.
 	function present() {
-		[current, step] = [0, 0];
-		deck?.requestFullscreen();
+		const i = frames.findIndex((f) => f.getBoundingClientRect().bottom > 1);
+		[current, step] = [Math.max(i, 0), 0];
+		deck?.requestFullscreen().then(() => deck?.focus());
 	}
 	$effect(() => {
 		if (presenting) frames[current]?.scrollIntoView({ block: 'start' });

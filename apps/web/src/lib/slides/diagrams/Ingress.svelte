@@ -11,10 +11,10 @@
 	<Box x={140} y={100} w={120} h={90} label="Ingress" sub="controller" tone="hl" />
 	<Box x={130} y={210} w={175} h={70} label="Rules" tone="card" show={step >= 1} />
 	<text x={142} y={250} class="d-small d-mono" class:d-off={step < 1} xml:space="preserve">
-		shop.ch/ → web
+		shop.example/ → web
 	</text>
 	<text x={142} y={266} class="d-small d-mono" class:d-off={step < 1} xml:space="preserve">
-		shop.ch/api → api
+		shop.example/api → api
 	</text>
 	<Box x={315} y={45} w={80} h={50} label="web" sub="Service" tone="plane" show={step >= 2} />
 	<Box x={315} y={195} w={80} h={50} label="api" sub="Service" tone="plane" show={step >= 2} />
