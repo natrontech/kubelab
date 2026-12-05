@@ -4,6 +4,7 @@ import { building } from '$app/env';
 import { ORIGIN } from '$app/env/private';
 import { auth } from '#lib/server/auth.ts';
 import { svelteKitHandler } from 'better-auth/svelte-kit';
+import { needsTwoFactorSetup } from '#lib/mfa.ts';
 
 // Webhooks authenticate with signatures, not cookies.
 const WEBHOOKS = ['/api/stripe/webhook', '/api/inbound'];
@@ -30,6 +31,12 @@ export const handle: Handle = async ({ event, resolve }) => {
 	}
 	if (path.startsWith('/admin') && event.locals.user?.role !== 'admin') {
 		redirect(303, '/app');
+	}
+	// Admins need two-factor on, for the console and for Better Auth's admin API.
+	if (event.locals.user && needsTwoFactorSetup(event.locals.user)) {
+		if (path.startsWith('/admin')) redirect(303, '/app/settings/security?required=admin');
+		if (path.startsWith('/api/auth/admin/'))
+			return new Response('Turn on two-factor sign-in first.', { status: 403 });
 	}
 
 	const response = await svelteKitHandler({ event, resolve, auth, building });

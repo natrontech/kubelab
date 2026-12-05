@@ -4,10 +4,12 @@ import { error } from '@sveltejs/kit';
 import { sql } from 'drizzle-orm';
 import { LAB_MAX_VMS } from '$app/env/private';
 import { db } from '#lib/server/db/index.ts';
+import { needsTwoFactorSetup } from '#lib/mfa.ts';
 
 export function requireAdmin(locals: App.Locals) {
 	const u = locals.user;
 	if (!u || u.role !== 'admin') error(403, 'This page is for admins.');
+	if (needsTwoFactorSetup(u)) error(403, 'Turn on two-factor sign-in first.');
 	return u;
 }
 

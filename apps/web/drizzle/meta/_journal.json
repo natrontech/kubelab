@@ -29,6 +29,13 @@
       "when": 1796423385762,
       "tag": "0003_vm_assignment_open_unique",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796438332779,
+      "tag": "0004_passkeys_two_factor",
+      "breakpoints": true
     }
   ]
 }
