@@ -40,6 +40,11 @@ async function account(email: string, name: string, role: string | null = null) 
 			two_factor_enabled = false
 		RETURNING id`;
 	await sql`DELETE FROM two_factor WHERE user_id = ${u.id}`;
+	// Purchases and exams that tests or Stripe sandbox runs left behind: each demo account
+	// starts with only what this script gives it below (new@ really is Free).
+	await sql`DELETE FROM subscription WHERE user_id = ${u.id}`;
+	await sql`DELETE FROM lab_pack WHERE user_id = ${u.id}`;
+	await sql`DELETE FROM exam_attempt WHERE user_id = ${u.id}`;
 	await sql`DELETE FROM account WHERE user_id = ${u.id} AND provider_id = 'credential'`;
 	await sql`INSERT INTO account (id, account_id, provider_id, user_id, password, created_at, updated_at)
 		VALUES (${randomUUID()}, ${u.id}, 'credential', ${u.id}, ${hash}, now(), now())`;

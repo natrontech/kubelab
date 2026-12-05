@@ -70,6 +70,8 @@ test('start an exam, work and flag tasks, finish, read the result', async ({ pag
 	const lab = await fakeLab(page);
 	await login(page, USER);
 	await finishLeftover(page);
+	// Finishing a leftover exam set up and checked its tasks too: count only this one.
+	lab.setups.length = lab.checks.length = 0;
 
 	// Start
 	await open(page, '/app/exams');
