@@ -8,7 +8,7 @@ import { db } from '#lib/server/db/index.ts';
 import { event, setting, supportMessage } from '#lib/server/db/schema.ts';
 import { layout, send } from '#lib/server/email.ts';
 import { track } from '#lib/server/events.ts';
-import { bonusPrefix } from '#lib/server/lab.ts';
+import { ACTIVE, bonusPrefix } from '#lib/server/lab.ts';
 import { DAY, INACTIVE_DAYS, NOTICE_DAYS, retention } from '#lib/server/retention.ts';
 
 /** Deletes the user and their data. Billing must be settled first (cancelForDeletion). */
@@ -24,82 +24,106 @@ export async function purgeAccount(userId: string) {
 }
 
 const RUNNING = sql`('active', 'trialing', 'past_due', 'unpaid', 'incomplete')`;
+const LIVE_LAB = sql.raw(`(${ACTIVE.map((s) => `'${s}'`).join(', ')})`); // constants only
+
+type Idle = {
+	id: string;
+	email: string;
+	last_active: string | Date;
+	warned_at: string | Date | null;
+};
 
 /**
  * Accounts idle for 23 months or more. Activity is a session, a sign-in or any
  * product event, but not our own mails. Never admins, suspended accounts (abuse
  * handling needs them), accounts with a running or paid-up plan, or a live lab.
  */
-async function idleAccounts(now: Date) {
+async function idleAccounts(now: Date, only?: string) {
 	const cutoff = new Date(now.getTime() - (INACTIVE_DAYS - NOTICE_DAYS) * DAY).toISOString();
 	const nowIso = now.toISOString();
+	const noticeEnd = new Date(now.getTime() - NOTICE_DAYS * DAY).toISOString();
+	const idleEnd = new Date(now.getTime() - INACTIVE_DAYS * DAY).toISOString();
 	return (await db.execute(sql`
 		SELECT * FROM (
 			SELECT u.id, u.email,
 				greatest(u.created_at,
-					(SELECT max(s.updated_at) FROM session s WHERE s.user_id = u.id),
+					(SELECT max(s.updated_at) FROM session s WHERE s.user_id = u.id AND s.impersonated_by IS NULL),
 					(SELECT max(e.created_at) FROM event e WHERE e.user_id = u.id AND e.name NOT LIKE 'mail\\_%')
 				) AS last_active,
 				(SELECT max(e.created_at) FROM event e WHERE e.user_id = u.id AND e.name = 'mail_inactive') AS warned_at
 			FROM "user" u
-			WHERE u.created_at < ${cutoff}
+			WHERE u.created_at < ${cutoff} ${only ? sql`AND u.id = ${only}` : sql``}
 			AND coalesce(u.role, 'user') <> 'admin' AND NOT coalesce(u.banned, false)
 			AND NOT EXISTS (SELECT 1 FROM subscription s WHERE s.user_id = u.id
 				AND (s.status IN ${RUNNING} OR s.current_period_end > ${nowIso}))
 			AND NOT EXISTS (SELECT 1 FROM member m JOIN subscription s ON s.organization_id = m.organization_id
 				WHERE m.user_id = u.id AND (s.status IN ${RUNNING} OR s.current_period_end > ${nowIso}))
 			AND NOT EXISTS (SELECT 1 FROM environment v WHERE v.user_id = u.id
-				AND v.state IN ('requested', 'provisioning', 'ready'))
+				AND v.state IN ${LIVE_LAB})
 		) a WHERE a.last_active < ${cutoff}
-		LIMIT 200`)) as unknown as {
-		id: string;
-		email: string;
-		last_active: string | Date;
-		warned_at: string | Date | null;
-	}[];
+		-- Only rows with a step to take, so accounts waiting out their notice do not fill the batch.
+		AND (a.warned_at IS NULL OR a.warned_at < a.last_active
+			OR (a.warned_at < ${noticeEnd} AND a.last_active < ${idleEnd}))
+		ORDER BY a.last_active
+		LIMIT 200`)) as unknown as Idle[];
 }
 
 /** Runs once a day: warns, then deletes accounts nobody used for 24 months. */
 export async function inactiveAccounts(now = new Date()) {
 	let warned = 0;
 	let deleted = 0;
+	const stepFor = (r: Idle) =>
+		retention(new Date(r.last_active), r.warned_at ? new Date(r.warned_at) : null, now);
 	for (const r of await idleAccounts(now)) {
-		const last = new Date(r.last_active);
-		const step = retention(last, r.warned_at ? new Date(r.warned_at) : null, now);
-		if (step === 'warn') {
-			const on = new Date(
-				Math.max(now.getTime() + NOTICE_DAYS * DAY, last.getTime() + INACTIVE_DAYS * DAY)
-			);
-			const date = new Intl.DateTimeFormat('en-GB', {
-				dateStyle: 'long',
-				timeZone: 'UTC'
-			}).format(on);
-			const body = `You have not used your KubeLab account for almost two years. We delete inactive accounts after two years. Sign in before ${date} to keep your account, your progress and your certificates.`;
-			// A service mail: it cannot be turned off in Settings, Notifications.
-			await send({
-				to: r.email,
-				subject: `Your KubeLab account will be deleted on ${date}`,
-				text: `${body}\n\nSign in: ${ORIGIN}/login`,
-				html: layout('Keep your KubeLab account', body, {
-					label: 'Sign in',
-					url: `${ORIGIN}/login`
-				})
-			});
-			await track('mail_inactive', r.id);
-			warned++;
-		} else if (step === 'delete') {
-			try {
-				await cancelForDeletion(r.id);
-			} catch (e) {
-				if (e instanceof BillingError) continue; // pays for a team: support hands it over
-				throw e;
+		// One failing account (mail, Stripe) must not stop the rest; the next run retries it.
+		try {
+			const step = stepFor(r);
+			if (step === 'warn') {
+				await warn(r, now);
+				warned++;
+			} else if (step === 'delete') {
+				// The batch is a snapshot: a sign-in or a lab start since then keeps the account.
+				const [fresh] = await idleAccounts(now, r.id);
+				if (!fresh || stepFor(fresh) !== 'delete') continue;
+				try {
+					await cancelForDeletion(r.id);
+				} catch (e) {
+					if (e instanceof BillingError) continue; // pays for a team: support hands it over
+					throw e;
+				}
+				await purgeAccount(r.id);
+				await track('account_deleted_inactive', null);
+				deleted++;
 			}
-			await purgeAccount(r.id);
-			await track('account_deleted_inactive', null);
-			deleted++;
+		} catch (e) {
+			console.error('retention failed for one account', e);
 		}
 	}
 	return { warned, deleted };
+}
+
+async function warn(r: Idle, now: Date) {
+	const on = new Date(
+		Math.max(
+			now.getTime() + NOTICE_DAYS * DAY,
+			new Date(r.last_active).getTime() + INACTIVE_DAYS * DAY
+		)
+	);
+	const date = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' }).format(
+		on
+	);
+	const body = `You have not used your KubeLab account for almost two years. We delete inactive accounts after two years. Sign in before ${date} to keep your account, your progress and your certificates.`;
+	// A service mail: it cannot be turned off in Settings, Notifications.
+	await send({
+		to: r.email,
+		subject: `Your KubeLab account will be deleted on ${date}`,
+		text: `${body}\n\nSign in: ${ORIGIN}/login`,
+		html: layout('Keep your KubeLab account', body, {
+			label: 'Sign in',
+			url: `${ORIGIN}/login`
+		})
+	});
+	await track('mail_inactive', r.id);
 }
 
 let timer: ReturnType<typeof setInterval> | undefined;

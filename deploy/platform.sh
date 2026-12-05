@@ -118,6 +118,8 @@ deploy() {
 		tag=dev-$(git rev-parse --short HEAD)-$(date +%s)
 	else
 		: "${VERSION:?prod deploys a release: VERSION=26.12.1}" "${HCLOUD_IMAGE:?prod pins the release snapshot: HCLOUD_IMAGE=<id>}"
+		# Only a release tag: no latest, no month tag, nothing that breaks the sed below.
+		[[ $VERSION =~ ^[0-9]{2}\.([1-9]|1[0-2])\.[0-9]+$ ]] || { echo "VERSION must be a release like 26.12.1" >&2; exit 2; }
 		image=$HCLOUD_IMAGE
 		tag=$VERSION
 	fi
