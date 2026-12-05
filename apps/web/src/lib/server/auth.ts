@@ -21,6 +21,7 @@ import { welcome } from '#lib/server/mail-jobs.ts';
 import { CODE_HEADER, needsTwoFactorSetup, refusedSession, type Who } from '#lib/mfa.ts';
 import { and, count, eq, gt, like, lte } from 'drizzle-orm';
 import { verification } from '#lib/server/db/auth.schema.ts';
+import { ipAddress } from '#lib/server/client-ip.ts';
 
 // Passkeys are bound to the public host, so dev, kind and prod each get their own.
 const site = new URL(ORIGIN);
@@ -96,6 +97,7 @@ export const auth = betterAuth({
 		// It checks a two-factor code for accounts that have one (hooks.before).
 		customRules: { '/passkey/verify-registration': { window: 10, max: 3 } }
 	},
+	advanced: { ipAddress },
 	databaseHooks: {
 		user: {
 			create: {
