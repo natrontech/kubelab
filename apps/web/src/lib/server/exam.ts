@@ -1,7 +1,7 @@
 // Practice exams on the server (ADR 0012). The server owns the clock: every action
 // checks the deadline, and an attempt past its grace period is settled on the next read.
 // Exams never touch exercise progress, so they give no XP, badges or certificates.
-import { and, desc, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { examAttempt, examTask } from '#lib/server/db/schema.ts';
 import { catalog, exerciseById } from '#lib/server/catalog.ts';
@@ -117,7 +117,7 @@ export async function startExam(userId: string, examId: string) {
 		const left = q.total - q.used;
 		if (left < def.minutes)
 			throw new LabError(
-				`The exam takes ${def.minutes} min of lab time. You have ${Math.max(0, left)} min left this month.`
+				`The exam takes ${def.minutes} min of lab time. You have ${Math.max(0, left)} min left.`
 			);
 	}
 
@@ -177,6 +177,10 @@ export async function flagTask(userId: string, attemptId: string, position: numb
 	await db.update(examTask).set({ flagged: on }).where(where(t));
 }
 
+/** Tasks whose setup runs right now, by attempt and position. */
+// ponytail: in-process like limit(), one web replica; a database lock if the app scales out.
+const preparing = new Set<string>();
+
 /** Runs the task's setup once. Checks only count for tasks the server set up. */
 export async function prepareTask(userId: string, attemptId: string, position: number) {
 	const t = await taskIn(userId, attemptId, position, ['running']);
@@ -184,13 +188,28 @@ export async function prepareTask(userId: string, attemptId: string, position: n
 	const ex = exerciseById(t.exerciseId);
 	if (!ex) throw new LabError('This task is no longer available.');
 	const env = await readyEnv(userId);
-	// The attempt is the seed: a fresh exam gets fresh names and values.
-	const { setup } = renderExercise(ex, t.attemptId);
-	if (setup) {
-		const r = await exec(env.id, setup, 180, 'setup');
-		if (r.exit_code !== 0) throw new LabError('This task could not be prepared. Try again.');
+	// Parallel calls run the setup once. preparedAt is written only after it
+	// succeeded, so a restart in the middle leaves the task to set up again.
+	const key = `${t.attemptId}:${position}`;
+	if (preparing.has(key)) return;
+	preparing.add(key);
+	try {
+		// Another call may have finished while this one waited for the lab.
+		if ((await taskIn(userId, attemptId, position, ['running'])).preparedAt) return;
+		// The attempt is the seed: a fresh exam gets fresh names and values.
+		const { setup } = renderExercise(ex, t.attemptId);
+		if (setup) {
+			const r = await exec(env.id, setup, 180, 'setup');
+			if (r.exit_code !== 0)
+				throw new LabError('This task could not be prepared. Try again.');
+		}
+		await db
+			.update(examTask)
+			.set({ preparedAt: new Date() })
+			.where(and(where(t), isNull(examTask.preparedAt)));
+	} finally {
+		preparing.delete(key);
 	}
-	await db.update(examTask).set({ preparedAt: new Date() }).where(where(t));
 }
 
 /** Runs the task's checks and stores the result. The learner sees it after the exam. */

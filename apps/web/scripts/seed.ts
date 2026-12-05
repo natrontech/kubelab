@@ -85,14 +85,17 @@ await sql`INSERT INTO subscription (id, user_id, stripe_customer_id, plan, statu
 	VALUES ('pass_demo_exam', ${examTaker}, 'cus_demo_exam', 'pass', 'paid', now() + interval '80 days')
 	ON CONFLICT (id) DO UPDATE SET status = 'paid', current_period_end = EXCLUDED.current_period_end`;
 
-// Teaching needs an organization the teacher administers.
+// Teaching needs an organization on the Team plan that the teacher administers.
+// Grace stays out of it: members get the Team plan, and she is the Pro learner.
 const [org] = await sql<{ id: string }[]>`
 	INSERT INTO organization (id, name, slug, created_at) VALUES (${randomUUID()}, 'Demo Corp', 'demo-corp', now())
 	ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name RETURNING id`;
 await sql`DELETE FROM member WHERE organization_id = ${org.id}`;
 await sql`INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES
-	(${randomUUID()}, ${org.id}, ${teacher}, 'owner', now()),
-	(${randomUUID()}, ${org.id}, ${learner}, 'member', now())`;
+	(${randomUUID()}, ${org.id}, ${teacher}, 'owner', now())`;
+await sql`INSERT INTO subscription (id, organization_id, user_id, stripe_customer_id, plan, status, seats, current_period_end)
+	VALUES ('sub_demo_team', ${org.id}, ${teacher}, 'cus_demo_team', 'team', 'active', 5, now() + interval '300 days')
+	ON CONFLICT (id) DO UPDATE SET status = 'active', current_period_end = EXCLUDED.current_period_end`;
 
 // A workshop running now, so the teacher console and the learner banner have data.
 const [ws] = await sql<{ id: string }[]>`

@@ -53,7 +53,7 @@ export const load = async ({ locals, params }) => {
 			lastActive: seen?.last ?? null
 		},
 		plan: { name: q.plan.name, source: q.source },
-		lab: { used: q.used, total: q.total, bonus: q.bonus },
+		lab: { used: q.used, total: q.total, bonus: q.bonus, packs: q.packs },
 		env: env && { state: env.state, size: env.size, requestedAt: ms(env.requestedAt)! },
 		lastError: !env && last?.state === 'failed' ? last.error : null,
 		orgs,

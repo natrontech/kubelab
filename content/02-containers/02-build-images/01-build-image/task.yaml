@@ -1,0 +1,82 @@
+version: 1
+title: Build an image
+difficulty: beginner
+minutes: 10
+xp: 25
+topology: linux
+objectives:
+  - Write a Containerfile that extends a base image
+  - Build and tag an image, then run it
+concepts:
+  - container.image.build
+  - container.image.tag
+params:
+  image: { pick: [bakery, bookshop, florist] }
+  tag: { pick: ['1.0', '1.1', '2.0'] }
+  name: { pick: [storefront, shopfront, frontdesk] }
+  port: { int: [8281, 8289] }
+setup:
+  script: |
+    podman rm -f -i -t 0 {{name}} >/dev/null
+    # A container from an earlier attempt may still hold the port.
+    podman ps -a --format json | jq -r '.[] | select(any(.Ports[]?; .host_port == {{port}})) | .Id' | xargs -r podman rm -f -t 0 >/dev/null
+    podman rmi -f -i localhost/{{image}}:{{tag}} >/dev/null
+    mkdir -p /root/exercise
+    rm -rf /root/exercise/site
+    mkdir /root/exercise/site
+    cat > /root/exercise/site/index.html <<'HTML'
+    <!DOCTYPE html>
+    <html>
+    <head><title>{{image}}</title></head>
+    <body><h1>The {{image}} is open</h1></body>
+    </html>
+    HTML
+checks:
+  - id: image
+    title: localhost/{{image}}:{{tag}} holds nginx 1.29 and your page
+    command:
+      run: |
+        podman image exists localhost/{{image}}:{{tag}} || { echo "There is no image localhost/{{image}}:{{tag}}."; exit 1; }
+        out=$(podman run --rm --entrypoint sh localhost/{{image}}:{{tag}} -c 'nginx -v 2>&1; cat /usr/share/nginx/html/index.html 2>&1')
+        echo "$out" | grep -q 'nginx/1\.29\.' || { echo "localhost/{{image}}:{{tag}} does not start from nginx:1.29-alpine."; exit 1; }
+        echo "$out" | grep -q 'The {{image}} is open' || { echo "/usr/share/nginx/html/index.html in localhost/{{image}}:{{tag}} is not your page."; exit 1; }
+    fail: '{{stdout}}'
+  - id: running
+    title: A container named {{name}} runs localhost/{{image}}:{{tag}}
+    command:
+      run: |
+        want=$(podman image inspect localhost/{{image}}:{{tag}} 2>/dev/null | jq -r '.[0].Id')
+        podman container inspect {{name}} 2>/dev/null | jq -r --arg want "$want" '.[0] |
+          if . == null then "There is no container named {{name}}."
+          elif .State.Status != "running" then "{{name}} is \(.State.Status), not running."
+          elif .Image != $want then "{{name}} runs \(.ImageName), not localhost/{{image}}:{{tag}}."
+          else "ok" end'
+    expect: stdout.trim() == 'ok'
+    fail: '{{stdout}}'
+  - id: answers
+    title: Your page answers on localhost:{{port}}
+    http: { url: 'http://127.0.0.1:{{port}}/' }
+    expect: status == 200 && body.contains('The ' + params.image + ' is open')
+    fail: 'Port {{port}} does not answer with your page: {{body}}'
+hints:
+  - A Containerfile names its base image first and then lists the changes to it. `podman build` turns the file into an image, and `-t` gives the image a name and a tag.
+  - '`FROM` sets the base image and `COPY` adds a file from the build directory. Build from inside `~/exercise/site` with `podman build -t NAME:TAG .`: the `.` is the build directory.'
+  - |
+    `~/exercise/site/Containerfile`:
+
+    ```dockerfile
+    FROM nginx:1.29-alpine
+    COPY index.html /usr/share/nginx/html/
+    ```
+
+    Then build it with `podman build -t {{image}}:{{tag}} .` and run it like any other image.
+solution:
+  run: |
+    cd ~/exercise/site
+    cat > Containerfile <<'EOF'
+    FROM nginx:1.29-alpine
+    COPY index.html /usr/share/nginx/html/
+    EOF
+    podman build -t {{image}}:{{tag}} .
+    podman run -d --name {{name}} -p {{port}}:80 localhost/{{image}}:{{tag}}
+    podman images

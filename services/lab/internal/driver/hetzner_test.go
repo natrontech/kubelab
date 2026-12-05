@@ -130,7 +130,7 @@ func TestHetzner(t *testing.T) {
 		t.Errorf("labels = %v", labels)
 	}
 	ud, _ := created["user_data"].(string)
-	for _, want := range []string{"KUBELAB_BOOT_KEY=boot-key", "nameserver 2001:db8:aa::2", `endpoint: ["https://mirror.kubelab.test"]`, `rewrite: {"^(.*)$": "docker.io/$1"}`} {
+	for _, want := range []string{"KUBELAB_BOOT_KEY=boot-key", "nameserver 2001:db8:aa::2", `endpoint: ["https://mirror.kubelab.test"]`, `rewrite: {"^(.*)$": "docker.io/$1"}`, `location = "mirror.kubelab.test/ghcr.io"`} {
 		if !strings.Contains(ud, want) {
 			t.Errorf("user_data lacks %q:\n%s", want, ud)
 		}

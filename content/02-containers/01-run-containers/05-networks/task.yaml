@@ -1,0 +1,72 @@
+version: 1
+title: Connect containers on a network
+difficulty: beginner
+minutes: 10
+xp: 25
+topology: linux
+objectives:
+  - Create a container network
+  - Reach one container from another by its name
+concepts:
+  - container.network
+params:
+  net: { pick: [shopnet, backend, appnet] }
+  server: { pick: [api, catalog, orders] }
+  client: { pick: [tester, probe, toolbox] }
+setup:
+  script: |
+    podman rm -f -i -t 0 {{server}} {{client}} >/dev/null
+    # --force also removes the containers on the network.
+    podman network rm -f {{net}} >/dev/null
+checks:
+  - id: network
+    title: The network {{net}} exists
+    command: { run: 'podman network exists {{net}}' }
+    fail: 'There is no network named {{net}}. List networks with podman network ls.'
+  - id: server
+    title: '{{server}} runs on {{net}}'
+    command:
+      run: |
+        podman container inspect {{server}} 2>/dev/null | jq -r '.[0] |
+          if . == null then "There is no container named {{server}}."
+          elif .State.Status != "running" then "{{server}} is \(.State.Status), not running."
+          elif (.NetworkSettings.Networks // {} | has("{{net}}")) | not then "{{server}} is not on the network {{net}}."
+          else "ok" end'
+    expect: stdout.trim() == 'ok'
+    fail: '{{stdout}}'
+  - id: client
+    title: '{{client}} runs on {{net}}'
+    command:
+      run: |
+        podman container inspect {{client}} 2>/dev/null | jq -r '.[0] |
+          if . == null then "There is no container named {{client}}."
+          elif .State.Status != "running" then "{{client}} is \(.State.Status), not running. Give it a command that keeps it running."
+          elif (.NetworkSettings.Networks // {} | has("{{net}}")) | not then "{{client}} is not on the network {{net}}."
+          else "ok" end'
+    expect: stdout.trim() == 'ok'
+    fail: '{{stdout}}'
+  - id: reach
+    title: '{{client}} fetches the nginx page from http://{{server}}'
+    command:
+      run: |
+        out=$(podman exec {{client}} wget -qO- -T 5 http://{{server}}/ 2>&1)
+        case "$out" in *'Welcome to nginx!'*) exit 0 ;; esac
+        echo "{{client}} cannot fetch http://{{server}}/: $(echo "$out" | grep -v 'level=warning' | tail -n 1)"
+        exit 1
+    fail: '{{stdout}}'
+hints:
+  - Podman has a `network` subcommand. `podman run` has an option that attaches the new container to a network.
+  - '`podman network create NAME` creates the network and `--network NAME` attaches a container to it. In the busybox container, `wget -qO- URL` prints a page.'
+  - |
+    ```bash
+    podman network create {{net}}
+    podman run -d --name {{server}} --network {{net}} nginx:1.29-alpine
+    ```
+
+    Start `{{client}}` the same way from `busybox:1.37` with the command `sleep 3600`, then try `podman exec {{client}} wget -qO- http://{{server}}`.
+solution:
+  run: |
+    podman network create {{net}}
+    podman run -d --name {{server}} --network {{net}} nginx:1.29-alpine
+    podman run -d --name {{client}} --network {{net}} busybox:1.37 sleep 3600
+    podman ps

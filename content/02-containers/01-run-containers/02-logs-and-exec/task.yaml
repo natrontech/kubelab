@@ -1,0 +1,64 @@
+version: 1
+title: Read logs and run commands in a container
+difficulty: beginner
+minutes: 8
+xp: 20
+topology: linux
+objectives:
+  - Find a value in the logs of a container
+  - Run a command inside a running container
+concepts:
+  - container.logs
+  - container.exec
+params:
+  name: { pick: [worker, backend, batch] }
+  file: { pick: [code.txt, access.txt, unlock.txt] }
+setup:
+  script: |
+    podman rm -f -i -t 0 {{name}} >/dev/null
+    # The code is drawn inside the container: only its logs show it.
+    podman run -d --name {{name}} busybox:1.37 sh -c '
+      code=$(( $(od -An -N4 -tu4 /dev/urandom) % 900000 + 100000 ))
+      mkdir -p /app
+      for i in 1 2 3 4 5 6 7; do echo "worker $i: started"; done
+      echo "license check passed, access code $code"
+      for i in 8 9 10 11 12 13 14; do echo "worker $i: started"; done
+      echo "all workers ready"
+      trap "exit 0" TERM
+      while true; do sleep 1; done' >/dev/null
+    for _ in $(seq 50); do
+      podman logs {{name}} 2>/dev/null | grep -q 'all workers ready' && break
+      sleep 0.2
+    done
+checks:
+  - id: running
+    title: The container {{name}} still runs
+    command:
+      run: podman container inspect {{name}} 2>/dev/null | jq -j '.[0].State.Status // "missing"'
+    expect: stdout.trim() == 'running'
+    fail: 'The container {{name}} is {{stdout}}. Reset the exercise to start it again.'
+  - id: code
+    title: /app/{{file}} in {{name}} holds the access code from the logs
+    command:
+      run: |
+        want=$(podman logs {{name}} 2>&1 | sed -n 's/.*access code \([0-9][0-9]*\).*/\1/p' | tail -n 1)
+        got=$(podman exec {{name}} cat /app/{{file}} 2>/dev/null | tr -d '[:space:]')
+        if [ -z "$got" ]; then echo "/app/{{file}} in {{name}} is missing or empty."; exit 1; fi
+        if [ "$got" != "$want" ]; then echo "/app/{{file}} in {{name}} holds $got. That is not the access code from the logs."; exit 1; fi
+    fail: '{{stdout}}'
+hints:
+  - Podman keeps everything a container prints. One command shows that output, and another runs a command inside a running container.
+  - '`podman logs {{name}}` prints the output. Pipe it to `grep` to find the line. `podman exec {{name}} COMMAND` runs a command in the container, and `podman exec -it {{name}} sh` opens a shell there.'
+  - |
+    Replace `CODE` with the number from the logs:
+
+    ```bash
+    podman logs {{name}} | grep 'access code'
+    podman exec {{name}} sh -c 'echo CODE > /app/{{file}}'
+    ```
+solution:
+  run: |
+    podman logs {{name}} | grep 'access code'
+    code=$(podman logs {{name}} 2>&1 | grep -o 'access code [0-9]*' | tail -n 1 | cut -d' ' -f3)
+    podman exec {{name}} sh -c "echo $code > /app/{{file}}"
+    podman exec {{name}} cat /app/{{file}}

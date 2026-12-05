@@ -40,13 +40,15 @@ export async function run(envId: string, script: string, timeout = 60): Promise<
 }
 
 /** A throwaway user with a ready environment. */
-export async function newEnv(prefix: string) {
+/** onCreate gets the id before the wait, so a stopped run can drop a booting environment. */
+export async function newEnv(prefix: string, onCreate?: (envId: string) => void) {
 	const user = `${prefix}-${randomBytes(4).toString('hex')}`;
 	await sql`INSERT INTO "user" (id, name, email, email_verified, created_at, updated_at)
 		VALUES (${user}, 'Content test', ${user + TEST_DOMAIN}, true, now(), now())`;
 	const [{ id: envId }] =
 		await sql`INSERT INTO environment (user_id, persist, idle_minutes, expires_at)
 		VALUES (${user}, false, 120, now() + interval '3 hours') RETURNING id`;
+	onCreate?.(envId);
 	const t0 = Date.now();
 	try {
 		for (;;) {

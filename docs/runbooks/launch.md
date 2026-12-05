@@ -7,7 +7,7 @@ The switch from the legacy site to KubeLab 2.0. Work top to bottom. Each step na
 | Check | Proof |
 |---|---|
 | CI is green on `v2` | the latest run on GitHub Actions |
-| Every exercise passes in a real environment | the nightly content run, or `make content-test` |
+| Every exercise passes in a real environment | `make content-test`, or the CI run of the last content change (the nightly run starts only once `v2` is the default branch: GitHub runs schedules from there) |
 | The golden paths pass | `make e2e` (sign-up, email, lab, check, XP, workshop, sign-in methods, network loss, exams, admin, mail) |
 | The learner snapshot has the current agent | `hcloud image list -t snapshot -l kubelab/image=env` shows a build from the release commit |
 | A real VM runs an exercise | `make platform-test` on the dev node, then `make platform-down` |
@@ -19,13 +19,13 @@ The switch from the legacy site to KubeLab 2.0. Work top to bottom. Each step na
 
 ## 2. Accounts and keys (owner)
 
-- Stripe live mode: secret key, webhook secret, the four price lookup keys, customer portal with quantity changes, promotion codes as wanted.
+- Stripe: `apps/web/scripts/stripe-setup.ts` creates the five prices from `pricing.json`, the customer portal (Team seat changes, cancel at period end) and the webhook. Save the portal settings once in the dashboard, so a default exists. Then run the script with a test key, then with the live key and `CONFIRM=live`; the usage is in its header. More seats are charged at once, fewer seats take effect at renewal, and a team keeps Team for as many members as it has seats. It writes the webhook secret to `WEBHOOK_SECRET_FILE`. Then put the secret key and the webhook secret into the `kubelab-web` Secret, and delete the file. Promotion codes as wanted, in the dashboard.
 - Resend: domain verified, SMTP credentials, an inbound route for the support address, the webhook secret (`RESEND_WEBHOOK_SECRET`) and an API key that reads received mail (`RESEND_API_KEY`).
 - Hetzner: the two production projects and their hcloud contexts (platform.md, "Production bootstrap").
 - GitHub and Google OAuth apps with the production callback URLs.
 - The age key for the platform Secrets.
-- A Docker Hub account for the registry mirror.
-- Plausible: the site, the goals `Start free`, `Choose plan` and `Sign up`, and the custom properties `position` and `plan`.
+- Optional, not for launch: a Docker Hub account for the registry mirror. The mirror takes Docker Hub images from Google's cache `mirror.gcr.io` first and reaches Docker Hub only for images the cache lacks. Add the account when the mirror's log shows Docker Hub answering 429: one in no organization, with a "Public Repo Read-only" access token in the `kubelab-mirror-hub` Secret (platform.md, "Secrets"). A token that reads private repositories would let every learner pull them.
+- Plausible: the site, the goals `Start free`, `Choose plan`, `Sign up`, `Email verified`, `Upgrade` and `Buy hours`, and the custom properties `position`, `plan` and `method`.
 
 ## 3. The day
 
@@ -47,7 +47,7 @@ The switch from the legacy site to KubeLab 2.0. Work top to bottom. Each step na
    ```
 
    Proof: each family answers `401 401 401 429 429`, and the `-6` lines show an IPv6 address, not `::ffff:`. A `401` in fourth place means Traefik trusts the client's header. A `-6` run that starts with `429` means both families share one bucket: the app sees no client address and logs "Rate limiting could not determine a client IP".
-9. Switch `main` to v2 (**owner**).
+9. Switch `main` to v2 (**owner**). GitHub runs schedules only on the default branch, so the nightly content run and the Tuesday maintenance run start from here.
 
 ## 4. Rollback
 

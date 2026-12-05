@@ -88,7 +88,9 @@ export const auth = betterAuth({
 		}
 	},
 	socialProviders: social,
-	account: { accountLinking: { enabled: true, trustedProviders: ['github', 'google'] } },
+	// No trustedProviders: those would link a provider account whose email the
+	// provider has not verified to the KubeLab account with that address.
+	account: { accountLinking: { enabled: true } },
 	rateLimit: {
 		enabled: true,
 		window: 60,

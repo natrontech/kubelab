@@ -2,7 +2,7 @@
 // pages and the changelog. Trusted repo content (see .claude/rules/frontend.md).
 import { md } from '#lib/server/catalog.ts';
 import { duration } from '#lib/format.ts';
-import { plans } from '#lib/plans.ts';
+import { hourPack, plans } from '#lib/plans.ts';
 // Vite inlines it at build time, so the image needs no copy at runtime.
 import changelogSrc from '../../../../../CHANGELOG.md?raw';
 
@@ -18,6 +18,9 @@ for (const p of Object.values(plans)) {
 	if (p.passDays) planFacts.set(`${p.id}.days`, String(p.passDays));
 	if (p.minSeats) planFacts.set(`${p.id}.seats`, String(p.minSeats));
 }
+planFacts.set('pack.hours', String(hourPack.hours));
+planFacts.set('pack.perMonth', String(hourPack.perMonth));
+planFacts.set('pack.days', String(hourPack.days));
 
 export function fillPlans(src: string) {
 	return src.replace(/\{\{([\w.]+)\}\}/g, (_, key: string) => {

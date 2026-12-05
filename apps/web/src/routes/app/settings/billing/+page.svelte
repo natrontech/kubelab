@@ -23,12 +23,14 @@
 	const checkout = $derived(page.url.searchParams.get('checkout'));
 	const usedH = $derived(hours(data.usedMinutes));
 	const totalH = $derived(data.plan.hours + data.extraHours);
+	const packH = $derived(hours(data.packs.reduce((s, p) => s + p.minutes, 0)));
 	const pct = $derived(Math.min(100, Math.round((data.usedMinutes / 60 / totalH) * 100)));
 	const now = new Date();
 	const resets = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
 	const failed = $derived(data.sub?.status === 'past_due' || data.sub?.status === 'unpaid');
 	const pro = $derived(data.prices.pro);
 	const pass = $derived(data.prices.pass);
+	const packPrice = $derived(data.prices.hours?.once);
 
 	$effect(() => {
 		// The webhook usually lands a few seconds after Stripe sends the buyer back.
@@ -59,7 +61,7 @@
 			role="status"
 		>
 			<CircleCheck class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-			Thanks for your purchase. Your plan updates within a few seconds.
+			Thanks for your purchase. It shows here within a few seconds.
 		</p>
 	{:else if checkout === 'canceled'}
 		<p class="rounded-md border border-line bg-subtle p-3 text-sm text-fg-2" role="status">
@@ -256,6 +258,40 @@
 				style="width: {pct}%"
 			></div>
 		</div>
+		{#if data.packs.length}
+			<div class="mt-5 border-t border-line pt-4">
+				<p class="text-sm tabular-nums">
+					<span class="font-medium">{packH} h left in hour packs</span>
+					<span class="text-muted">used after your plan's hours</span>
+				</p>
+				<ul class="mt-1 space-y-0.5 text-sm text-muted tabular-nums">
+					{#each data.packs as p, i (i)}
+						<li>{hours(p.minutes)} h valid until {day(new Date(p.expiresAt))}</li>
+					{/each}
+				</ul>
+			</div>
+		{/if}
+		{#if data.pack && !data.pack.left}
+			<p class="mt-5 border-t border-line pt-4 text-sm text-fg-2">
+				You added the most extra hours we sell this month. You can add more on {day(resets)}.
+			</p>
+		{:else if data.pack}
+			<div class="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+				<p class="text-sm text-fg-2">
+					Need more? Add {data.pack.hours} hours{packPrice && data.prices.hours
+						? ` for ${money(packPrice, data.prices.hours.currency)}`
+						: ''}. They stay valid for {data.pack.days} days and count after your plan's hours.
+				</p>
+				<button
+					class="btn-primary btn-sm"
+					disabled={!!busy}
+					aria-busy={busy === 'hours'}
+					onclick={() => go('hours', '/api/billing/checkout', { plan: 'hours' })}
+				>
+					{busy === 'hours' ? 'Opening checkout' : `Add ${data.pack.hours} hours`}
+				</button>
+			</div>
+		{/if}
 	</section>
 
 	<section class="card" aria-labelledby="inv-h">

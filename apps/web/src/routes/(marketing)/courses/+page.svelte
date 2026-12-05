@@ -33,7 +33,7 @@
 	<p class="mt-3 max-w-2xl text-lg text-fg-2">
 		{m.courses_intro({ exercises: data.facts.exercises, courses: data.facts.courses.length })}
 	</p>
-	<div class="mt-10 grid gap-5 md:grid-cols-3">
+	<div class="mt-10 grid gap-5 md:grid-cols-2">
 		{#each data.facts.courses as c (c.id)}
 			<a href="/courses/{c.id}" class="group flex flex-col card p-6 hover:border-line-strong">
 				<span class="w-fit rounded-xs bg-subtle px-2 text-xs font-medium text-fg-2 capitalize">

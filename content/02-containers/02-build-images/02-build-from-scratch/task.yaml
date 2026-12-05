@@ -1,0 +1,101 @@
+version: 1
+title: Build a minimal image from scratch
+difficulty: intermediate
+minutes: 15
+xp: 40
+topology: linux
+objectives:
+  - Build an image FROM scratch that holds only a static binary
+  - Set the entrypoint, an environment variable and a non-root user in a Containerfile
+  - Run a container with a health check
+concepts:
+  - container.image.build
+  - container.image.scratch
+  - container.image.user
+  - container.healthcheck
+params:
+  image: { pick: [greeter, tinyapp, helloapp] }
+  version: { int: [2, 9] }
+  name: { pick: [tiny, slim, mini] }
+  port: { int: [8381, 8389] }
+setup:
+  script: |
+    podman rm -f -i -t 0 {{name}} >/dev/null
+    # A container from an earlier attempt may still hold the port.
+    podman ps -a --format json | jq -r '.[] | select(any(.Ports[]?; .host_port == {{port}})) | .Id' | xargs -r podman rm -f -t 0 >/dev/null
+    podman rmi -f -i localhost/{{image}}:{{version}} >/dev/null
+    mkdir -p /root/exercise
+    rm -rf /root/exercise/scratch
+    mkdir /root/exercise/scratch
+    cp /usr/local/bin/kubelab-demo /root/exercise/scratch/
+checks:
+  - id: scratch
+    title: localhost/{{image}}:{{version}} holds only the app
+    command:
+      run: |
+        img=localhost/{{image}}:{{version}}
+        podman image exists $img || { echo "There is no image $img."; exit 1; }
+        mp=$(podman image mount $img) || exit 1
+        trap 'podman image unmount $img >/dev/null' EXIT
+        [ -x "$mp/kubelab-demo" ] || { echo "$img has no /kubelab-demo."; exit 1; }
+        for d in bin sbin usr lib; do
+          [ ! -e "$mp/$d" ] || { echo "$img contains /$d, so it does not start FROM scratch."; exit 1; }
+        done
+    fail: '{{stdout}}'
+  - id: config
+    title: The image sets ENTRYPOINT, VERSION={{version}} and USER 65532
+    command:
+      run: |
+        podman image inspect localhost/{{image}}:{{version}} 2>/dev/null | jq -r '.[0].Config // {} | [
+          if .Entrypoint != ["/kubelab-demo"] then "ENTRYPOINT is \(.Entrypoint | tojson), not [\"/kubelab-demo\"]." else empty end,
+          if ((.User // "") | split(":")[0]) != "65532" then "USER is \(.User // "not set"), not 65532." else empty end,
+          if (.Env // []) | any(.[]; . == "VERSION={{version}}") | not then "The image does not set VERSION={{version}}." else empty end
+        ] | if length == 0 then "ok" else join(" ") end'
+    expect: stdout.trim() == 'ok'
+    fail: '{{stdout}}'
+  - id: healthy
+    title: '{{name}} runs the image and its health check passes'
+    command:
+      run: |
+        want=$(podman image inspect localhost/{{image}}:{{version}} 2>/dev/null | jq -r '.[0].Id')
+        msg=$(podman container inspect {{name}} 2>/dev/null | jq -r --arg want "$want" '.[0] |
+          if . == null then "There is no container named {{name}}."
+          elif .State.Status != "running" then "{{name}} is \(.State.Status), not running."
+          elif .Image != $want then "{{name}} runs \(.ImageName), not localhost/{{image}}:{{version}}."
+          else "ok" end')
+        [ "$msg" = ok ] || { echo "$msg"; exit 1; }
+        out=$(podman healthcheck run {{name}} 2>&1) || { echo "The health check of {{name}} does not pass: ${out:-unhealthy}"; exit 1; }
+    fail: '{{stdout}}'
+  - id: answers
+    title: Version {{version}} answers on localhost:{{port}}
+    http: { url: 'http://127.0.0.1:{{port}}/' }
+    expect: status == 200 && body.startsWith('kubelab-demo ' + string(params.version) + ' on ')
+    fail: 'Port {{port}} answers: {{body}}'
+hints:
+  - '`FROM scratch` starts with an empty image: no shell, no libraries. Each requirement is one Containerfile instruction. The health check is an option of `podman run`.'
+  - '`COPY`, `ENV`, `USER` and `ENTRYPOINT` are the instructions you need. Write `ENTRYPOINT` in JSON form, because there is no shell to run a string. `podman run --health-cmd` takes the command in JSON form for the same reason.'
+  - |
+    `~/exercise/scratch/Containerfile`:
+
+    ```dockerfile
+    FROM scratch
+    COPY kubelab-demo /kubelab-demo
+    ENV VERSION={{version}}
+    USER 65532
+    ENTRYPOINT ["/kubelab-demo"]
+    ```
+
+    Build it with `-t localhost/{{image}}:{{version}}`. Then run it with `-p {{port}}:8080` and `--health-cmd '["/kubelab-demo", "-healthcheck"]'`.
+solution:
+  run: |
+    cd ~/exercise/scratch
+    cat > Containerfile <<'EOF'
+    FROM scratch
+    COPY kubelab-demo /kubelab-demo
+    ENV VERSION={{version}}
+    USER 65532
+    ENTRYPOINT ["/kubelab-demo"]
+    EOF
+    podman build -t localhost/{{image}}:{{version}} .
+    podman run -d --name {{name}} -p {{port}}:8080 --health-cmd '["/kubelab-demo", "-healthcheck"]' localhost/{{image}}:{{version}}
+    podman images localhost/{{image}}

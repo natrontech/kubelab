@@ -47,7 +47,7 @@ func (d *docker) run(ctx context.Context, name string, res [2]string, env []stri
 		"--label", "kubelab/cpus=" + res[0], "--label", "kubelab/memory=" + res[1],
 		"--add-host", "host.docker.internal:host-gateway",
 		"--tmpfs", "/run", "--tmpfs", "/var/run",
-		"-v", "/var/lib/rancher/k3s"}
+		"-v", "/var/lib/rancher/k3s", "-v", "/var/lib/containers"}
 	for _, e := range env {
 		args = append(args, "-e", e)
 	}
