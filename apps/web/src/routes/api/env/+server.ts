@@ -42,7 +42,8 @@ async function status(userId: string, impersonated = false) {
 			name: plan.name,
 			minutesTotal: total,
 			minutesUsed: used,
-			sizes: plan.sizes
+			sizes: plan.sizes,
+			once: !!plan.once
 		}
 	};
 }

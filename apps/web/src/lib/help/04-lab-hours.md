@@ -6,19 +6,19 @@ Every account can read every exercise. Your plan sets how long your lab runs and
 
 Lab hours count while your lab runs, from the moment it is ready until it stops. Booting does not count. Reading a task with a stopped lab does not count either.
 
-Hours reset on the 1st of each month. **Settings → Billing** shows how many you used and the reset date. When you run out, your lab stops and your progress stays.
+Paid hours reset on the 1st of each month. Free hours do not reset. **Settings → Billing** shows how many you used. When you run out, your lab stops and your progress stays.
 
 ## When a lab stops on its own
 
 - **Idle.** With no activity in the terminal and no checks for the idle time of your plan, the lab stops.
 - **Session length.** One start runs for up to the session length of your plan. Start again to continue.
-- **Hours used up.** A session never runs past the hours you have left this month.
+- **Hours used up.** A session never runs past the hours you have left.
 
 Every stop saves your cluster and your home directory. The next start restores them.
 
 ## Plans
 
-- **{{free.name}}:** {{free.hours}} lab hours a month, sessions up to {{free.session}}, idle stop after {{free.idle}}. Beginner courses only. No certificates.
+- **{{free.name}}:** {{free.hours}} lab hours to try, once per account. They do not reset. Sessions up to {{free.session}}, idle stop after {{free.idle}}. Beginner courses only. No certificates.
 - **{{pro.name}}:** {{pro.hours}} lab hours a month, sessions up to {{pro.session}}, idle stop after {{pro.idle}}. Every course and completion certificates. Monthly or yearly.
 - **{{pass.name}}:** the same limits as {{pro.name}} for {{pass.days}} days. You pay once and it does not renew.
 - **{{team.name}}:** per seat, from {{team.seats}} seats. {{team.hours}} lab hours a month, sessions up to {{team.session}}, every course and certificates. Admins manage seats and get one invoice.

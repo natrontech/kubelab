@@ -18,7 +18,7 @@
 		aria-hidden="true"
 	>
 		<ul class="space-y-4 text-base font-medium">
-			{#each ['A VM with Kubernetes and root, booted in about 20 seconds', 'Named checks that point at the broken part', '10 lab hours a month free, no credit card'] as t (t)}
+			{#each ['A VM with Kubernetes and root, booted in about 20 seconds', 'Named checks that point at the broken part', '2 free lab hours to try, no credit card'] as t (t)}
 				<li class="flex items-center gap-3">
 					<Check class="size-5 shrink-0 text-pop-yellow" />
 					{t}

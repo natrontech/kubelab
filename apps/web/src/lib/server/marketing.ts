@@ -17,7 +17,7 @@ export function facts() {
 			minutes: c.minutes
 		})),
 		exercises: courses.reduce((n, c) => n + c.exercises.length, 0),
-		freeHours: plans.free.hoursPerMonth
+		freeHours: plans.free.hours
 	};
 }
 

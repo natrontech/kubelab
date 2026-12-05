@@ -47,7 +47,7 @@
 		[
 			'Labs',
 			[
-				['Lab hours per month', (p) => `${p.hoursPerMonth} h`],
+				['Lab hours', (p) => `${p.hours} h ${p.once ? 'once' : 'a month'}`],
 				['Session length', (p) => `up to ${p.sessionMinutes / 60} h`],
 				['Idle stop after', (p) => `${p.idleMinutes} min`],
 				['Lab sizes', (p) => p.sizes.join(', ')],
@@ -101,8 +101,8 @@
 
 <Seo
 	title="Pricing · KubeLab"
-	description="Start free with {plans.free
-		.hoursPerMonth} lab hours a month. Pro, Exam Pass and Team plans when you need more."
+	description="Try it free with {plans.free
+		.hours} lab hours. Pro, Exam Pass and Team plans when you need more."
 	image={ogImage('pricing')}
 	imageAlt="KubeLab pricing"
 	ld={offers.length

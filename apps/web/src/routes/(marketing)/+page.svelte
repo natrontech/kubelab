@@ -45,7 +45,7 @@
 		],
 		[
 			'What happens when my lab hours run out?',
-			'Your lab stops and your progress stays. Hours reset on the 1st of every month.'
+			'Your lab stops and your progress stays. Paid hours reset on the 1st of every month. The free hours are a one-time trial.'
 		],
 		[
 			'Is my lab saved between sessions?',
@@ -65,7 +65,7 @@
 
 <Seo
 	title="KubeLab: learn Kubernetes on a cluster of your own"
-	description="Hands-on Kubernetes and Linux labs in the browser. Your own VM with root, a terminal and checks that tell you what went wrong. {f.freeHours} free lab hours a month."
+	description="Hands-on Kubernetes and Linux labs in the browser. Your own VM with root, a terminal and checks that tell you what went wrong. {f.freeHours} free lab hours to try."
 	ld={[
 		org(data.origin),
 		{
@@ -110,7 +110,7 @@
 				</a>
 			</div>
 			<p class="mt-4 text-sm text-accent-100">
-				{f.freeHours} lab hours a month free. No credit card.
+				{f.freeHours} free lab hours to try. No credit card.
 			</p>
 		</div>
 		<!-- The player runs past the right edge on purpose: the section crops it. -->
@@ -331,7 +331,7 @@
 				Your cluster is 20 seconds away
 			</h2>
 			<p class="mt-3 text-lg text-accent-100">
-				Free account, {f.freeHours} lab hours a month, no credit card.
+				Free account, {f.freeHours} lab hours to try, no credit card.
 			</p>
 			<div class="mt-8 flex flex-wrap justify-center gap-3">
 				<a

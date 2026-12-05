@@ -5,7 +5,7 @@ import { and, desc, eq, inArray } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { examAttempt, examTask } from '#lib/server/db/schema.ts';
 import { catalog, exerciseById } from '#lib/server/catalog.ts';
-import { activeEnv, exec, LabError, minutesUsed, planFor } from '#lib/server/lab.ts';
+import { activeEnv, exec, LabError, planFor, quota } from '#lib/server/lab.ts';
 import { execChecks } from '#lib/server/progress.ts';
 import { renderExercise } from '#lib/server/content.ts';
 import { track } from '#lib/server/events.ts';
@@ -113,7 +113,8 @@ export async function startExam(userId: string, examId: string) {
 		);
 	}
 	if (!env) {
-		const left = plan.hoursPerMonth * 60 - (await minutesUsed(userId));
+		const q = await quota(userId);
+		const left = q.total - q.used;
 		if (left < def.minutes)
 			throw new LabError(
 				`The exam takes ${def.minutes} min of lab time. You have ${Math.max(0, left)} min left this month.`

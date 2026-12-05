@@ -457,7 +457,7 @@
 								<p class="mt-2 text-sm">
 									{env.minutesLeft > 0
 										? 'Start it to keep working. The clock keeps running.'
-										: 'You used all lab hours for this month. Tasks checked earlier still count.'}
+										: 'You used all your lab hours. Tasks checked earlier still count.'}
 								</p>
 								{#if env.minutesLeft > 0}
 									<button class="mt-6 btn-primary" onclick={() => env.start()} disabled={env.busy}>

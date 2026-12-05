@@ -3,7 +3,7 @@
 	import { refreshAll } from '$app/navigation';
 	import { CircleAlert, CircleCheck, ExternalLink, Receipt } from '@lucide/svelte';
 	import { money } from '#lib/money.ts';
-	import { plans } from '#lib/plans.ts';
+	import { hoursLabel, plans } from '#lib/plans.ts';
 	import { toStripe } from '../stripe.ts';
 
 	let { data } = $props();
@@ -100,7 +100,7 @@
 							data.sub.end
 						)}.{/await}
 				{:else}
-					{data.plan.hours} lab hours every month, free.
+					{data.plan.label}, free. They do not reset.
 				{/if}
 			</p>
 			{#if failed}
@@ -178,7 +178,7 @@
 						{/if}
 					</p>
 					<p class="mt-3 text-sm text-fg-2">
-						{plans.pro.hoursPerMonth} lab hours a month, every course, certificates.
+						{hoursLabel(plans.pro)}, every course, certificates.
 					</p>
 					<button
 						class="mt-5 btn-primary"
@@ -227,11 +227,11 @@
 	<section class="card p-5" aria-labelledby="hours-h">
 		<div class="flex items-baseline justify-between gap-3">
 			<h2 id="hours-h" class="font-semibold">Lab hours</h2>
-			<p class="text-sm text-muted">Resets on {day(resets)}</p>
+			{#if !data.plan.once}<p class="text-sm text-muted">Resets on {day(resets)}</p>{/if}
 		</div>
 		<p class="mt-3 text-sm tabular-nums">
 			<span class="font-medium">{usedH} of {totalH} h used</span>
-			<span class="text-muted">this month</span>
+			{#if !data.plan.once}<span class="text-muted">this month</span>{/if}
 		</p>
 		{#if data.extraHours}
 			<p class="mt-1 text-sm text-muted">

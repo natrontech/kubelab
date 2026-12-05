@@ -63,18 +63,19 @@ export async function planFor(userId: string): Promise<{ plan: Plan; source: str
 	return { plan: plans[id], source };
 }
 
-/** Lab minutes used since the start of the month (UTC). */
-export async function minutesUsed(userId: string) {
+/** Lab minutes used since the start of the month (UTC), or ever with `once`. */
+export async function minutesUsed(userId: string, once = false) {
+	const since = once ? sql`'-infinity'::timestamptz` : sql`date_trunc('month', now())`;
 	const [r] = await db
 		.select({
-			m: sql<number>`coalesce(sum(extract(epoch from (coalesce(${environment.stoppedAt}, now()) - greatest(${environment.readyAt}, date_trunc('month', now())))) / 60), 0)::int`
+			m: sql<number>`coalesce(sum(extract(epoch from (coalesce(${environment.stoppedAt}, now()) - greatest(${environment.readyAt}, ${since}))) / 60), 0)::int`
 		})
 		.from(environment)
 		.where(
 			and(
 				eq(environment.userId, userId),
 				isNotNull(environment.readyAt),
-				sql`coalesce(${environment.stoppedAt}, now()) > date_trunc('month', now())`
+				sql`coalesce(${environment.stoppedAt}, now()) > ${since}`
 			)
 		);
 	return Math.max(0, r?.m ?? 0);
@@ -95,14 +96,11 @@ export async function bonusMinutes(userId: string) {
 	return Math.max(0, Number.parseInt(r?.v ?? '0', 10) || 0);
 }
 
-/** The plan, this month's lab minutes (plan plus admin bonus) and minutes used. */
+/** The plan, its lab minutes (plan plus this month's admin bonus) and minutes used. */
 export async function quota(userId: string) {
-	const [{ plan, source }, used, bonus] = await Promise.all([
-		planFor(userId),
-		minutesUsed(userId),
-		bonusMinutes(userId)
-	]);
-	return { plan, source, used, bonus, total: plan.hoursPerMonth * 60 + bonus };
+	const [{ plan, source }, bonus] = await Promise.all([planFor(userId), bonusMinutes(userId)]);
+	const used = await minutesUsed(userId, plan.once);
+	return { plan, source, used, bonus, total: plan.hours * 60 + bonus };
 }
 
 export async function activeEnv(userId: string) {
@@ -142,7 +140,12 @@ export async function startEnv(userId: string, size: Size = 'small', workshopId?
 	const { plan, used, total } = await quota(userId);
 	if (!plan.sizes.includes(size)) throw new LabError(`The ${size} size needs a paid plan.`);
 	const left = total - used;
-	if (left < 1) throw new LabError(`You used your ${total / 60} lab hours this month.`);
+	if (left < 1)
+		throw new LabError(
+			plan.once
+				? 'You used your free lab hours. Upgrade to keep going.'
+				: `You used your ${total / 60} lab hours this month.`
+		);
 	const minutes = Math.min(plan.sessionMinutes, left);
 	try {
 		const [e] = await db

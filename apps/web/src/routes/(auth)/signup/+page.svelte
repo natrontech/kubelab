@@ -15,7 +15,7 @@
 
 <svelte:head><title>Create your account · KubeLab</title></svelte:head>
 
-<AuthShell title="Create your account" subtitle="10 lab hours a month free. No credit card.">
+<AuthShell title="Create your account" subtitle="2 free lab hours to try. No credit card.">
 	<SocialButtons providers={data.providers} next="/app" />
 	<!-- Plausible ignores clicks inside forms. It counts the submit of a tagged form. -->
 	<form

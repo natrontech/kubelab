@@ -14,7 +14,15 @@ export type EnvStatus = {
 	} | null;
 	lastError: string | null;
 	terminal: { url: string; token: string } | null;
-	plan: { id: string; name: string; minutesTotal: number; minutesUsed: number; sizes: string[] };
+	plan: {
+		id: string;
+		name: string;
+		minutesTotal: number;
+		minutesUsed: number;
+		sizes: string[];
+		/** The hours never reset (Free). */
+		once?: boolean;
+	};
 };
 
 export class Env {

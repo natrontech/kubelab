@@ -12,7 +12,7 @@ export type Doc = { slug: string; title: string; summary: string; html: string }
 const planFacts = new Map<string, string>();
 for (const p of Object.values(plans)) {
 	planFacts.set(`${p.id}.name`, p.name);
-	planFacts.set(`${p.id}.hours`, String(p.hoursPerMonth));
+	planFacts.set(`${p.id}.hours`, String(p.hours));
 	planFacts.set(`${p.id}.session`, duration(p.sessionMinutes));
 	planFacts.set(`${p.id}.idle`, duration(p.idleMinutes));
 	if (p.passDays) planFacts.set(`${p.id}.days`, String(p.passDays));

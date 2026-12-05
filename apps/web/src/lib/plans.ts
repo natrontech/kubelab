@@ -7,7 +7,9 @@ export type Plan = {
 	id: PlanId;
 	name: string;
 	tagline: string;
-	hoursPerMonth: number;
+	/** Lab hours a month, or once per account when `once` is set. */
+	hours: number;
+	once?: boolean;
 	sizes: Size[];
 	sessionMinutes: number;
 	idleMinutes: number;
@@ -27,8 +29,9 @@ export const plans: Record<PlanId, Plan> = {
 	free: {
 		id: 'free',
 		name: 'Free',
-		tagline: 'Learn the basics on a real cluster.',
-		hoursPerMonth: 10,
+		tagline: 'Try the basics on a real cluster.',
+		hours: 2,
+		once: true,
 		sizes: ['small'],
 		sessionMinutes: 60,
 		idleMinutes: 15,
@@ -37,7 +40,7 @@ export const plans: Record<PlanId, Plan> = {
 		exams: false,
 		allCourses: false,
 		features: [
-			'10 lab hours per month',
+			'2 lab hours to try, no card needed',
 			'Linux and Kubernetes basics courses',
 			'Sessions up to 1 hour',
 			'Checks, hints and solutions',
@@ -48,7 +51,7 @@ export const plans: Record<PlanId, Plan> = {
 		id: 'pro',
 		name: 'Pro',
 		tagline: 'For engineers who practice every week.',
-		hoursPerMonth: 60,
+		hours: 60,
 		sizes: ['small', 'medium'],
 		sessionMinutes: 240,
 		idleMinutes: 30,
@@ -70,7 +73,7 @@ export const plans: Record<PlanId, Plan> = {
 		id: 'pass',
 		name: 'Exam Pass',
 		tagline: 'Everything in Pro for 90 days. Pay once.',
-		hoursPerMonth: 60,
+		hours: 60,
 		sizes: ['small', 'medium'],
 		sessionMinutes: 240,
 		idleMinutes: 30,
@@ -92,7 +95,7 @@ export const plans: Record<PlanId, Plan> = {
 		id: 'team',
 		name: 'Team',
 		tagline: 'Upskill your engineers and see their progress.',
-		hoursPerMonth: 60,
+		hours: 60,
 		sizes: ['small', 'medium', 'large'],
 		sessionMinutes: 480,
 		idleMinutes: 30,
@@ -113,7 +116,7 @@ export const plans: Record<PlanId, Plan> = {
 		id: 'workshop',
 		name: 'Workshop',
 		tagline: 'Granted while you attend a workshop.',
-		hoursPerMonth: 20,
+		hours: 20,
 		sizes: ['small', 'medium'],
 		sessionMinutes: 480,
 		idleMinutes: 60,
@@ -124,6 +127,9 @@ export const plans: Record<PlanId, Plan> = {
 		features: []
 	}
 };
+
+/** "2 lab hours" or "60 lab hours a month". */
+export const hoursLabel = (p: Plan) => `${p.hours} lab hours${p.once ? '' : ' a month'}`;
 
 const rank: PlanId[] = ['free', 'workshop', 'pass', 'pro', 'team'];
 export const better = (a: PlanId, b: PlanId) => (rank.indexOf(a) >= rank.indexOf(b) ? a : b);

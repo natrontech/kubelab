@@ -689,14 +689,18 @@
 									<p class="mt-2 font-mono text-xs">{env.status.lastError}</p>
 								{:else if env.minutesLeft <= 0}
 									<p class="text-lg font-semibold text-term-fg">
-										You used all lab hours for this month
+										You used all your lab hours
 									</p>
 									<p class="mt-2 text-sm">
-										Your progress stays. Hours reset on the 1st, or get more with Pro.
+										{env.status?.plan.once
+											? 'Your progress stays. Upgrade to keep going.'
+											: 'Your progress stays. Hours reset on the 1st.'}
 									</p>
 								{:else}
 									<p class="text-lg font-semibold text-term-fg">Lab stopped</p>
-									<p class="mt-2 text-sm">Your work is saved. {hoursLeft} this month.</p>
+									<p class="mt-2 text-sm">
+										Your work is saved. {hoursLeft}{env.status?.plan.once ? '' : ' this month'}.
+									</p>
 								{/if}
 								{#if env.minutesLeft > 0}
 									{#if sizes.length > 1}
