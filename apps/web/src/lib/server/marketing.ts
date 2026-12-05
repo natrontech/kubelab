@@ -13,6 +13,8 @@ export function facts() {
 			summary: c.summary,
 			level: c.level,
 			track: c.track ?? null,
+			icon: c.icon,
+			color: c.color,
 			exercises: c.exercises.length,
 			minutes: c.minutes
 		})),

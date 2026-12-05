@@ -13,6 +13,7 @@ import {
 	type Params,
 	type Task
 } from './task.ts';
+import { COLORS, ICONS, courseLook, type CourseColor, type CourseIcon } from '../course-look.ts';
 
 export type Exercise = {
 	id: string;
@@ -43,6 +44,11 @@ export type Course = {
 	level: string;
 	certificate: boolean;
 	track?: string;
+	/** The course's own look, from course.yaml: see course-look.ts. */
+	icon: CourseIcon;
+	color: CourseColor;
+	/** Set when course.yaml names an unknown icon or color. */
+	lookError?: string;
 	/** The pack's id, and who may open its courses: `public` or `org:<organization id>`. */
 	pack: string;
 	visibility: string;
@@ -120,6 +126,13 @@ export function loadContent(root: string): Course[] {
 				level: meta.level ?? 'beginner',
 				certificate: meta.certificate ?? false,
 				track: meta.track,
+				...courseLook(meta.icon, meta.color),
+				// Optional: a pack without a look gets the neutral one. A typo is an error.
+				lookError:
+					(meta.icon !== undefined && !ICONS.includes(meta.icon)) ||
+					(meta.color !== undefined && !COLORS.includes(meta.color))
+						? `course.yaml: icon is one of ${ICONS.join(', ')}; color is one of ${COLORS.join(', ')}`
+						: undefined,
 				pack: String(pack.id ?? root),
 				visibility: String(pack.visibility ?? 'none'),
 				modules,
@@ -210,6 +223,7 @@ export function lint(courses: Course[]): string[] {
 	for (const c of courses) {
 		if (!c.title) errs.push(`${c.id}: course.yaml has no title`);
 		if (courseIds.has(c.id)) errs.push(`${c.id}: duplicate course id`);
+		if (c.lookError) errs.push(`${c.id}: ${c.lookError}`);
 		courseIds.add(c.id);
 		if (!/^(public|org:[A-Za-z0-9_-]+)$/.test(c.visibility))
 			errs.push(`${c.id}: pack.yaml needs visibility public or org:<organization id>`);

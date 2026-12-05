@@ -47,7 +47,7 @@ export const load = async ({ params, locals }) => {
 		.limit(1);
 	return {
 		exercise: publicExercise(ex, locals.user!.id),
-		course: { id: course.id, title: course.title },
+		course: { id: course.id, title: course.title, icon: course.icon, color: course.color },
 		module: mod?.title ?? '',
 		outline: (mod?.exercises ?? []).map((e) => {
 			const p = rows.find((r) => r.exerciseId === e.id);

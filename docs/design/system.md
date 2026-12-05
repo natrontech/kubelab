@@ -161,6 +161,27 @@ Each one submits through a hidden input with `name`, so form actions need no cha
 
 **Badges.** `badge` is a 20 px mono label with a border. Use it for level, track and earned badges. Do not use pills for these.
 
+**Course look.** Each course has its own icon and hue, set in `course.yaml` with `icon` and `color`. The lists live in `src/lib/course-look.ts`; `make content-lint` rejects anything else, and a course without them gets `layers` on `slate`.
+
+| Course              | Icon        | Color    |
+| ------------------- | ----------- | -------- |
+| Linux basics        | `terminal`  | `ink`    |
+| Containers          | `container` | `teal`   |
+| Kubernetes basics   | `helm`      | `indigo` |
+| Kubernetes advanced | `cluster`   | `violet` |
+
+Spare for new courses: `gateway`, `layers` and `slate`. The icons are drawn for KubeLab on a 24 px grid; the helm has seven spokes as a nod to Kubernetes, not its logo. Do not add third-party logos without checking their trademark rules (CNCF artwork has its own).
+
+The hue appears in three places only, so blue keeps meaning progress and green keeps meaning success:
+
+- `CourseMark`: a solid tile with the glyph, 24, 40 or 56 px. Course cards, the course header, the player breadcrumb, the certificate.
+- A watermark: the glyph at 7 % opacity, cut off by the card edge. Course cards and the certificate.
+- `--hue-soft` as the course header background, and `--hue` as the certificate's top bar.
+
+Screens: `shots/course-look-*.png`.
+
+`hue(color)` in `course-look.ts` sets `--hue`, `--hue-soft` and `--hue-glyph` on an element; children use `bg-(--hue)` and friends. The fill carries its glyph at 3:1 or more. Course text stays in `fg` and `muted`.
+
 **Eyebrow.** `eyebrow` is an 11 px mono uppercase label in `muted`. It labels a section or a stat. It replaces the mix of tracked caps and bold 14 px labels.
 
 **Nav.** Top bar 56 px, surface with a bottom border and backdrop blur. Active item: `subtle` background, `fg` text, `aria-current="page"`. Streak and level sit right, as mono numbers.
