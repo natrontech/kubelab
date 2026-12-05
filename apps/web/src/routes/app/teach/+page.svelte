@@ -159,8 +159,8 @@
 					aria-describedby="seats-help {invalid('seats') ? 'create-error' : ''}"
 				/>
 				<p id="seats-help" class="mt-1.5 text-sm text-muted">
-					Up to {data.maxSeats}{data.maxSeats < 30 ? ', the seats of your team' : ''}. Each seat gets a small lab,
-					warmed up 10 minutes before the start.
+					Up to {data.maxSeats}{data.maxSeats < 30 ? ', the seats of your team' : ''}. Each seat
+					gets a small lab, warmed up 10 minutes before the start.
 				</p>
 			</div>
 			<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
