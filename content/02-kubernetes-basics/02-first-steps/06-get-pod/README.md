@@ -1,4 +1,4 @@
-Use a label selector to find the pods you care about among many others. Many pods run in the namespace `{{ns}}`, and only some of them are important.
+Use a [label selector](https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/) to find the pods you care about among many others. Many pods run in the namespace `{{ns}}`, and only some of them are important.
 
 ## Requirements
 

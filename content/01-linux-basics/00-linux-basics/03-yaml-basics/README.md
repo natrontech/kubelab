@@ -1,4 +1,4 @@
-Edit a YAML file and keep its structure valid. Kubernetes manifests are YAML, so you will do this a lot. The file is `~/exercise/yaml-basics/sample.yaml`.
+Edit a YAML file and keep its structure valid. Kubernetes manifests are YAML, so you will do this a lot. The file is `~/exercise/yaml-basics/sample.yaml`. Read more in the [yq documentation](https://mikefarah.gitbook.io/yq/).
 
 ## Requirements
 

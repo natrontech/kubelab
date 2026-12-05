@@ -1,4 +1,4 @@
-Add an init container to the Deployment `{{app}}` so that its Pods start only once the database answers. The namespace `{{ns}}` already runs a PostgreSQL Pod behind the Service `postgres`, and the Deployment `{{app}}` with an nginx container.
+Add an [init container](https://kubernetes.io/docs/concepts/workloads/pods/init-containers/) to the Deployment `{{app}}` so that its Pods start only once the database answers. The namespace `{{ns}}` already runs a PostgreSQL Pod behind the Service `postgres`, and the Deployment `{{app}}` with an nginx container.
 
 - Deployment: `{{app}}` in the namespace `{{ns}}`
 - Keep the existing nginx container as it is.

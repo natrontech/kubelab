@@ -1,4 +1,4 @@
-Rename the container of a running pod. Most of a pod's spec cannot change after creation, so you have to replace the pod with a new one.
+Rename the container of a running pod. Most of a pod's spec cannot change after creation, so you have to replace the pod with a new one. Read more in [kubectl replace](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_replace/).
 
 ## Requirements
 

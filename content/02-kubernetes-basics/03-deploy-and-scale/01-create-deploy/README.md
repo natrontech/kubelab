@@ -1,4 +1,4 @@
-Create a Deployment that runs {{replicas}} copies of Redis.
+Create a [Deployment](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/) that runs {{replicas}} copies of Redis.
 
 - Name: `{{app}}`
 - Namespace: `{{ns}}` (it already exists)

@@ -1,4 +1,4 @@
-Run a Pod as a specific non-root user with a security context. The image `nginxinc/nginx-unprivileged` already contains such a user. Find out its UID and set it explicitly.
+Run a Pod as a specific non-root user with a [security context](https://kubernetes.io/docs/tasks/configure-pod-container/security-context/). The image `nginxinc/nginx-unprivileged` already contains such a user. Find out its UID and set it explicitly.
 
 - Pod name: `{{pod}}`
 - Namespace: `{{ns}}`

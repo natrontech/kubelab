@@ -1,4 +1,4 @@
-Create a Deployment whose Pods receive traffic only once nginx accepts TCP connections. A readiness probe tells Kubernetes when a container is ready.
+Create a Deployment whose Pods receive traffic only once nginx accepts TCP connections. A [readiness probe](https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/) tells Kubernetes when a container is ready.
 
 - Name: `{{app}}`
 - Namespace: `{{ns}}`

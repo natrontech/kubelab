@@ -1,4 +1,4 @@
-Create a ConfigMap that holds two settings for a web server. ConfigMaps store non-secret configuration as key-value pairs.
+Create a ConfigMap that holds two settings for a web server. [ConfigMaps](https://kubernetes.io/docs/concepts/configuration/configmap/) store non-secret configuration as key-value pairs.
 
 - Name: `{{cm}}`
 - Namespace: `{{ns}}`
