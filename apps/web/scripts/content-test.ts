@@ -1,12 +1,14 @@
 // Runs every exercise in a real environment through the gateway:
 // setup works, checks fail, solution works, checks pass, setup runs again.
+// Format v3 tasks run that ladder for two seeds, so two parameter sets.
 // Needs the local stack, gateway and orchestrator (`make dev` or `make up` plus
 // `make gateway` and `make orchestrator`).
 //
 // Usage: node scripts/content-test.ts [filter]   filter matches exercise id prefixes
 import { randomBytes } from 'node:crypto';
 import postgres from 'postgres';
-import { loadContent, type Exercise } from '../src/lib/server/content.ts';
+import { loadContent, renderExercise, type Exercise } from '../src/lib/server/content.ts';
+import { checkScript, checkSpec, parseCheckOutput } from '../src/lib/server/task.ts';
 
 const env = (k: string, d?: string) => process.env[k] ?? d ?? '';
 const sql = postgres(env('DATABASE_URL', 'postgres://kubelab:kubelab@127.0.0.1:55433/kubelab'), {
@@ -36,13 +38,48 @@ async function run(envId: string, script: string, timeout = 60): Promise<Res> {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function checks(envId: string, e: Exercise) {
+async function checks(envId: string, e: Exercise, seed = '', wait = false) {
+	if (e.task) {
+		const spec = checkSpec(e.task, renderExercise(e, seed).params, wait);
+		const r = await run(envId, checkScript(spec), wait ? 240 : 60);
+		return parseCheckOutput(e.task, r.stdout, r.stderr || r.stdout).map((c) => ({
+			title: c.id,
+			exit_code: c.passed ? 0 : 1,
+			stdout: c.message ?? '',
+			stderr: ''
+		}));
+	}
 	const out = [];
 	for (const c of e.checks) out.push({ title: c.title, ...(await run(envId, c.script, 30)) });
 	return out;
 }
 
+async function testTask(envId: string, e: Exercise): Promise<string | null> {
+	let setup = '';
+	for (const seed of ['content-test-a', 'content-test-b']) {
+		const r = renderExercise(e, seed);
+		const at = `seed ${seed} ${JSON.stringify(r.params)}`;
+		setup = r.setup;
+		const s = await run(envId, setup, 180);
+		if (s.exit_code !== 0)
+			return `${at}: setup exited ${s.exit_code}: ${(s.stderr || s.stdout).slice(-300)}`;
+		if ((await checks(envId, e, seed)).every((c) => c.exit_code === 0))
+			return `${at}: all checks pass right after setup: the task is already solved`;
+		const sol = await run(envId, r.solutionScript, 240);
+		if (sol.exit_code !== 0)
+			return `${at}: solution exited ${sol.exit_code}: ${(sol.stderr || sol.stdout).slice(-300)}`;
+		// wait: `lab check` polls until every check passes or `within` runs out.
+		const failed = (await checks(envId, e, seed, true)).filter((c) => c.exit_code !== 0);
+		if (failed.length)
+			return `${at}: checks fail after solution: ${failed.map((c) => `${c.title}: ${c.stdout.slice(-200)}`).join('; ')}`;
+	}
+	const again = await run(envId, setup, 180);
+	if (again.exit_code !== 0) return `setup is not idempotent: exited ${again.exit_code}`;
+	return null;
+}
+
 async function testOne(envId: string, e: Exercise): Promise<string | null> {
+	if (e.task) return testTask(envId, e);
 	const setup = e.setup ? await run(envId, e.setup, 180) : null;
 	if (setup && setup.exit_code !== 0)
 		return `setup exited ${setup.exit_code}: ${(setup.stderr || setup.stdout).slice(-300)}`;

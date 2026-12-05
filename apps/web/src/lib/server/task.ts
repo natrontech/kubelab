@@ -1,0 +1,205 @@
+// Task format v3 (ADR 0005): a verifiable core (params, setup, checks, solution)
+// with a text layer on top. Pure, no SvelteKit imports: content scripts use it too.
+import { createHash } from 'node:crypto';
+import { z } from 'zod';
+
+// A parameter value goes into shell scripts and manifests: keep it to a safe alphabet.
+const value = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/, 'letters, digits, . _ - only');
+const param = z.union([
+	z.object({ pick: z.array(value).min(1) }).strict(),
+	z.object({ int: z.tuple([z.number().int(), z.number().int()]) }).strict()
+]);
+
+const duration = z.string().regex(/^\d+(ms|s|m)$/, 'a duration like 30s');
+const check = z
+	.object({
+		id: z.string().regex(/^[a-z0-9-]+$/),
+		title: z.string().min(1),
+		k8s: z
+			.object({
+				kind: z.string().min(1),
+				name: z.string().optional(),
+				namespace: z.string().optional(),
+				selector: z.string().optional()
+			})
+			.strict()
+			.optional(),
+		file: z
+			.object({ path: z.string().min(1) })
+			.strict()
+			.optional(),
+		http: z
+			.object({
+				url: z.string().optional(),
+				service: z.string().optional(),
+				namespace: z.string().optional(),
+				port: z.number().int().optional(),
+				path: z.string().optional()
+			})
+			.strict()
+			.optional(),
+		command: z
+			.object({ run: z.string().min(1) })
+			.strict()
+			.optional(),
+		script: z.string().optional(),
+		expect: z.string().optional(),
+		fail: z.string().optional(),
+		within: duration.optional()
+	})
+	.strict()
+	.refine(
+		(c) => [c.k8s, c.file, c.http, c.command, c.script].filter(Boolean).length === 1,
+		'a check has exactly one of k8s, file, http, command, script'
+	);
+
+export const taskSchema = z
+	.object({
+		version: z.number().int().min(1),
+		title: z.string().min(1),
+		difficulty: z.enum(['beginner', 'intermediate', 'advanced']),
+		minutes: z.number().int().min(1),
+		xp: z.number().int().min(1),
+		topology: z.enum(['k3s', 'linux']).default('k3s'),
+		objectives: z.array(z.string().min(1)).min(1),
+		concepts: z.array(z.string().regex(/^[a-z0-9-]+(\.[a-z0-9-]+)*$/)).min(1),
+		params: z.record(z.string().regex(/^[a-z][a-zA-Z0-9]*$/), param).default({}),
+		// Owned namespaces: setup deletes and recreates them, so leftovers never matter.
+		namespaces: z.array(z.string()).default([]),
+		setup: z
+			.object({
+				fixtures: z
+					.array(
+						z.object({
+							name: z.string(),
+							with: z.record(z.string(), z.unknown()).default({})
+						})
+					)
+					.default([]),
+				manifests: z.string().optional(),
+				script: z.string().optional()
+			})
+			.strict()
+			.default({ fixtures: [] }),
+		checks: z.array(check).min(1),
+		hints: z.array(z.string().min(1)).default([]),
+		solution: z.object({ run: z.string().min(1) }).strict()
+	})
+	.strict();
+
+export type Task = z.infer<typeof taskSchema>;
+export type TaskCheck = Task['checks'][number];
+export type Params = Record<string, string | number>;
+
+/** Same seed, id and version give the same values, every time. */
+export function renderParams(task: Task, id: string, seed: string): Params {
+	let h = createHash('sha256').update(`${seed}\0${id}\0${task.version}`).digest().readUInt32LE(0);
+	const next = () => {
+		// mulberry32
+		h = (h + 0x6d2b79f5) | 0;
+		let t = Math.imul(h ^ (h >>> 15), 1 | h);
+		t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+		return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+	};
+	const out: Params = {};
+	for (const [k, p] of Object.entries(task.params))
+		out[k] =
+			'pick' in p
+				? p.pick[Math.floor(next() * p.pick.length)]
+				: p.int[0] + Math.floor(next() * (p.int[1] - p.int[0] + 1));
+	return out;
+}
+
+/** {{name}} from params; other placeholders (object paths for `lab check`) stay. */
+export const fill = (s: string, params: Params) =>
+	s.replace(/\{\{\s*([a-zA-Z][a-zA-Z0-9]*)\s*\}\}/g, (m, k) =>
+		k in params ? String(params[k]) : m
+	);
+
+/** A DNS-label-safe value for the namespace label. */
+const label = (id: string) =>
+	id
+		.replace(/[^A-Za-z0-9.-]+/g, '.')
+		.slice(-63)
+		.replace(/^[^A-Za-z0-9]+/, '');
+
+const heredoc = (cmd: string, body: string, tag: string) =>
+	`${cmd} <<'${tag}'\n${body.replace(/\n?$/, '\n')}${tag}\n`;
+
+/** One bash script: reset owned namespaces, apply fixtures and manifests, run the setup script. */
+export function setupScript(
+	task: Task,
+	id: string,
+	params: Params,
+	fixture: (name: string) => string
+) {
+	let s = 'set -euo pipefail\n';
+	const nss = task.namespaces.map((n) => fill(n, params));
+	if (nss.length) {
+		const list = nss.join(' ');
+		// Force-deleting pods keeps a reset fast; finalizers get the full timeout.
+		s += `for ns in ${list}; do kubectl delete namespace "$ns" --ignore-not-found --wait=false >/dev/null; kubectl delete pods --all -n "$ns" --force --grace-period=0 >/dev/null 2>&1 || true; done\n`;
+		s += `for ns in ${list}; do kubectl wait --for=delete "namespace/$ns" --timeout=120s >/dev/null 2>&1 || true; kubectl create namespace "$ns" >/dev/null; kubectl label namespace "$ns" kubelab.ch/task=${label(id)} >/dev/null; done\n`;
+	}
+	const docs = [
+		...task.setup.fixtures.map((f) => {
+			const w: Params = { ...params };
+			for (const [k, v] of Object.entries(f.with)) w[k] = fill(String(v), params);
+			return fill(fixture(f.name), w);
+		}),
+		...(task.setup.manifests ? [fill(task.setup.manifests, params)] : [])
+	];
+	if (docs.length)
+		s += heredoc('kubectl apply -f - >/dev/null', docs.join('\n---\n'), 'KUBELAB_MANIFESTS');
+	if (task.setup.script) s += fill(task.setup.script, params).replace(/\n?$/, '\n');
+	return s;
+}
+
+/** The JSON spec `lab check` reads. CEL gets params as variables, never by substitution. */
+export function checkSpec(task: Task, params: Params, wait = false) {
+	const r = (s?: string) => (s === undefined ? undefined : fill(s, params));
+	const obj = <T extends object>(o?: T) =>
+		o &&
+		(Object.fromEntries(
+			Object.entries(o).map(([k, v]) => [k, typeof v === 'string' ? r(v) : v])
+		) as T);
+	return {
+		params,
+		wait,
+		checks: task.checks.map((c) => ({
+			id: c.id,
+			k8s: obj(c.k8s),
+			file: obj(c.file),
+			http: obj(c.http),
+			command: obj(c.command),
+			script: r(c.script),
+			expect: c.expect,
+			fail: r(c.fail),
+			within: c.within
+		}))
+	};
+}
+
+/** The bash that runs `lab check` with the spec on stdin. */
+export const checkScript = (spec: ReturnType<typeof checkSpec>) =>
+	heredoc('lab check', JSON.stringify(spec), 'KUBELAB_SPEC');
+
+export type CheckOutput = { id: string; passed: boolean; message?: string };
+
+/** Parses `lab check` output; anything else is one failed result per check. */
+export function parseCheckOutput(task: Task, stdout: string, why: string): CheckOutput[] {
+	try {
+		// Output of the learner's VM: hostile. Keep ids, booleans and short text only.
+		const res = JSON.parse(stdout.trim().split('\n').pop() ?? '') as CheckOutput[];
+		if (Array.isArray(res) && res.length === task.checks.length)
+			return task.checks.map((c, i) => ({
+				id: c.id,
+				passed: res[i]?.passed === true,
+				message:
+					typeof res[i]?.message === 'string' ? res[i].message!.slice(0, 500) : undefined
+			}));
+	} catch {
+		// fall through
+	}
+	return task.checks.map((c) => ({ id: c.id, passed: false, message: why.slice(-300) }));
+}

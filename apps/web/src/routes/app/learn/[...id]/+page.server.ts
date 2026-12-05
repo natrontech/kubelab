@@ -4,6 +4,7 @@ import { db } from '#lib/server/db/index.ts';
 import { exerciseProgress } from '#lib/server/db/schema.ts';
 import { courseById, exerciseById, md, neighbours, publicExercise } from '#lib/server/catalog.ts';
 import { playerWorkshop } from '#lib/server/workshop.ts';
+import { renderExercise } from '#lib/server/content.ts';
 import { runningAttempt } from '#lib/server/exam.ts';
 
 export const load = async ({ params, locals }) => {
@@ -22,6 +23,7 @@ export const load = async ({ params, locals }) => {
 			)
 		);
 	const course = courseById(ex.courseId)!;
+	const rendered = renderExercise(ex, locals.user!.id);
 	const [anyDone] = await db
 		.select({ id: exerciseProgress.exerciseId })
 		.from(exerciseProgress)
@@ -33,7 +35,7 @@ export const load = async ({ params, locals }) => {
 		)
 		.limit(1);
 	return {
-		exercise: publicExercise(ex),
+		exercise: publicExercise(ex, locals.user!.id),
 		course: { id: course.id, title: course.title },
 		module: course.modules.find((m) => m.id === ex.moduleId)?.title ?? '',
 		nav: neighbours(ex),
@@ -47,8 +49,8 @@ export const load = async ({ params, locals }) => {
 				}
 			: null,
 		// Hints and the solution the learner already opened stay visible.
-		hints: ex.hints.slice(0, progress?.hintsUsed ?? 0).map(md),
-		solution: progress?.solutionViewed ? md(ex.solution) : '',
+		hints: rendered.hints.slice(0, progress?.hintsUsed ?? 0).map(md),
+		solution: progress?.solutionViewed ? md(rendered.solution) : '',
 		firstLab: !anyDone,
 		verified: locals.user!.emailVerified,
 		// Broadcast banner and "Ask for help" for workshop participants.

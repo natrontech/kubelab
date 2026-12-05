@@ -1,6 +1,7 @@
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { loadContent, type Exercise } from '#lib/server/content.ts';
+import { loadContent, renderExercise, type Exercise } from '#lib/server/content.ts';
+import { checkSpec } from '#lib/server/task.ts';
 import {
 	clock,
 	crossedMark,
@@ -125,8 +126,23 @@ const CLUSTER =
 	/\b(persistentvolume|pv|crds?|customresourcedefinitions?|clusterroles?|clusterrolebindings?|storageclass(?:es)?|ingressclass(?:es)?|priorityclass(?:es)?)\b/gi;
 
 function footprint(e: Exercise) {
-	const text = [e.setup, e.solutionScript, ...e.checks.map((c) => c.script)].join('\n');
 	const keys = new Set<string>();
+	// Format v3 renders per attempt: read several renderings, and every value a
+	// namespace parameter can take.
+	const text = e.task
+		? 'abcdefgh'
+				.split('')
+				.map((seed) => {
+					const r = renderExercise(e, seed);
+					return [r.setup, r.solutionScript, JSON.stringify(checkSpec(e.task!, r.params))].join('\n');
+				})
+				.join('\n')
+		: [e.setup, e.solutionScript, ...e.checks.map((c) => c.script)].join('\n');
+	for (const n of e.task?.namespaces ?? []) {
+		const p = e.task!.params[/^\{\{\s*(\w+)\s*\}\}$/.exec(n)?.[1] ?? ''];
+		if (p && 'pick' in p) for (const v of p.pick) keys.add(`namespace ${v}`);
+		else if (!n.includes('{{')) keys.add(`namespace ${n}`);
+	}
 	for (const re of NAMESPACE) for (const m of text.matchAll(re)) keys.add(`namespace ${m[1]}`);
 	for (const m of text.matchAll(/~\/exercise\/([\w.-]+)/g)) keys.add(`file ~/exercise/${m[1]}`);
 	for (const m of text.matchAll(CLUSTER)) keys.add(`cluster-wide ${m[1].toLowerCase()}`);

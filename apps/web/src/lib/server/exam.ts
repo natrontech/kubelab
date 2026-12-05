@@ -7,6 +7,7 @@ import { examAttempt, examTask } from '#lib/server/db/schema.ts';
 import { catalog, exerciseById } from '#lib/server/catalog.ts';
 import { activeEnv, exec, LabError, minutesUsed, planFor } from '#lib/server/lab.ts';
 import { execChecks } from '#lib/server/progress.ts';
+import { renderExercise } from '#lib/server/content.ts';
 import { track } from '#lib/server/events.ts';
 import { draw, examById, examPool, newSeed, phase, score, type Phase } from '#lib/exams.ts';
 
@@ -182,8 +183,10 @@ export async function prepareTask(userId: string, attemptId: string, position: n
 	const ex = exerciseById(t.exerciseId);
 	if (!ex) throw new LabError('This task is no longer available.');
 	const env = await readyEnv(userId);
-	if (ex.setup) {
-		const r = await exec(env.id, ex.setup, 180, 'setup');
+	// The attempt is the seed: a fresh exam gets fresh names and values.
+	const { setup } = renderExercise(ex, t.attemptId);
+	if (setup) {
+		const r = await exec(env.id, setup, 180, 'setup');
 		if (r.exit_code !== 0) throw new LabError('This task could not be prepared. Try again.');
 	}
 	await db.update(examTask).set({ preparedAt: new Date() }).where(where(t));
@@ -195,7 +198,7 @@ export async function checkTask(userId: string, attemptId: string, position: num
 	const ex = exerciseById(t.exerciseId);
 	if (!t.preparedAt || !ex) return; // never set up: the task scores 0
 	const env = await readyEnv(userId);
-	const results = await execChecks(env.id, ex);
+	const results = await execChecks(env.id, ex, t.attemptId);
 	await db
 		.update(examTask)
 		.set({

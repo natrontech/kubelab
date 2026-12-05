@@ -3,7 +3,7 @@
 import { resolve } from 'node:path';
 import { marked } from 'marked';
 import { CONTENT_DIR } from '$app/env/private';
-import { loadContent, type Course, type Exercise } from '#lib/server/content.ts';
+import { loadContent, renderExercise, type Course, type Exercise } from '#lib/server/content.ts';
 
 let cache: Course[] | null = null;
 
@@ -20,8 +20,9 @@ export const exerciseById = (id: string) =>
 
 export const md = (s: string) => marked.parse(s, { async: false, gfm: true }) as string;
 
-/** What the browser may see of an exercise: no check scripts, no solution. */
-export function publicExercise(e: Exercise) {
+/** What the browser may see of an exercise, rendered for one learner: no checks' internals, no solution. */
+export function publicExercise(e: Exercise, seed: string) {
+	const r = renderExercise(e, seed);
 	return {
 		id: e.id,
 		courseId: e.courseId,
@@ -30,8 +31,8 @@ export function publicExercise(e: Exercise) {
 		difficulty: e.difficulty,
 		minutes: e.minutes,
 		xp: e.xp,
-		html: md(e.readme),
-		checks: e.checks.map((c) => ({ id: c.id, title: c.title })),
+		html: md(r.readme),
+		checks: r.checks,
 		hintCount: e.hints.length
 	};
 }

@@ -1,8 +1,10 @@
-// Content format v2 loader (see .claude/skills/exercise-authoring).
+// Content loader. An exercise with a task.yaml is format v3 (ADR 0005, task.ts);
+// the rest is format v2 (shell scripts) until it is migrated.
 // Pure Node, no SvelteKit imports: the content scripts use it too.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'yaml';
+import { fill, renderParams, setupScript, taskSchema, type Params, type Task } from './task.ts';
 
 export type Check = { id: string; title: string; script: string };
 export type Exercise = {
@@ -21,6 +23,11 @@ export type Exercise = {
 	solution: string;
 	solutionScript: string;
 	dir: string;
+	task?: Task;
+	taskError?: string;
+	objectives: string[];
+	concepts: string[];
+	fixtures: Map<string, string>;
 };
 export type Module = { id: string; title: string; intro: string; exercises: Exercise[] };
 export type Course = {
@@ -44,6 +51,14 @@ const dirs = (p: string) =>
 const read = (p: string) => (existsSync(p) ? readFileSync(p, 'utf8') : '');
 
 export function loadContent(root: string): Course[] {
+	const fdir = join(root, 'fixtures');
+	const fixtures = new Map(
+		existsSync(fdir)
+			? readdirSync(fdir)
+					.filter((f) => f.endsWith('.yaml'))
+					.map((f) => [f.replace(/\.yaml$/, ''), read(join(fdir, f))] as const)
+			: []
+	);
 	return dirs(root)
 		.filter((c) => existsSync(join(root, c, 'course.yaml')))
 		.map((c) => {
@@ -59,7 +74,7 @@ export function loadContent(root: string): Course[] {
 					title: mmeta.title ?? strip(m),
 					intro: read(join(mdir, 'README.md')),
 					exercises: dirs(mdir).map((e) =>
-						loadExercise(join(mdir, e), courseId, moduleId, strip(e))
+						loadExercise(join(mdir, e), courseId, moduleId, strip(e), fixtures)
 					)
 				};
 			});
@@ -79,7 +94,42 @@ export function loadContent(root: string): Course[] {
 		});
 }
 
-function loadExercise(dir: string, courseId: string, moduleId: string, slug: string): Exercise {
+function loadExercise(
+	dir: string,
+	courseId: string,
+	moduleId: string,
+	slug: string,
+	fixtures: Map<string, string>
+): Exercise {
+	const id = `${moduleId}/${slug}`;
+	if (existsSync(join(dir, 'task.yaml'))) {
+		const r = taskSchema.safeParse(parse(read(join(dir, 'task.yaml'))));
+		const t = r.success ? r.data : undefined;
+		return {
+			id,
+			courseId,
+			moduleId,
+			title: t?.title ?? slug,
+			difficulty: t?.difficulty ?? 'beginner',
+			minutes: t?.minutes ?? 5,
+			xp: t?.xp ?? 10,
+			topology: t?.topology ?? 'k3s',
+			readme: read(join(dir, 'README.md')),
+			setup: '',
+			checks: (t?.checks ?? []).map((c) => ({ id: c.id, title: c.title, script: '' })),
+			hints: t?.hints ?? [],
+			solution: read(join(dir, 'solution.md')),
+			solutionScript: t?.solution.run ?? '',
+			dir,
+			task: t,
+			taskError: r.success
+				? undefined
+				: r.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '),
+			objectives: t?.objectives ?? [],
+			concepts: t?.concepts ?? [],
+			fixtures
+		};
+	}
 	const meta = parse(read(join(dir, 'exercise.yaml')));
 	const cdir = join(dir, 'checks');
 	const checks = existsSync(cdir)
@@ -93,7 +143,7 @@ function loadExercise(dir: string, courseId: string, moduleId: string, slug: str
 				})
 		: [];
 	return {
-		id: `${moduleId}/${slug}`,
+		id,
 		courseId,
 		moduleId,
 		title: meta.title,
@@ -110,7 +160,45 @@ function loadExercise(dir: string, courseId: string, moduleId: string, slug: str
 			.filter(Boolean),
 		solution: read(join(dir, 'solution.md')),
 		solutionScript: read(join(dir, 'solution.sh')),
-		dir
+		dir,
+		objectives: [],
+		concepts: [],
+		fixtures
+	};
+}
+
+export type Rendered = {
+	params: Params;
+	readme: string;
+	hints: string[];
+	solution: string;
+	checks: { id: string; title: string }[];
+	setup: string;
+	solutionScript: string;
+};
+
+/** The exercise as one learner sees it. The seed is the user id, or the exam attempt. */
+export function renderExercise(ex: Exercise, seed: string): Rendered {
+	if (!ex.task)
+		return {
+			params: {},
+			readme: ex.readme,
+			hints: ex.hints,
+			solution: ex.solution,
+			checks: ex.checks.map(({ id, title }) => ({ id, title })),
+			setup: ex.setup,
+			solutionScript: ex.solutionScript
+		};
+	const params = renderParams(ex.task, ex.id, seed);
+	const f = (s: string) => fill(s, params);
+	return {
+		params,
+		readme: f(ex.readme),
+		hints: ex.hints.map(f),
+		solution: f(ex.solution),
+		checks: ex.task.checks.map((c) => ({ id: c.id, title: f(c.title) })),
+		setup: setupScript(ex.task, ex.id, params, (n) => ex.fixtures.get(n) ?? ''),
+		solutionScript: f(ex.task.solution.run)
 	};
 }
 
@@ -125,11 +213,44 @@ export function lint(courses: Course[]): string[] {
 			ids.add(e.id);
 			if (!e.title) errs.push(`${e.id}: no title`);
 			if (!e.readme.trim()) errs.push(`${e.id}: README.md is empty`);
+			if (e.taskError) {
+				errs.push(`${e.id}: task.yaml: ${e.taskError}`);
+				continue;
+			}
+			if (e.task) errs.push(...lintTask(e));
 			if (!e.checks.length) errs.push(`${e.id}: no checks`);
 			if (!e.solutionScript.replace(/^#.*$/gm, '').trim())
 				errs.push(`${e.id}: solution.sh is empty`);
 			if (!['k3s', 'k3d', 'kind', 'linux'].includes(e.topology))
 				errs.push(`${e.id}: bad topology ${e.topology}`);
+		}
+	}
+	return errs;
+}
+
+/** Render with three seeds: every {{param}} resolves, every check id is unique. */
+function lintTask(e: Exercise): string[] {
+	const t = e.task!;
+	const errs: string[] = [];
+	for (const f of t.setup.fixtures)
+		if (!e.fixtures.has(f.name)) errs.push(`${e.id}: unknown fixture ${f.name}`);
+	const ids = t.checks.map((c) => c.id);
+	if (new Set(ids).size !== ids.length) errs.push(`${e.id}: duplicate check ids`);
+	const left = /\{\{\s*([a-zA-Z][a-zA-Z0-9]*)\s*\}\}/;
+	for (const seed of ['a', 'b', 'c']) {
+		const r = renderExercise(e, seed);
+		const texts = [
+			r.readme,
+			...r.hints,
+			r.solution,
+			r.setup,
+			r.solutionScript,
+			...r.checks.map((c) => c.title)
+		];
+		const m = texts.map((x) => left.exec(x)?.[1]).find(Boolean);
+		if (m) {
+			errs.push(`${e.id}: {{${m}}} is not a param`);
+			break;
 		}
 	}
 	return errs;

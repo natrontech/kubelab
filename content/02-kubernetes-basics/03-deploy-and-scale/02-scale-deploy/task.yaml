@@ -1,0 +1,62 @@
+version: 1
+title: Scale a deployment
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+objectives:
+  - Scale a Deployment to a given number of replicas with kubectl scale
+concepts:
+  - k8s.deployment.scale
+params:
+  ns: { pick: [castle, fortress, citadel] }
+  app: { pick: [knights, guards, archers] }
+  replicas: { int: [3, 5] }
+namespaces: ['{{ns}}']
+setup:
+  manifests: |
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: {{app}}
+      namespace: {{ns}}
+      labels:
+        country: switzerland
+        city: bern
+    spec:
+      replicas: 1
+      selector:
+        matchLabels:
+          app: {{app}}
+      template:
+        metadata:
+          labels:
+            app: {{app}}
+        spec:
+          containers:
+            - name: {{app}}
+              image: nginx:1.29-alpine
+              ports:
+                - containerPort: 80
+checks:
+  - id: image-kept
+    title: The Deployment {{app}} keeps its image
+    k8s: { kind: deployment, name: '{{app}}', namespace: '{{ns}}' }
+    expect: exists && object.spec.template.spec.containers[0].image == 'nginx:1.29-alpine'
+    fail: 'The image is {{object.spec.template.spec.containers.0.image}}. Only change the replica count.'
+  - id: scaled
+    title: The Deployment {{app}} runs {{replicas}} ready replicas
+    k8s: { kind: deployment, name: '{{app}}', namespace: '{{ns}}' }
+    expect: >-
+      exists && object.spec.replicas == params.replicas &&
+      object.status.?readyReplicas.orValue(0) == params.replicas
+    fail: 'The Deployment asks for {{object.spec.replicas}} replicas and {{object.status.readyReplicas}} are ready. Expected {{replicas}}.'
+hints:
+  - Find the name of the Deployment first with `kubectl get deployments -n {{ns}}`. `kubectl` has a subcommand made for changing the number of replicas.
+  - '`kubectl scale` takes the resource type, its name, the namespace and `--replicas`.'
+  - |
+    ```bash
+    kubectl scale deployment {{app}} -n {{ns}} --replicas={{replicas}}
+    ```
+solution:
+  run: kubectl scale deployment {{app}} -n {{ns}} --replicas={{replicas}}

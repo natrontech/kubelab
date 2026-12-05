@@ -1,5 +1,6 @@
 import { error, redirect } from '@sveltejs/kit';
 import { exerciseById, md } from '#lib/server/catalog.ts';
+import { renderExercise } from '#lib/server/content.ts';
 import { attemptWithTasks } from '#lib/server/exam.ts';
 import { examById } from '#lib/exams.ts';
 
@@ -19,7 +20,7 @@ export const load = async ({ params, locals }) => {
 			return {
 				position: t.position,
 				title: ex?.title ?? 'This task is no longer available',
-				html: ex ? md(ex.readme) : '',
+				html: ex ? md(renderExercise(ex, a.id).readme) : '',
 				flagged: t.flagged,
 				prepared: Boolean(t.preparedAt)
 			};

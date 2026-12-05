@@ -10,7 +10,8 @@ import {
 	xpEvent
 } from '#lib/server/db/schema.ts';
 import { catalog, courseById, exerciseById } from '#lib/server/catalog.ts';
-import type { Exercise } from '#lib/server/content.ts';
+import { renderExercise, type Exercise } from '#lib/server/content.ts';
+import { checkScript, checkSpec, parseCheckOutput } from '#lib/server/task.ts';
 import { activeEnv, exec, LabError, planFor } from '#lib/server/lab.ts';
 import { track } from '#lib/server/events.ts';
 import { level } from '#lib/plans.ts';
@@ -64,8 +65,9 @@ export async function startExercise(userId: string, exerciseId: string) {
 		.insert(exerciseProgress)
 		.values({ userId, exerciseId, checksTotal: ex.checks.length })
 		.onConflictDoNothing();
-	if (ex.setup) {
-		const r = await exec(env.id, ex.setup, 180, 'setup');
+	const { setup } = renderExercise(ex, userId);
+	if (setup) {
+		const r = await exec(env.id, setup, 180, 'setup');
 		if (r.exit_code !== 0)
 			throw new LabError(
 				'The exercise could not be prepared. Reset your environment and try again.'
@@ -74,9 +76,23 @@ export async function startExercise(userId: string, exerciseId: string) {
 	await track('exercise_start', userId, { exercise: exerciseId });
 }
 
-/** Runs an exercise's checks in the environment, one after the other. Exams use it too. */
-export async function execChecks(envId: string, ex: Exercise) {
+/**
+ * Runs an exercise's checks in the environment. Exams use it too. Format v3 sends
+ * one spec to `lab check`; the seed picks the learner's parameters.
+ */
+export async function execChecks(envId: string, ex: Exercise, seed: string) {
 	const results: CheckResult[] = [];
+	if (ex.task) {
+		const r = renderExercise(ex, seed);
+		const out = await exec(envId, checkScript(checkSpec(ex.task, r.params)), 60, 'check');
+		const res = parseCheckOutput(ex.task, out.stdout, out.stderr || out.stdout);
+		return res.map((x, i) => ({
+			id: x.id,
+			title: r.checks[i].title,
+			passed: x.passed,
+			output: x.message ?? ''
+		}));
+	}
 	for (const c of ex.checks) {
 		const r = await exec(envId, c.script, 30, 'check');
 		results.push({
@@ -94,7 +110,7 @@ export async function runChecks(userId: string, exerciseId: string) {
 	if (!ex) throw new LabError('Unknown exercise.');
 	const env = await activeEnv(userId);
 	if (!env || env.state !== 'ready') throw new LabError('Your environment is not ready.');
-	const results = await execChecks(env.id, ex);
+	const results = await execChecks(env.id, ex, userId);
 	const passed = results.filter((r) => r.passed).length;
 	await db
 		.insert(checkRun)
@@ -211,7 +227,7 @@ export async function useHint(userId: string, exerciseId: string, index: number)
 			target: [exerciseProgress.userId, exerciseProgress.exerciseId],
 			set: { hintsUsed: sql`greatest(${exerciseProgress.hintsUsed}, ${index + 1})` }
 		});
-	return ex.hints[index];
+	return renderExercise(ex, userId).hints[index];
 }
 
 export async function viewSolution(userId: string, exerciseId: string) {
@@ -224,7 +240,7 @@ export async function viewSolution(userId: string, exerciseId: string) {
 			target: [exerciseProgress.userId, exerciseProgress.exerciseId],
 			set: { solutionViewed: true }
 		});
-	return ex.solution;
+	return renderExercise(ex, userId).solution;
 }
 
 export async function recentActivity(userId: string, limit = 5) {

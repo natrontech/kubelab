@@ -1,5 +1,5 @@
-One Deployment runs in the `castle` namespace. Scale it to 3 replicas.
+One Deployment runs in the `{{ns}}` namespace. Scale it to {{replicas}} replicas.
 
-- Namespace: `castle`
-- Replicas: `3`, all running
+- Namespace: `{{ns}}`
+- Replicas: `{{replicas}}`, all running
 - Do not change anything else in the Deployment.

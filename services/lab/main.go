@@ -20,6 +20,7 @@ import (
 	"github.com/minio/minio-go/v7/pkg/credentials"
 
 	"github.com/natrontech/kubelab/services/lab/internal/agent"
+	"github.com/natrontech/kubelab/services/lab/internal/check"
 	"github.com/natrontech/kubelab/services/lab/internal/driver"
 	"github.com/natrontech/kubelab/services/lab/internal/gateway"
 	"github.com/natrontech/kubelab/services/lab/internal/metrics"
@@ -33,7 +34,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: lab orchestrator|gateway|agent|sweep|provider-check|version")
+		fmt.Fprintln(os.Stderr, "usage: lab orchestrator|gateway|agent|check|sweep|provider-check|version")
 		os.Exit(2)
 	}
 	var err error
@@ -49,6 +50,9 @@ func main() {
 			Gateway: env("KUBELAB_GATEWAY", ""), VM: env("KUBELAB_VM", ""),
 			BootKey: env("KUBELAB_BOOT_KEY", ""), KeyFile: env("KUBELAB_KEY_FILE", "/var/lib/kubelab/agent.key"),
 		})
+	case "check":
+		// In the learner VM: a check spec on stdin, results as JSON on stdout (ADR 0005).
+		err = check.Run(ctx, os.Stdin, os.Stdout)
 	case "provider-check":
 		// Weekly maintenance (ADR 0008): one line per problem, exit 1 if any.
 		var problems []string
