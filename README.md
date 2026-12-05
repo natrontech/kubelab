@@ -13,7 +13,7 @@
 
 <p align="center">
   <a href="https://github.com/natrontech/kubelab/actions/workflows/ci.yml"><img src="https://github.com/natrontech/kubelab/actions/workflows/ci.yml/badge.svg?branch=v2" alt="CI" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/natrontech/kubelab" alt="License" /></a>
+  <a href="LICENSE.md"><img src="https://img.shields.io/github/license/natrontech/kubelab" alt="License" /></a>
 </p>
 
 <p align="center"><img src="assets/readme-player.png" width="760" alt="An exercise next to its terminal: both checks pass and the learner earns 20 XP." /></p>
@@ -98,6 +98,10 @@ Learners are root in their VM, so the VM is treated as hostile. Nothing secret g
 
 ## License
 
-[Apache 2.0](LICENSE). Built and run by [Natron Tech AG](https://natron.ch) in Bern, Switzerland.
+The code is under the [Functional Source License 1.1](LICENSE.md) (FSL-1.1-ALv2). You may use, change and self-host it for any purpose except a competing product or service. Each release becomes Apache 2.0 two years after it ships. Code released before this change stays Apache 2.0.
+
+The exercises in `content/` are under [CC BY-NC-SA 4.0](content/LICENSE): share and adapt them for non-commercial use, with credit, under the same license.
+
+Built and run by [Natron Tech AG](https://natron.ch) in Bern, Switzerland.
 
 CKA and CKAD are trademarks of The Linux Foundation. KubeLab is not affiliated with The Linux Foundation.

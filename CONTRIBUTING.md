@@ -15,3 +15,7 @@ See the README for the local setup and the exercise format.
 ## Code of conduct
 
 Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
+
+## License
+
+By contributing you agree that your code is licensed under the [Functional Source License 1.1](LICENSE.md) and your exercises under [CC BY-NC-SA 4.0](content/LICENSE), as described in [ADR 0014](docs/decisions/0014-license.md).
