@@ -31,19 +31,6 @@ type fsErr struct {
 
 func (e fsErr) Error() string { return e.msg }
 
-// Entry is one row of a directory listing.
-type Entry struct {
-	Name string `json:"name"`
-	Dir  bool   `json:"dir"`
-	Size int64  `json:"size"`
-}
-
-type Listing struct {
-	Path      string  `json:"path"`
-	Entries   []Entry `json:"entries"`
-	Truncated bool    `json:"truncated"`
-}
-
 // cleanPath expands ~ to home and returns a clean absolute path.
 func cleanPath(p string) (string, error) {
 	if p == "~" || strings.HasPrefix(p, "~/") {
@@ -70,33 +57,33 @@ func version(fi fs.FileInfo) string {
 	return strconv.FormatInt(fi.ModTime().UnixNano(), 36) + "." + strconv.FormatInt(fi.Size(), 36)
 }
 
-func fsList(p string) (Listing, error) {
+func fsList(p string) (proto.Listing, error) {
 	p, err := cleanPath(p)
 	if err != nil {
-		return Listing{}, err
+		return proto.Listing{}, err
 	}
 	d, err := os.Open(p)
 	if err != nil {
-		return Listing{}, statErr(err)
+		return proto.Listing{}, statErr(err)
 	}
 	defer d.Close()
 	des, err := d.ReadDir(proto.MaxEntries + 1)
 	if err != nil && err != io.EOF {
 		if errors.Is(err, syscall.ENOTDIR) {
-			return Listing{}, fsErr{http.StatusBadRequest, "not a directory"}
+			return proto.Listing{}, fsErr{http.StatusBadRequest, "not a directory"}
 		}
-		return Listing{}, statErr(err)
+		return proto.Listing{}, statErr(err)
 	}
-	l := Listing{Path: p, Entries: []Entry{}, Truncated: len(des) > proto.MaxEntries}
+	l := proto.Listing{Path: p, Entries: []proto.Entry{}, Truncated: len(des) > proto.MaxEntries}
 	for _, de := range des[:min(len(des), proto.MaxEntries)] {
-		e := Entry{Name: de.Name(), Dir: de.IsDir()}
+		e := proto.Entry{Name: de.Name(), Dir: de.IsDir()}
 		// A symlink to a directory opens like one.
 		if fi, err := os.Stat(filepath.Join(p, de.Name())); err == nil {
 			e.Dir, e.Size = fi.IsDir(), fi.Size()
 		}
 		l.Entries = append(l.Entries, e)
 	}
-	slices.SortFunc(l.Entries, func(a, b Entry) int {
+	slices.SortFunc(l.Entries, func(a, b proto.Entry) int {
 		if a.Dir != b.Dir {
 			if a.Dir {
 				return -1
@@ -227,7 +214,7 @@ func runFS(ctx context.Context, c *websocket.Conn, o proto.Open) error {
 	var err error
 	switch o.FS {
 	case "list":
-		var l Listing
+		var l proto.Listing
 		if l, err = fsList(o.Path); err == nil {
 			out, err = json.Marshal(l)
 		}

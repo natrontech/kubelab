@@ -49,6 +49,20 @@ type Ctrl struct {
 	Version string `json:"version,omitempty"`
 }
 
+// Entry is one row of a directory listing.
+type Entry struct {
+	Name string `json:"name"`
+	Dir  bool   `json:"dir"`
+	Size int64  `json:"size"`
+}
+
+// Listing is the agent's answer to an fs list.
+type Listing struct {
+	Path      string  `json:"path"`
+	Entries   []Entry `json:"entries"`
+	Truncated bool    `json:"truncated"`
+}
+
 // Limits for hostile input from the guest.
 const (
 	MaxExecOutput = 64 << 10

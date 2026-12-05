@@ -25,10 +25,10 @@ type fsReq struct {
 }
 
 type fsResp struct {
-	Content *string         `json:"content,omitempty"`
-	Listing json.RawMessage `json:"listing,omitempty"`
-	Version *string         `json:"version,omitempty"` // set when the agent answered: a 409 with "" means deleted on disk
-	Error   string          `json:"error,omitempty"`
+	Content *string        `json:"content,omitempty"`
+	Listing *proto.Listing `json:"listing,omitempty"`
+	Version *string        `json:"version,omitempty"` // set when the agent answered: a 409 with "" means deleted on disk
+	Error   string         `json:"error,omitempty"`
 }
 
 // fsCodes are the statuses an agent may answer with. Anything else from the
@@ -100,8 +100,8 @@ func (s *Server) fs(w http.ResponseWriter, r *http.Request) {
 		}
 		wsjson.Write(ctx, sc.c, proto.Ctrl{Type: "eof"})
 	}
-	// A listing of MaxEntries long names stays under 4 MB; a write answers no body.
-	limit := map[string]int{"list": 4 * proto.MaxFile, "read": proto.MaxFile, "write": 0}[q.Op]
+	// MaxEntries names of 255 bytes stay under 1 MB; a write answers no body.
+	limit := map[string]int{"list": proto.MaxFile, "read": proto.MaxFile, "write": 0}[q.Op]
 	var buf []byte
 	end, err := collect(ctx, sc.c, func(b []byte) error {
 		if buf = append(buf, b...); len(buf) > limit {
@@ -122,24 +122,43 @@ func (s *Server) fs(w http.ResponseWriter, r *http.Request) {
 		writeFS(w, http.StatusBadGateway, fsResp{Error: "bad answer from the environment"})
 		return
 	}
-	if end.Code == http.StatusOK {
-		switch q.Op {
-		case "list":
-			if !json.Valid(buf) {
-				writeFS(w, http.StatusBadGateway, fsResp{Error: "bad answer from the environment"})
-				return
-			}
-			res.Listing = buf
-		case "read":
-			if len(buf) > proto.MaxFile {
-				writeFS(w, http.StatusBadGateway, fsResp{Error: "bad answer from the environment"})
-				return
-			}
-			c := string(buf)
-			res.Content = &c
-		}
+	code := end.Code
+	if code == http.StatusOK {
+		code = shapeFS(q.Op, buf, &res)
 	}
-	writeFS(w, end.Code, res)
+	writeFS(w, code, res)
+}
+
+// shapeFS checks an agent's 200 answer, which the guest controls, and puts it in res.
+// Plain text and the known listing shape keep the JSON within about twice the bytes.
+func shapeFS(op string, buf []byte, res *fsResp) int {
+	bad := func(code int, msg string) int {
+		*res = fsResp{Error: msg}
+		return code
+	}
+	switch op {
+	case "list":
+		// Decoded and encoded again, so only the known shape reaches the web app.
+		var l proto.Listing
+		if json.Unmarshal(buf, &l) != nil || len(l.Entries) > proto.MaxEntries ||
+			len(l.Path) > 4096 || !proto.Text([]byte(l.Path)) {
+			return bad(http.StatusBadGateway, "bad answer from the environment")
+		}
+		l.Entries = slices.DeleteFunc(l.Entries, func(e proto.Entry) bool {
+			return e.Name == "" || len(e.Name) > 255 || !proto.Text([]byte(e.Name))
+		})
+		res.Listing = &l
+	case "read":
+		if len(buf) > proto.MaxFile {
+			return bad(http.StatusBadGateway, "bad answer from the environment")
+		}
+		if !proto.Text(buf) {
+			return bad(http.StatusUnsupportedMediaType, "binary file")
+		}
+		c := string(buf)
+		res.Content = &c
+	}
+	return http.StatusOK
 }
 
 func writeFS(w http.ResponseWriter, code int, res fsResp) {

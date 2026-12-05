@@ -104,12 +104,13 @@ export const actions = {
 		const { f, id, self } = await target(request, u.id);
 		const role = f.get('role') === 'admin' ? 'admin' : 'user';
 		if (self) return fail(400, { error: 'You cannot change your own role.' });
+		// Make admin then Remove admin leaves a plain user: a trainer's assignments go too.
+		// First, so a failed delete leaves the role as it was.
+		if (role === 'user') await dropAssignments(id);
 		const failed = await call(() =>
 			auth.api.setRole({ body: { userId: id, role }, headers: request.headers })
 		);
 		if (failed) return failed;
-		// Make admin then Remove admin leaves a plain user: a trainer's assignments go too.
-		if (role === 'user') await dropAssignments(id);
 		await track('admin_set_role', u.id, { role });
 		return { done: role === 'admin' ? 'Now an admin.' : 'Admin role removed.' };
 	}

@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"encoding/base64"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -45,5 +46,34 @@ func TestFSRejects(t *testing.T) {
 	s.fsByEnv = newLimiter(0, 1e12)
 	if c := post(`{` + env + `,"op":"list","path":"~"}`); c != http.StatusTooManyRequests {
 		t.Errorf("flood: %d, want 429", c)
+	}
+}
+
+// A hostile agent cannot make the answer much larger than what it sent.
+func TestShapeFS(t *testing.T) {
+	for _, b := range []string{"\x01\x01", "\xff", "a\x00"} {
+		var res fsResp
+		if c := shapeFS("read", []byte(b), &res); c != http.StatusUnsupportedMediaType || res.Content != nil {
+			t.Errorf("read %q: %d", b, c)
+		}
+	}
+	var res fsResp
+	if c := shapeFS("read", []byte("<a> & \"b\"\n"), &res); c != 200 || *res.Content != "<a> & \"b\"\n" {
+		t.Errorf("text read: %d", c)
+	}
+	for _, b := range []string{`[{},{}]`, `{"entries":"x"}`, `nope`} {
+		var res fsResp
+		if c := shapeFS("list", []byte(b), &res); c != http.StatusBadGateway {
+			t.Errorf("list %s: %d", b, c)
+		}
+	}
+	res = fsResp{}
+	in := `{"path":"/root","entries":[{"name":"a","dir":true,"x":"` + strings.Repeat("y", 1000) + `"},{"name":""},{"name":"b\u0001"}]}`
+	if c := shapeFS("list", []byte(in), &res); c != 200 {
+		t.Fatalf("list: %d", c)
+	}
+	out, _ := json.Marshal(res.Listing)
+	if string(out) != `{"path":"/root","entries":[{"name":"a","dir":true,"size":0}],"truncated":false}` {
+		t.Errorf("list: %s", out)
 	}
 }
