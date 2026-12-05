@@ -358,6 +358,32 @@ export const subscriber = pgTable('newsletter_subscriber', {
 	createdAt: created() // reset when a confirmation mail goes out again
 });
 
+// One row per issue. `key` is the SHA-256 of subject and text: sending the same issue again
+// resumes it (newsletter.ts sendToAll).
+export const newsletterIssue = pgTable('newsletter_issue', {
+	id: uuid('id').primaryKey().defaultRandom(),
+	key: text('key').notNull().unique(),
+	subject: text('subject').notNull(),
+	body: text('body').notNull(),
+	createdAt: created()
+});
+
+// One row per issue and subscriber, written before the mail goes out and deleted when it fails,
+// so nobody gets an issue twice. Unsubscribing deletes these rows with the subscriber.
+export const newsletterDelivery = pgTable(
+	'newsletter_delivery',
+	{
+		issueId: uuid('issue_id')
+			.notNull()
+			.references(() => newsletterIssue.id, { onDelete: 'cascade' }),
+		subscriberId: uuid('subscriber_id')
+			.notNull()
+			.references(() => subscriber.id, { onDelete: 'cascade' }),
+		sentAt: ts('sent_at').notNull().defaultNow()
+	},
+	(t) => [primaryKey({ columns: [t.issueId, t.subscriberId] })]
+);
+
 // Per-user settings that Better Auth does not own.
 export const userPref = pgTable('user_pref', {
 	userId: text('user_id')
