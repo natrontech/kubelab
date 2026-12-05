@@ -3,8 +3,8 @@ import { fail } from '@sveltejs/kit';
 import { captchaEnabled, captchaPassed } from '#lib/server/altcha.ts';
 import { db } from '#lib/server/db/index.ts';
 import { supportMessage } from '#lib/server/db/schema.ts';
-import { layout, send } from '#lib/server/email.ts';
-import { wait } from '#lib/server/limit.ts';
+import { isAddress, layout, send } from '#lib/server/email.ts';
+import { client, DAY, wait } from '#lib/server/limit.ts';
 import { pricing } from '#lib/server/marketing.ts';
 import { plans } from '#lib/plans.ts';
 import { formats, places, sizes } from './options.ts';
@@ -43,16 +43,21 @@ export const actions = {
 			dates: field(f, 'dates', 200),
 			message: field(f, 'message', 4000)
 		};
-		if (!values.name || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(values.email))
+		if (!values.name || !isAddress(values.email))
 			return fail(400, { ...values, error: 'Enter your name and a valid email.' });
 		if (!values.size || !values.format || !values.place)
 			return fail(400, { ...values, error: 'Pick a team size, a format and a place.' });
-		if (!(await captchaPassed(event)))
+		if (!(await captchaPassed(f)))
 			return fail(400, {
 				...values,
 				error: 'The spam check did not pass. Wait a second and try again.'
 			});
-		const minutes = dev ? 0 : wait(`workshop:${event.getClientAddress()}`, 3);
+		// Per network, per recipient and in all: the confirmation goes to a typed address.
+		const minutes = dev
+			? 0
+			: wait(`workshop:${client(event)}`, 3) ||
+				wait(`workshop-to:${values.email}`, 2, DAY) ||
+				wait('workshop', 30);
 		if (minutes)
 			return fail(429, {
 				...values,

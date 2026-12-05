@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import postgres from 'postgres';
-import { fromMail, open } from './helpers.ts';
+import { captchaSolved, fromMail, open } from './helpers.ts';
 
 test('a workshop request lands in support and confirms by mail', async ({ page }) => {
 	const since = Date.now();
@@ -15,6 +15,7 @@ test('a workshop request lands in support and confirms by mail', async ({ page }
 	await form.getByText('One day', { exact: true }).click();
 	await form.getByText('Remote', { exact: true }).click();
 	await page.getByLabel('What should your team learn?').fill('<b>Helm</b> and RBAC');
+	await captchaSolved(page);
 	await page.getByRole('button', { name: 'Send request' }).click();
 	await expect(page.getByText('We sent you a confirmation')).toBeVisible();
 
@@ -34,24 +35,35 @@ test('a workshop request lands in support and confirms by mail', async ({ page }
 	expect(text).not.toContain(company);
 });
 
-test('a workshop request with an unknown option is refused', async ({ page }) => {
+test('a workshop request with an unknown option or a second address is refused', async ({
+	page
+}) => {
 	await open(page, '/workshops');
-	const status = await page.evaluate(async () => {
-		const f = new FormData();
-		for (const [k, v] of Object.entries({
-			name: 'X',
-			email: 'x@example.test',
-			size: '1000 people',
-			format: 'One day',
-			place: 'Remote'
-		}))
-			f.set(k, v);
-		const r = await fetch('/workshops', {
-			method: 'POST',
-			body: f,
-			headers: { 'x-sveltekit-action': 'true' }
-		});
-		return (await r.json()).status;
-	});
-	expect(status).toBe(400);
+	const ok = {
+		name: 'X',
+		email: 'x@example.test',
+		size: '7 to 12 people',
+		format: 'One day',
+		place: 'Remote'
+	};
+	for (const bad of [
+		{ size: '1000 people' },
+		{ email: 'x <victim@example.test>' },
+		{ email: 'x@y.test,root' }
+	]) {
+		const status = await page.evaluate(
+			async (body) => {
+				const f = new FormData();
+				for (const [k, v] of Object.entries(body)) f.set(k, v);
+				const r = await fetch('/workshops', {
+					method: 'POST',
+					body: f,
+					headers: { 'x-sveltekit-action': 'true' }
+				});
+				return (await r.json()).status;
+			},
+			{ ...ok, ...bad }
+		);
+		expect(status, JSON.stringify(bad)).toBe(400);
+	}
 });

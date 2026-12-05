@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { onMount } from 'svelte';
 	import { CircleCheck, Presentation } from '@lucide/svelte';
+	import Captcha from '#lib/components/Captcha.svelte';
 	import Seo from '#lib/components/Seo.svelte';
 	import { money } from '#lib/money.ts';
 	import { noAnswer } from '#lib/net.svelte.ts';
@@ -12,9 +12,6 @@
 	let { data, form } = $props();
 	let busy = $state(false);
 	let lost = $state('');
-	onMount(() => {
-		if (data.captcha) import('altcha');
-	});
 	const from = $derived(data.price && money(data.price.amount, data.price.currency));
 
 	const lengths = [
@@ -248,13 +245,7 @@
 						maxlength="4000"
 						value={form?.message ?? ''}></textarea>
 				</div>
-				{#if data.captcha}<altcha-widget
-						challengeurl="/api/altcha"
-						auto="onload"
-						hidefooter
-						hidelogo
-						style="--altcha-max-width:100%"
-					></altcha-widget>{/if}
+				<Captcha enabled={data.captcha} />
 				{#if lost || form?.error}<p
 						class="rounded-lg bg-danger-50 px-3 py-2 text-sm text-danger-600"
 						role="alert"
@@ -282,10 +273,7 @@
 			{/each}
 		</dl>
 		<p class="mt-6 text-sm text-fg-2">
-			Prefer email? Write to <a
-				class="text-accent-600 underline"
-				href="mailto:hello@kubelab.ch"
-			>
+			Prefer email? Write to <a class="text-accent-600 underline" href="mailto:hello@kubelab.ch">
 				hello@kubelab.ch
 			</a>.
 		</p>
