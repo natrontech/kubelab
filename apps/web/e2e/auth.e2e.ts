@@ -26,7 +26,9 @@ test('an admin without two-factor cannot sign in with the password alone', async
 	// Sign-in allows 3 tries per 10 s; parallel specs share that budget.
 	await expect(async () => {
 		await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-		await expect(page.getByRole('alert')).toContainText('email code or link first', { timeout: 2_000 });
+		await expect(page.getByRole('alert')).toContainText('email code or link first', {
+			timeout: 2_000
+		});
 	}).toPass({ intervals: [5_000], timeout: 40_000 });
 	await emailCode(page, email);
 	await page.waitForURL('**/app');
