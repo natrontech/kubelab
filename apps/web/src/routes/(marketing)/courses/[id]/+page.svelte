@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { ArrowLeft, Circle } from '@lucide/svelte';
+	import CourseMark from '#lib/components/CourseMark.svelte';
 	import { duration } from '#lib/format.ts';
 	import Seo from '#lib/components/Seo.svelte';
 	import { ogImage } from '#lib/og.ts';
@@ -63,7 +64,10 @@
 					{m.courses_track({ track: c.track.toUpperCase() })}
 				</a>{/if}
 		</div>
-		<h1 class="mt-3 text-4xl font-semibold">{c.title}</h1>
+		<h1 class="mt-4 flex items-center gap-4 text-4xl font-semibold">
+			<CourseMark icon={c.icon} color={c.color} size="lg" />
+			{c.title}
+		</h1>
 		<p class="mt-3 text-lg text-fg-2">{c.summary}</p>
 		<p class="mt-3 text-sm text-muted">
 			{m.course_meta({
