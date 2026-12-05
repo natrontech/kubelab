@@ -2,6 +2,7 @@
 	import './layout.css';
 	import favicon from '#lib/assets/favicon.svg';
 	import { LAB_GATEWAY_WS, PUBLIC_PLAUSIBLE_DOMAIN } from '$app/env/public';
+	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import Feedback from '#lib/components/Feedback.svelte';
 	import ImpersonationBanner from '#lib/components/ImpersonationBanner.svelte';
 	import { afterNavigate, beforeNavigate, onNavigate, replaceState } from '$app/navigation';
@@ -74,6 +75,8 @@
 {/if}
 
 {@render children()}
+
+<ConfirmDialog />
 
 <!-- The lab page shows the same in its status pill. pointer-events-none: never blocks a click. -->
 {#if !net.online && !page.route.id?.startsWith('/app/learn')}
