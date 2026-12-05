@@ -1,7 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { eq } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
-import { user } from '#lib/server/db/schema.ts';
+import { user, workshopMember } from '#lib/server/db/schema.ts';
 import { courseById } from '#lib/server/catalog.ts';
 import { track } from '#lib/server/events.ts';
 import { hasEnded, isMember, seatsTaken, takeSeat, workshopByCode } from '#lib/server/workshop.ts';
@@ -14,10 +14,16 @@ export const load = async ({ params, locals }) => {
 	if (!w) return { code, state: 'unknown' as const, workshop: null, me: null };
 
 	const me = locals.user ?? null;
-	const [taken, member, [owner]] = await Promise.all([
+	const [taken, member, trainers] = await Promise.all([
 		seatsTaken(w.id),
 		me ? isMember(w.id, me.id) : false,
-		db.select({ name: user.name }).from(user).where(eq(user.id, w.ownerId))
+		// The instructors: the creator under Teach, or the trainers an admin assigned.
+		db
+			.select({ name: user.name })
+			.from(workshopMember)
+			.innerJoin(user, eq(user.id, workshopMember.userId))
+			.where(and(eq(workshopMember.workshopId, w.id), eq(workshopMember.role, 'instructor')))
+			.orderBy(asc(workshopMember.joinedAt))
 	]);
 	const course = courseById(w.courseId);
 	const state = hasEnded(w)
@@ -33,7 +39,7 @@ export const load = async ({ params, locals }) => {
 		me: me && { name: me.name, verified: me.emailVerified },
 		workshop: {
 			title: w.title,
-			trainer: owner?.name ?? '',
+			trainer: trainers.map((t) => t.name).join(', '),
 			course: course?.title ?? '',
 			startsAt: w.startsAt.getTime(),
 			endsAt: w.endsAt.getTime(),

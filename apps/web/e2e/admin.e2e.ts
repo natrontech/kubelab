@@ -239,6 +239,9 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 		await expect(page.getByText('This account is no longer a trainer.')).toBeVisible();
 		const gone = await trainer.goto(`/app/teach/${wid}`);
 		expect(gone?.status()).toBe(404);
+		const rows =
+			await sql`SELECT 1 FROM workshop_member WHERE workshop_id = ${wid} AND user_id = ${id}`;
+		expect(rows).toHaveLength(0);
 
 		await sql`DELETE FROM workshop WHERE id = ${wid}`;
 		await sql.end();

@@ -12,7 +12,9 @@ import {
 	withCode
 } from '#lib/server/workshop.ts';
 
-const courses = () => teachable({ admin: true, orgIds: [] });
+// Public courses only: the workshop has no organization, so an org's private pack
+// would open to another customer's participants.
+const courses = () => teachable({ admin: false, orgIds: [] });
 
 const trainers = () =>
 	db

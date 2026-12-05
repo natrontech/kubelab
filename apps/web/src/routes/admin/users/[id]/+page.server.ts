@@ -131,10 +131,18 @@ export const actions = {
 		const { me, u } = await target(locals, params);
 		const on = Boolean((await request.formData()).get('on'));
 		if (u.role === 'admin') return fail(400, { error: 'Admins run every workshop already.' });
-		await db
-			.update(user)
-			.set({ role: on ? 'trainer' : 'user' })
-			.where(and(eq(user.id, u.id), sql`coalesce(${user.role}, 'user') <> 'admin'`));
+		await db.transaction(async (tx) => {
+			await tx
+				.update(user)
+				.set({ role: on ? 'trainer' : 'user' })
+				.where(and(eq(user.id, u.id), sql`coalesce(${user.role}, 'user') <> 'admin'`));
+			// Assignments end with the role: instructor rows grant the plan and the
+			// course (planFor, privateCourses). Their own workshops under Teach stay.
+			if (!on)
+				await tx.execute(sql`delete from workshop_member wm using workshop w
+					where wm.workshop_id = w.id and wm.user_id = ${u.id}
+					and wm.role = 'instructor' and w.owner_id <> ${u.id}`);
+		});
 		await track(on ? 'admin_make_trainer' : 'admin_remove_trainer', me.id, { user: u.id });
 		return {
 			done: on ? 'This account is a trainer now.' : 'This account is no longer a trainer.'
