@@ -58,7 +58,8 @@
 			[
 				['Linux and Kubernetes basics', () => true],
 				['Advanced course', (p) => p.allCourses],
-				['Checks, hints, solutions', () => true]
+				['Checks, hints, solutions', () => true],
+				['Timed practice exams', (p) => p.exams]
 			]
 		],
 		[

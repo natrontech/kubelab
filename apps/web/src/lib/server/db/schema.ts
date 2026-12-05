@@ -192,6 +192,52 @@ export const certificate = pgTable(
 	(t) => [uniqueIndex('certificate_user_course').on(t.userId, t.courseId)]
 );
 
+// Practice exams (ADR 0012). Definitions live in src/lib/exams.ts. No XP, no certificates.
+
+export const examAttempt = pgTable(
+	'exam_attempt',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		examId: text('exam_id').notNull(),
+		seed: integer('seed').notNull(), // drew the tasks below
+		// active | finished (the learner ended it in time) | expired (the time ran out)
+		state: text('state').notNull().default('active'),
+		startedAt: ts('started_at').notNull().defaultNow(),
+		deadlineAt: ts('deadline_at').notNull(),
+		finishedAt: ts('finished_at'),
+		score: integer('score'), // percent, set when the attempt ends
+		passed: boolean('passed')
+	},
+	(t) => [
+		// One running exam per learner.
+		uniqueIndex('exam_attempt_one_active')
+			.on(t.userId)
+			.where(sql`state = 'active'`),
+		index('exam_attempt_user').on(t.userId, t.startedAt)
+	]
+);
+
+export const examTask = pgTable(
+	'exam_task',
+	{
+		attemptId: uuid('attempt_id')
+			.notNull()
+			.references(() => examAttempt.id, { onDelete: 'cascade' }),
+		position: integer('position').notNull(), // 1-based, the order the learner sees
+		exerciseId: text('exercise_id').notNull(),
+		flagged: boolean('flagged').notNull().default(false),
+		preparedAt: ts('prepared_at'), // setup ran; checks only count after it
+		checksPassed: integer('checks_passed').notNull().default(0),
+		checksTotal: integer('checks_total').notNull(),
+		results: jsonb('results'), // the last check run before the time ran out
+		checkedAt: ts('checked_at')
+	},
+	(t) => [primaryKey({ columns: [t.attemptId, t.position] })]
+);
+
 // Workshops.
 
 export const workshop = pgTable('workshop', {

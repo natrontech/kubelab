@@ -7,6 +7,7 @@
 //                          part of Kubernetes basics done
 //   new@example.test       Free, nothing done yet: empty states and first lab
 //   teacher@example.test   runs a live workshop (join code DEMO-2026) that learner joined
+//   exam@example.test      Exam Pass, no progress: practice exams (e2e/exam.e2e.ts)
 //   load-<n>@example.test  Free, nothing done: SEED_LEARNERS=<count> of them for
 //                          the load test (loadtest/k6.js, `make load-test`)
 import { randomUUID } from 'node:crypto';
@@ -64,6 +65,7 @@ const admin = await account('admin@example.test', 'Demo Admin', 'admin');
 const learner = await account('learner@example.test', 'Grace Hopper');
 await account('new@example.test', 'Alan Turing');
 const teacher = await account('teacher@example.test', 'Katherine Johnson');
+const examTaker = await account('exam@example.test', 'Barbara Liskov');
 
 const linux = course('linux-basics').exercises.map((e) => e.id);
 const k8s = course('kubernetes-basics').exercises.map((e) => e.id);
@@ -78,6 +80,10 @@ await sql`INSERT INTO certificate (user_id, course_id, name)
 await sql`INSERT INTO subscription (id, user_id, stripe_customer_id, plan, status, current_period_end)
 	VALUES ('sub_demo_learner', ${learner}, 'cus_demo_learner', 'pro', 'active', now() + interval '25 days')
 	ON CONFLICT (id) DO UPDATE SET status = 'active', current_period_end = EXCLUDED.current_period_end`;
+
+await sql`INSERT INTO subscription (id, user_id, stripe_customer_id, plan, status, current_period_end)
+	VALUES ('pass_demo_exam', ${examTaker}, 'cus_demo_exam', 'pass', 'paid', now() + interval '80 days')
+	ON CONFLICT (id) DO UPDATE SET status = 'paid', current_period_end = EXCLUDED.current_period_end`;
 
 // Teaching needs an organization the teacher administers.
 const [org] = await sql<{ id: string }[]>`
@@ -104,5 +110,5 @@ for (let i = 1; i <= load; i++) await account(`load-${i}@example.test`, `Load Le
 
 await sql.end();
 console.log(
-	`seeded: admin ${admin.slice(0, 8)}, learner, new, teacher; workshop DEMO-2026; ${load} load learners`
+	`seeded: admin ${admin.slice(0, 8)}, learner, new, teacher, exam; workshop DEMO-2026; ${load} load learners`
 );
