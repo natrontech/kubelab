@@ -21,7 +21,7 @@ import {
 import { activeEnv, exec, LabError, planFor } from '#lib/server/lab.ts';
 import { track } from '#lib/server/events.ts';
 import { level } from '#lib/plans.ts';
-import { earnedXp, streakFromDays } from '#lib/server/streak-xp.ts';
+import { earnedXp, streakFromDays } from '#lib/streak-xp.ts';
 
 export { earnedXp, streakFromDays };
 

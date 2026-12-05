@@ -41,6 +41,7 @@
 	import { ask } from '#lib/confirm.svelte.ts';
 	import type { RequestKind } from '#lib/workshop.ts';
 	import { badgeLabel, hourPack, xpForLevel, level } from '#lib/plans.ts';
+	import { earnedXp } from '#lib/streak-xp.ts';
 
 	let { data } = $props();
 	const ex = $derived(data.exercise);
@@ -74,6 +75,7 @@
 	let checksEl = $state<HTMLElement>();
 	let hintsEl = $state<HTMLElement>();
 	let solutionBtn = $state<HTMLButtonElement>();
+	let checkBtn = $state<HTMLButtonElement | null>(null);
 	let completed = $state(false);
 	let termState = $state<'connecting' | 'open' | 'closed'>('connecting');
 	let tab = $state<'task' | 'terminal' | 'files'>('task');
@@ -185,6 +187,8 @@
 		hintError = solutionError = '';
 		newHint = -1;
 		askSolution = solutionFresh = false;
+		// A request still running belongs to the last exercise: its answer is dropped.
+		checking = hintBusy = solutionBusy = false;
 		taskPane?.scrollTo({ top: 0 });
 	});
 
@@ -212,7 +216,9 @@
 		results ? results.filter((r) => r.passed).length : completed ? ex.checks.length : 0
 	);
 	// A check run's verdict. Rows tick one by one, STAGGER ms apart; the verdict lands after.
-	const verdict = $derived(results ? (results.every((r) => r.passed) ? 'pass' : 'fail') : null);
+	const verdict = $derived(
+		results ? (results.length && results.every((r) => r.passed) ? 'pass' : 'fail') : null
+	);
 	const STAGGER = 140;
 	const settle = $derived((results?.length ?? 0) * STAGGER + 160);
 	const lvl = $derived(award ? level(award.totalXp) : 0);
@@ -231,6 +237,9 @@
 		data.outline.map((e) => (e.id === ex.id && completed ? { ...e, status: 'done' as const } : e))
 	);
 	const STATUS = { done: 'Done', started: 'Started', new: 'Not started' } as const;
+	// Hints stop costing once the XP is down to 30 %.
+	const xpNow = $derived(earnedXp(ex.xp, hints.length, false));
+	const hintCost = $derived(xpNow - earnedXp(ex.xp, hints.length + 1, false));
 
 	async function prepare(force = false) {
 		const k = want;
@@ -275,11 +284,16 @@
 
 	async function check(fromKeyboard = false) {
 		if (checking || !ready) return;
+		const id = ex.id;
+		// Check and Check again are different buttons: keep focus on whichever shows.
+		const refocus = !fromKeyboard && document.activeElement === checkBtn;
 		checking = true;
 		checkError = '';
 		results = null;
 		announce = 'Running checks.';
+		if (refocus) tick().then(() => checkBtn?.focus());
 		const r = await post('check');
+		if (id !== ex.id) return;
 		checking = false;
 		if (!r.ok) {
 			checkError = r.message;
@@ -288,10 +302,11 @@
 		}
 		results = r.results;
 		const failing = (r.results as Result[]).filter((x) => !x.passed).map((x) => x.title);
+		const passed = r.total > 0 && r.passed === r.total;
 		announce =
 			`${r.passed} of ${r.total} checks pass.` +
-			(failing.length ? ` Failing: ${failing.join(', ')}.` : ' Exercise complete.');
-		if (r.passed === r.total) {
+			(failing.length ? ` Failing: ${failing.join(', ')}.` : passed ? ' Exercise complete.' : '');
+		if (passed) {
 			completed = true;
 			askSolution = false; // its XP warning no longer holds
 			if (r.award) award = r.award;
@@ -302,7 +317,8 @@
 		await tick();
 		// Show the rows as they tick; the footer carries the verdict and the next step.
 		checksEl?.scrollIntoView({ block: 'nearest', behavior: reduceMotion() ? 'auto' : 'smooth' });
-		if (r.passed === r.total && !fromKeyboard) nextBtn?.focus({ preventScroll: true });
+		if (passed && !fromKeyboard) nextBtn?.focus({ preventScroll: true });
+		else if (refocus) checkBtn?.focus({ preventScroll: true });
 	}
 
 	async function hint() {
@@ -310,7 +326,9 @@
 		hintBusy = true;
 		hintError = '';
 		askSolution = false;
+		const id = ex.id;
 		const r = await post('hint', { index: hints.length });
+		if (id !== ex.id) return;
 		hintBusy = false;
 		if (!r.ok) return (hintError = r.message);
 		newHint = hints.length;
@@ -332,7 +350,9 @@
 		}
 		solutionBusy = true;
 		solutionError = '';
+		const id = ex.id;
 		const r = await post('solution');
+		if (id !== ex.id) return;
 		solutionBusy = false;
 		if (!r.ok) return (solutionError = r.message);
 		askSolution = false;
@@ -379,7 +399,9 @@
 			} else if (
 				// Search: ⌘K, or "/" outside a field. Not Ctrl K: bash uses it to cut a line.
 				(e.metaKey && e.key.toLowerCase() === 'k') ||
-				(e.key === '/' && !/^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement).tagName))
+				(e.key === '/' &&
+					!(e.target as HTMLElement).isContentEditable &&
+					!/^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement).tagName))
 			) {
 				e.preventDefault();
 				e.stopPropagation();
@@ -895,14 +917,14 @@
 							class="mt-2 btn-secondary w-full justify-start"
 							onclick={hint}
 							disabled={hintBusy}
-							title="Each hint lowers the XP for this exercise by 20 %"
+							title="Each hint costs 20 % of this exercise's XP, down to 30 % of it"
 						>
 							{#if hintBusy}<Loader class="size-4 animate-spin" />{:else}<Lightbulb
 									class="size-4"
 								/>{/if}
 							{hints.length ? `Show hint ${hints.length + 1}` : 'Stuck? Show a hint'}
-							{#if !completed}<span class="ml-auto text-xs font-normal text-muted">
-									−20 % XP
+							{#if !completed && hintCost}<span class="ml-auto text-xs font-normal text-muted">
+									−{hintCost} XP
 								</span>{/if}
 						</button>
 					{/if}
@@ -918,7 +940,7 @@
 				{#if askSolution && !solution}
 					<div class="mt-2 animate-fade-up rounded-lg border border-line p-4 text-sm">
 						<p>
-							The solution sets this exercise to <strong>0 XP</strong> instead of {ex.xp} XP.
+							The solution sets this exercise to <strong>0 XP</strong> instead of {xpNow} XP.
 						</p>
 						<div class="mt-3 flex flex-wrap gap-2">
 							<button
@@ -1037,9 +1059,11 @@
 								Hint
 							</button>{/if}
 						<button
+							bind:this={checkBtn}
 							class="btn-primary"
 							onclick={() => check(false)}
-							disabled={checking || !ready}
+							disabled={!ready}
+							aria-disabled={checking}
 							title={isMac ? '⌘ Enter' : 'Ctrl Enter'}
 						>
 							Check again
@@ -1047,9 +1071,11 @@
 					</div>
 				{:else}
 					<button
+						bind:this={checkBtn}
 						class="btn-primary"
 						onclick={() => check(false)}
-						disabled={checking || !ready}
+						disabled={!ready}
+						aria-disabled={checking}
 						title={ready ? '' : 'Available when your lab is running'}
 					>
 						{#if checking}<Loader class="size-4 animate-spin" /> Checking{:else}Check{/if}

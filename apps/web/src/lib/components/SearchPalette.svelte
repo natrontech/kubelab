@@ -61,7 +61,7 @@
 	class="mx-auto mt-[12vh] w-[calc(100%-2rem)] max-w-xl overflow-hidden rounded-xl border border-line bg-surface p-0 shadow-lg backdrop:bg-fg/40"
 	aria-label="Search courses and exercises"
 	onclick={(e) => e.target === dlg && dlg?.close()}
-	onclose={() => (q = '')}
+	onclose={() => ((q = ''), (active = 0))}
 >
 	<div class="flex items-center gap-3 border-b border-line px-4">
 		<Search class="size-4 shrink-0 text-muted" aria-hidden="true" />
