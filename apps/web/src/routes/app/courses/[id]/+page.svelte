@@ -46,12 +46,12 @@
 			<section class="mt-8">
 				<p class="eyebrow">Module {String(mi + 1).padStart(2, '0')}</p>
 				<h2 class="mt-1 text-sm font-semibold">{m.title}</h2>
-				<ol class="mt-3 divide-y divide-line card">
+				<ol class="mt-3 card-list">
 					{#each m.exercises as e (e.id)}
 						<li>
 							<a
 								href={data.locked ? '/pricing' : `/app/learn/${e.id}`}
-								class="flex items-center gap-3 px-4 py-3 text-sm hover:bg-subtle"
+								class="flex items-center gap-3 px-4 py-3 text-sm transition-colors hover:bg-accent-50"
 							>
 								{#if data.locked}<Lock class="size-4 shrink-0 text-muted" />
 								{:else if e.status === 'done'}<Check class="size-4 shrink-0 text-success-600" />

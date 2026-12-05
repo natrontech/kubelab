@@ -4,7 +4,6 @@
 	import {
 		CircleQuestionMark,
 		Flame,
-		Zap,
 		LogOut,
 		Search,
 		Settings,
@@ -14,6 +13,7 @@
 	import Logo from '#lib/components/Logo.svelte';
 	import SearchPalette from '#lib/components/SearchPalette.svelte';
 	import { authClient } from '#lib/auth-client.ts';
+	import { xpForLevel } from '#lib/plans.ts';
 
 	let { data, children } = $props();
 	let menu = $state(false);
@@ -40,6 +40,10 @@
 	]);
 	const active = (href: string) =>
 		href === '/app' ? page.url.pathname === '/app' : page.url.pathname.startsWith(href);
+	const lvlFrom = $derived(xpForLevel(data.level));
+	const lvlPct = $derived(
+		Math.round(((data.xp - lvlFrom) / (xpForLevel(data.level + 1) - lvlFrom)) * 100)
+	);
 	const initials = $derived((data.me.name || data.me.email).slice(0, 1).toUpperCase());
 
 	async function signOut() {
@@ -78,19 +82,29 @@
 				<span class="hidden md:inline">Search</span>
 				<kbd class="ml-auto hidden kbd md:inline">/</kbd>
 			</button>
-			<span
-				class="hidden h-7 items-center gap-1.5 rounded-md border border-line px-2 font-mono text-xs text-fg-2 tabular-nums sm:inline-flex"
-				title="Days in a row with progress"
-			>
-				<Flame class="size-3.5 text-warning-500" aria-hidden="true" />
-				{data.streak}
-			</span>
-			<span
-				class="hidden h-7 items-center gap-1.5 rounded-md border border-line px-2 font-mono text-xs text-fg-2 tabular-nums sm:inline-flex"
-				title="{data.xp} XP"
-			>
-				<Zap class="size-3.5 text-accent-500" aria-hidden="true" /> Lvl {data.level}
-			</span>
+			<!-- The dashboard shows the same in full, so the chip only appears elsewhere. -->
+			{#if page.url.pathname !== '/app'}
+				<a
+					href="/app#progress"
+					class="hidden h-8 items-center gap-2.5 rounded-full border border-line py-1 pr-3 pl-1 text-xs font-medium text-fg-2 transition-colors hover:border-accent-200 hover:bg-accent-50 hover:text-fg sm:inline-flex"
+				>
+					<span class="sr-only">
+						Level {data.level}, {lvlPct}% to the next level, streak {data.streak}
+						{data.streak === 1 ? 'day' : 'days'}
+					</span>
+					<span
+						class="grid size-6 place-items-center rounded-full font-mono text-[11px] font-semibold text-accent-700"
+						style="background: radial-gradient(var(--color-surface) 58%, transparent 60%), conic-gradient(var(--color-accent-500) {lvlPct}%, var(--color-accent-100) 0)"
+						aria-hidden="true"
+					>
+						{data.level}
+					</span>
+					<span class="flex items-center gap-1 tabular-nums" aria-hidden="true">
+						<Flame class="size-3.5 {data.streak ? 'text-warning-500' : 'text-faint'}" />
+						{data.streak}
+					</span>
+				</a>
+			{/if}
 			<div class="relative">
 				<button
 					class="flex size-9 items-center justify-center rounded-full border border-line bg-canvas font-semibold"

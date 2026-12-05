@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { ArrowLeft, CircleAlert, CircleCheck, Loader } from '@lucide/svelte';
+	import { ask } from '#lib/confirm.svelte.ts';
 	import { duration } from '#lib/format.ts';
 
 	let { data, form } = $props();
@@ -22,8 +23,8 @@
 	/** Asks first when there is a question, then marks the action busy while it runs. */
 	const act =
 		(name: string, question?: () => string): SubmitFunction =>
-		({ cancel }) => {
-			if (question && !confirm(question())) return cancel();
+		async ({ cancel }) => {
+			if (question && !(await ask({ title: question() }))) return cancel();
 			busy = name;
 			return async ({ result, update }) => {
 				await update({ reset: false });
@@ -126,7 +127,7 @@
 <section class="mt-8" aria-labelledby="orgs-title">
 	<h2 id="orgs-title" class="text-base font-semibold">Organizations</h2>
 	{#if data.orgs.length}
-		<ul class="mt-3 divide-y divide-line card text-sm">
+		<ul class="mt-3 card-list text-sm">
 			{#each data.orgs as o (o.id)}
 				<li class="flex justify-between gap-4 px-5 py-3">
 					<a href="/admin/orgs/{o.id}" class="font-medium text-accent-600 hover:underline">

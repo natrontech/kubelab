@@ -35,7 +35,6 @@ async function adminWithTwoFactor(page: Page) {
 }
 
 test('an admin opens the new pages and helps a learner', async ({ page, browser }) => {
-	page.on('dialog', (d) => d.accept());
 	await adminWithTwoFactor(page);
 
 	await test.step('overview shows billed machine hours', async () => {
@@ -98,6 +97,7 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 	await test.step('add lab hours', async () => {
 		await page.getByLabel('Hours to add').fill('2');
 		await page.getByRole('button', { name: 'Add hours' }).click();
+		await page.getByRole('dialog').getByRole('button', { name: 'Confirm' }).click();
 		await expect(page.getByText('Added 2 h for this month.')).toBeVisible();
 		await expect(page.getByText('Includes 2 h added by support')).toBeVisible();
 	});
@@ -105,6 +105,7 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 	await test.step('impersonate and stop', async () => {
 		const back = page.url();
 		await page.getByRole('button', { name: 'Impersonate' }).click();
+		await page.getByRole('dialog').getByRole('button', { name: 'Confirm' }).click();
 		await page.waitForURL('**/app');
 		const banner = page.getByRole('complementary', { name: 'Impersonation' });
 		await expect(banner).toContainText(email);
@@ -139,11 +140,24 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 		await page.getByRole('checkbox', { name: /The test looks right/ }).check();
 		await page.getByRole('button', { name: 'Send to all' }).click();
 		await expect(page.getByText(/^Sent to \d+ subscribers?\.$/)).toBeVisible();
+		await expect(
+			page.getByRole('row', { name: new RegExp(`E2E issue ${since}`) })
+		).toBeVisible();
+		const delivered = () => sql`
+			SELECT 1 FROM newsletter_delivery d JOIN newsletter_subscriber s ON s.id = d.subscriber_id
+			WHERE s.email = ${to}`;
+		expect(await delivered()).toHaveLength(1);
+		// The same issue again resumes it: nobody gets it twice.
+		await page.getByLabel('Subject').fill(`E2E issue ${since}`);
+		await page.getByLabel('Text').fill('First paragraph.\n\nSecond paragraph.');
+		await page.getByRole('button', { name: 'Send to all' }).click();
+		await expect(page.getByText('Every subscriber has this issue already.')).toBeVisible();
 
 		const unsubscribe = await fromMail(to, /Unsubscribe: (\S+)/, since);
 		const { messages } = await (
 			await fetch(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:"${to}"`)}`)
 		).json();
+		expect(messages).toHaveLength(1);
 		const headers = await (
 			await fetch(`${MAILPIT}/api/v1/message/${messages[0].ID}/headers`)
 		).json();
@@ -158,6 +172,7 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 		});
 		expect(oneClick.status).toBe(200);
 		expect(await sql`SELECT 1 FROM newsletter_subscriber WHERE email = ${to}`).toHaveLength(0);
+		expect(await delivered()).toHaveLength(0);
 		await sql.end();
 	});
 
@@ -168,6 +183,7 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 		await signUp(other, promoted, `${PASSWORD}-${Date.now()}`);
 		await open(page, `/admin/users?q=${encodeURIComponent(promoted)}`);
 		await page.getByRole('button', { name: 'Make admin' }).click();
+		await page.getByRole('dialog').getByRole('button', { name: 'Confirm' }).click();
 		await expect(page.getByText('Now an admin.')).toBeVisible();
 		await other.goto('/app');
 		await other.waitForURL('**/login**');

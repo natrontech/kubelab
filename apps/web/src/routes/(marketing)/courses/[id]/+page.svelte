@@ -79,12 +79,12 @@
 					<span class="text-muted">{m.course_module({ n: i + 1 })}</span>
 					{mod.title}
 				</h2>
-				<ol class="mt-3 divide-y divide-line card">
+				<ol class="mt-3 card-list">
 					{#each mod.exercises as e (e.id)}
 						<li>
 							<a
 								href="/courses/{e.id}"
-								class="flex items-center gap-3 px-4 py-3 text-sm hover:bg-subtle"
+								class="flex items-center gap-3 px-4 py-3 text-sm transition-colors hover:bg-accent-50"
 							>
 								<Circle class="size-4 shrink-0 text-faint" />
 								<span class="min-w-0 flex-1 truncate">{e.title}</span>
