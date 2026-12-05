@@ -241,9 +241,6 @@
 							</a>
 						</span>
 					</p>
-				{:else if finished}
-					<!-- ponytail: certificates issue on the last check only, so an upgrade after finishing gets none. -->
-					<p class="mt-3 text-muted">You finished before your plan included certificates.</p>
 				{:else}
 					<p class="mt-3 text-muted">
 						Solve all {c.total} exercises to get it. {c.completed} done.
