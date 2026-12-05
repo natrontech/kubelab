@@ -51,3 +51,14 @@ test('an admin without two-factor is sent to set it up', async ({ page }) => {
 	await page.waitForURL('**/app/settings/security?required=admin');
 	await expect(page.getByText('Admins need two-factor sign-in')).toBeVisible();
 });
+
+test('a learner downloads their data without secrets', async ({ page }) => {
+	await login(page, 'learner@example.test');
+	const res = await page.request.get('/app/settings/account/export');
+	expect(res.headers()['content-disposition']).toContain('attachment');
+	const body = await res.text();
+	const data = JSON.parse(body);
+	expect(data.profile.email).toBe('learner@example.test');
+	expect(data.progress.length).toBeGreaterThan(0);
+	expect(body).not.toMatch(/"(password|token|accessToken|refreshToken|secret|publicKey)"/);
+});

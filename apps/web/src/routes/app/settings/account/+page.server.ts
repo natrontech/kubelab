@@ -4,7 +4,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 import { auth, socialProviders } from '#lib/server/auth.ts';
 import { BillingError, cancelForDeletion } from '#lib/server/billing.ts';
 import { db } from '#lib/server/db/index.ts';
-import { account, environment } from '#lib/server/db/schema.ts';
+import { account, environment, event, supportMessage } from '#lib/server/db/schema.ts';
 import { activeEnv } from '#lib/server/lab.ts';
 
 export const load = async ({ locals }) => {
@@ -94,6 +94,9 @@ export const actions = {
 		}
 
 		await auth.api.signOut({ headers: request.headers });
+		// Events have no foreign key: keep the counts, drop the link to the person.
+		await db.update(event).set({ userId: null }).where(eq(event.userId, u.id));
+		await db.delete(supportMessage).where(eq(supportMessage.userId, u.id));
 		// Better Auth's own delete endpoint is off; the internal adapter deletes the
 		// user, sessions and accounts. Our tables cascade on user_id.
 		await (await auth.$context).internalAdapter.deleteUser(u.id);

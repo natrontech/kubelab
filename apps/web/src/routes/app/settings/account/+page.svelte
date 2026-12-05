@@ -150,6 +150,18 @@
 		{/if}
 	</section>
 
+	<section class="flex flex-wrap items-center gap-4 card p-5" aria-labelledby="export-h">
+		<div class="mr-auto">
+			<h2 id="export-h" class="font-semibold">Your data</h2>
+			<p class="mt-0.5 text-sm text-muted">
+				Download everything we store about you as one JSON file.
+			</p>
+		</div>
+		<a class="btn-secondary btn-sm" href="/app/settings/account/export" download>
+			Download my data
+		</a>
+	</section>
+
 	<section class="rounded-lg border border-danger-200 bg-surface shadow-xs" aria-labelledby="del-h">
 		<form method="POST" action="?/delete" use:enhance={submit('delete')}>
 			<div class="space-y-4 p-5">
@@ -159,6 +171,7 @@
 					<ul class="mt-2 list-disc space-y-1 pl-5 text-sm text-fg-2">
 						<li>your profile, sign-in methods and sessions</li>
 						<li>your progress, XP, badges and certificates</li>
+						<li>your support messages</li>
 						<li>your lab environment (we stop it first)</li>
 						<li>your plan: a subscription is cancelled now, without a refund</li>
 					</ul>
