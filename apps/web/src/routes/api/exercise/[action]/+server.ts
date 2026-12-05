@@ -1,5 +1,5 @@
 import { error } from '@sveltejs/kit';
-import { guarded, requireUser } from '#lib/server/api.ts';
+import { guarded, limit, requireUser } from '#lib/server/api.ts';
 import { md } from '#lib/server/catalog.ts';
 import { runChecks, startExercise, useHint, viewSolution } from '#lib/server/progress.ts';
 
@@ -8,6 +8,12 @@ export const POST = (event) =>
 		const u = requireUser(event);
 		const { id, index } = await event.request.json();
 		if (typeof id !== 'string' || id.length > 200) error(400, 'Bad exercise id.');
+		// A check runs scripts in the learner's VM; the rest are cheap.
+		limit(
+			u.id,
+			event.params.action === 'check' ? 'check' : 'exercise',
+			event.params.action === 'check' ? 12 : 60
+		);
 		switch (event.params.action) {
 			case 'start':
 				await startExercise(u.id, id);

@@ -19,3 +19,15 @@ export async function guarded<T>(fn: () => Promise<T>) {
 		throw e;
 	}
 }
+
+// ponytail: per-process like the other limiters; move to Postgres with a second replica.
+const hits = new Map<string, number[]>();
+/** At most `max` calls per user and action per minute, else 429. */
+export function limit(userId: string, action: string, max: number, now = Date.now()) {
+	if (hits.size > 50_000) hits.clear(); // bounds memory; a reset only forgives a minute
+	const key = `${userId}:${action}`;
+	const recent = (hits.get(key) ?? []).filter((t) => now - t < 60_000);
+	if (recent.length >= max) error(429, 'Too many requests. Wait a minute, then try again.');
+	recent.push(now);
+	hits.set(key, recent);
+}

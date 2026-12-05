@@ -1,5 +1,5 @@
 import { LAB_GATEWAY_WS } from '$app/env/public';
-import { guarded, requireUser } from '#lib/server/api.ts';
+import { guarded, limit, requireUser } from '#lib/server/api.ts';
 import {
 	activeEnv,
 	lastEnv,
@@ -53,11 +53,16 @@ async function status(userId: string, impersonated = false) {
 }
 
 export const GET = (event) =>
-	guarded(() => status(requireUser(event).id, Boolean(event.locals.session?.impersonatedBy)));
+	guarded(async () => {
+		const u = requireUser(event);
+		limit(u.id, 'env-get', 120); // the boot screen polls every 1.5 s
+		return status(u.id, Boolean(event.locals.session?.impersonatedBy));
+	});
 
 export const POST = (event) =>
 	guarded(async () => {
 		const u = requireUser(event);
+		limit(u.id, 'env-change', 10);
 		const body = await event.request.json().catch(() => ({}));
 		const size = ['small', 'medium', 'large'].includes(body.size) ? body.size : 'small';
 		await startEnv(u.id, size);
@@ -68,6 +73,7 @@ export const POST = (event) =>
 export const DELETE = (event) =>
 	guarded(async () => {
 		const u = requireUser(event);
+		limit(u.id, 'env-change', 10);
 		await stopEnv(u.id);
 		return status(u.id, Boolean(event.locals.session?.impersonatedBy));
 	});

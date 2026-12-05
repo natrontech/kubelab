@@ -163,6 +163,8 @@ export async function checkout(u: Buyer, plan: Paid, interval: Interval = 'year'
 		customer: await customerFor(u),
 		client_reference_id: u.id,
 		line_items: [{ price: await priceId(key), quantity }],
+		// Codes are created in the Stripe dashboard (workshops, launch offers).
+		allow_promotion_codes: true,
 		metadata,
 		...(plan === 'pass'
 			? { invoice_creation: { enabled: true } }
