@@ -87,9 +87,9 @@ dev: up ## Web, gateway and orchestrator together (Ctrl-C stops all)
 check-fast: ## Lint, types and unit tests (under 2 min)
 	cd $(LAB) && go vet ./... && go test ./...
 	pnpm --filter web check
+	pnpm --filter web lint
 	pnpm --filter web exec vitest run
 check: check-fast content-lint ## Everything except e2e and content runs
-	pnpm --filter web lint
 
 .PHONY: og
 og: ## Render the link preview images (apps/web/static/og) and the GitHub preview (assets/social-preview.png)
