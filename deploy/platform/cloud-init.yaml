@@ -133,7 +133,16 @@ write_files:
               externalIPs: ["$v4", "$gw6"]
       EOF
 
-      curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION=v1.37.3+k3s1 sh -s - server \
+      # k3s and its install script, pinned by sha256: bump both sums with the version.
+      export INSTALL_K3S_VERSION=v1.37.3+k3s1 INSTALL_K3S_SKIP_DOWNLOAD=true
+      k3s_sha256=08ff1663d3e1aa392785c3d8928a33b296ccb6753037e00b490ce35a9810ec3c
+      k3s_install_sha256=ed01f89fd977bf20ac1516bbebf8370bf3ddbaa55dac8aba610956a4c78cc00b
+      tag=$(printf %s "$INSTALL_K3S_VERSION" | sed 's/+/%2B/')
+      curl -sfLo /root/k3s "https://github.com/k3s-io/k3s/releases/download/$tag/k3s"
+      curl -sfLo /root/k3s-install.sh "https://raw.githubusercontent.com/k3s-io/k3s/$tag/install.sh"
+      printf '%s  %s\n' "$k3s_sha256" /root/k3s "$k3s_install_sha256" /root/k3s-install.sh | sha256sum -c -
+      install -m 755 /root/k3s /usr/local/bin/k3s
+      sh /root/k3s-install.sh server \
         --disable=servicelb \
         --node-ip="$v4,$gw6" \
         --cluster-cidr=10.42.0.0/16,fd42:42::/56 \

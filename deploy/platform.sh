@@ -268,8 +268,10 @@ labtest() {
 upgrade() {
 	local want have d
 	want=$(sed -nE 's/.*INSTALL_K3S_VERSION=([^ ]+).*/\1/p' deploy/platform/cloud-init.yaml)
-	# The version reaches a root shell on the node, and agents edit that line.
+	sum=$(sed -nE 's/^ *k3s_sha256=([^ ]+)$/\1/p' deploy/platform/cloud-init.yaml)
+	# Both reach a root shell on the node, and agents edit those lines.
 	[[ $want =~ ^v1\.[0-9]+\.[0-9]+\+k3s[0-9]+$ ]] || { echo "unexpected k3s version '$want' in cloud-init.yaml" >&2; exit 1; }
+	[[ $sum =~ ^[0-9a-f]{64}$ ]] || { echo "unexpected k3s_sha256 '$sum' in cloud-init.yaml" >&2; exit 1; }
 	[ "$(r uname -m)" = x86_64 ] || { echo "upgrade fetches the amd64 k3s binary" >&2; exit 1; }
 	echo "== packages"
 	# full-upgrade: plain upgrade holds back new kernel packages.
@@ -282,12 +284,12 @@ upgrade() {
 			{ echo "k3s $have -> $want: one minor up at a time, never down" >&2; exit 1; }
 		echo "== k3s $have -> $want"
 		# Only the binary: re-running the installer would drop the server flags.
-		r sh -s "$want" <<'EOF'
+		r sh -s "$want" "$sum" <<'EOF'
 set -eu
 u=https://github.com/k3s-io/k3s/releases/download/$(printf %s "$1" | sed 's/+/%2B/')
 cd "$(mktemp -d)"
 curl -sfLO "$u/k3s"
-curl -sfL "$u/sha256sum-amd64.txt" | grep ' k3s$' | sha256sum -c - >/dev/null
+echo "$2  k3s" | sha256sum -c - >/dev/null
 install -m 755 k3s /usr/local/bin/k3s
 systemctl restart k3s
 EOF
