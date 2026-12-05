@@ -106,7 +106,8 @@ export const vmAssignment = pgTable(
 // Workshops reserve warm VMs ahead of their start.
 export const poolReservation = pgTable('pool_reservation', {
 	id: uuid('id').primaryKey().defaultRandom(),
-	workshopId: uuid('workshop_id'),
+	// Deleting a workshop (or its owner's account) ends its warm VMs.
+	workshopId: uuid('workshop_id').references(() => workshop.id, { onDelete: 'cascade' }),
 	size: text('size').notNull(),
 	count: integer('count').notNull(),
 	startsAt: ts('starts_at').notNull(),
