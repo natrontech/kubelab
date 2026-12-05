@@ -19,7 +19,7 @@ The switch from the legacy site to KubeLab 2.0. Work top to bottom. Each step na
 
 ## 2. Accounts and keys (owner)
 
-- Stripe live mode: secret key, webhook secret, the five price lookup keys (`hours_20` is a one-time price), customer portal with quantity changes, promotion codes as wanted.
+- Stripe: `apps/web/scripts/stripe-setup.ts` creates the five prices from `pricing.json`, the customer portal (Team seat changes, cancel at period end) and the webhook. Run it with a test key first, then with the live key and `CONFIRM=live`; the usage is in its header. It writes the webhook secret to `WEBHOOK_SECRET_FILE`. Then put the secret key and the webhook secret into the `kubelab-web` Secret. Promotion codes as wanted, in the dashboard.
 - Resend: domain verified, SMTP credentials, an inbound route for the support address, the webhook secret (`RESEND_WEBHOOK_SECRET`) and an API key that reads received mail (`RESEND_API_KEY`).
 - Hetzner: the two production projects and their hcloud contexts (platform.md, "Production bootstrap").
 - GitHub and Google OAuth apps with the production callback URLs.
