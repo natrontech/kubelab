@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Flask from '#lib/components/Flask.svelte';
 	import { onMount, tick } from 'svelte';
 	import {
 		ArrowLeft,
@@ -623,14 +624,16 @@
 								<p class="text-lg font-semibold text-term-fg">Confirm your email first</p>
 								<p class="mt-2 text-sm">We sent you a link. Your lab starts right after.</p>
 							{:else if starting}
+								<Flask
+									loading
+									level={0.15 + steps.filter((s) => s.done).length * 0.25}
+									class="mb-4 size-14 text-term-fg"
+								/>
 								<p class="text-lg font-semibold text-term-fg">
 									Booting your lab <span class="font-normal text-term-muted tabular-nums">
 										{elapsed} s
 									</span>
 								</p>
-								<div class="mt-4 h-px overflow-hidden bg-term-line" aria-hidden="true">
-									<div class="h-full w-2/5 animate-boot bg-term-accent"></div>
-								</div>
 								<ol class="mt-5 space-y-2.5 font-mono text-sm">
 									{#each steps as s, i (i)}
 										{@const current = !s.done && (i === 0 || steps[i - 1].done)}

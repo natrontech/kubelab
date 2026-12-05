@@ -30,7 +30,7 @@
 		: 'border-b border-transparent'} {onBlue ? 'on-dark text-white' : ''}"
 >
 	<div class="mx-auto flex h-topbar max-w-page items-center gap-8 px-4 md:px-8">
-		<Logo class={onBlue ? 'text-white' : ''} />
+		<Logo inverse={onBlue} />
 		<nav
 			class="hidden gap-6 text-sm font-medium md:flex {onBlue ? 'text-white' : 'text-fg-2'}"
 			aria-label="Main"

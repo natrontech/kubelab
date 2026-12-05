@@ -187,7 +187,7 @@ Micro-interactions, all CSS:
 1. **Check passes** (`animate-pass` on the row, `burst` on the icon). The row flashes `success-50` and a green ring expands 8 px. Eight dots fly out of the check icon in 560 ms. Set `--burst-color` to change the dot color on dark.
 2. **XP count-up** (`xp-count`). Set `style="--xp: 410"`. A registered `@property --xp` animates from 0 and prints through `counter()`. Pair it with a `sr-only` copy of the number, since screen readers skip generated content.
 3. **Streak flame** (`animate-flame`). The flame sways 3° over 2.4 s while the streak is above zero.
-4. **Lab booting** (`animate-boot`). A 1 px blue segment slides across a track under "Starting your lab".
+4. **Lab booting** (`Flask loading`). Square bubbles rise through the flask and leave through the neck. The liquid level follows the boot steps.
 5. **Cursor** (`animate-blink`). A block cursor after the `$ kubelab continue` prompt on the dashboard card.
 6. **Terminal focus.** The player terminal gets a blue inset ring and inner glow while it holds focus (`focus-within`), over `--duration-base`.
 7. **Hero playback.** `HeroWindow` types two real commands, runs the checks one by one with the burst, then shows "All checks pass +20 XP" and loops. Under reduced motion it renders the finished state once.
@@ -225,6 +225,17 @@ Jan picked direction A (`docs/design/directions/a-blue-field.png`). Rolled out:
 - Pop colors `pop-yellow` and `pop-coral` exist for tiles on blue only.
 
 Shots: `docs/design/shots/dirA-*.png`. ADR 0007 covers the font.
+
+## Logo: the flask
+
+`Flask.svelte` draws one solid flask in `currentColor` with a `pop-yellow` liquid. The square bubbles are its containers. A mask cuts them out, so they show whatever sits behind the flask.
+
+- `Logo` pairs the flask (accent blue, white with `inverse`) with the Bricolage wordmark.
+- `loading` lets the bubbles rise and leave through the neck. The glass never moves.
+- `level` (0 to 1) sets the liquid height and animates when it changes. The player uses it for the boot steps.
+- The favicon is the flask on a blue tile, without bubbles.
+
+Studies, including the ready state (the liquid turns green and one container pops out): `docs/design/directions/logo-flask.html`.
 
 ## Rollout status
 
