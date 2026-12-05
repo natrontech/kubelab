@@ -14,7 +14,7 @@ patches:
   - target: { kind: ConfigMap, name: kubelab-config }
     patch: |-
       - { op: replace, path: /data/LAB_OWNER, value: kubelab-dev }
-      - { op: replace, path: /data/LAB_MAX_VMS, value: '2' }
+      - { op: replace, path: /data/LAB_MAX_VMS, value: '@MAX_VMS@' }
       - { op: replace, path: /data/LAB_MIN_POOL, value: '@MIN_POOL@' }
       - { op: replace, path: /data/S3_ENDPOINT, value: '' }
   - target: { kind: Cluster, name: kubelab-db }

@@ -128,11 +128,14 @@ deploy() {
 	# Dev only: warm pool size, off by default (MIN_POOL=small=1 to test pooling).
 	pool=${MIN_POOL:-small=0}
 	[[ $pool =~ ^[a-z]+=[0-9]+(,[a-z]+=[0-9]+)*$ ]] || { echo "MIN_POOL must look like small=1" >&2; exit 2; }
+	# Dev only: learner VM cap, 2 by default.
+	max=${MAX_VMS:-2}
+	[[ $max =~ ^[1-8]$ ]] || { echo "MAX_VMS must be 1 to 8" >&2; exit 2; }
 	out=$(mktemp)
 	trap 'rm -f "$out" "$out.log"' EXIT
 	kustomize build "deploy/$( [ "$env" = dev ] && echo dev || echo platform )" |
 		sed -e "s/@HOST@/$host/g" -e "s/@IPV4@/$IPV4/g" -e "s/@GATEWAY6@/$GATEWAY6/g" -e "s/@EGRESS6@/$EGRESS6/g" \
-			-e "s/@HCLOUD_IMAGE@/$image/g" -e "s/@HCLOUD_FIREWALL@/$fw/g" -e "s/TAG-PLACEHOLDER/$tag/g" -e "s/@MIN_POOL@/$pool/g" >"$out"
+			-e "s/@HCLOUD_IMAGE@/$image/g" -e "s/@HCLOUD_FIREWALL@/$fw/g" -e "s/TAG-PLACEHOLDER/$tag/g" -e "s/@MIN_POOL@/$pool/g" -e "s/@MAX_VMS@/$max/g" >"$out"
 	if grep -nE '@[A-Z0-9_]+@|TAG-PLACEHOLDER' "$out"; then echo "unfilled placeholders" >&2; exit 1; fi
 
 	if [ "$env" = dev ]; then
@@ -227,6 +230,7 @@ smoke() {
 	# Certificates can take a minute after the first deploy.
 	for _ in $(seq 18); do quiet curl -fsS "https://$host/healthz" && break; sleep 10; done
 	check "web over IPv4 with a valid certificate" 200 "$(curl -s -o /dev/null -w '%{http_code}' "https://$host/healthz")"
+	check "web pages are compressed" gzip "$(curl -s -o /dev/null -D - -H 'accept-encoding: gzip' "https://$host/" | tr -d '\r' | sed -n 's/^content-encoding: //Ip')"
 	check "gateway health" 200 "$(curl -s -o /dev/null -w '%{http_code}' "https://gateway.$host/healthz")"
 	check "gateway /internal stays inside" 404 "$(curl -s -o /dev/null -w '%{http_code}' "https://gateway.$host/internal/agents")"
 	check "gateway /metrics stays inside" 404 "$(curl -s -o /dev/null -w '%{http_code}' "https://gateway.$host/metrics")"

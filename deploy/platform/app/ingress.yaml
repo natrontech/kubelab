@@ -8,9 +8,11 @@ metadata:
   name: kubelab
   annotations:
     cert-manager.io/cluster-issuer: letsencrypt
+    traefik.ingress.kubernetes.io/router.middlewares: kubelab-compress@kubernetescrd
 spec:
   ingressClassName: traefik
   tls:
+    # One certificate for both hosts; the gateway Ingress below reuses it.
     - hosts: ['@HOST@', gateway.@HOST@]
       secretName: kubelab-tls
   rules:
@@ -20,7 +22,19 @@ spec:
           - path: /
             pathType: Prefix
             backend: { service: { name: kubelab-web, port: { name: http } } }
-    # Only the agent and terminal routes. /internal/* stays in the cluster.
+---
+# Separate from the web host so compression never touches the WebSockets.
+# Only the agent and terminal routes. /internal/* stays in the cluster.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: kubelab-gateway
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts: [gateway.@HOST@]
+      secretName: kubelab-tls
+  rules:
     - host: gateway.@HOST@
       http:
         paths:
@@ -33,3 +47,14 @@ spec:
           - path: /healthz
             pathType: Exact
             backend: { service: { name: kubelab-gateway, port: { name: http } } }
+---
+# Pages only. Assets under /_app are already brotli files with their own
+# Content-Encoding, which Traefik leaves alone. JSON stays uncompressed: some
+# API answers carry tokens (BREACH).
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: compress
+spec:
+  compress:
+    includedContentTypes: [text/html]

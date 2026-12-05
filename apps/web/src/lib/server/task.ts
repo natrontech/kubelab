@@ -191,6 +191,14 @@ export function setupScript(
 	return s;
 }
 
+/**
+ * Deletes the namespaces of every other exercise, so a long-lived lab does not
+ * keep 60 exercises' workloads running on one vCPU. Opening an exercise runs
+ * its setup again anyway. Exams never call it: their tasks share one cluster.
+ */
+export const cleanupOthers = (id: string) =>
+	`kubectl delete namespace -l 'kubelab.ch/task,kubelab.ch/task!=${label(id)}' --wait=false >/dev/null 2>&1 || true\n`;
+
 /** The JSON spec `lab check` reads. CEL gets params as variables, never by substitution. */
 export function checkSpec(task: Task, params: Params, wait = false) {
 	const r = (s?: string) => (s === undefined ? undefined : fill(s, params));

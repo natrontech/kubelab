@@ -11,7 +11,13 @@ import {
 } from '#lib/server/db/schema.ts';
 import { allCourses, courseById, exerciseById, mayOpen } from '#lib/server/catalog.ts';
 import { renderExercise, type Exercise } from '#lib/server/content.ts';
-import { checkScript, checkSpec, clean, parseCheckOutput } from '#lib/server/task.ts';
+import {
+	checkScript,
+	checkSpec,
+	clean,
+	cleanupOthers,
+	parseCheckOutput
+} from '#lib/server/task.ts';
 import { activeEnv, exec, LabError, planFor } from '#lib/server/lab.ts';
 import { track } from '#lib/server/events.ts';
 import { level } from '#lib/plans.ts';
@@ -66,13 +72,11 @@ export async function startExercise(userId: string, exerciseId: string) {
 		.values({ userId, exerciseId, checksTotal: ex.checks.length })
 		.onConflictDoNothing();
 	const { setup } = renderExercise(ex, userId);
-	if (setup) {
-		const r = await exec(env.id, setup, 180, 'setup');
-		if (r.exit_code !== 0)
-			throw new LabError(
-				'The exercise could not be prepared. Reset your environment and try again.'
-			);
-	}
+	const r = await exec(env.id, cleanupOthers(ex.id) + setup, 180, 'setup');
+	if (r.exit_code !== 0)
+		throw new LabError(
+			'The exercise could not be prepared. Reset your environment and try again.'
+		);
 	await track('exercise_start', userId, { exercise: exerciseId });
 }
 
