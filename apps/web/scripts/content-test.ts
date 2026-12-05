@@ -66,8 +66,15 @@ const workers = Math.max(
 );
 const queue = [...exercises];
 let failures = 0;
+// A stopped run drops its environments; they would hold VMs for their 2 hour idle limit.
+const live = new Set<string>();
+for (const sig of ['SIGINT', 'SIGTERM'] as const)
+	process.once(sig, async () => {
+		await Promise.allSettled([...live].map(dropEnv));
+		process.exit(130);
+	});
 async function worker() {
-	const { envId, seconds } = await newEnv('ct');
+	const { envId, seconds } = await newEnv('ct', (id) => live.add(id));
 	console.log(`environment ready in ${seconds.toFixed(0)}s`);
 	try {
 		for (let e = queue.shift(); e; e = queue.shift()) {
@@ -84,6 +91,7 @@ async function worker() {
 		}
 	} finally {
 		await dropEnv(envId);
+		live.delete(envId);
 	}
 }
 console.log(`testing ${exercises.length} exercises in ${workers} environments`);
