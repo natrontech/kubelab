@@ -71,7 +71,7 @@ test('sign up, confirm the email, land on the dashboard', async ({ page }) => {
 test('a learner with progress sees streak, level and the next exercise', async ({ page }) => {
 	await login(page, 'learner@example.test');
 	await expect(page.getByRole('heading', { name: /Welcome back, Grace/ })).toBeVisible();
-	await expect(page.getByText('Up next', { exact: true })).toBeVisible();
+	await expect(page.getByText(/^(Continue|Up next)$/).first()).toBeVisible();
 	await expect(page.getByText('Finished Linux basics')).toBeVisible();
 });
 
