@@ -3,6 +3,7 @@
 	import favicon from '#lib/assets/favicon.svg';
 	import { LAB_GATEWAY_WS, PUBLIC_PLAUSIBLE_DOMAIN } from '$app/env/public';
 	import Feedback from '#lib/components/Feedback.svelte';
+	import ImpersonationBanner from '#lib/components/ImpersonationBanner.svelte';
 	import { onNavigate } from '$app/navigation';
 	import { navigating, page } from '$app/state';
 	import { WifiOff } from '@lucide/svelte';
@@ -64,6 +65,10 @@
 		<WifiOff class="size-4 text-warning-500" aria-hidden="true" />
 		You are offline. KubeLab reconnects when your network is back.
 	</p>
+{/if}
+
+{#if data.impersonating && data.user}
+	<ImpersonationBanner name={data.user.name} email={data.user.email} />
 {/if}
 
 {#if data.feedback}

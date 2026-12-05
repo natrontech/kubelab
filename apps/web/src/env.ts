@@ -40,6 +40,21 @@ export const variables = defineEnvVars({
 		schema: (v) => Number(v) || 10,
 		description: 'VM cap, shared with the orchestrator. Admin pages show usage against it.'
 	},
+	LAB_HOUR_PRICE: {
+		schema: (v) => {
+			if (!v) return null;
+			const p = JSON.parse(v) as Record<string, unknown>;
+			const { currency, ...sizes } = p;
+			if (
+				typeof currency !== 'string' ||
+				!Object.values(sizes).every((n) => typeof n === 'number')
+			)
+				throw new Error('LAB_HOUR_PRICE needs a currency and a number per size.');
+			return { currency, sizes: sizes as Record<string, number> };
+		},
+		description:
+			'Provider price of one VM hour per size, as JSON with a currency key. The admin overview shows a cost estimate only when set. Kept out of the repo.'
+	},
 	LAB_INTERNAL_TOKEN: { description: 'Shared with the gateway for /internal calls.' },
 	LAB_TERMINAL_SECRET: { description: 'Shared with the gateway to sign terminal tokens.' },
 

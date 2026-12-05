@@ -5,6 +5,7 @@ import { db } from '#lib/server/db/index.ts';
 import {
 	environment,
 	member,
+	setting,
 	subscription,
 	workshop,
 	workshopMember
@@ -79,6 +80,31 @@ export async function minutesUsed(userId: string) {
 	return Math.max(0, r?.m ?? 0);
 }
 
+// Hours an admin adds live in `setting` as 'lab_bonus:<user>:<YYYY-MM>' = minutes.
+// They count for that month (UTC) only, like the plan's hours.
+export const bonusPrefix = (userId: string) => `lab_bonus:${userId}:`;
+export const bonusKey = (userId: string, at = new Date()) =>
+	bonusPrefix(userId) + at.toISOString().slice(0, 7);
+
+/** Extra lab minutes for this month. */
+export async function bonusMinutes(userId: string) {
+	const [r] = await db
+		.select({ v: setting.value })
+		.from(setting)
+		.where(eq(setting.key, bonusKey(userId)));
+	return Math.max(0, Number.parseInt(r?.v ?? '0', 10) || 0);
+}
+
+/** The plan, this month's lab minutes (plan plus admin bonus) and minutes used. */
+export async function quota(userId: string) {
+	const [{ plan, source }, used, bonus] = await Promise.all([
+		planFor(userId),
+		minutesUsed(userId),
+		bonusMinutes(userId)
+	]);
+	return { plan, source, used, bonus, total: plan.hoursPerMonth * 60 + bonus };
+}
+
 export async function activeEnv(userId: string) {
 	const [e] = await db
 		.select()
@@ -113,10 +139,10 @@ export class LabError extends Error {}
 export async function startEnv(userId: string, size: Size = 'small', workshopId?: string) {
 	const existing = await activeEnv(userId);
 	if (existing) return existing;
-	const { plan } = await planFor(userId);
+	const { plan, used, total } = await quota(userId);
 	if (!plan.sizes.includes(size)) throw new LabError(`The ${size} size needs a paid plan.`);
-	const left = plan.hoursPerMonth * 60 - (await minutesUsed(userId));
-	if (left < 1) throw new LabError(`You used your ${plan.hoursPerMonth} lab hours this month.`);
+	const left = total - used;
+	if (left < 1) throw new LabError(`You used your ${total / 60} lab hours this month.`);
 	const minutes = Math.min(plan.sessionMinutes, left);
 	try {
 		const [e] = await db

@@ -11,12 +11,21 @@ test('an email code signs in', async ({ page }) => {
 });
 
 test('an admin without two-factor cannot sign in with the password alone', async ({ page }) => {
+	// A fresh admin: admin.e2e.ts turns two-factor on for the seeded one while it runs.
+	const email = unique('admin-pw');
+	const password = `${PASSWORD}-${Date.now()}`;
+	await signUp(page, email, password);
+	const sql = postgres(process.env.DATABASE_URL!);
+	await sql`UPDATE "user" SET role = 'admin' WHERE email = ${email}`;
+	await sql.end();
+	await page.context().clearCookies();
+
 	await open(page, '/login');
-	await page.getByLabel('Email').fill('admin@example.test');
-	await page.getByLabel('Password').fill(PASSWORD);
+	await page.getByLabel('Email').fill(email);
+	await page.getByLabel('Password').fill(password);
 	await page.getByRole('button', { name: 'Sign in', exact: true }).click();
 	await expect(page.getByRole('alert')).toContainText('email code or link first');
-	await emailCode(page, 'admin@example.test');
+	await emailCode(page, email);
 	await page.waitForURL('**/app');
 });
 

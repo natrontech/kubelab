@@ -109,6 +109,77 @@ export async function fleet() {
 		from v full join f on f.size = v.size order by 1`);
 }
 
+/**
+ * Billed VM hours per UTC day and size, last 30 days. The provider bills every
+ * started hour while a server exists: from created_at (reset when the server is
+ * created) to paid_until, or to deleted_at if a delete came late. Each hour
+ * counts on the day it started. Rows without provider_id never had a server.
+ */
+export async function vmHours() {
+	return db.execute<{ day: string; size: string | null; hours: number }>(sql`
+		with h as (
+			select v.size, date_trunc('day', (v.created_at + n * interval '1 hour') at time zone 'UTC') as d
+			from vm v, generate_series(0, ceil(extract(epoch from (
+				greatest(v.paid_until, coalesce(v.deleted_at, now())) - v.created_at)) / 3600)::int - 1) n
+			where v.provider_id is not null
+				and greatest(v.paid_until, coalesce(v.deleted_at, now())) > now() - interval '31 days'
+		), days as (
+			select generate_series(date_trunc('day', now() at time zone 'UTC') - interval '29 days',
+				date_trunc('day', now() at time zone 'UTC'), interval '1 day') as d
+		)
+		select to_char(days.d, 'YYYY-MM-DD') as day, h.size, count(h.size)::int as hours
+		from days left join h on h.d = days.d
+		group by days.d, h.size order by days.d, h.size`);
+}
+
+export type OrgRow = {
+	id: string;
+	name: string;
+	created: number;
+	members: number;
+	plan: string | null;
+	status: string | null;
+	seats: number | null;
+	live: boolean;
+};
+
+// An org's newest subscription, live ones first. "Live" matches planFor in lab.ts.
+const orgSub = sql`left join lateral (
+	select s.plan, s.status, s.seats,
+		(s.status in ('active', 'trialing', 'paid', 'past_due') and s.current_period_end > now()) as live
+	from subscription s where s.organization_id = o.id
+	order by 4 desc, s.current_period_end desc limit 1
+) s on true`;
+
+const orgCols = sql`o.id, o.name, (extract(epoch from o.created_at) * 1000)::float8 as created,
+	(select count(*) from member m where m.organization_id = o.id)::int as members,
+	s.plan, s.status, s.seats, coalesce(s.live, false) as live`;
+
+/** Organizations, newest first, with member count and plan. No member names. */
+export async function orgs(limit: number) {
+	return db.execute<OrgRow>(
+		sql`select ${orgCols} from organization o ${orgSub} order by o.created_at desc limit ${limit}`
+	);
+}
+
+/** One organization and its members. */
+export async function org(id: string) {
+	const [o] = await db.execute<OrgRow>(
+		sql`select ${orgCols} from organization o ${orgSub} where o.id = ${id}`
+	);
+	if (!o) return null;
+	const members = await db.execute<{
+		id: string;
+		name: string;
+		email: string;
+		role: string;
+		joined: number;
+	}>(sql`select u.id, u.name, u.email, m.role, (extract(epoch from m.created_at) * 1000)::float8 as joined
+		from member m join "user" u on u.id = m.user_id
+		where m.organization_id = ${id} order by m.created_at`);
+	return { org: { ...o }, members: members.map((m) => ({ ...m })) };
+}
+
 export async function labsPaused() {
 	const [r] = await db.execute<{ value: string; at: number }>(
 		sql`select value, (extract(epoch from updated_at) * 1000)::float8 as at from setting where key = 'labs_paused'`

@@ -10,5 +10,7 @@ export const load = ({ locals }) => ({
 				image: locals.user.image
 			}
 		: null,
+	// An admin signed in as this user (Better Auth admin plugin): the banner shows.
+	impersonating: Boolean(locals.session?.impersonatedBy),
 	feedback: Boolean(FEEDBACK_DIR)
 });

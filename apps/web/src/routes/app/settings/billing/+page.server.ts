@@ -1,18 +1,18 @@
 import { PRICING } from '$app/env/private';
 import { currentSub, customerOf, stripeAccount } from '#lib/server/billing.ts';
-import { minutesUsed, planFor } from '#lib/server/lab.ts';
+import { quota } from '#lib/server/lab.ts';
 
 export const load = async ({ locals }) => {
 	const id = locals.user!.id;
-	const [{ plan, source }, used, sub, customer] = await Promise.all([
-		planFor(id),
-		minutesUsed(id),
+	const [{ plan, source, used, bonus }, sub, customer] = await Promise.all([
+		quota(id),
 		currentSub(id),
 		customerOf(id)
 	]);
 	const recurring = sub && !sub.id.startsWith('pass_') ? sub.id : undefined;
 	return {
 		plan: { id: plan.id, name: plan.name, hours: plan.hoursPerMonth },
+		extraHours: bonus / 60,
 		source,
 		sub: sub && {
 			plan: sub.plan,

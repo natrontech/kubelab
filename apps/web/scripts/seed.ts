@@ -27,11 +27,14 @@ const course = (id: string) => {
 };
 
 async function account(email: string, name: string, role: string | null = null) {
+	// Two-factor goes back to off: e2e/admin.e2e.ts turns it on for the admin.
 	const [u] = await sql<{ id: string }[]>`
 		INSERT INTO "user" (id, name, email, email_verified, role, created_at, updated_at)
 		VALUES (${randomUUID()}, ${name}, ${email}, true, ${role}, now() - interval '20 days', now())
-		ON CONFLICT (email) DO UPDATE SET name = EXCLUDED.name, role = EXCLUDED.role, email_verified = true
+		ON CONFLICT (email) DO UPDATE SET name = EXCLUDED.name, role = EXCLUDED.role, email_verified = true,
+			two_factor_enabled = false
 		RETURNING id`;
+	await sql`DELETE FROM two_factor WHERE user_id = ${u.id}`;
 	const hash = await hashPassword(password);
 	await sql`DELETE FROM account WHERE user_id = ${u.id} AND provider_id = 'credential'`;
 	await sql`INSERT INTO account (id, account_id, provider_id, user_id, password, created_at, updated_at)

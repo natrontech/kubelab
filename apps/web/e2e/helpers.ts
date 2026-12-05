@@ -30,14 +30,17 @@ export async function login(page: Page, email: string, password = PASSWORD, land
 	throw new Error('sign-in stayed rate limited');
 }
 
-/** The first match of `re` in the newest mail to `to` sent after `since`, polled from Mailpit. */
+/**
+ * The first match of `re` in the newest matching mail to `to` sent after `since`,
+ * polled from Mailpit. Other mail to the same address (specs run in parallel) is skipped.
+ */
 export async function fromMail(to: string, re: RegExp, since = 0) {
 	for (let i = 0; i < 30; i++) {
 		const r = await fetch(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:"${to}"`)}`);
 		const { messages } = await r.json();
 		const fresh = messages?.filter((m: { Created: string }) => Date.parse(m.Created) >= since);
-		if (fresh?.length) {
-			const m = await (await fetch(`${MAILPIT}/api/v1/message/${fresh[0].ID}`)).json();
+		for (const f of fresh ?? []) {
+			const m = await (await fetch(`${MAILPIT}/api/v1/message/${f.ID}`)).json();
 			const hit = re.exec(m.Text)?.[1];
 			if (hit) return hit;
 		}

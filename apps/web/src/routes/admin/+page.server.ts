@@ -1,4 +1,5 @@
 import { fail } from '@sveltejs/kit';
+import { LAB_HOUR_PRICE } from '$app/env/private';
 import { db } from '#lib/server/db/index.ts';
 import { setting } from '#lib/server/db/schema.ts';
 import { track } from '#lib/server/events.ts';
@@ -12,8 +13,10 @@ import {
 	period,
 	requireAdmin,
 	snapshot,
+	vmHours,
 	type Range
 } from '#lib/server/admin.ts';
+import { costView } from '#lib/costs.ts';
 
 // Aggregates only: this page never shows names or emails.
 export const load = async ({ locals, url }) => {
@@ -21,13 +24,14 @@ export const load = async ({ locals, url }) => {
 	const q = url.searchParams.get('range') ?? '7d';
 	const range: Range = q in RANGES ? (q as Range) : '7d';
 	const p = period(range);
-	const [now, before, snap, days, vms, kill] = await Promise.all([
+	const [now, before, snap, days, vms, kill, hours] = await Promise.all([
 		kpis(p.from, p.to),
 		kpis(p.prevFrom, p.prevTo),
 		snapshot(),
 		daily(p.from),
 		fleet(),
-		labsPaused()
+		labsPaused(),
+		vmHours()
 	]);
 	return {
 		range,
@@ -36,7 +40,11 @@ export const load = async ({ locals, url }) => {
 		snap: { ...snap, cap: labCap() },
 		days: days.map((d) => ({ ...d })),
 		fleet: vms.map((r) => ({ ...r })),
-		kill
+		kill,
+		costs: costView(
+			hours.map((r) => ({ ...r })),
+			LAB_HOUR_PRICE
+		)
 	};
 };
 

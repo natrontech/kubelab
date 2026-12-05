@@ -98,7 +98,12 @@
 					{#each data.users as u (u.id)}
 						<tr class="border-t border-line">
 							<th scope="row" class="px-4 py-3 text-left font-normal">
-								<span class="block font-medium">{u.name}</span>
+								<a
+									href="/admin/users/{u.id}"
+									class="block font-medium text-accent-600 hover:underline"
+								>
+									{u.name}
+								</a>
 								<span class="block text-muted">{u.email}</span>
 							</th>
 							<td class="px-4">{u.plan}</td>
