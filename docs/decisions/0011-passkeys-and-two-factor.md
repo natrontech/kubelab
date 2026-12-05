@@ -23,17 +23,20 @@ Better Auth ships plugins for all three: `@better-auth/passkey`, `twoFactor` and
 
 - TOTP from an authenticator app plus ten single-use backup codes. Settings shows a QR code (rendered with `uqr`, no other QR library), checks one code before it turns on and shows the backup codes once.
 - Turning it on or off asks for the password. Accounts without a password set one first or use a passkey.
-- With two-factor on, only two paths sign in: password plus code, or a passkey. A session hook refuses sessions created by an email link, an email code or a social provider for these accounts (`src/lib/mfa.ts`). Redirect flows land on `/login` with an explanation; the email code form shows it inline.
+- With two-factor on, only two paths sign in: password plus code, or a passkey. A session hook allows a fixed list of auth paths for these accounts and refuses every other one, also from plugins added later (`src/lib/mfa.ts`). Redirect flows land on `/login` with an explanation; the email code form shows it inline. A refused social sign-in does not link the provider either.
+- Turning two-factor on ends every other session and forgets every trusted browser. Turning it off or resetting the password forgets trusted browsers too, and a password reset ends all sessions.
 - "Trust this browser for 30 days" skips the code on that browser.
+- An impersonating admin cannot change how the user signs in: passkeys, two-factor, password, email and linked accounts answer 403.
 
 ### 3. Admins
 
 - Optional for learners, required for admins. An admin without two-factor is redirected from `/admin` to Settings, Security, and Better Auth's admin API answers 403. `requireAdmin` checks it again on every admin page and action.
-- Together with section 2, an admin session always proves two factors.
+- An admin without two-factor signs in with an email code or link, not with the password or a social account alone. So a leaked password cannot enroll an attacker's authenticator: enrolling needs the mailbox and the password.
+- Together with section 2, an admin session always proves two factors. Site-admin power on workshop pages needs two-factor too.
 
 ### 4. Email codes
 
-- `emailOTP` with `disableSignUp`: a code signs in existing accounts only. Six digits, five minutes, three tries, stored hashed. Sending is limited to three per minute per IP.
+- `emailOTP` with `disableSignUp`: a code signs in existing accounts only. Six digits, five minutes, three tries, stored hashed. Sending is limited to three per minute per IP. The answer does not wait for the mail, so its timing does not reveal whether an account exists.
 - Only the sign-in flow is on. The plugin's email verification, password reset and email change endpoints are in `disabledPaths`.
 
 ### 5. Sign-up
@@ -44,6 +47,7 @@ Unchanged: only the sign-up form action creates accounts (ALTCHA, disposable mai
 
 - Lost authenticator: a backup code signs in once in its place.
 - Lost backup codes too: write to support. A password reset by email does not remove two-factor, so a stolen mailbox alone does not open the account.
+- Support resets two-factor only after an identity check, because these requests are a social-engineering target. Steps: delete the user's `two_factor` row, set `two_factor_enabled` to false, delete their `trust-device-*` rows in `verification` and their sessions.
 - Lost passkey: any other sign-in method still works. Learners always have email links unless two-factor is on.
 
 ## Consequences

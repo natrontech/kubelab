@@ -39,6 +39,15 @@ export const handle: Handle = async ({ event, resolve }) => {
 			return new Response('Turn on two-factor sign-in first.', { status: 403 });
 	}
 
+	// An impersonating admin acts as the user but never changes how the user signs in.
+	if (
+		event.locals.session?.impersonatedBy &&
+		/^\/api\/auth\/(passkey\/|two-factor\/|change-password|change-email|link-social|unlink-account|delete-user|revoke-)/.test(
+			path
+		)
+	)
+		return new Response('Not while impersonating.', { status: 403 });
+
 	const response = await svelteKitHandler({ event, resolve, auth, building });
 	response.headers.set('X-Content-Type-Options', 'nosniff');
 	response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');

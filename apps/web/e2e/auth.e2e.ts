@@ -1,23 +1,22 @@
 import { expect, test, type Page } from '@playwright/test';
 import postgres from 'postgres';
-import { PASSWORD, fromMail, login, open, signUp, totp } from './helpers.ts';
+import { PASSWORD, emailCode, fromMail, login, open, signUp, totp } from './helpers.ts';
 
 const unique = (tag: string) => `e2e-${tag}-${Date.now()}@example.test`;
 const window = () => Math.floor(Date.now() / 30_000);
 
-async function emailCode(page: Page, email: string) {
-	await open(page, '/login');
-	await page.getByRole('button', { name: 'Email me a code' }).click();
-	await page.getByLabel('Email').fill(email);
-	const since = Date.now() - 1_000;
-	await page.getByRole('button', { name: 'Email me a code' }).click();
-	const code = await fromMail(email, /sign-in code: (\d{6})/, since);
-	await page.getByLabel('Code from the email').fill(code);
-	await page.getByRole('button', { name: 'Sign in with the code' }).click();
-}
-
 test('an email code signs in', async ({ page }) => {
 	await emailCode(page, 'new@example.test');
+	await page.waitForURL('**/app');
+});
+
+test('an admin without two-factor cannot sign in with the password alone', async ({ page }) => {
+	await open(page, '/login');
+	await page.getByLabel('Email').fill('admin@example.test');
+	await page.getByLabel('Password').fill(PASSWORD);
+	await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+	await expect(page.getByRole('alert')).toContainText('email code or link first');
+	await emailCode(page, 'admin@example.test');
 	await page.waitForURL('**/app');
 });
 
@@ -28,6 +27,15 @@ test('an admin turns on two-factor, then needs a code to sign in', async ({ page
 	const sql = postgres(process.env.DATABASE_URL!);
 	await sql`UPDATE "user" SET role = 'admin' WHERE email = ${email}`;
 	await sql.end();
+
+	// A second browser holds an older one-factor session.
+	const other = await page
+		.context()
+		.browser()!
+		.newContext({ baseURL: test.info().project.use.baseURL });
+	const older = await other.newPage();
+	await emailCode(older, email);
+	await older.waitForURL('**/app');
 
 	await page.goto('/admin');
 	await page.waitForURL('**/app/settings/security?required=admin');
@@ -42,6 +50,10 @@ test('an admin turns on two-factor, then needs a code to sign in', async ({ page
 	const backup = (await page.getByTestId('backup-codes').locator('li').first().textContent())!;
 	await page.getByRole('button', { name: 'I saved them' }).click();
 	await page.waitForURL(/\/admin$/);
+	// Turning it on ended the older session.
+	await older.goto('/app');
+	await older.waitForURL('**/login**');
+	await other.close();
 
 	// Password sign-in now asks for the code. Wait for a fresh code window.
 	await page.context().clearCookies();

@@ -113,14 +113,17 @@
 		if (res && 'twoFactorRedirect' in res && res.twoFactorRedirect)
 			return goto(`/two-factor?next=${encodeURIComponent(next)}`);
 		if (!err) return done();
-		unverified = err.status === 403;
+		const adminFirst = codeOf(err) === 'ADMIN_EMAIL_FIRST';
+		unverified = err.status === 403 && !adminFirst;
 		error =
 			noAnswerError(err) ??
-			(unverified
-				? 'Confirm your email first. We can send the link again.'
-				: err.status === 429
-					? 'Too many attempts. Try again in 10 seconds.'
-					: 'That email and password do not match.');
+			(adminFirst
+				? 'Admins without two-factor sign in with an email code or link first. Then turn on two-factor.'
+				: unverified
+					? 'Confirm your email first. We can send the link again.'
+					: err.status === 429
+						? 'Too many attempts. Try again in 10 seconds.'
+						: 'That email and password do not match.');
 	}
 
 	async function resend() {

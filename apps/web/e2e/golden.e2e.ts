@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { PASSWORD, login, open, verifyLink } from './helpers.ts';
+import { PASSWORD, emailCode, login, open, verifyLink } from './helpers.ts';
 
 test('public pages render', async ({ page }) => {
 	await page.goto('/');
@@ -46,7 +46,8 @@ test('a learner cannot open the admin pages', async ({ page }) => {
 });
 
 test('an admin without two-factor is sent to set it up', async ({ page }) => {
-	await login(page, 'admin@example.test');
+	await emailCode(page, 'admin@example.test');
+	await page.waitForURL('**/app');
 	await page.goto('/admin');
 	await page.waitForURL('**/app/settings/security?required=admin');
 	await expect(page.getByText('Admins need two-factor sign-in')).toBeVisible();

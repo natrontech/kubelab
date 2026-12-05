@@ -17,7 +17,9 @@ import { getRequestEvent } from '$app/server';
 import { db } from '#lib/server/db/index.ts';
 import { send, layout } from '#lib/server/email.ts';
 import { track } from '#lib/server/events.ts';
-import { oneFactorPath } from '#lib/mfa.ts';
+import { refusedSession, type Who } from '#lib/mfa.ts';
+import { and, eq, like } from 'drizzle-orm';
+import { verification } from '#lib/server/db/auth.schema.ts';
 
 // Passkeys are bound to the public host, so dev, kind and prod each get their own.
 const site = new URL(ORIGIN);
@@ -49,6 +51,7 @@ export const auth = betterAuth({
 		enabled: true,
 		requireEmailVerification: true,
 		minPasswordLength: 10,
+		revokeSessionsOnPasswordReset: true,
 		sendResetPassword: async ({ user, url }) => {
 			await send({
 				to: user.email,
@@ -93,17 +96,53 @@ export const auth = betterAuth({
 				after: async (u) => {
 					await track('signup', u.id, {});
 				}
+			},
+			update: {
+				// A new second factor ends every older session and trusted browser: they
+				// proved less. Better Auth creates the caller's new session right after.
+				after: async (u, ctx) => {
+					if (ctx?.path === '/two-factor/verify-totp') {
+						await ctx.context.internalAdapter.deleteUserSessions(u.id);
+						await forgetTrustedBrowsers(u.id);
+					}
+					if (ctx?.path === '/two-factor/disable') await forgetTrustedBrowsers(u.id);
+				}
+			}
+		},
+		account: {
+			create: {
+				// A refused social sign-in must not leave its provider linked either.
+				before: async (a, ctx) => {
+					if (!ctx?.path || !/^\/(callback\/|sign-in\/social)/.test(ctx.path)) return;
+					const u = await ctx.context.internalAdapter.findUserById(a.userId);
+					if (u && refusedSession(ctx.path, u as Who)) return false;
+				},
+				after: async (a, ctx) => {
+					if (ctx?.path === '/reset-password') await forgetTrustedBrowsers(a.userId);
+				}
+			},
+			update: {
+				after: async (a, ctx) => {
+					if (ctx?.path === '/reset-password' && a.userId)
+						await forgetTrustedBrowsers(a.userId);
+				}
 			}
 		},
 		session: {
 			create: {
-				// With two-factor on, a one-factor path gets no session. Redirect flows
-				// (email link, social) then land on /login?error=...; the email code
-				// form is JSON, so it gets a clear error instead.
+				// Redirect flows (email link, social) land on /login?error=... when refused;
+				// JSON forms get a clear error instead.
 				before: async (s, ctx) => {
-					if (!ctx || !oneFactorPath(ctx.path)) return;
+					if (!ctx?.path) return;
 					const u = await ctx.context.internalAdapter.findUserById(s.userId);
-					if (!(u as { twoFactorEnabled?: boolean } | null)?.twoFactorEnabled) return;
+					const why = u ? refusedSession(ctx.path, u as Who) : '';
+					if (!why) return;
+					if (why === 'admin-email-first' && ctx.path === '/sign-in/email')
+						throw new APIError('FORBIDDEN', {
+							code: 'ADMIN_EMAIL_FIRST',
+							message:
+								'Admins without two-factor sign in with an email code or link first.'
+						});
 					if (ctx.path === '/sign-in/email-otp')
 						throw new APIError('FORBIDDEN', {
 							code: 'TWO_FACTOR_REQUIRED',
@@ -118,7 +157,7 @@ export const auth = betterAuth({
 		magicLink({
 			disableSignUp: true,
 			sendMagicLink: async ({ email, url }) => {
-				await send({
+				void send({
 					to: email,
 					subject: 'Your KubeLab sign-in link',
 					text: `Sign in to KubeLab: ${url}\n\nThe link expires in 5 minutes.`,
@@ -127,7 +166,7 @@ export const auth = betterAuth({
 						'The link expires in 5 minutes and works once.',
 						{ label: 'Sign in', url }
 					)
-				});
+				}).catch((e) => console.error('sign-in link mail failed', e));
 			}
 		}),
 		emailOTP({
@@ -137,9 +176,10 @@ export const auth = betterAuth({
 			allowedAttempts: 3,
 			storeOTP: 'hashed',
 			rateLimit: { window: 60, max: 3 },
+			// Not awaited: a known address must answer as fast as an unknown one.
 			sendVerificationOTP: async ({ email, otp, type }) => {
 				if (type !== 'sign-in') return;
-				await send({
+				void send({
 					to: email,
 					subject: `${otp} is your KubeLab sign-in code`,
 					text: `Your KubeLab sign-in code: ${otp}\n\nIt expires in 5 minutes. If you did not ask for it, ignore this mail.`,
@@ -147,7 +187,7 @@ export const auth = betterAuth({
 						`Your sign-in code: ${otp}`,
 						'Type this code on the sign-in page. It expires in 5 minutes and works once. If you did not ask for it, ignore this mail.'
 					)
-				});
+				}).catch((e) => console.error('sign-in code mail failed', e));
 			}
 		}),
 		// Turning it on or off needs the password, so passwordless accounts set
@@ -168,3 +208,12 @@ export const auth = betterAuth({
 });
 
 export type Session = typeof auth.$Infer.Session;
+
+/** Two-factor's "trust this browser" records: verification rows keyed by user id. */
+async function forgetTrustedBrowsers(userId: string) {
+	await db
+		.delete(verification)
+		.where(
+			and(eq(verification.value, userId), like(verification.identifier, 'trust-device-%'))
+		);
+}

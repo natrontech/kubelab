@@ -1,7 +1,8 @@
 // Demo data for `make demo`. Local databases only; safe to run again.
 //
 // Accounts (password for all: DEMO_PASSWORD, default below):
-//   admin@example.test     admin, sees /admin
+//   admin@example.test     admin. Signs in with "Email me a code" (Mailpit) until
+//                          two-factor is on, then sees /admin (ADR 0011)
 //   learner@example.test   Pro, 5-day streak, Linux basics done with a certificate,
 //                          part of Kubernetes basics done
 //   new@example.test       Free, nothing done yet: empty states and first lab

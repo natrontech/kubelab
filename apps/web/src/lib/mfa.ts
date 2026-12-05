@@ -1,18 +1,31 @@
-// Sign-in strength rules. Better Auth asks for the second factor only after a
-// password sign-in. Email links, email codes and social sign-in would skip it,
-// so accounts with two-factor on may not use them (ADR 0011).
+// Sign-in strength rules (ADR 0011). Better Auth asks for the second factor only
+// after a password sign-in, so for accounts with two-factor on only these auth paths
+// may create a session. Anything else, also a plugin added later, is refused.
+const STRONG = [
+	'/sign-in/email', // the two-factor plugin swaps this session for a code challenge
+	'/two-factor/verify-totp',
+	'/two-factor/verify-backup-code',
+	'/passkey/verify-authentication',
+	'/change-password', // needs a session and the password
+	'/admin/impersonate-user' // admin-only, gated in hooks.server.ts
+];
+// A password or a social account alone. An admin without two-factor may not use
+// them: the mailbox proves the person first, so a leaked password cannot enroll.
+const WEAK = ['/sign-in/email', '/sign-in/social', '/callback/'];
+const has = (list: string[], path: string) =>
+	list.some((p) => (p.endsWith('/') ? path.startsWith(p) : path === p));
 
-const ONE_FACTOR = ['/magic-link/verify', '/sign-in/email-otp', '/sign-in/social', '/callback/'];
+export type Who = { role?: string | null; twoFactorEnabled?: boolean | null };
 
-/** True if a session created on this auth path proves only one factor. */
-export const oneFactorPath = (path: string | undefined) =>
-	!!path && ONE_FACTOR.some((p) => (p.endsWith('/') ? path.startsWith(p) : path === p));
+/** Why a session on this auth path is refused, or '' if it may be created. */
+export function refusedSession(path: string, u: Who) {
+	if (u.twoFactorEnabled) return has(STRONG, path) ? '' : 'two-factor';
+	if (u.role === 'admin' && has(WEAK, path)) return 'admin-email-first';
+	return '';
+}
 
 /** Admins need two-factor on before they reach /admin. */
-export const needsTwoFactorSetup = (u: {
-	role?: string | null;
-	twoFactorEnabled?: boolean | null;
-}) => u.role === 'admin' && !u.twoFactorEnabled;
+export const needsTwoFactorSetup = (u: Who) => u.role === 'admin' && !u.twoFactorEnabled;
 
 /** What the login page says for an `error` query param from a redirect flow. */
 export function signInError(code: string | null) {

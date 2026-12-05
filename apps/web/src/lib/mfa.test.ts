@@ -1,15 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { needsTwoFactorSetup, oneFactorPath, signInError } from './mfa.ts';
+import { needsTwoFactorSetup, refusedSession, signInError } from './mfa.ts';
 
-describe('oneFactorPath', () => {
-	it('flags email link, email code and social sign-in', () => {
+describe('refusedSession', () => {
+	const twoFactor = { role: 'user', twoFactorEnabled: true };
+	const admin = { role: 'admin', twoFactorEnabled: false };
+	it('refuses one-factor paths once two-factor is on, also unknown ones', () => {
 		for (const p of [
 			'/magic-link/verify',
 			'/sign-in/email-otp',
 			'/sign-in/social',
-			'/callback/github'
+			'/callback/github',
+			'/verify-email',
+			'/some-future-plugin'
 		])
-			expect(oneFactorPath(p)).toBe(true);
+			expect(refusedSession(p, twoFactor)).toBe('two-factor');
 	});
 	it('lets password, second-factor and passkey paths through', () => {
 		for (const p of [
@@ -17,12 +21,20 @@ describe('oneFactorPath', () => {
 			'/two-factor/verify-totp',
 			'/two-factor/verify-backup-code',
 			'/passkey/verify-authentication',
-			'/change-password',
-			undefined
+			'/change-password'
 		])
-			expect(oneFactorPath(p)).toBe(false);
+			expect(refusedSession(p, twoFactor)).toBe('');
 	});
-	it('matches whole paths only', () => expect(oneFactorPath('/magic-link/verify-x')).toBe(false));
+	it('makes an admin without two-factor prove the mailbox first', () => {
+		for (const p of ['/sign-in/email', '/sign-in/social', '/callback/google'])
+			expect(refusedSession(p, admin)).toBe('admin-email-first');
+		for (const p of ['/magic-link/verify', '/sign-in/email-otp', '/verify-email'])
+			expect(refusedSession(p, admin)).toBe('');
+	});
+	it('changes nothing for a learner without two-factor', () =>
+		expect(refusedSession('/sign-in/social', { role: 'user' })).toBe(''));
+	it('matches whole paths only', () =>
+		expect(refusedSession('/sign-in/email-x', admin)).toBe(''));
 });
 
 describe('needsTwoFactorSetup', () => {

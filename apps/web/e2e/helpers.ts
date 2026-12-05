@@ -74,3 +74,28 @@ export function totp(secret: string, at = Date.now()) {
 	const code = h.readUInt32BE(h[19] & 15) & 0x7fffffff;
 	return String(code % 1_000_000).padStart(6, '0');
 }
+
+/** Signs in with a code from the email (proves the mailbox). */
+export async function emailCode(page: Page, email: string) {
+	await open(page, '/login');
+	await page.getByRole('button', { name: 'Email me a code' }).click();
+	await page.getByLabel('Email').fill(email);
+	const send = page.getByRole('button', { name: 'Email me a code' });
+	const sent = page.getByLabel('Code from the email');
+	const limited = page.getByText('Too many codes');
+	// Codes allow 3 sends per minute per address; the suite sends more often.
+	let since = 0;
+	for (let i = 0; i < 5; i++) {
+		since = Date.now() - 1_000;
+		await send.click();
+		const ok = await Promise.race([
+			sent.waitFor().then(() => true),
+			limited.waitFor().then(() => false)
+		]);
+		if (ok) break;
+		await page.waitForTimeout(15_000);
+	}
+	const code = await fromMail(email, /sign-in code: (\d{6})/, since);
+	await page.getByLabel('Code from the email').fill(code);
+	await page.getByRole('button', { name: 'Sign in with the code' }).click();
+}

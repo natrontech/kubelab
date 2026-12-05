@@ -1,5 +1,6 @@
 // Workshops: who may teach, join codes, seats, the instructor console and the
 // player's view of the workshop a learner attends.
+import { needsTwoFactorSetup } from '#lib/mfa.ts';
 import { randomInt } from 'node:crypto';
 import { error } from '@sveltejs/kit';
 import { and, asc, count, desc, eq, gt, inArray, isNull, max, sql } from 'drizzle-orm';
@@ -18,7 +19,7 @@ import { courseById, exerciseById } from '#lib/server/catalog.ts';
 import { ACTIVE } from '#lib/server/lab.ts';
 import { CODE_ALPHABET } from '#lib/workshop.ts';
 
-type Who = { id: string; role?: string | null };
+type Who = { id: string; role?: string | null; twoFactorEnabled?: boolean | null };
 export type Workshop = typeof workshop.$inferSelect;
 
 /**
@@ -35,7 +36,8 @@ export async function teachScope(u: Who) {
 				sql`string_to_array(${member.role}, ',') && array['owner', 'admin']`
 			)
 		);
-	const admin = u.role === 'admin';
+	// Site-admin power needs two-factor, like /admin.
+	const admin = u.role === 'admin' && !needsTwoFactorSetup(u);
 	const orgIds = orgs.map((o) => o.id);
 	return { admin, orgIds, allowed: admin || orgIds.length > 0 };
 }
