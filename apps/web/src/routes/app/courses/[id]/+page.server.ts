@@ -3,7 +3,7 @@ import { and, eq } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { certificate } from '#lib/server/db/schema.ts';
 import { courseById, mayOpen, md, summarize } from '#lib/server/catalog.ts';
-import { stats } from '#lib/server/progress.ts';
+import { issueMissingCertificates, stats } from '#lib/server/progress.ts';
 import { planFor } from '#lib/server/lab.ts';
 import { certShort } from '#lib/badge.ts';
 
@@ -11,6 +11,7 @@ export const load = async ({ params, locals }) => {
 	const c = courseById(params.id);
 	const u = locals.user!;
 	if (!c || !(await mayOpen(u.id, c.id))) error(404, 'This course does not exist.');
+	await issueMissingCertificates(u.id); // finished on Free, upgraded since
 	const [s, { plan }, [cert]] = await Promise.all([
 		stats(u.id),
 		planFor(u.id),
