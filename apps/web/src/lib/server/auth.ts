@@ -19,7 +19,7 @@ import { send, layout } from '#lib/server/email.ts';
 import { track } from '#lib/server/events.ts';
 import { welcome } from '#lib/server/mail-jobs.ts';
 import { CODE_HEADER, needsTwoFactorSetup, refusedSession, type Who } from '#lib/mfa.ts';
-import { and, count, eq, gt, like } from 'drizzle-orm';
+import { and, count, eq, gt, like, lte } from 'drizzle-orm';
 import { verification } from '#lib/server/db/auth.schema.ts';
 
 // Passkeys are bound to the public host, so dev, kind and prod each get their own.
@@ -205,18 +205,18 @@ export const auth = betterAuth({
 			// Admins keep two-factor on. Everyone else turns it off with the password and a
 			// current code, so a stolen session plus password cannot strip it.
 			if (ctx.path === '/two-factor/disable') {
-				const s = await getSessionFromCtx(ctx);
-				if ((s?.user as Who | undefined)?.role === 'admin')
+				const s = await sessionOrThrow(ctx);
+				if ((s.user as Who).role === 'admin')
 					throw new APIError('FORBIDDEN', {
 						code: 'ADMIN_KEEPS_TWO_FACTOR',
 						message: 'Admins keep two-factor sign-in on.'
 					});
-				if (s) await requireCode(ctx.headers, String(ctx.body?.code ?? ''), s.user.id);
+				await requireCode(ctx.headers, String(ctx.body?.code ?? ''), s.user.id);
 			}
 			// A passkey counts as both factors, so a stolen session alone must not add one.
 			if (ctx.path === '/passkey/verify-registration') {
-				const s = await getSessionFromCtx(ctx);
-				if (s && (s.user as Who).twoFactorEnabled)
+				const s = await sessionOrThrow(ctx);
+				if ((s.user as Who).twoFactorEnabled)
 					await requireCode(ctx.headers, ctx.headers?.get(CODE_HEADER) ?? '', s.user.id);
 			}
 			// With a session, these only finish enrollment. Once two-factor is on, a session's
@@ -295,10 +295,18 @@ export type Session = typeof auth.$Infer.Session;
 const CODE_FAILS = 10;
 const CODE_LOCK_MS = 15 * 60_000;
 
+/** The hooks' session check fails closed: no session, no code check skipped. */
+async function sessionOrThrow(ctx: Parameters<typeof getSessionFromCtx>[0]) {
+	const s = await getSessionFromCtx(ctx);
+	if (!s) throw new APIError('UNAUTHORIZED', { code: 'UNAUTHORIZED', message: 'Sign in first.' });
+	return s;
+}
+
 /**
  * Throws unless `code` is a current TOTP code or an unused backup code of the session's
  * user. Better Auth locks only sign-in attempts, so this keeps its own per-user limit:
- * one verification row per wrong code, at most 10 within 15 minutes.
+ * one verification row per attempt, at most 10 within 15 minutes. The row goes in before
+ * the check, so parallel requests cannot all see a low count.
  */
 async function requireCode(headers: Headers | undefined, code: string, userId: string) {
 	code = code.trim();
@@ -308,24 +316,37 @@ async function requireCode(headers: Headers | undefined, code: string, userId: s
 			message: 'Type a code from your authenticator app or a backup code.'
 		});
 	const id = `code-fail-${userId}`;
-	const recent = and(eq(verification.identifier, id), gt(verification.expiresAt, new Date()));
-	const [{ fails }] = await db.select({ fails: count() }).from(verification).where(recent);
-	if (fails >= CODE_FAILS)
+	const now = new Date();
+	await db
+		.delete(verification)
+		.where(and(eq(verification.identifier, id), lte(verification.expiresAt, now)));
+	const attempt = crypto.randomUUID();
+	const forget = () => db.delete(verification).where(eq(verification.id, attempt));
+	await db.insert(verification).values({
+		id: attempt,
+		identifier: id,
+		value: userId,
+		expiresAt: new Date(now.getTime() + CODE_LOCK_MS)
+	});
+	const [{ attempts }] = await db
+		.select({ attempts: count() })
+		.from(verification)
+		.where(and(eq(verification.identifier, id), gt(verification.expiresAt, now)));
+	if (attempts > CODE_FAILS) {
+		await forget();
 		throw new APIError('TOO_MANY_REQUESTS', {
 			code: 'ACCOUNT_TEMPORARILY_LOCKED',
 			message: 'Too many wrong codes. Wait 15 minutes, then try again.'
 		});
+	}
 	const opts = { headers: headers ?? new Headers() };
 	try {
 		if (/^\d{6}$/.test(code)) await auth.api.verifyTOTP({ ...opts, body: { code } });
 		else await auth.api.verifyBackupCode({ ...opts, body: { code, disableSession: true } });
 	} catch (e) {
-		await db.insert(verification).values({
-			id: crypto.randomUUID(),
-			identifier: id,
-			value: userId,
-			expiresAt: new Date(Date.now() + CODE_LOCK_MS)
-		});
+		// Only a wrong code counts; a conflict or a database error does not.
+		const c = (e as { body?: { code?: string } } | null)?.body?.code;
+		if (c !== 'INVALID_CODE' && c !== 'INVALID_BACKUP_CODE') await forget();
 		throw e;
 	}
 	await db.delete(verification).where(eq(verification.identifier, id));

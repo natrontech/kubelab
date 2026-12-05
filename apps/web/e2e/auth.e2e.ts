@@ -175,6 +175,9 @@ test('turning two-factor off needs a current code, with a per-user limit', async
 			await off.click();
 			await expect(page.getByRole('alert')).toContainText(text, { timeout: 2_000 });
 		}).toPass({ intervals: [5_000], timeout: 30_000 });
+	// An expired row from an earlier lock is cleaned up on the next check.
+	await sql`INSERT INTO verification (id, identifier, value, expires_at)
+		VALUES (${crypto.randomUUID()}, ${'code-fail-' + id}, ${id}, ${new Date(Date.now() - 1_000)})`;
 	await code.fill('not-a-code');
 	await expectAlert('code is wrong');
 	expect(await fails()).toBe(1);
@@ -186,6 +189,7 @@ test('turning two-factor off needs a current code, with a per-user limit', async
 			VALUES (${crypto.randomUUID()}, ${'code-fail-' + id}, ${id}, ${later})`;
 	await code.fill(totp(secret));
 	await expectAlert('Too many wrong codes');
+	expect(await fails()).toBe(10); // a refused attempt does not count
 
 	await sql`DELETE FROM verification WHERE identifier = ${'code-fail-' + id}`;
 	await expect(async () => {
