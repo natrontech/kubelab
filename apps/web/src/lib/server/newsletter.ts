@@ -2,7 +2,7 @@
 // every mail links to an unsubscribe page and carries List-Unsubscribe with
 // RFC 8058 one-click: the provider POSTs to the same signed URL (csrf.ts lets it in).
 import { createHash } from 'node:crypto';
-import { BETTER_AUTH_SECRET, ORIGIN } from '$app/env/private';
+import { NEWSLETTER_SECRET, ORIGIN } from '$app/env/private';
 import { and, desc, eq, gt, isNotNull, isNull, lt, lte, notExists, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { newsletterDelivery, newsletterIssue, subscriber } from '#lib/server/db/schema.ts';
@@ -14,9 +14,9 @@ const expiry = sql.raw(`interval '${DAYS} days'`);
 // Each link signs its own purpose: a confirm link cannot unsubscribe and the other way round.
 type Purpose = 'confirm' | 'unsubscribe';
 export const idFrom = (purpose: Purpose, token: string) =>
-	verifyId(BETTER_AUTH_SECRET, `newsletter-${purpose}`, token);
+	verifyId(NEWSLETTER_SECRET, `newsletter-${purpose}`, token);
 const link = (purpose: Purpose, id: string) =>
-	`${ORIGIN}/newsletter/${purpose}?t=${signId(BETTER_AUTH_SECRET, `newsletter-${purpose}`, id)}`;
+	`${ORIGIN}/newsletter/${purpose}?t=${signId(NEWSLETTER_SECRET, `newsletter-${purpose}`, id)}`;
 
 /**
  * Sends a confirmation unless the address is confirmed or got one in the last 10 minutes.
