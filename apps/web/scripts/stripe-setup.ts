@@ -12,7 +12,7 @@
 // subscriptions keep their old price. The webhook signing secret exists only at
 // creation: it goes to WEBHOOK_SECRET_FILE (mode 600), never to the terminal.
 // Delete that file once the kubelab-web Secret holds it.
-import { closeSync, openSync, readFileSync, unlinkSync, writeSync } from 'node:fs';
+import { closeSync, openSync, readFileSync, rmSync, writeSync } from 'node:fs';
 import Stripe from 'stripe';
 import { hourPack, plans, type PlanId } from '../src/lib/plans.ts';
 
@@ -186,7 +186,7 @@ if (endpoint) {
 		});
 		writeSync(fd, `${w.secret}\n`);
 	} catch (e) {
-		unlinkSync(out);
+		rmSync(out, { force: true }); // never hide the message below
 		throw new Error(
 			`the webhook secret was not stored. If ${url} is listed in the Dashboard, delete that endpoint, then run again`,
 			{ cause: e }
