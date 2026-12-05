@@ -1,6 +1,6 @@
 # 0012: Exam simulator
 
-- Status: proposed
+- Status: accepted (built in `1f85fc6`, tested in `e2e/exam.e2e.ts` and `e2e/exam-pages.e2e.ts`)
 - Date: 2026-12-05
 - Builds on: 0005 (exams are sketched there; its task schema is not built yet)
 
