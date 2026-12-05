@@ -10,14 +10,18 @@ const value = z
 	.refine((v) => !/^KUBELAB_/.test(v), 'KUBELAB_ is reserved for heredoc tags');
 const param = z.union([
 	z.object({ pick: z.array(value).min(1) }).strict(),
-	z.object({ int: z.tuple([z.number().int().min(0), z.number().int().min(0)]) })
+	z
+		.object({ int: z.tuple([z.number().int().min(0), z.number().int().min(0)]) })
 		.strict()
 		.refine((p) => p.int[0] <= p.int[1], 'int: [min, max] with min <= max')
 ]);
 // A safe value, or one made of {{params}}.
 const templated = z
 	.string()
-	.regex(/^([A-Za-z0-9._-]|\{\{\s*[a-z][a-zA-Z0-9]*\s*\}\})+$/, 'letters, digits, . _ - and {{params}} only');
+	.regex(
+		/^([A-Za-z0-9._-]|\{\{\s*[a-z][a-zA-Z0-9]*\s*\}\})+$/,
+		'letters, digits, . _ - and {{params}} only'
+	);
 
 const duration = z.string().regex(/^\d+(ms|s|m)$/, 'a duration like 30s');
 const check = z
@@ -216,7 +220,9 @@ export function parseCheckOutput(task: Task, stdout: string, why: string): Check
 				id: c.id,
 				passed: res[i]?.passed === true,
 				message:
-					typeof res[i]?.message === 'string' ? clean(res[i].message!.slice(0, 500)) : undefined
+					typeof res[i]?.message === 'string'
+						? clean(res[i].message!.slice(0, 500))
+						: undefined
 			}));
 	} catch {
 		// fall through

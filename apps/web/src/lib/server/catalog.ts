@@ -15,7 +15,9 @@ export function allCourses(): Course[] {
 	if (!cache) {
 		const errs: string[] = [];
 		cache = loadPacks(
-			[CONTENT_DIR, ...(CONTENT_PACKS ?? '').split(',')].filter(Boolean).map((d) => resolve(d)),
+			[CONTENT_DIR, ...(CONTENT_PACKS ?? '').split(',')]
+				.filter(Boolean)
+				.map((d) => resolve(d)),
 			errs
 		);
 		for (const e of errs) console.error(`content: ${e}`);

@@ -134,7 +134,11 @@ function footprint(e: Exercise) {
 				.split('')
 				.map((seed) => {
 					const r = renderExercise(e, seed);
-					return [r.setup, r.solutionScript, JSON.stringify(checkSpec(e.task!, r.params))].join('\n');
+					return [
+						r.setup,
+						r.solutionScript,
+						JSON.stringify(checkSpec(e.task!, r.params))
+					].join('\n');
 				})
 				.join('\n')
 		: [e.setup, e.solutionScript, ...e.checks.map((c) => c.script)].join('\n');

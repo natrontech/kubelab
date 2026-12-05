@@ -50,7 +50,10 @@ describe('task format v3', () => {
 	});
 
 	it('refuses a manifest line that ends the heredoc', () => {
-		const t = { ...task, setup: { fixtures: [], manifests: 'a: 1\nKUBELAB_MANIFESTS\nrm -rf /' } };
+		const t = {
+			...task,
+			setup: { fixtures: [], manifests: 'a: 1\nKUBELAB_MANIFESTS\nrm -rf /' }
+		};
 		expect(() => setupScript(t, 'x/y', { ns: 'alpha' }, () => '')).toThrow();
 	});
 
@@ -66,7 +69,9 @@ describe('task format v3', () => {
 		expect(one('[{"id":"a","passed":true}]').passed).toBe(true);
 		expect(one('not json').passed).toBe(false);
 		expect(one('[{"id":"a","passed":true},{"id":"b","passed":true}]').passed).toBe(false);
-		const m = one(JSON.stringify([{ id: 'a', passed: false, message: 'x\u0000y' + '😀'.repeat(400) }]));
+		const m = one(
+			JSON.stringify([{ id: 'a', passed: false, message: 'x\u0000y' + '😀'.repeat(400) }])
+		);
 		expect(m.message).not.toContain('\u0000');
 		expect(m.message!.length).toBeLessThanOrEqual(500);
 		expect(m.message!.isWellFormed()).toBe(true);
