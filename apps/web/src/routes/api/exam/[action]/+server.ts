@@ -1,5 +1,5 @@
 import { error } from '@sveltejs/kit';
-import { guarded, requireUser } from '#lib/server/api.ts';
+import { guarded, limit, requireUser } from '#lib/server/api.ts';
 import { checkTask, finishExam, flagTask, prepareTask, startExam } from '#lib/server/exam.ts';
 
 export const POST = (event) =>
@@ -17,6 +17,10 @@ export const POST = (event) =>
 			return { state: a.state, score: a.score, passed: a.passed };
 		}
 		if (!Number.isInteger(position) || position < 1 || position > 100) error(400, 'Bad task.');
+		// Setup and checks hold a lab exec for up to 3 minutes. 30 a minute leaves room
+		// for the ten checks at the end of an exam.
+		if (event.params.action === 'setup' || event.params.action === 'check')
+			limit(u.id, 'exam', 30);
 		switch (event.params.action) {
 			case 'flag':
 				await flagTask(u.id, attempt, position, body.flagged === true);

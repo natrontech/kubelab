@@ -1,7 +1,7 @@
 // Practice exams on the server (ADR 0012). The server owns the clock: every action
 // checks the deadline, and an attempt past its grace period is settled on the next read.
 // Exams never touch exercise progress, so they give no XP, badges or certificates.
-import { and, desc, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { examAttempt, examTask } from '#lib/server/db/schema.ts';
 import { catalog, exerciseById } from '#lib/server/catalog.ts';
@@ -184,13 +184,25 @@ export async function prepareTask(userId: string, attemptId: string, position: n
 	const ex = exerciseById(t.exerciseId);
 	if (!ex) throw new LabError('This task is no longer available.');
 	const env = await readyEnv(userId);
-	// The attempt is the seed: a fresh exam gets fresh names and values.
-	const { setup } = renderExercise(ex, t.attemptId);
-	if (setup) {
-		const r = await exec(env.id, setup, 180, 'setup');
-		if (r.exit_code !== 0) throw new LabError('This task could not be prepared. Try again.');
+	// Claim the task first, so parallel calls run the setup once.
+	const claimed = await db
+		.update(examTask)
+		.set({ preparedAt: new Date() })
+		.where(and(where(t), isNull(examTask.preparedAt)))
+		.returning({ position: examTask.position });
+	if (!claimed.length) return;
+	try {
+		// The attempt is the seed: a fresh exam gets fresh names and values.
+		const { setup } = renderExercise(ex, t.attemptId);
+		if (setup) {
+			const r = await exec(env.id, setup, 180, 'setup');
+			if (r.exit_code !== 0)
+				throw new LabError('This task could not be prepared. Try again.');
+		}
+	} catch (e) {
+		await db.update(examTask).set({ preparedAt: null }).where(where(t));
+		throw e;
 	}
-	await db.update(examTask).set({ preparedAt: new Date() }).where(where(t));
 }
 
 /** Runs the task's checks and stores the result. The learner sees it after the exam. */
