@@ -14,12 +14,15 @@
 #                     proxy's address instead of the VM's /64
 #        UPSTREAM_DNS resolver the proxy and zot use (default Quad9)
 #        ZOT_TLS_DIR  directory with tls.crt and tls.key (empty: plain HTTP, tests only)
+#        ZOT_HUB_CREDENTIALS  Docker Hub login for zot (default /hub/credentials.json);
+#                     without the file zot pulls anonymously, under Hub's lower limit
 set -eu
 list=$1
 out=$2
 : "${EGRESS_ADDR:?}" "${MIRROR_HOST:?}" "${GATEWAY_HOST:?}" "${GATEWAY_ADDR:?}"
 UPSTREAM_DNS=${UPSTREAM_DNS:-9.9.9.9 [2620:fe::fe]}
 ZOT_TLS_DIR=${ZOT_TLS_DIR:-}
+ZOT_HUB_CREDENTIALS=${ZOT_HUB_CREDENTIALS:-/hub/credentials.json}
 
 names=$(sed 's/#.*//; s/[[:space:]]//g; /^$/d' "$list" | tr 'A-Z' 'a-z' | sort -u)
 label='[a-z0-9]([a-z0-9-]*[a-z0-9])?'
@@ -161,6 +164,8 @@ EOF
 
 tls=''
 [ -n "$ZOT_TLS_DIR" ] && tls="\"tls\": {\"cert\": \"$ZOT_TLS_DIR/tls.crt\", \"key\": \"$ZOT_TLS_DIR/tls.key\"},"
+creds=''
+[ -s "$ZOT_HUB_CREDENTIALS" ] && creds="\"credentialsFile\": \"$ZOT_HUB_CREDENTIALS\","
 reg() { printf '{"urls": ["%s"], "onDemand": true, "tlsVerify": true, "maxRetries": 2, "retryDelay": "5s", "content": [{"prefix": "**", "destination": "/%s"}]}' "$1" "$2"; }
 cat >"$out/zot.json" <<EOF
 {
@@ -184,6 +189,7 @@ cat >"$out/zot.json" <<EOF
 	"extensions": {
 		"sync": {
 			"enable": true,
+			$creds
 			"registries": [
 				$(reg https://registry-1.docker.io docker.io),
 				$(reg https://ghcr.io ghcr.io),

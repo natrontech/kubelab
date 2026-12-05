@@ -61,5 +61,14 @@ check "mirror pulls on demand" "200" "curl -s -o /dev/null -w '%{http_code}' --c
 # k3s's own images on Docker Hub still use Docker media types.
 check "mirror pulls Docker media types" "200" "curl -s -o /dev/null -w '%{http_code}' --cacert /tls/tls.crt -H 'Accept: application/vnd.docker.distribution.manifest.list.v2+json' https://$mirror/v2/docker.io/rancher/mirrored-pause/manifests/3.10.2"
 check "mirror refuses pushes" "40" "curl -s -o /dev/null -w '%{http_code}' --cacert /tls/tls.crt -X POST https://$mirror/v2/docker.io/library/evil/blobs/uploads/"
+# Without the Docker Hub Secret zot pulls anonymously; with it, zot.json names the file.
+hub=$(grep -c credentialsFile "$work/conf/zot.json" || true)
+mkdir -p "$work/hub" && echo '{}' >"$work/hub/credentials.json"
+EGRESS_ADDR=$addr MIRROR_HOST=$mirror GATEWAY_HOST=gateway.kubelab.test GATEWAY_ADDR=192.0.2.80 ZOT_HUB_CREDENTIALS="$work/hub/credentials.json" \
+	sh "$here/render.sh" "$here/allowlist.txt" "$work/hub/conf"
+case "$hub $(grep -c credentialsFile "$work/hub/conf/zot.json")" in
+"0 1") echo "ok   zot logs in to Docker Hub only with the credentials file" ;;
+*) echo "FAIL zot credentials: want '0 1', got '$hub $(grep -c credentialsFile "$work/hub/conf/zot.json")'"; fail=1 ;;
+esac
 [ $fail = 0 ] || { docker logs egress-mirror 2>&1 | tail -5; docker logs egress-proxy 2>&1 | tail -5; }
 exit $fail

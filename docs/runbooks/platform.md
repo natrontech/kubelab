@@ -56,6 +56,7 @@ The overlay expects these Secrets and never contains them:
 | kubelab | kubelab-gateway | LAB_INTERNAL_TOKEN, LAB_TERMINAL_SECRET, S3_ACCESS_KEY, S3_SECRET_KEY |
 | kubelab | kubelab-orchestrator | LAB_INTERNAL_TOKEN, HCLOUD_TOKEN (the `kubelab-labs` project) |
 | kubelab | kubelab-backup-s3 | ACCESS_KEY_ID, ACCESS_SECRET_KEY |
+| kubelab-egress | kubelab-mirror-hub (optional) | credentials.json: `{"registry-1.docker.io": {"username": "<account>", "password": "<read-only access token>"}}`. Without it the mirror pulls anonymously, under Docker Hub's lower limit. Restart `deploy/kubelab-egress` after a change. |
 
 They live as sops files encrypted with age. The owner holds the age key. Apply them over SSH: `sops -d <file> | CONFIRM=prod ./deploy/platform.sh ssh prod k3s kubectl apply --server-side -f -`. Server-side apply keeps no plaintext copy in an annotation.
 
