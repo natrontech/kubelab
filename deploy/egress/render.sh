@@ -171,7 +171,7 @@ creds=''
 if [ -s "$ZOT_HUB_CREDENTIALS" ]; then
 	# zot hands the registry's login to every mirror without an entry of its own: without
 	# the empty mirror.gcr.io entry the Docker Hub token would go to Google.
-	grep -q '"mirror.gcr.io"' "$ZOT_HUB_CREDENTIALS" || {
+	tr -d ' \t\r\n' <"$ZOT_HUB_CREDENTIALS" | grep -Eq '"mirror\.gcr\.io":\{("username":"","password":"")?\}' || {
 		echo "render.sh: credentials.json needs an empty mirror.gcr.io entry (docs/runbooks/platform.md)" >&2
 		exit 1
 	}

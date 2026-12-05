@@ -21,7 +21,7 @@ import {
 	user
 } from '#lib/server/db/schema.ts';
 import { auth } from '#lib/server/auth.ts';
-import { hourPack, plans } from '#lib/plans.ts';
+import { hourPack, passLoss, plans } from '#lib/plans.ts';
 import { changeFromEvent, type Change } from '#lib/server/billing-events.ts';
 import { packsBoughtThisMonth, planFor } from '#lib/server/lab.ts';
 import { clampWorkshops } from '#lib/server/workshop.ts';
@@ -163,7 +163,7 @@ async function hoursCheckout(u: Buyer) {
 	// The lock keeps parallel requests from all passing the cap before any checkout exists.
 	const session = await db.transaction(async (tx) => {
 		await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`hours:${u.id}`}))`);
-		if ((await packsBoughtThisMonth(u.id)) >= hourPack.perMonth)
+		if ((await packsBoughtThisMonth(u.id, tx)) >= hourPack.perMonth)
 			throw new BillingError(
 				`You added ${hourPack.perMonth * hourPack.hours} hours this month, the most we sell. Write to ${SUPPORT_ADDRESS} if you need more.`
 			);
@@ -478,7 +478,8 @@ async function apply(tx: Tx, c: Change) {
 		const [was] = await tx
 			.select({ status: subscription.status, end: subscription.currentPeriodEnd })
 			.from(subscription)
-			.where(eq(subscription.id, `pass_${s.id}`));
+			.where(eq(subscription.id, `pass_${s.id}`))
+			.for('update');
 		// The row may not exist yet: a dispute can arrive before the checkout event.
 		// Refunded is final, so the checkout event cannot revive it (see the upsert below).
 		await tx
@@ -499,11 +500,12 @@ async function apply(tx: Tx, c: Change) {
 				set: { status: 'refunded', updatedAt: c.at }
 			});
 		// A later pass started where this one ends: it moves back by the time this one loses.
-		if (was?.status === 'paid' && was.end && was.end > c.at)
+		const lost = was?.status === 'paid' && was.end ? passLoss(was.end, c.at) : 0;
+		if (lost > 0 && was?.end)
 			await tx
 				.update(subscription)
 				.set({
-					currentPeriodEnd: sql`${subscription.currentPeriodEnd} - make_interval(secs => ${(was.end.getTime() - c.at.getTime()) / 1000})`
+					currentPeriodEnd: sql`${subscription.currentPeriodEnd} - make_interval(secs => ${lost / 1000})`
 				})
 				.where(
 					and(

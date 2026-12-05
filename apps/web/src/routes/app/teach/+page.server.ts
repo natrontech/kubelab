@@ -14,6 +14,7 @@ const MAX_HOURS = 12;
 const OPEN_MAX = 3;
 const CAPPED = 'capped';
 const FULL = 'full';
+const WARM = 10 * 60_000;
 
 export const load = async ({ locals }) => {
 	const u = locals.user!;
@@ -153,8 +154,9 @@ export const actions = {
 									and(
 										eq(workshop.organizationId, orgId),
 										isNull(workshop.endedAt),
-										lt(workshop.startsAt, endsAt),
-										gt(workshop.endsAt, startsAt)
+										// The orchestrator reserves seats from 10 minutes before the start.
+										lt(workshop.startsAt, new Date(endsAt.getTime() + WARM)),
+										gt(workshop.endsAt, new Date(startsAt.getTime() - WARM))
 									)
 								);
 							used = busy.n;
