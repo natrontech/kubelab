@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import postgres from 'postgres';
-import { PASSWORD, emailCode, fromMail, open, signUp, totp } from './helpers.ts';
+import { PASSWORD, emailCode, enableTwoFactor, fromMail, open, signUp } from './helpers.ts';
 
 const ADMIN = 'admin@example.test'; // scripts/seed.ts, password from helpers.ts
 
@@ -21,13 +21,7 @@ async function adminWithTwoFactor(page: Page) {
 	await open(page, '/admin');
 	await page.waitForURL('**/app/settings/security?required=admin');
 	await page.waitForLoadState('networkidle');
-	await page.getByRole('button', { name: 'Turn on two-factor sign-in' }).click();
-	await page.getByLabel('Your password').fill(PASSWORD);
-	await page.getByRole('button', { name: 'Continue' }).click();
-	const secret = (await page.getByTestId('totp-secret').textContent())!.trim();
-	await page.getByLabel(/6-digit code/).fill(totp(secret));
-	await page.getByRole('button', { name: 'Turn on', exact: true }).click();
-	await page.getByRole('button', { name: 'I saved them' }).click();
+	await enableTwoFactor(page, PASSWORD);
 	await page.waitForURL(/\/admin$/);
 }
 
