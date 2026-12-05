@@ -6,10 +6,13 @@
 		ArrowLeft,
 		ArrowRight,
 		Check,
+		ChevronDown,
 		ChevronLeft,
 		ChevronRight,
 		Circle,
 		CircleCheck,
+		CircleDashed,
+		CircleDot,
 		CircleX,
 		Eye,
 		Hand,
@@ -22,6 +25,7 @@
 	} from '@lucide/svelte';
 	import Terminal from '#lib/components/Terminal.svelte';
 	import Select from '#lib/components/Select.svelte';
+	import { Popover } from 'bits-ui';
 	import { Env } from '#lib/env.svelte.ts';
 	import { net, request } from '#lib/net.svelte.ts';
 	import type { RequestKind } from '#lib/workshop.ts';
@@ -57,6 +61,8 @@
 	let now = $state(Date.now());
 	let nextBtn = $state<HTMLAnchorElement>();
 	let taskPane = $state<HTMLElement>();
+	let outlineOpen = $state(false);
+	let outlineBtn = $state<HTMLButtonElement | null>(null);
 
 	// The component stays mounted between exercises: reset per exercise.
 	$effect(() => {
@@ -94,6 +100,11 @@
 		results ? results.filter((r) => r.passed).length : completed ? ex.checks.length : 0
 	);
 	const isMac = typeof navigator !== 'undefined' && /Mac/.test(navigator.platform);
+	// A check passed in this visit marks the current row done before the next load.
+	const outline = $derived(
+		data.outline.map((e) => (e.id === ex.id && completed ? { ...e, status: 'done' as const } : e))
+	);
+	const STATUS = { done: 'Done', started: 'Started', new: 'Not started' } as const;
 
 	async function prepare(force = false) {
 		const k = want;
@@ -315,7 +326,9 @@
 <p class="sr-only" aria-live="polite">{announce}</p>
 
 <div class="flex h-dvh flex-col bg-canvas">
-	<header class="flex h-playerbar shrink-0 items-center gap-3 border-b border-line bg-surface px-3">
+	<header
+		class="flex h-playerbar shrink-0 items-center gap-2 border-b border-line bg-surface px-3 sm:gap-3"
+	>
 		<a
 			href="/app/courses/{data.course.id}"
 			class="flex items-center gap-1 rounded-md p-1 text-fg-2 hover:bg-subtle"
@@ -333,7 +346,79 @@
 			<span class="hidden text-faint md:inline" aria-hidden="true">/</span>
 			<span class="hidden truncate text-muted lg:inline">{data.module}</span>
 			<span class="hidden text-faint lg:inline" aria-hidden="true">/</span>
-			<span class="truncate font-medium tabular-nums">{data.nav.index} of {data.nav.total}</span>
+			<Popover.Root bind:open={outlineOpen}>
+				<Popover.Trigger
+					bind:ref={outlineBtn}
+					class="flex min-w-0 items-center gap-1 rounded-md px-1 py-1 font-medium tabular-nums hover:bg-subtle data-[state=open]:bg-subtle sm:px-1.5"
+				>
+					<span class="sr-only">Exercise</span>
+					<span class="truncate">{data.nav.index} of {data.nav.total}</span>
+					<span class="sr-only">, show the module's exercises</span>
+					<ChevronDown class="size-3.5 shrink-0 text-muted max-sm:hidden" aria-hidden="true" />
+				</Popover.Trigger>
+				<Popover.Portal>
+					<Popover.Content
+						sideOffset={6}
+						align="start"
+						collisionPadding={16}
+						aria-labelledby="outline-title"
+						onOpenAutoFocus={(e) => {
+							e.preventDefault();
+							document.querySelector<HTMLElement>('#outline [aria-current]')?.focus();
+						}}
+						class="z-50 flex max-h-[min(28rem,calc(100dvh-5rem))] w-80 max-w-[calc(100vw-2rem)] animate-fade-up flex-col rounded-xl border border-line bg-surface shadow-md"
+					>
+						<div class="flex items-baseline gap-3 border-b border-line px-3.5 py-2.5">
+							<h2 id="outline-title" class="min-w-0 flex-1 truncate text-sm font-semibold">
+								{data.module}
+							</h2>
+							<span class="shrink-0 font-mono text-xs text-muted tabular-nums">
+								{outline.filter((e) => e.status === 'done').length} of {outline.length} done
+							</span>
+						</div>
+						<ol id="outline" class="min-h-0 overflow-y-auto p-1">
+							{#each outline as e (e.id)}
+								{@const current = e.id === ex.id}
+								<li>
+									<a
+										href="/app/learn/{e.id}"
+										aria-current={current ? 'page' : undefined}
+										onclick={() => {
+											// Focus the trigger before the link unmounts; reset="false" keeps it there after the jump.
+											outlineOpen = false;
+											outlineBtn?.focus();
+										}}
+										data-sveltekit-reset="false"
+										class="flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm hover:bg-subtle {current
+											? 'bg-accent-50 font-medium text-accent-700 hover:bg-accent-50'
+											: ''}"
+									>
+										{#if e.status === 'done'}<Check
+												class="size-4 shrink-0 text-success-600"
+												aria-hidden="true"
+											/>{:else if e.status === 'started'}<CircleDot
+												class="size-4 shrink-0 text-accent-600"
+												aria-hidden="true"
+											/>{:else}<CircleDashed
+												class="size-4 shrink-0 text-muted"
+												aria-hidden="true"
+											/>{/if}
+										<span class="sr-only">{STATUS[e.status]}:</span>
+										<span
+											class="min-w-0 flex-1 truncate {e.status === 'done' && !current
+												? 'text-muted'
+												: ''}"
+										>
+											{e.title}
+										</span>
+										<span class="shrink-0 text-xs text-muted tabular-nums">{e.minutes} min</span>
+									</a>
+								</li>
+							{/each}
+						</ol>
+					</Popover.Content>
+				</Popover.Portal>
+			</Popover.Root>
 		</nav>
 		<div class="flex">
 			<a
