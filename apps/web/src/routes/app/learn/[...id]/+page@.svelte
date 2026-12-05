@@ -26,6 +26,7 @@
 	} from '@lucide/svelte';
 	import Terminal from '#lib/components/Terminal.svelte';
 	import FilePane from '#lib/components/FilePane.svelte';
+	import Splitter from '#lib/components/Splitter.svelte';
 	import Select from '#lib/components/Select.svelte';
 	import { Popover } from 'bits-ui';
 	import { Env } from '#lib/env.svelte.ts';
@@ -61,6 +62,11 @@
 	let tab = $state<'task' | 'terminal' | 'files'>('task');
 	let filesOpen = $state(false); // wide screens: the editor above the terminal
 	let files = $state<FilePane>();
+	// Wide screens: drag handles size the task pane and the editor (px, kept per browser).
+	let taskW = $state(416);
+	let editorH = $state(360);
+	let rowW = $state(0);
+	let labH = $state(0);
 	const filesReady = $derived(env.state === 'ready' && !!env.terminal);
 
 	/** File paths in the task text, like `~/exercise/pod.yaml`, open in the editor. */
@@ -567,10 +573,10 @@
 		{/each}
 	</div>
 
-	<div class="flex min-h-0 flex-1">
+	<div class="flex min-h-0 flex-1" bind:clientWidth={rowW} style="--task-w: {taskW}px">
 		<section
 			id="task"
-			class="min-h-0 flex-col border-line bg-surface lg:flex lg:w-taskpane lg:shrink-0 lg:border-r {tab ===
+			class="min-h-0 flex-col border-line bg-surface lg:flex lg:w-(--task-w) lg:shrink-0 {tab ===
 			'task'
 				? 'flex w-full'
 				: 'hidden'}"
@@ -753,20 +759,41 @@
 			</footer>
 		</section>
 
+		<Splitter
+			bind:size={taskW}
+			min={280}
+			max={() => Math.max(280, rowW - 480)}
+			key="kubelab:task-w"
+			label="Resize task and lab"
+			class="hidden lg:block"
+		/>
 		<div
 			class="min-h-0 min-w-0 flex-1 flex-col lg:flex {tab === 'terminal' || tab === 'files'
 				? 'flex'
 				: 'hidden'}"
+			bind:clientHeight={labH}
+			style="--editor-h: {editorH}px"
 		>
 			<section
 				id="files"
-				class="min-h-0 flex-col border-b border-line lg:basis-1/2 {tab === 'files'
+				class="min-h-0 flex-col lg:h-(--editor-h) lg:flex-none {tab === 'files'
 					? 'flex flex-1'
 					: 'hidden'} {filesOpen ? 'lg:flex' : 'lg:hidden'}"
 				aria-label="Files"
 			>
 				<FilePane bind:this={files} ready={filesReady} />
 			</section>
+			{#if filesOpen}
+				<Splitter
+					vertical
+					bind:size={editorH}
+					min={120}
+					max={() => Math.max(120, labH - 120)}
+					key="kubelab:editor-h"
+					label="Resize editor and terminal"
+					class="hidden lg:block"
+				/>
+			{/if}
 			<section
 				id="terminal"
 				class="on-dark relative min-h-0 min-w-0 flex-1 flex-col bg-term-bg ring-1 ring-transparent transition-shadow duration-(--duration-base) ring-inset focus-within:shadow-[inset_0_0_48px_-12px_rgb(122_162_255/0.25)] focus-within:ring-term-accent/40 lg:flex {tab ===

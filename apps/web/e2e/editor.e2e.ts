@@ -90,6 +90,13 @@ test('a file path in the task opens in the editor and saves', async ({ page }) =
 		'Saved kubectl_client_version.txt'
 	);
 
+	// The editor/terminal handle moves with the keyboard.
+	const handle = page.getByRole('separator', { name: 'Resize editor and terminal' });
+	const before = Number(await handle.getAttribute('aria-valuenow'));
+	await handle.focus();
+	await page.keyboard.press('ArrowDown');
+	await expect(handle).toHaveAttribute('aria-valuenow', String(before + 16));
+
 	// The tree lists home and opens the same file into the same tab.
 	await page.getByRole('button', { name: 'exercise', exact: true }).click();
 	await page.getByRole('button', { name: 'kubectl_client_version.txt', exact: true }).click();

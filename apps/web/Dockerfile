@@ -19,8 +19,8 @@ FROM base AS deps
 RUN pnpm install --frozen-lockfile --prod --ignore-scripts --filter web
 
 FROM node:26-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389
-# 2M: the lab file editor saves files of up to 1 MB as the raw request body.
-ENV NODE_ENV=production PORT=3000 CONTENT_DIR=/app/content BODY_SIZE_LIMIT=2M
+# 1100K: the lab file editor saves files of up to 1 MB as the raw request body.
+ENV NODE_ENV=production PORT=3000 CONTENT_DIR=/app/content BODY_SIZE_LIMIT=1100K
 WORKDIR /app/apps/web
 COPY --from=deps /src/node_modules /app/node_modules
 COPY --from=deps /src/apps/web/node_modules ./node_modules

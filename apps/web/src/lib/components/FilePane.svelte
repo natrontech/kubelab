@@ -31,6 +31,7 @@
 		X
 	} from '@lucide/svelte';
 	import { request } from '#lib/net.svelte.ts';
+	import Splitter from '#lib/components/Splitter.svelte';
 
 	let { ready }: { ready: boolean } = $props();
 
@@ -40,6 +41,8 @@
 	let tabs = $state<Tab[]>([]);
 	let active = $state('');
 	let treeOpen = $state(true);
+	let treeW = $state(224);
+	let paneW = $state(0);
 	let announce = $state('');
 	const tab = $derived(tabs.find((t) => t.path === active));
 
@@ -278,9 +281,9 @@
 	{/if}
 {/snippet}
 
-<div class="flex h-full min-h-0 bg-surface text-fg">
+<div class="flex h-full min-h-0 bg-surface text-fg" bind:clientWidth={paneW}>
 	{#if treeOpen}
-		<nav class="flex w-56 shrink-0 flex-col border-r border-line" aria-label="Files">
+		<nav class="flex shrink-0 flex-col" style="width: {treeW}px" aria-label="Files">
 			<div class="flex h-9 shrink-0 items-center gap-1 border-b border-line px-2">
 				<span class="truncate eyebrow" title={home}>{home || '~'}</span>
 				<button
@@ -315,6 +318,13 @@
 				{/if}
 			</ul>
 		</nav>
+		<Splitter
+			bind:size={treeW}
+			min={140}
+			max={() => Math.max(140, paneW - 200)}
+			key="kubelab:tree-w"
+			label="Resize file tree"
+		/>
 	{/if}
 
 	<div class="flex min-w-0 flex-1 flex-col">

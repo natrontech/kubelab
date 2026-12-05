@@ -40,16 +40,22 @@ export const GET = (event) => {
 	return forward(event, { op, path: event.url.searchParams.get('path') });
 };
 
-// The body is the raw file text, so 1 MB stays 1 MB (adapter-node's
-// BODY_SIZE_LIMIT is raised to 2M in the Dockerfile for this).
+const MAX_FILE = 1 << 20; // proto.MaxFile
+
+// The body is the raw file text, so 1 MB stays 1 MB (BODY_SIZE_LIMIT is 1100K
+// in the Dockerfile for this). Base64 to the gateway: JSON escaping could
+// grow it sixfold.
 export const PUT = async (event) => {
 	const q = event.url.searchParams;
-	const content = await event.request.text().catch(() => null);
-	if (content === null) error(400, 'Bad request.');
+	if (Number(event.request.headers.get('content-length') ?? 0) > MAX_FILE)
+		error(413, 'The file is larger than 1 MB.');
+	const body = await event.request.arrayBuffer().catch(() => null);
+	if (!body) error(400, 'Bad request.');
+	if (body.byteLength > MAX_FILE) error(413, 'The file is larger than 1 MB.');
 	return forward(event, {
 		op: 'write',
 		path: q.get('path'),
-		content,
+		content: Buffer.from(body).toString('base64'),
 		version: q.get('version') ?? '',
 		force: q.get('force') === '1'
 	});

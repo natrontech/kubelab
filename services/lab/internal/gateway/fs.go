@@ -21,7 +21,7 @@ type fsReq struct {
 	Path    string  `json:"path"`
 	Version string  `json:"version"`
 	Force   bool    `json:"force"`
-	Content *string `json:"content"`
+	Content *[]byte `json:"content"` // base64 in JSON, so escaping cannot grow it
 }
 
 type fsResp struct {
@@ -35,6 +35,9 @@ type fsResp struct {
 // guest becomes a 502.
 var fsCodes = []int{200, 400, 403, 404, 409, 413, 415, 500}
 
+// fsInFlight is how many file requests one environment may have open at once.
+const fsInFlight = 4
+
 // fs serves the learner's file editor: the web app has checked the session
 // and passes the user, so the environment must be theirs.
 func (s *Server) fs(w http.ResponseWriter, r *http.Request) {
@@ -42,7 +45,7 @@ func (s *Server) fs(w http.ResponseWriter, r *http.Request) {
 	if json.NewDecoder(r.Body).Decode(&q) != nil || !isUUID(q.Env) || !userID.MatchString(q.User) ||
 		!slices.Contains([]string{"list", "read", "write"}, q.Op) || q.Path == "" || len(q.Path) > 4096 ||
 		(q.Op == "write") != (q.Content != nil) {
-		http.Error(w, "bad request", http.StatusBadRequest)
+		writeFS(w, http.StatusBadRequest, fsResp{Error: "bad request"})
 		return
 	}
 	if q.Content != nil && len(*q.Content) > proto.MaxFile {
@@ -50,12 +53,30 @@ func (s *Server) fs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !s.fsByEnv.allow(q.Env, time.Now()) {
-		http.Error(w, "too many file requests", http.StatusTooManyRequests)
+		writeFS(w, http.StatusTooManyRequests, fsResp{Error: "too many file requests, wait a minute"})
 		return
 	}
+	// Bounds gateway memory per learner: each request may buffer up to a few MB.
+	s.mu.Lock()
+	busy := s.fsBusy[q.Env] >= fsInFlight
+	if !busy {
+		s.fsBusy[q.Env]++
+	}
+	s.mu.Unlock()
+	if busy {
+		writeFS(w, http.StatusTooManyRequests, fsResp{Error: "too many file requests at once"})
+		return
+	}
+	defer func() {
+		s.mu.Lock()
+		if s.fsBusy[q.Env]--; s.fsBusy[q.Env] <= 0 {
+			delete(s.fsBusy, q.Env)
+		}
+		s.mu.Unlock()
+	}()
 	vm, err := s.readyVM(r.Context(), q.Env, q.User)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusConflict)
+		writeFS(w, http.StatusConflict, fsResp{Error: err.Error()})
 		return
 	}
 	s.touch(r.Context(), q.Env)
@@ -63,13 +84,13 @@ func (s *Server) fs(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	sc, err := s.open(ctx, vm, proto.Open{Kind: proto.KindFS, FS: q.Op, Path: q.Path, Version: q.Version, Force: q.Force})
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusServiceUnavailable)
+		writeFS(w, http.StatusServiceUnavailable, fsResp{Error: err.Error()})
 		return
 	}
 	defer close(sc.done)
 	defer sc.c.CloseNow()
 	if q.Content != nil {
-		b := []byte(*q.Content)
+		b := *q.Content
 		for len(b) > 0 {
 			n := min(len(b), 256<<10)
 			if sc.c.Write(ctx, websocket.MessageBinary, b[:n]) != nil {
@@ -79,38 +100,39 @@ func (s *Server) fs(w http.ResponseWriter, r *http.Request) {
 		}
 		wsjson.Write(ctx, sc.c, proto.Ctrl{Type: "eof"})
 	}
+	// A listing of MaxEntries long names stays under 4 MB; a write answers no body.
+	limit := map[string]int{"list": 4 * proto.MaxFile, "read": proto.MaxFile, "write": 0}[q.Op]
 	var buf []byte
 	end, err := collect(ctx, sc.c, func(b []byte) error {
-		// A listing of MaxEntries long names stays well under 4 MB.
-		if buf = append(buf, b...); len(buf) > 4*proto.MaxFile {
+		if buf = append(buf, b...); len(buf) > limit {
 			return errors.New("answer too large")
 		}
 		return nil
 	})
 	if err != nil {
-		http.Error(w, "the environment did not answer", http.StatusBadGateway)
+		writeFS(w, http.StatusBadGateway, fsResp{Error: "the environment did not answer"})
 		return
 	}
 	if !slices.Contains(fsCodes, end.Code) {
-		http.Error(w, "bad answer from the environment", http.StatusBadGateway)
+		writeFS(w, http.StatusBadGateway, fsResp{Error: "bad answer from the environment"})
 		return
 	}
 	res := fsResp{Version: end.Version, Error: end.Stderr}
 	if len(res.Version) > 64 || len(res.Error) > 200 {
-		http.Error(w, "bad answer from the environment", http.StatusBadGateway)
+		writeFS(w, http.StatusBadGateway, fsResp{Error: "bad answer from the environment"})
 		return
 	}
 	if end.Code == http.StatusOK {
 		switch q.Op {
 		case "list":
 			if !json.Valid(buf) {
-				http.Error(w, "bad answer from the environment", http.StatusBadGateway)
+				writeFS(w, http.StatusBadGateway, fsResp{Error: "bad answer from the environment"})
 				return
 			}
 			res.Listing = buf
 		case "read":
 			if len(buf) > proto.MaxFile {
-				http.Error(w, "bad answer from the environment", http.StatusBadGateway)
+				writeFS(w, http.StatusBadGateway, fsResp{Error: "bad answer from the environment"})
 				return
 			}
 			c := string(buf)

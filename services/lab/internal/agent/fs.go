@@ -174,6 +174,11 @@ func fsWrite(p string, data []byte, base string, force bool) (string, error) {
 	if !isText(data) {
 		return "", fsErr{http.StatusUnsupportedMediaType, "only text can be saved"}
 	}
+	// Writing through a symlink replaces its target, as an editor would. Resolve
+	// first, so the version check and the rename see the same file.
+	if t, err := filepath.EvalSymlinks(p); err == nil {
+		p = t
+	}
 	mode, uid, gid := fs.FileMode(0o644), -1, -1
 	fi, err := os.Stat(p)
 	switch {
@@ -194,10 +199,6 @@ func fsWrite(p string, data []byte, base string, force bool) (string, error) {
 		}
 	default:
 		return "", statErr(err)
-	}
-	// Writing through a symlink replaces its target, as an editor would.
-	if t, err := filepath.EvalSymlinks(p); err == nil {
-		p = t
 	}
 	tmp, err := os.CreateTemp(filepath.Dir(p), "."+filepath.Base(p)+".kubelab-*")
 	if err != nil {

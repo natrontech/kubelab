@@ -55,6 +55,7 @@ type Server struct {
 
 	connectBySource, connectByVM *limiter
 	fsByEnv                      *limiter
+	fsBusy                       map[string]int // env id -> file requests in flight, under mu
 	m                            *meters
 }
 
@@ -81,7 +82,7 @@ func New(cfg Config) *Server {
 	if cfg.Metrics == nil {
 		cfg.Metrics = prometheus.NewRegistry()
 	}
-	s := &Server{cfg: cfg, agents: map[string]*agentConn{}, pending: map[string]*pending{},
+	s := &Server{cfg: cfg, agents: map[string]*agentConn{}, pending: map[string]*pending{}, fsBusy: map[string]int{},
 		// Agents back off from 1 s to 30 s, so a healthy one stays far below these.
 		connectBySource: newLimiter(60, time.Minute),
 		connectByVM:     newLimiter(12, time.Minute),
@@ -100,7 +101,7 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("GET /agent/stream", s.agentStream)
 	m.HandleFunc("GET /term", s.term)
 	m.HandleFunc("POST /internal/exec", s.internal(s.exec))
-	m.HandleFunc("POST /internal/fs", s.internal(s.fs))
+	m.HandleFunc("POST /internal/fs", s.internalN(s.fs, 2<<20)) // a 1 MB file, base64
 	m.HandleFunc("POST /internal/archive", s.internal(s.archive))
 	m.HandleFunc("POST /internal/restore", s.internal(s.restore))
 	m.HandleFunc("POST /internal/discard", s.internal(s.discard))
@@ -482,13 +483,17 @@ func (s *Server) term(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) internal(h func(http.ResponseWriter, *http.Request)) http.HandlerFunc {
+	return s.internalN(h, 1<<20)
+}
+
+// internalN is internal with a body limit of n bytes.
+func (s *Server) internalN(h func(http.ResponseWriter, *http.Request), n int64) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if s.cfg.InternalToken == "" || subtle.ConstantTimeCompare([]byte(bearer(r)), []byte(s.cfg.InternalToken)) != 1 {
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
-		// A 1 MB file grows when JSON escapes it.
-		r.Body = http.MaxBytesReader(w, r.Body, 1<<20+proto.MaxFile*6)
+		r.Body = http.MaxBytesReader(w, r.Body, n)
 		h(w, r)
 	}
 }

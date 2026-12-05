@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -33,9 +34,13 @@ func TestFSRejects(t *testing.T) {
 			t.Errorf("%s: %d, want 400", b, c)
 		}
 	}
-	big := strings.Repeat("a", proto.MaxFile+1)
+	big := base64.StdEncoding.EncodeToString(make([]byte, proto.MaxFile+1))
 	if c := post(`{` + env + `,"op":"write","path":"~/a","content":"` + big + `"}`); c != http.StatusRequestEntityTooLarge {
 		t.Errorf("big write: %d, want 413", c)
+	}
+	s.fsBusy["00000000-0000-0000-0000-000000000001"] = fsInFlight
+	if c := post(`{` + env + `,"op":"list","path":"~"}`); c != http.StatusTooManyRequests {
+		t.Errorf("in flight: %d, want 429", c)
 	}
 	s.fsByEnv = newLimiter(0, 1e12)
 	if c := post(`{` + env + `,"op":"list","path":"~"}`); c != http.StatusTooManyRequests {
