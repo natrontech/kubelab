@@ -84,7 +84,7 @@
 	const terms = { monthly: 'monthly', yearly: 'yearly', once: '' } as const;
 	const offers = $derived(
 		Object.entries(data.pricing).flatMap(([id, p]) =>
-			id in plans
+			cols.some((c) => c.id === id)
 				? (Object.keys(terms) as (keyof typeof terms)[])
 						.filter((k) => p[k] != null)
 						.map((k) => ({
@@ -167,9 +167,7 @@
 				Half day, one day or two days with a Natron trainer, remote or on site. Every participant
 				gets a lab and the trainer sees all of them live.
 			</p>
-			<a class="mt-5 btn-secondary" href="mailto:hello@kubelab.ch?subject=KubeLab%20workshop">
-				Book a workshop
-			</a>
+			<a class="mt-5 btn-secondary" href="/workshops"> Book a workshop </a>
 		</div>
 	</div>
 	{#if error}<p class="mt-4 text-center text-sm text-danger-600" role="alert">{error}</p>{/if}

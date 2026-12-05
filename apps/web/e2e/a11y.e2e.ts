@@ -17,6 +17,7 @@ async function audit(page: Page, path: string) {
 for (const path of [
 	'/',
 	'/pricing',
+	'/workshops',
 	'/courses',
 	'/courses/kubernetes-basics',
 	'/courses/kubernetes-basics/first-steps/run-pod',

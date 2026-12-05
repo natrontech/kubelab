@@ -23,4 +23,4 @@ Your account, your progress and your certificates stay after the workshop.
 
 ## Book a workshop for your team
 
-Write to [hello@kubelab.ch](mailto:hello@kubelab.ch?subject=KubeLab%20workshop). Workshops run remote or on site, for half a day, one day or two days.
+Send a request on the [workshops page](/workshops). Workshops run remote or on site, for half a day, one day or two days.

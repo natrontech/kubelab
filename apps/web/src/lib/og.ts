@@ -43,6 +43,12 @@ export function cards(courses: Course[]): Record<string, Card> {
 				`${team.name}: from ${team.minSeats} seats, one invoice`
 			]
 		},
+		workshops: {
+			eyebrow: 'Workshops',
+			title: 'Kubernetes workshops on real clusters',
+			sub: 'A trainer, a cluster for every participant, remote or on site.',
+			rows: ['Half day', 'One day', 'Two days']
+		},
 		help: {
 			eyebrow: 'Help',
 			title: 'How KubeLab works',

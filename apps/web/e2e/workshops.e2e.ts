@@ -1,0 +1,56 @@
+import { expect, test } from '@playwright/test';
+import postgres from 'postgres';
+import { fromMail, open } from './helpers.ts';
+
+test('a workshop request lands in support and confirms by mail', async ({ page }) => {
+	const since = Date.now();
+	const email = `team-${since}@example.test`;
+	const company = `Acme ${since}`;
+	await open(page, '/workshops');
+	await page.getByLabel('Name').fill('E2E Trainer');
+	await page.getByLabel('Work email').fill(email);
+	await page.getByLabel('Company').fill(company);
+	await page.getByText('7 to 12 people').click();
+	await page.getByText('One day', { exact: true }).click();
+	await page.getByText('Remote', { exact: true }).click();
+	await page.getByLabel('What should your team learn?').fill('<b>Helm</b> and RBAC');
+	await page.getByRole('button', { name: 'Send request' }).click();
+	await expect(page.getByText('We sent you a confirmation')).toBeVisible();
+
+	const sql = postgres(process.env.DATABASE_URL!);
+	const rows = await sql`SELECT id, from_address, text FROM support_message
+		WHERE subject = ${`Workshop request: ${company}`}`;
+	await sql`DELETE FROM support_message WHERE id = ${rows[0]?.id ?? null}`;
+	await sql.end();
+	expect(rows).toHaveLength(1);
+	expect(rows[0].from_address).toBe(email);
+	expect(rows[0].text).toContain('Team size: 7 to 12 people');
+	expect(rows[0].text).toContain('<b>Helm</b> and RBAC');
+
+	// The confirmation repeats nothing the sender typed.
+	const text = await fromMail(email, /([\s\S]*workshop request[\s\S]*)/, since);
+	expect(text).not.toContain('Helm');
+	expect(text).not.toContain(company);
+});
+
+test('a workshop request with an unknown option is refused', async ({ page }) => {
+	await open(page, '/workshops');
+	const status = await page.evaluate(async () => {
+		const f = new FormData();
+		for (const [k, v] of Object.entries({
+			name: 'X',
+			email: 'x@example.test',
+			size: '1000 people',
+			format: 'One day',
+			place: 'Remote'
+		}))
+			f.set(k, v);
+		const r = await fetch('/workshops', {
+			method: 'POST',
+			body: f,
+			headers: { 'x-sveltekit-action': 'true' }
+		});
+		return (await r.json()).status;
+	});
+	expect(status).toBe(400);
+});
