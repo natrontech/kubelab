@@ -22,7 +22,8 @@
 
 	const checkout = $derived(page.url.searchParams.get('checkout'));
 	const usedH = $derived(hours(data.usedMinutes));
-	const pct = $derived(Math.min(100, Math.round((data.usedMinutes / 60 / data.plan.hours) * 100)));
+	const totalH = $derived(data.plan.hours + data.extraHours);
+	const pct = $derived(Math.min(100, Math.round((data.usedMinutes / 60 / totalH) * 100)));
 	const now = new Date();
 	const resets = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
 	const failed = $derived(data.sub?.status === 'past_due' || data.sub?.status === 'unpaid');
@@ -229,17 +230,22 @@
 			<p class="text-sm text-muted">Resets on {day(resets)}</p>
 		</div>
 		<p class="mt-3 text-sm tabular-nums">
-			<span class="font-medium">{usedH} of {data.plan.hours} h used</span>
+			<span class="font-medium">{usedH} of {totalH} h used</span>
 			<span class="text-muted">this month</span>
 		</p>
+		{#if data.extraHours}
+			<p class="mt-1 text-sm text-muted">
+				Includes {data.extraHours} h our support team added for this month.
+			</p>
+		{/if}
 		<div
 			class="mt-2 h-1.5 overflow-hidden rounded-full bg-subtle"
 			role="progressbar"
 			aria-label="Lab hours used"
 			aria-valuenow={usedH}
 			aria-valuemin={0}
-			aria-valuemax={data.plan.hours}
-			aria-valuetext="{usedH} of {data.plan.hours} hours"
+			aria-valuemax={totalH}
+			aria-valuetext="{usedH} of {totalH} hours"
 		>
 			<div
 				class="h-full rounded-full {pct >= 100

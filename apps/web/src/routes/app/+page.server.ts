@@ -1,13 +1,12 @@
 import { catalog, exerciseById, summarize } from '#lib/server/catalog.ts';
 import { recentActivity, stats } from '#lib/server/progress.ts';
-import { minutesUsed, planFor } from '#lib/server/lab.ts';
+import { quota } from '#lib/server/lab.ts';
 
 export const load = async ({ locals }) => {
 	const u = locals.user!;
-	const [s, { plan }, used, recent] = await Promise.all([
+	const [s, { plan, used, total }, recent] = await Promise.all([
 		stats(u.id),
-		planFor(u.id),
-		minutesUsed(u.id),
+		quota(u.id),
 		recentActivity(u.id, 8)
 	]);
 	const courses = catalog().map((c) => ({
@@ -37,7 +36,7 @@ export const load = async ({ locals }) => {
 			: null,
 		fresh: recent.length === 0,
 		badges: s.badges,
-		lab: { used, total: plan.hoursPerMonth * 60 },
+		lab: { used, total },
 		done: [...s.progress.values()].filter((p) => p.completedAt).length
 	};
 };

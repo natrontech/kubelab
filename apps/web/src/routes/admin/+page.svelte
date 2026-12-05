@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { ArrowDown, ArrowUp, CircleAlert, Loader, OctagonX } from '@lucide/svelte';
+	import { money } from '#lib/money.ts';
 
 	let { data, form } = $props();
 
@@ -34,6 +35,11 @@
 		month: 'short',
 		timeZone: 'UTC'
 	});
+
+	const c = $derived(data.costs);
+	const costDays = $derived([...c.days].reverse());
+	const costPeak = $derived(Math.max(1, ...c.days.map((d) => d.total)));
+	const cost = (n: number) => money(n, c.price?.currency);
 
 	let busy = $state(false);
 	let confirmText = $state('');
@@ -212,6 +218,81 @@
 		{/if}
 	</section>
 </div>
+
+<section class="mt-6 card p-5" aria-labelledby="cost-title">
+	<h2 id="cost-title" class="text-base font-semibold">Lab machine hours, last 30 days</h2>
+	<p class="mt-1 text-sm text-muted">
+		Billed hours: every started hour counts while a machine exists, warm or claimed.
+	</p>
+	{#if c.total === 0}
+		<p class="mt-6 text-sm text-muted">No billed machine hours in the last 30 days.</p>
+	{:else}
+		<dl class="mt-4 flex flex-wrap gap-x-8 gap-y-3">
+			<div>
+				<dt class="text-sm text-muted">All sizes</dt>
+				<dd class="text-2xl font-semibold tabular-nums">{c.total} h</dd>
+			</div>
+			{#each c.sizes as s (s)}
+				<div>
+					<dt class="text-sm text-muted capitalize">{s}</dt>
+					<dd class="text-2xl font-semibold tabular-nums">{c.totals[s] ?? 0} h</dd>
+				</div>
+			{/each}
+			{#if c.price}
+				<div>
+					<dt class="text-sm text-muted">Estimated cost</dt>
+					<dd class="text-2xl font-semibold tabular-nums">{cost(c.price.total)}</dd>
+				</div>
+			{/if}
+		</dl>
+		{#if c.price?.unpriced.length}
+			<p class="mt-2 text-sm text-warning-700">
+				No price set for {c.price.unpriced.join(', ')}. The estimate leaves those hours out.
+			</p>
+		{/if}
+		<div class="mt-4 max-h-96 overflow-y-auto">
+			<table class="w-full text-sm">
+				<thead class="sticky top-0 bg-surface text-xs text-muted">
+					<tr>
+						<th scope="col" class="py-1.5 pr-3 text-left font-medium">Day (UTC)</th>
+						<th scope="col" class="py-1.5 text-left font-medium">Hours</th>
+						{#each c.sizes as s (s)}
+							<th scope="col" class="py-1.5 pl-3 text-right font-medium capitalize">{s}</th>
+						{/each}
+						{#if c.price}
+							<th scope="col" class="py-1.5 pl-3 text-right font-medium">Estimate</th>
+						{/if}
+					</tr>
+				</thead>
+				<tbody>
+					{#each costDays as d (d.day)}
+						<tr class="border-t border-line">
+							<th scope="row" class="py-1.5 pr-3 text-left font-normal whitespace-nowrap text-fg-2">
+								{dayFmt.format(new Date(d.day))}
+							</th>
+							<td class="w-[40%] py-1.5">
+								<span class="flex items-center gap-2">
+									<span
+										class="h-3 rounded-xs bg-accent-500"
+										style="width: {(d.total / costPeak) * 80}%"
+										aria-hidden="true"
+									></span>
+									<span class="tabular-nums">{d.total}</span>
+								</span>
+							</td>
+							{#each c.sizes as s (s)}
+								<td class="py-1.5 pl-3 text-right text-fg-2 tabular-nums">{d.hours[s] ?? 0}</td>
+							{/each}
+							{#if c.price}
+								<td class="py-1.5 pl-3 text-right text-fg-2 tabular-nums">{cost(d.cost ?? 0)}</td>
+							{/if}
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+		</div>
+	{/if}
+</section>
 
 <section
 	class="mt-8 rounded-lg border border-danger-200 bg-surface p-5 shadow-xs"

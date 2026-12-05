@@ -3,9 +3,8 @@ import { guarded, requireUser } from '#lib/server/api.ts';
 import {
 	activeEnv,
 	lastEnv,
-	minutesUsed,
-	planFor,
 	queuePosition,
+	quota,
 	startEnv,
 	stopEnv,
 	terminalToken
@@ -15,11 +14,7 @@ import { track } from '#lib/server/events.ts';
 // An impersonating admin gets no terminal: the shell outlives the socket (one dtach
 // session per VM), so it would be the learner's own live shell.
 async function status(userId: string, impersonated = false) {
-	const [env, { plan }, used] = await Promise.all([
-		activeEnv(userId),
-		planFor(userId),
-		minutesUsed(userId)
-	]);
+	const [env, { plan, used, total }] = await Promise.all([activeEnv(userId), quota(userId)]);
 	const last = env ?? (await lastEnv(userId));
 	// Waiting long means every VM is taken: tell the learner where they stand.
 	const queue =
@@ -45,7 +40,7 @@ async function status(userId: string, impersonated = false) {
 		plan: {
 			id: plan.id,
 			name: plan.name,
-			minutesTotal: plan.hoursPerMonth * 60,
+			minutesTotal: total,
 			minutesUsed: used,
 			sizes: plan.sizes
 		}

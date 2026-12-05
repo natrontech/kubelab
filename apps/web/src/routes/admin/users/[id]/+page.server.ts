@@ -1,0 +1,144 @@
+import { error, fail, redirect } from '@sveltejs/kit';
+import { APIError } from 'better-auth/api';
+import { asc, eq, sql } from 'drizzle-orm';
+import { db } from '#lib/server/db/index.ts';
+import { member, organization, setting, user } from '#lib/server/db/schema.ts';
+import { auth } from '#lib/server/auth.ts';
+import { activeEnv, bonusKey, bonusPrefix, lastEnv, quota, stopEnv } from '#lib/server/lab.ts';
+import { requireAdmin } from '#lib/server/admin.ts';
+import { track } from '#lib/server/events.ts';
+
+const MAX_HOURS = 20;
+
+const ms = (d: Date | null | undefined) => d?.getTime() ?? null;
+
+async function find(id: string) {
+	if (!id || id.length > 100) return null;
+	const [u] = await db.select().from(user).where(eq(user.id, id));
+	return u ?? null;
+}
+
+// One learner, for support: names and emails show because an admin opened this account.
+export const load = async ({ locals, params }) => {
+	const me = requireAdmin(locals);
+	const u = await find(params.id);
+	if (!u) error(404, 'No account with this ID.');
+	const [q, env, last, orgs, [seen]] = await Promise.all([
+		quota(u.id),
+		activeEnv(u.id),
+		lastEnv(u.id),
+		db
+			.select({ id: organization.id, name: organization.name, role: member.role })
+			.from(member)
+			.innerJoin(organization, eq(organization.id, member.organizationId))
+			.where(eq(member.userId, u.id))
+			.orderBy(asc(organization.name)),
+		db.execute<{ last: number | null }>(sql`select (extract(epoch from greatest(
+			(select max(c.created_at) from check_run c where c.user_id = ${u.id}),
+			(select max(e.requested_at) from environment e where e.user_id = ${u.id}),
+			(select max(s.updated_at) from session s where s.user_id = ${u.id})
+		)) * 1000)::float8 as last`)
+	]);
+	return {
+		self: u.id === me.id,
+		user: {
+			id: u.id,
+			name: u.name,
+			email: u.email,
+			role: u.role ?? 'user',
+			banned: Boolean(u.banned),
+			verified: u.emailVerified,
+			twoFactor: Boolean(u.twoFactorEnabled),
+			createdAt: ms(u.createdAt)!,
+			lastActive: seen?.last ?? null
+		},
+		plan: { name: q.plan.name, source: q.source },
+		lab: { used: q.used, total: q.total, bonus: q.bonus },
+		env: env && { state: env.state, size: env.size, requestedAt: ms(env.requestedAt)! },
+		lastError: !env && last?.state === 'failed' ? last.error : null,
+		orgs,
+		maxHours: MAX_HOURS
+	};
+};
+
+async function target(locals: App.Locals, params: { id: string }) {
+	const me = requireAdmin(locals);
+	const u = await find(params.id);
+	if (!u) error(404, 'No account with this ID.');
+	return { me, u };
+}
+
+export const actions = {
+	verify: async ({ locals, params }) => {
+		const { me, u } = await target(locals, params);
+		if (u.emailVerified) return fail(400, { error: 'This email is already confirmed.' });
+		if (u.banned) return fail(400, { error: 'This account is suspended.' });
+		try {
+			// No session headers: Better Auth sends to the address on file only.
+			await auth.api.sendVerificationEmail({ body: { email: u.email, callbackURL: '/app' } });
+		} catch (e) {
+			if (e instanceof APIError) return fail(400, { error: e.body?.message ?? e.message });
+			throw e;
+		}
+		await track('admin_resend_verification', me.id);
+		return { done: `Confirmation mail sent to ${u.email}.` };
+	},
+
+	stop: async ({ locals, params }) => {
+		const { me, u } = await target(locals, params);
+		if (!(await activeEnv(u.id)))
+			return fail(400, { error: 'No lab is running for this account.' });
+		await stopEnv(u.id);
+		await track('admin_stop_lab', me.id);
+		return { done: 'The lab stops now. Its work is saved like at a normal stop.' };
+	},
+
+	hours: async ({ locals, params, request }) => {
+		const { me, u } = await target(locals, params);
+		const raw = String((await request.formData()).get('hours') ?? '').trim();
+		const hours = /^\d{1,3}$/.test(raw) ? Number(raw) : NaN;
+		if (!(hours >= 1 && hours <= MAX_HOURS))
+			return fail(400, {
+				error: `Enter whole hours from 1 to ${MAX_HOURS}.`,
+				field: 'hours' as const,
+				value: raw
+			});
+		const key = bonusKey(u.id);
+		const minutes = String(hours * 60);
+		await db.transaction(async (tx) => {
+			// Earlier months no longer count; drop them.
+			await tx.execute(
+				sql`delete from setting where starts_with(key, ${bonusPrefix(u.id)}) and key <> ${key}`
+			);
+			await tx
+				.insert(setting)
+				.values({ key, value: minutes, updatedBy: me.id, updatedAt: new Date() })
+				.onConflictDoUpdate({
+					target: setting.key,
+					set: {
+						value: sql`(${setting.value}::int + ${minutes}::int)::text`,
+						updatedBy: me.id,
+						updatedAt: new Date()
+					}
+				});
+		});
+		await track('admin_add_hours', me.id, { hours });
+		return { done: `Added ${hours} h for this month.` };
+	},
+
+	impersonate: async ({ locals, params, request }) => {
+		const { me, u } = await target(locals, params);
+		if (u.id === me.id) return fail(400, { error: 'You cannot sign in as yourself.' });
+		if (u.role === 'admin')
+			return fail(403, { error: 'Admins cannot sign in as another admin.' });
+		if (u.banned) return fail(400, { error: 'Unsuspend the account first.' });
+		try {
+			await auth.api.impersonateUser({ body: { userId: u.id }, headers: request.headers });
+		} catch (e) {
+			if (e instanceof APIError) return fail(400, { error: e.body?.message ?? e.message });
+			throw e;
+		}
+		await track('admin_impersonate', me.id);
+		redirect(303, '/app');
+	}
+};
