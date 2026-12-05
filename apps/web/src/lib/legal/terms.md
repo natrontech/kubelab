@@ -1,14 +1,29 @@
 # Terms of service
 
-These terms apply between you and Natron Tech AG, Bern, Switzerland, for the use of KubeLab.
+These terms apply between you and Natron Tech AG, Weissenbühlweg 40a, 3007 Bern, Switzerland ("we"), for the use of KubeLab. Write to support@kubelab.ch for questions. The [imprint](/legal/imprint) has our full details.
 
 ## The service
 
 KubeLab gives you a lab VM with Linux, containers and Kubernetes, exercises and automated checks. Plan limits (lab hours, session length, lab size) are shown on the pricing page.
 
+- **Free:** 2 lab hours once per account. They do not renew.
+- **Pro:** a subscription, paid every month or every year.
+- **Exam Pass:** one payment for 90 days.
+- **Team:** a yearly subscription per seat.
+- **Workshop:** a trainer grants it for the time of a workshop you attend. It ends with the workshop.
+
 ## Your account
 
 Keep your password safe. One person per account. You must be at least 16 years old.
+
+We delete an account that nobody used for 24 months. We email you 30 days before. We never delete an account while a paid plan runs. You can delete your account yourself in Settings. A running plan then ends at once, without a refund.
+
+## How you buy
+
+1. Choose a plan or an hour pack in Settings or on the pricing page.
+2. Stripe's checkout page shows what you buy, the price and the billing period. For an hour pack it shows the date the hours expire. You can correct your entries there, or go back without paying.
+3. The contract is made when you confirm the payment.
+4. Stripe emails you a receipt, and Settings, Billing shows your plan.
 
 ## Acceptable use
 
@@ -16,16 +31,30 @@ Your lab is for learning. Do not use it to attack other systems, send spam, mine
 
 ## Payments
 
-Paid plans renew until you cancel. You can cancel any time in Settings; the plan stays active until the end of the paid period. We do not refund payments, also not for unused time. The Exam Pass ends after 90 days and does not renew. Extra lab hours stay valid for 365 days from the purchase, also when your plan changes or ends. Your lab uses the monthly hours of your plan first. Extra hours you do not use within the 365 days expire. Hours from invites work like extra hours and have no cash value. We remove them if accounts were created only to collect them.
+Pro and Team renew automatically for the same period (a month or a year) until you cancel. You can cancel any time in Settings. The plan then stays active until the end of the paid period and does not renew. On Team, fewer seats take effect at the next renewal. The Exam Pass ends after 90 days and does not renew.
+
+**Extra lab hours from an hour pack stay valid for 365 days from the purchase. Hours you do not use within these 365 days expire without compensation.** They stay valid when your plan changes or ends. Your lab uses the monthly hours of your plan first, then the pack that expires first. A refund or a chargeback of a pack's payment ends the pack.
+
+When someone you invited finishes their first exercise, you and they each get 2 extra lab hours, at most 10 hours per account. Hours from invites work like extra hours, stay valid for 365 days and have no cash value. We remove them if accounts were created only to collect them.
+
+We do not refund payments, also not for unused time or unused hours. This does not limit rights that mandatory law gives you, for example when we cannot provide a service you paid for, or the right of withdrawal below.
+
+## Withdrawal for consumers in the EU
+
+If you live in the EU and buy as a consumer, you can withdraw from the contract within 14 days without giving a reason. The period starts on the day the contract is made. To withdraw, tell us clearly, for example by email to support@kubelab.ch. You can use the form below, but you do not have to. Sending your notice before the period ends is enough.
+
+If you withdraw, we refund all payments for this contract within 14 days, with the payment method you used. If you asked us to start the service during the withdrawal period, you pay an amount in proportion to what we provided until you told us that you withdraw.
+
+Model form: "To Natron Tech AG, Weissenbühlweg 40a, 3007 Bern, Switzerland, support@kubelab.ch. I withdraw from my contract for the following service: (plan or hour pack), ordered on (date). Name, address, date."
 
 ## Certificates
 
-A certificate confirms that you completed the exercises of a course. It is not a proctored exam and not an official certification. CKA, CKAD and CKS are trademarks of The Linux Foundation. KubeLab is not affiliated with The Linux Foundation.
+A certificate confirms that you completed the exercises of a course. The checks run in your own lab, where you have full control, so they cannot prove how a result came about. A certificate is not a proctored exam and not an official certification. Anyone with the link can see a certificate page and its badge. CKA, CKAD and CKS are trademarks of The Linux Foundation. KubeLab is not affiliated with The Linux Foundation.
 
 ## Liability
 
-Labs can lose data. Keep copies of anything you need. Our liability is limited to the amount you paid in the last twelve months, as far as Swiss law allows.
+Labs can lose data. Keep copies of anything you need. Our liability is limited to the amount you paid us in the last twelve months. This limit does not apply to damage we cause intentionally or through gross negligence, to injury to life or health, or where mandatory law does not allow a limit.
 
 ## Law
 
-Swiss law applies. Place of jurisdiction is Bern.
+Swiss law applies. Place of jurisdiction is Bern. If you are a consumer, you can also sue at your place of residence, and we can sue you only there. If you live outside Switzerland, you keep the protection that the mandatory consumer law of your country gives you.

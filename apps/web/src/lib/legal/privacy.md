@@ -1,39 +1,69 @@
 # Privacy policy
 
-KubeLab is run by Natron Tech AG, Bern, Switzerland ("we"). This page says which personal data we process, why, and for how long.
+KubeLab is run by Natron Tech AG, Weissenbühlweg 40a, 3007 Bern, Switzerland ("we"). We are responsible for the personal data on this page. It says which data we process, why, who receives it, and for how long. It follows the Swiss Federal Act on Data Protection (FADP) and, for users in the EU, the GDPR. Write to privacy@kubelab.ch for anything about your data.
 
 ## What we collect
 
-- **Account:** name, email address, password hash, and the sign-in provider if you use GitHub or Google.
-- **Learning progress:** exercises started and completed, check results, hints used, XP, badges and certificates.
+- **Account:** name, email address, password hash, and your GitHub account if you sign in with GitHub. For passkeys and two-factor authentication we store what we need to check them. Your fingerprint or face never leaves your device.
+- **Sessions:** for each sign-in, the IP address, the browser (user agent) and when the session was last used.
+- **Learning progress:** exercises started and completed, check results, hints used, XP, badges and certificates. In a workshop, also the help requests you send to the trainer.
 - **Lab usage:** when your labs start and stop, and how long they run. We use this to enforce plan limits.
 - **Lab assignment log:** which lab VM and which IP address you used, from when to when. We need it to answer abuse reports about traffic from our lab VMs.
 - **Lab contents:** files and cluster state in your lab. When you stop a lab, we save an archive so you can continue later.
-- **Payments:** handled by Stripe. We store your Stripe customer ID and plan, never your card number.
+- **Payments:** handled by Stripe. We store your Stripe customer ID, your plan, seats and hour packs, never your card number. For a Team plan, Stripe also collects the billing address and VAT number.
 - **Support and workshop requests:** emails you send to support, and what you enter in the workshop request form.
 - **Invites:** your invite code, and which account invited you. A cookie (`kl_ref`) keeps the code from an invite link for 30 days, until you sign up.
 - **Newsletter:** if you subscribe, your email address, when you asked and when you confirmed. We do not track opens or clicks.
 - **Analytics:** page views without cookies through Plausible, and product events (for example "check passed") in our own database.
+- **Server logs:** technical data such as IP addresses and requested pages. Our egress proxy logs which allowed internet hosts a lab VM connects to.
+- **Bot protection:** some forms use ALTCHA, a proof-of-work check that runs in your browser and on our server. It sets no cookie and uses no third party.
+
+We use cookies only for sign-in, security and the invite code above. We use no cookies for analytics or ads.
+
+Without a name and an email address we cannot create an account. Everything else is either optional or comes from using KubeLab.
 
 ## Why
 
-To run the service you signed up for (contract), to answer your support and workshop requests (legitimate interest), to prevent abuse of free labs (legitimate interest), and to send the emails you need to use your account. We send the newsletter only after you confirmed your address (consent). Every newsletter has a link to unsubscribe. We do not sell data and we do not show ads.
+- **To provide KubeLab** (contract, GDPR Art. 6(1)(b)): your account, labs, progress, certificates, payments and the emails you need to use your account. You can turn off streak reminders and workshop messages in Settings, Notifications.
+- **To keep KubeLab secure and prevent abuse** (legitimate interest, Art. 6(1)(f)): sessions, server logs, the lab assignment log, bot protection and plan limits. We need them to protect accounts and to answer abuse reports about traffic from our lab VMs.
+- **To answer support and workshop requests** (contract or legitimate interest). An AI assistant (Claude by Anthropic) drafts answers to support mail. It reads only the mail and the account data needed to answer it.
+- **To improve KubeLab** (legitimate interest): page views through Plausible and product events, to learn which pages and exercises work.
+- **To keep accounting records** (legal obligation, Art. 6(1)(c)): Swiss law requires us to keep invoices and payment records.
+- **Newsletter and product updates** (consent, Art. 6(1)(a)): we send the newsletter only after you confirmed your address. Every newsletter has a link to unsubscribe. Product updates by email stay off until you turn them on in Settings, Notifications.
+
+We do not sell data and we do not show ads. We make no automated decisions that have legal effects on you.
+
+## Who receives your data
+
+- **Service providers** that host KubeLab, send email or take payments for us. They may use the data only for us. See [Subprocessors](/legal/subprocessors).
+- **Stripe and GitHub** also process some data on their own responsibility, for example Stripe for fraud prevention. Their own privacy policies apply.
+- **Workshop trainers** see the name, the progress in the workshop's course and the help requests of their participants. They never see email addresses.
+- **Team admins** see the name and email address of every member of their team.
+- **Anyone with the link** to a certificate sees the certificate page and its badge: the name on the certificate, the course and the date. We ask search engines not to index these pages.
+- **Authorities**, where the law requires it.
+
+## Countries
+
+We host KubeLab in Germany. Our providers process data in the EU, and Stripe, Resend, GitHub and Anthropic also in the USA. Switzerland recognises the EU countries as having adequate data protection. For the USA we rely on the Swiss-U.S. and EU-U.S. Data Privacy Framework where the provider is certified under it, and otherwise on the European Commission's standard contractual clauses in the provider's data processing terms.
 
 ## How long
 
-- Account and progress: until you delete your account.
-- Saved lab archives: deleted when you delete your account.
+- Account, sessions and progress: until you delete your account.
+- Saved lab archives: deleted when you delete your account or choose **Start fresh**.
 - Inactive accounts: deleted after 24 months without a sign-in or other use, together with progress, certificates and saved labs. We email you 30 days before. We never delete an account while a paid plan runs. Suspended accounts are kept as long as we need them to handle abuse.
 - Lab VMs: rebuilt from a clean image before anyone else uses them.
 - Support and workshop requests: 12 months, or until you delete your account if that comes first.
 - Lab assignment log: 90 days, also after you delete your account.
-- Payment records: as long as Swiss law requires.
+- Server logs: deleted by automatic log rotation on our server.
+- Product events: when you delete your account, they lose the link to you and only count towards statistics.
+- Database backups: 30 days. Data you delete disappears from them when they expire.
+- Payment records: 10 years, as Swiss accounting law requires (Art. 958f of the Code of Obligations).
 - Newsletter: until you unsubscribe, which deletes your address. An address that is not confirmed within 7 days is deleted.
-
-## Subprocessors
-
-See [Subprocessors](/legal/subprocessors).
 
 ## Your rights
 
-You can see, correct, export and delete your data. Delete your account in Settings, or write to privacy@kubelab.ch.
+You can ask which data we hold about you, have it corrected or deleted, and get a copy in a common format. You can download your data and delete your account yourself in Settings, Account. Under the GDPR you can also ask us to restrict processing. You can withdraw a consent at any time. This does not affect processing before the withdrawal.
+
+You can object at any time to processing that we base on our legitimate interest.
+
+Write to privacy@kubelab.ch. We may ask you to prove who you are. You can also complain to a supervisory authority: in Switzerland the Federal Data Protection and Information Commissioner (FDPIC), in the EU the authority of your country.
