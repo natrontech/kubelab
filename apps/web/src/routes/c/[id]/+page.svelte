@@ -1,9 +1,7 @@
 <script lang="ts">
 	import { Award, Link, Printer, Send, Share2 } from '@lucide/svelte';
-	import CourseGlyph from '#lib/components/CourseGlyph.svelte';
-	import CourseMark from '#lib/components/CourseMark.svelte';
+	import Certificate from '#lib/components/Certificate.svelte';
 	import Logo from '#lib/components/Logo.svelte';
-	import { hue } from '#lib/course-look.ts';
 	import Seo from '#lib/components/Seo.svelte';
 	import { goal } from '#lib/goals.ts';
 	let { data } = $props();
@@ -106,42 +104,14 @@
 	</div>
 
 	<div class="mt-8 grid gap-6 lg:grid-cols-[1fr_16rem] print:mt-0 print:block">
-		<article
-			class="relative isolate aspect-[1.414] overflow-hidden rounded-xl border border-line bg-surface p-8 [print-color-adjust:exact] md:p-12 {c.revokedAt
-				? 'opacity-50 grayscale'
-				: ''}"
-			style={hue(data.course.color)}
-			aria-label="Certificate"
-		>
-			<div class="absolute inset-x-0 top-0 h-1.5 bg-(--hue)"></div>
-			<CourseGlyph
-				icon={data.course.icon}
-				class="absolute -right-[6%] -bottom-[12%] -z-10 w-[42%] text-(--hue) opacity-[0.06]"
-			/>
-			<div class="flex items-start justify-between">
-				<Logo href="" /><span class="font-mono text-xs text-muted">{c.short}</span>
-			</div>
-			<div class="mt-[6%] flex items-center gap-3">
-				<CourseMark icon={data.course.icon} color={data.course.color} />
-				<p class="eyebrow">Certificate of completion</p>
-			</div>
-			<p class="mt-4 text-3xl font-semibold md:text-4xl">{c.name}</p>
-			<p class="mt-3 text-lg text-fg-2">
-				completed <strong class="font-semibold text-fg">
-					{data.course.title}
-				</strong>{#if data.course.exercises}: {data.course.exercises} hands-on exercises{/if}
-			</p>
-			{#if data.course.track}<p class="mt-1 text-sm text-muted">
-					Exercises aligned with the {data.course.track.toUpperCase()} curriculum
-				</p>{/if}
-			<div
-				class="absolute inset-x-8 bottom-8 flex items-end justify-between text-sm text-muted md:inset-x-12 md:bottom-12"
-			>
-				<span>{date}</span><span class="font-mono text-xs">
-					{c.url.replace(/^https?:\/\//, '')}
-				</span>
-			</div>
-		</article>
+		<Certificate
+			name={c.name}
+			course={data.course}
+			short={c.short}
+			{date}
+			url={c.url}
+			revoked={!!c.revokedAt}
+		/>
 		<aside class="space-y-4 text-sm print:hidden">
 			{#if data.owner && !c.revokedAt}
 				<div class="card p-5">

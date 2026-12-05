@@ -172,13 +172,16 @@ Each one submits through a hidden input with `name`, so form actions need no cha
 
 Spare for new courses: `gateway`, `layers` and `slate`. The icons are drawn for KubeLab on a 24 px grid; the helm has seven spokes as a nod to Kubernetes, not its logo. Do not add third-party logos without checking their trademark rules (CNCF artwork has its own).
 
-The hue appears in three places only, so blue keeps meaning progress and green keeps meaning success:
+The hue appears in these places only. Blue keeps meaning XP and links, green keeps meaning success:
 
 - `CourseMark`: a solid tile with the glyph, 24, 40 or 56 px. Course cards, the course header, the player breadcrumb, the certificate.
 - A watermark: the glyph at 7 % opacity, cut off by the card edge. Course cards and the certificate.
 - `--hue-soft` as the course header background, and `--hue` as the certificate's top bar.
+- `CourseProgress`: a ring around the tile fills in `--hue` with solved out of total exercises. A complete course gets a green check on the ring and a green "Completed" pill. Course cards, the course header, the public course list for signed-in learners. The course page's sidebar bar fills in `--hue` too.
 
-Screens: `shots/course-look-*.png`.
+`Certificate` is the one certificate design. `/c/[id]` shows it full size. The course page renders it at 800 px, scales it to the sidebar and stamps "Preview" until the learner has earned it.
+
+Screens: `shots/course-look-*.png`, `shots/course-progress-*.png`.
 
 `hue(color)` in `course-look.ts` sets `--hue`, `--hue-soft` and `--hue-glyph` on an element; children use `bg-(--hue)` and friends. The fill carries its glyph at 3:1 or more. Course text stays in `fg` and `muted`.
 
@@ -199,7 +202,7 @@ Screens: `shots/course-look-*.png`.
 
 The header shows the eyebrow "Checks" and a mono counter "2 of 2".
 
-**Progress.** 6 px track in `subtle`, fill in `accent-500`. Lab time fills in `fg`, and turns `warning-500` under 60 minutes. Always `role="progressbar"` with `aria-valuenow`, `aria-valuemin`, `aria-valuemax`.
+**Progress.** 6 px track in `subtle`, fill in `accent-500`. A course's own progress fills in its `--hue`. Lab time fills in `fg`, and turns `warning-500` under 60 minutes. Always `role="progressbar"` with `aria-valuenow`, `aria-valuemin`, `aria-valuemax`.
 
 **Toasts.** Bottom right, `card shadow-md`, 360 px wide, `animate-fade-up` in. One line of text, one optional action. Success toasts lead with a green check, errors with a red cross. They stay until dismissed if they hold an action; otherwise 5 s. Use `role="status"` (or `alert` for errors).
 

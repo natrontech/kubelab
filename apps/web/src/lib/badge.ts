@@ -1,6 +1,9 @@
 // The certificate badge for a README or a website: a flat two-part SVG like shields.io.
 // "completed", never "verified": checks run in the learner's own VM (CLAUDE.md).
 
+/** The short certificate ID printed on the certificate: KL-1A2B-3C4D. */
+export const certShort = (id: string) => `KL-${id.slice(0, 4)}-${id.slice(4, 8)}`.toUpperCase();
+
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 // ponytail: an average Verdana 11px advance per character. textLength stretches or

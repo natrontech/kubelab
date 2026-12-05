@@ -6,6 +6,8 @@
 	"courses_intro": "{exercises} praktische Übungen in {courses} Kursen. Jede Übung läuft auf einer eigenen VM und wird automatisch geprüft. Die Übungen sind auf Englisch.",
 	"courses_count": "{exercises} Übungen",
 	"courses_track": "Folgt dem {track}-Curriculum",
+	"courses_progress": "{done} von {total} Übungen gelöst",
+	"courses_completed": "Kurs abgeschlossen",
 	"nav_courses": "Kurse",
 	"nav_pricing": "Preise",
 	"nav_workshops": "Workshops",

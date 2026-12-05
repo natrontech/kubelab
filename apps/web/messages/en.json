@@ -6,6 +6,8 @@
 	"courses_intro": "{exercises} hands-on exercises in {courses} courses. Every exercise runs on a VM of your own and has automatic checks.",
 	"courses_count": "{exercises} exercises",
 	"courses_track": "Aligned with the {track} curriculum",
+	"courses_progress": "{done} of {total} exercises solved",
+	"courses_completed": "Course completed",
 	"nav_courses": "Courses",
 	"nav_pricing": "Pricing",
 	"nav_workshops": "Workshops",
