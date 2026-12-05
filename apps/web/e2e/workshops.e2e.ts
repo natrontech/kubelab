@@ -10,9 +10,10 @@ test('a workshop request lands in support and confirms by mail', async ({ page }
 	await page.getByLabel('Name').fill('E2E Trainer');
 	await page.getByLabel('Work email').fill(email);
 	await page.getByLabel('Company').fill(company);
-	await page.getByText('7 to 12 people').click();
-	await page.getByText('One day', { exact: true }).click();
-	await page.getByText('Remote', { exact: true }).click();
+	const form = page.locator('#request');
+	await form.getByText('7 to 12 people').click();
+	await form.getByText('One day', { exact: true }).click();
+	await form.getByText('Remote', { exact: true }).click();
 	await page.getByLabel('What should your team learn?').fill('<b>Helm</b> and RBAC');
 	await page.getByRole('button', { name: 'Send request' }).click();
 	await expect(page.getByText('We sent you a confirmation')).toBeVisible();

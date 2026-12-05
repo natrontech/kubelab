@@ -283,7 +283,7 @@
 		</dl>
 		<p class="mt-6 text-sm text-fg-2">
 			Prefer email? Write to <a
-				class="text-accent-600 hover:underline"
+				class="text-accent-600 underline"
 				href="mailto:hello@kubelab.ch"
 			>
 				hello@kubelab.ch
