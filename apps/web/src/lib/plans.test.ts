@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inviteGrant, packBalance } from './plans.ts';
+import { inviteGrant, packBalance, passLoss } from './plans.ts';
 
 const d = (s: string) => new Date(`${s}T00:00:00Z`);
 const pack = (bought: string, expires: string, minutes = 1200) => ({
@@ -52,4 +52,11 @@ describe('inviteGrant', () => {
 	it('fills up to the 10 hour cap', () => expect(inviteGrant(540)).toBe(60));
 	it('gives nothing at the cap', () => expect(inviteGrant(600)).toBe(0));
 	it('gives nothing past the cap', () => expect(inviteGrant(660)).toBe(0));
+});
+
+it('passLoss: a refunded pass gives back its rest, a queued one exactly its days', () => {
+	const day = (n: number) => new Date(n * 86_400_000);
+	expect(passLoss(day(90), day(30))).toBe(60 * 86_400_000); // running pass
+	expect(passLoss(day(180), day(30))).toBe(90 * 86_400_000); // queued behind it
+	expect(passLoss(day(90), day(100))).toBe(0); // already over
 });

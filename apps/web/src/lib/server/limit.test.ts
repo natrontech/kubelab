@@ -22,4 +22,5 @@ test('one inbox, one key: case, +tags, dots and a trailing dot do not count', ()
 	])
 		expect(inbox(v)).toBe(key);
 	expect(inbox('bob@example.com')).not.toBe(key);
+	expect(inbox('a.na@googlemail.com')).toBe(inbox('ana@gmail.com'));
 });

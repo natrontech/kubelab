@@ -21,7 +21,7 @@ import {
 	user
 } from '#lib/server/db/schema.ts';
 import { auth } from '#lib/server/auth.ts';
-import { hourPack, plans } from '#lib/plans.ts';
+import { hourPack, passLoss, plans } from '#lib/plans.ts';
 import { changeFromEvent, type Change } from '#lib/server/billing-events.ts';
 import { packsBoughtThisMonth, planFor } from '#lib/server/lab.ts';
 import { clampWorkshops } from '#lib/server/workshop.ts';
@@ -156,36 +156,40 @@ async function hoursCheckout(u: Buyer) {
 	const { plan } = await planFor(u.id);
 	if (!hourPack.plans.includes(plan.id))
 		throw new BillingError('Hour packs are for Pro, Exam Pass and Team. Upgrade first.');
-	if ((await packsBoughtThisMonth(u.id)) >= hourPack.perMonth)
-		throw new BillingError(
-			`You added ${hourPack.perMonth * hourPack.hours} hours this month, the most we sell. Write to ${SUPPORT_ADDRESS} if you need more.`
-		);
 	const now = new Date();
 	const until = new Date(now.getTime() + hourPack.days * 86_400_000);
 	const customer = await customerFor(u);
-	// One open pack checkout at a time: the cap above holds even with several tabs.
-	const open = await stripe().checkout.sessions.list({ customer, status: 'open', limit: 20 });
-	for (const s of open.data)
-		if (s.metadata?.plan === 'hours') await stripe().checkout.sessions.expire(s.id);
 	const back = `${ORIGIN}/app/settings/billing`;
-	const session = await stripe().checkout.sessions.create({
-		mode: 'payment',
-		customer,
-		client_reference_id: u.id,
-		line_items: [{ price: await priceId(hourPack.stripe), quantity: 1 }],
-		// No promotion codes: a workshop or launch code must not make packs cheaper.
-		metadata: { user_id: u.id, plan: 'hours' },
-		invoice_creation: { enabled: true },
-		saved_payment_method_options: reuseCards,
-		// Stripe's shortest expiry. A session paid much later could land on another plan.
-		expires_at: Math.floor(now.getTime() / 1000) + 30 * 60,
-		custom_text: {
-			submit: {
-				message: `The ${hourPack.hours} lab hours are valid until ${until.toLocaleDateString('en-CH', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}. Your plan's monthly hours are used first.`
-			}
-		},
-		success_url: `${back}?checkout=done&plan=hours`,
-		cancel_url: `${back}?checkout=canceled`
+	// The lock keeps parallel requests from all passing the cap before any checkout exists.
+	const session = await db.transaction(async (tx) => {
+		await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`hours:${u.id}`}))`);
+		if ((await packsBoughtThisMonth(u.id, tx)) >= hourPack.perMonth)
+			throw new BillingError(
+				`You added ${hourPack.perMonth * hourPack.hours} hours this month, the most we sell. Write to ${SUPPORT_ADDRESS} if you need more.`
+			);
+		// One open pack checkout at a time: the cap above holds even with several tabs.
+		const open = await stripe().checkout.sessions.list({ customer, status: 'open', limit: 20 });
+		for (const s of open.data)
+			if (s.metadata?.plan === 'hours') await stripe().checkout.sessions.expire(s.id);
+		return stripe().checkout.sessions.create({
+			mode: 'payment',
+			customer,
+			client_reference_id: u.id,
+			line_items: [{ price: await priceId(hourPack.stripe), quantity: 1 }],
+			// No promotion codes: a workshop or launch code must not make packs cheaper.
+			metadata: { user_id: u.id, plan: 'hours' },
+			invoice_creation: { enabled: true },
+			saved_payment_method_options: reuseCards,
+			// Stripe's shortest expiry. A session paid much later could land on another plan.
+			expires_at: Math.floor(now.getTime() / 1000) + 30 * 60,
+			custom_text: {
+				submit: {
+					message: `The ${hourPack.hours} lab hours are valid until ${until.toLocaleDateString('en-CH', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}. Your plan's monthly hours are used first.`
+				}
+			},
+			success_url: `${back}?checkout=done&plan=hours`,
+			cancel_url: `${back}?checkout=canceled`
+		});
 	});
 	if (!session.url) throw new BillingError('Checkout did not open.');
 	return session.url;
@@ -471,6 +475,11 @@ async function apply(tx: Tx, c: Change) {
 		}
 		if (!(await tx.select({ id: user.id }).from(user).where(eq(user.id, userId))).length)
 			return;
+		const [was] = await tx
+			.select({ status: subscription.status, end: subscription.currentPeriodEnd })
+			.from(subscription)
+			.where(eq(subscription.id, `pass_${s.id}`))
+			.for('update');
 		// The row may not exist yet: a dispute can arrive before the checkout event.
 		// Refunded is final, so the checkout event cannot revive it (see the upsert below).
 		await tx
@@ -490,6 +499,22 @@ async function apply(tx: Tx, c: Change) {
 				target: subscription.id,
 				set: { status: 'refunded', updatedAt: c.at }
 			});
+		// A later pass started where this one ends: it moves back by the time this one loses.
+		const lost = was?.status === 'paid' && was.end ? passLoss(was.end, c.at) : 0;
+		if (lost > 0 && was?.end)
+			await tx
+				.update(subscription)
+				.set({
+					currentPeriodEnd: sql`${subscription.currentPeriodEnd} - make_interval(secs => ${lost / 1000})`
+				})
+				.where(
+					and(
+						eq(subscription.userId, userId),
+						eq(subscription.plan, 'pass'),
+						eq(subscription.status, 'paid'),
+						gt(subscription.currentPeriodEnd, was.end)
+					)
+				);
 		return;
 	}
 	if (c.kind === 'cancel') {

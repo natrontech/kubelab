@@ -20,7 +20,8 @@ export function inbox(email: string) {
 	return `${local}@${email
 		.slice(at + 1)
 		.toLowerCase()
-		.replace(/\.+$/, '')}`;
+		.replace(/\.+$/, '')
+		.replace(/^googlemail\.com$/, 'gmail.com')}`;
 }
 
 export function wait(key: string, max: number, window = HOUR, now = Date.now()) {
