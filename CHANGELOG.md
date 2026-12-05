@@ -20,6 +20,9 @@ The first release of KubeLab 2.0, rebuilt from scratch.
 - Named checks that show the cluster's own output when they fail.
 - Hints one at a time, and a solution that explains why it works.
 - XP, levels, daily streaks, badges and completion certificates with a public page.
+- Timed practice exams: ten random tasks in one lab, 60 minutes, no hints, a score at the end.
+- Pro and Team pick a bigger lab: up to 4 vCPU and 8 GB.
+- A welcome mail, a reminder before a streak ends and one before a workshop starts. Turn each off in Settings.
 
 ### Accounts and plans
 
