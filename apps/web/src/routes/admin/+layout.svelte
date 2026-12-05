@@ -7,6 +7,7 @@
 		Inbox,
 		LayoutDashboard,
 		Loader,
+		Mail,
 		Presentation,
 		Server,
 		Users
@@ -23,7 +24,8 @@
 		{ href: '/admin/workshops', label: 'Workshops', icon: Presentation },
 		{ href: '/admin/content', label: 'Content', icon: BookOpen },
 		{ href: '/admin/fleet', label: 'Fleet', icon: Server },
-		{ href: '/admin/support', label: 'Support', icon: Inbox }
+		{ href: '/admin/support', label: 'Support', icon: Inbox },
+		{ href: '/admin/newsletter', label: 'Newsletter', icon: Mail }
 	];
 	const active = (href: string) =>
 		href === '/admin' ? page.url.pathname === '/admin' : page.url.pathname.startsWith(href);

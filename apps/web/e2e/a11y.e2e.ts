@@ -18,6 +18,7 @@ for (const path of [
 	'/',
 	'/pricing',
 	'/workshops',
+	'/newsletter',
 	'/courses',
 	'/courses/kubernetes-basics',
 	'/courses/kubernetes-basics/first-steps/run-pod',
