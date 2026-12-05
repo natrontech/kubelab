@@ -128,6 +128,9 @@ test('an admin turns on two-factor, then needs a code to sign in', async ({ page
 			data: { twoFactorEnabled: false }
 		})
 	).toBe(404);
+	expect(await post('/api/auth/admin/update-user/', { userId: 'x', data: {} })).toBe(404);
+	// remove-user skips the lab stop and the Stripe cancel of account deletion.
+	expect(await post('/api/auth/admin/remove-user', { userId: 'x' })).toBe(404);
 	expect(await post('/api/auth/admin/set-role', { userId: 'x', role: 'user,admin' })).toBe(400);
 
 	// One-factor email sign-in no longer works for this account.
