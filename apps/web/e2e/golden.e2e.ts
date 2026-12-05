@@ -45,9 +45,9 @@ async function verifyLink(to: string) {
 
 test('public pages render', async ({ page }) => {
 	await page.goto('/');
-	await expect(page.getByRole('heading', { level: 1 })).toContainText('Kubernetes');
+	await expect(page.getByRole('heading', { level: 1 })).toContainText('Break a cluster');
 	await page.goto('/pricing');
-	await expect(page.getByRole('heading', { name: 'Pricing' })).toBeVisible();
+	await expect(page.getByRole('heading', { level: 1 })).toContainText('lab hours');
 	await page.goto('/courses');
 	await expect(page.getByRole('heading', { name: 'Courses' })).toBeVisible();
 });
@@ -59,7 +59,7 @@ test('sign up, confirm the email, land on the dashboard', async ({ page }) => {
 	await page.getByLabel('Work or personal email').fill(email);
 	await page.getByLabel('Password').fill(`${PASSWORD}-${Date.now()}`);
 	await page.getByRole('checkbox').check();
-	await page.getByRole('button', { name: 'Create free account' }).click();
+	await page.getByRole('button', { name: 'Create account', exact: true }).click();
 	await page.waitForURL('**/check-email');
 	await expect(page.getByText(email)).toBeVisible();
 
@@ -71,7 +71,7 @@ test('sign up, confirm the email, land on the dashboard', async ({ page }) => {
 test('a learner with progress sees streak, level and the next exercise', async ({ page }) => {
 	await login(page, 'learner@example.test');
 	await expect(page.getByRole('heading', { name: /Welcome back, Grace/ })).toBeVisible();
-	await expect(page.getByText('Continue', { exact: true })).toBeVisible();
+	await expect(page.getByText('Up next', { exact: true })).toBeVisible();
 	await expect(page.getByText('Finished Linux basics')).toBeVisible();
 });
 
