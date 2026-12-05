@@ -226,6 +226,14 @@
 }
 
 @layer base {
+	/* Tailwind 4 resets buttons to the default cursor. Everything clickable shows the hand. */
+	button:not(:disabled),
+	[role='button'],
+	summary,
+	select,
+	label:has(input:not(:disabled)) {
+		cursor: pointer;
+	}
 	html {
 		background: var(--color-canvas);
 		color: var(--color-fg);
@@ -352,6 +360,31 @@
 /* Section label: plain sentence case, blue */
 @utility eyebrow {
 	@apply text-sm font-semibold text-accent-600;
+}
+/* A card that holds a list of rows: hover rows keep the card's round corners. */
+@utility card-list {
+	@apply divide-y divide-line overflow-hidden rounded-2xl bg-subtle;
+	& a:focus-visible {
+		outline-offset: -2px;
+	}
+}
+/* Progress track and fill. The fill grows from the left on first paint. */
+@utility meter {
+	@apply h-2 overflow-hidden rounded-full bg-fg/10;
+	& > * {
+		@apply h-full min-w-1.5 origin-left rounded-full transition-[width] duration-(--duration-slow);
+		animation: meter-grow 900ms var(--ease-out) both;
+	}
+}
+@keyframes meter-grow {
+	from {
+		transform: scaleX(0);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.meter > * {
+		animation: none;
+	}
 }
 @utility badge {
 	@apply inline-flex h-6 items-center gap-1 rounded-full bg-accent-50 px-2.5 text-xs font-semibold text-accent-700;

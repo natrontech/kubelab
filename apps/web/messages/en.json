@@ -37,7 +37,7 @@
 	"newsletter_placeholder": "you@example.com",
 	"newsletter_subscribe": "Subscribe",
 	"newsletter_subscribing": "Subscribing",
-	"newsletter_privacy": "We keep your address and when you signed up and confirmed. Unsubscribe any time.",
+	"newsletter_privacy": "We keep your address, when you signed up and confirmed, and which issues we sent you. Unsubscribe any time.",
 	"newsletter_privacy_link": "See the privacy policy.",
 	"error_title_404": "Not found",
 	"error_title": "Error",

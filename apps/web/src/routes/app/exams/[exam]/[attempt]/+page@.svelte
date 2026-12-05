@@ -6,6 +6,7 @@
 	import Terminal from '#lib/components/Terminal.svelte';
 	import { Env } from '#lib/env.svelte.ts';
 	import { net, request } from '#lib/net.svelte.ts';
+	import { ask } from '#lib/confirm.svelte.ts';
 	import { clock, crossedMark } from '#lib/exams.ts';
 
 	let { data } = $props();
@@ -127,11 +128,24 @@
 	async function finish(auto = false) {
 		if (finishing) return;
 		if (!auto) {
-			const msg =
+			const flagged = flagCount
+				? ` ${flagCount} ${flagCount === 1 ? 'task is' : 'tasks are'} still flagged.`
+				: '';
+			const yes = await ask(
 				env.state === 'ready'
-					? `Finish the exam? The checks run now and you cannot change your work after.${flagCount ? ` ${flagCount} ${flagCount === 1 ? 'task is' : 'tasks are'} still flagged.` : ''}`
-					: 'Your lab is not running, so only tasks checked earlier count. Finish anyway?';
-			if (!confirm(msg)) return;
+					? {
+							title: 'Finish the exam?',
+							body: `The checks run now and you cannot change your work after.${flagged}`,
+							ok: 'Finish exam'
+						}
+					: {
+							title: 'Finish anyway?',
+							body: 'Your lab is not running, so only tasks checked earlier count.',
+							ok: 'Finish exam'
+						}
+			);
+			// Time may run out while the dialog is open: the automatic finish has started then.
+			if (!yes || finishing) return;
 		}
 		finishing = true;
 		finishError = '';

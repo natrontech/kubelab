@@ -83,15 +83,15 @@
 						/>
 					</button>
 				</h2>
-				<ol id="module-{mi}" class="mt-3 divide-y divide-line card" hidden={!open}>
+				<ol id="module-{mi}" class="mt-3 card-list" hidden={!open}>
 					{#each m.exercises as e (e.id)}
 						{@const upNext = !data.locked && !finished && e.id === c.next}
 						<li>
 							<a
 								href={data.locked ? '/pricing' : `/app/learn/${e.id}`}
-								class="flex items-center gap-3 px-4 py-3 text-sm {upNext
+								class="flex items-center gap-3 px-4 py-3 text-sm transition-colors {upNext
 									? 'bg-accent-50 hover:bg-accent-100'
-									: 'hover:bg-subtle'}"
+									: 'hover:bg-accent-50'}"
 								aria-current={upNext ? 'step' : undefined}
 							>
 								{#if data.locked}<Lock class="size-4 shrink-0 text-muted" aria-hidden="true" />

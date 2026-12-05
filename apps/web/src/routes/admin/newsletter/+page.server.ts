@@ -1,11 +1,11 @@
 import { fail } from '@sveltejs/kit';
 import { requireAdmin } from '#lib/server/admin.ts';
 import { track } from '#lib/server/events.ts';
-import { counts, sendIssue, sendToAll } from '#lib/server/newsletter.ts';
+import { counts, issues, sendIssue, sendToAll } from '#lib/server/newsletter.ts';
 
 export const load = async ({ locals }) => {
 	requireAdmin(locals);
-	return { counts: await counts() };
+	return { counts: await counts(), issues: await issues() };
 };
 
 async function issue(request: Request) {
@@ -34,9 +34,15 @@ export const actions = {
 		const i = await issue(request);
 		if (!i.subject || !i.body) return fail(400, { ...i, error: 'Write a subject and a text.' });
 		if (!i.sure) return fail(400, { ...i, error: 'Send a test first, then tick the box.' });
-		const sent = await sendToAll(i.subject, i.body);
-		if (sent === null) return fail(409, { ...i, error: 'A send is already running.' });
+		const { sent, failed } = await sendToAll(i.subject, i.body);
 		await track('newsletter_issue', admin.id, { sent });
-		return { done: `Sent to ${sent} subscriber${sent === 1 ? '' : 's'}.` };
+		if (!sent && !failed) return { done: 'Every subscriber has this issue already.' };
+		const done = `Sent to ${sent} subscriber${sent === 1 ? '' : 's'}.`;
+		if (!failed) return { done };
+		return fail(502, {
+			...i,
+			done,
+			error: `${failed} failed. Send again to retry them. Nobody gets the issue twice.`
+		});
 	}
 };

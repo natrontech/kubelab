@@ -61,8 +61,8 @@ async function finishLeftover(page: Page) {
 	const resume = page.getByRole('link', { name: /^Continue/ });
 	if (!(await resume.isVisible())) return;
 	await resume.click();
-	page.once('dialog', (d) => d.accept());
 	await page.getByRole('banner').getByRole('button', { name: 'Finish exam' }).click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Finish exam' }).click();
 	await page.waitForURL('**/result');
 }
 
@@ -116,11 +116,10 @@ test('start an exam, work and flag tasks, finish, read the result', async ({ pag
 	// Finish. The fake setups left the server's tasks unprepared, so the page sets them up again.
 	await expect(page.getByText('10 of 10 ready')).toBeVisible();
 	lab.checks = [];
-	page.once('dialog', (d) => {
-		expect(d.message()).toContain('1 task is still flagged');
-		return d.accept();
-	});
 	await page.getByRole('banner').getByRole('button', { name: 'Finish exam' }).click();
+	const confirm = page.getByRole('dialog', { name: 'Finish the exam?' });
+	await expect(confirm).toContainText('1 task is still flagged');
+	await confirm.getByRole('button', { name: 'Finish exam' }).click();
 	await page.waitForURL(`${runner}/result`);
 	expect(lab.checks.sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
 

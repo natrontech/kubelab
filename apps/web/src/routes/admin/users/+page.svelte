@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { CircleAlert, Search } from '@lucide/svelte';
+	import { ask } from '#lib/confirm.svelte.ts';
 
 	let { data, form } = $props();
 	let busy = $state('');
@@ -19,8 +20,8 @@
 	/** Asks first, then marks the row busy while the action runs. */
 	const act =
 		(id: string, question?: string): SubmitFunction =>
-		({ cancel }) => {
-			if (question && !confirm(question)) return cancel();
+		async ({ cancel }) => {
+			if (question && !(await ask({ title: question }))) return cancel();
 			busy = id;
 			return async ({ update }) => {
 				await update();
