@@ -23,6 +23,8 @@ env:
   LAB_TERMINAL_SECRET: ci-terminal-secret
   # e2e/inbound.e2e.ts signs with it; base64 of "ci-inbound-secret".
   RESEND_WEBHOOK_SECRET: whsec_Y2ktaW5ib3VuZC1zZWNyZXQ=
+  # e2e/workshops.e2e.ts: the workshop request alert goes here.
+  ADMIN_EMAILS: admin@example.test
   # e2e/packs.e2e.ts: a private pack, relative to apps/web.
   CONTENT_PACKS: e2e/fixtures/pack
 
