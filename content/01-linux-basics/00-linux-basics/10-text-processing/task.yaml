@@ -1,0 +1,86 @@
+version: 1
+title: Process text with sort, uniq, awk and sed
+difficulty: intermediate
+minutes: 10
+xp: 30
+topology: linux
+objectives:
+  - Pick fields from a log file with awk or cut
+  - Count and rank values with sort and uniq -c
+  - Change a value in a file in place with sed
+concepts:
+  - linux.text.awk
+  - linux.text.sort
+  - linux.text.sed
+params:
+  top: { pick: [10.0.4.21, 10.0.9.88, 172.16.2.40, 192.168.5.12] }
+  hits: { int: [31, 45] }
+  level: { pick: [info, warn, error] }
+setup:
+  script: |
+    mkdir -p ~/exercise
+    rm -rf ~/exercise/text
+    mkdir ~/exercise/text
+    cd ~/exercise/text
+    # The top client sends 31 to 45 requests, every other client fewer than 31.
+    clients=(10.0.4.21 10.0.7.3 10.0.9.88 172.16.2.40 192.168.5.12)
+    others=(12 17 23 28)
+    counts=()
+    k=0
+    for c in "${clients[@]}"; do
+      if [ "$c" = "{{top}}" ]; then counts+=({{hits}}); else counts+=("${others[k]}"); k=$((k + 1)); fi
+    done
+    paths=(/ /products /cart /api/orders /login /static/app.js /api/stock)
+    # One request per client per round, so the clients mix like in a real log.
+    i=0
+    for r in $(seq 0 $(({{hits}} - 1))); do
+      for j in 0 1 2 3 4; do
+        if [ "$r" -lt "${counts[j]}" ]; then
+          case $((i % 9)) in 2) s=301 ;; 4) s=404 ;; 7) s=500 ;; *) s=200 ;; esac
+          printf '%s - - [05/Dec/2026:10:%02d:%02d +0000] "GET %s HTTP/1.1" %s %s\n' \
+            "${clients[j]}" $((i / 60)) $((i % 60)) "${paths[i % 7]}" "$s" $((i * 37 % 900 + 100))
+          i=$((i + 1))
+        fi
+      done
+    done > access.log
+    printf '%s\n' '# inventory service' 'listen_port = 8080' 'log_level = debug' 'workers = 4' > server.conf
+checks:
+  - id: top-client
+    title: top-client.txt holds the client with the most requests
+    file: { path: /root/exercise/text/top-client.txt }
+    expect: exists && content.trim() == params.top
+    fail: 'top-client.txt should hold only the IP address that sent the most requests. The file holds: {{content}}'
+  - id: status-counts
+    title: status-counts.txt counts the requests per status code
+    command:
+      run: >-
+        cd /root/exercise/text &&
+        diff <(awk '{print $9}' access.log | sort | uniq -c | awk '{print $1, $2}' | sort)
+        <(awk 'NF {print $1, $2}' status-counts.txt | sort)
+    fail: 'status-counts.txt should have one line per status code in access.log: the number of requests first, then the code, as uniq -c prints them. {{stderr}}'
+  - id: config
+    title: log_level in server.conf is {{level}}
+    file: { path: /root/exercise/text/server.conf }
+    expect: >-
+      exists && content.trim() == '# inventory service\nlisten_port = 8080\nlog_level = ' + params.level + '\nworkers = 4'
+    fail: 'server.conf should read log_level = {{level}}, with every other line as before. The file holds: {{content}}'
+hints:
+  - 'Each line of `access.log` is one request, and spaces separate the fields. The client IP address is field 1 and the status code is field 9. `awk ''{print $1}''` or `cut -d'' '' -f1` prints one field per line.'
+  - '`uniq -c` counts lines that repeat one after another, so run `sort` before it. `sort -rn` then sorts by the count, highest first, and `head -n 1` keeps the top line. `sed -i ''s/old/new/'' file` replaces text in the file itself.'
+  - |
+    ```bash
+    cd ~/exercise/text
+    awk '{print $1}' access.log | sort | uniq -c | sort -rn | head -n 1
+    awk '{print $9}' access.log | sort | uniq -c > status-counts.txt
+    sed -i 's/^log_level = .*/log_level = {{level}}/' server.conf
+    ```
+
+    Write the IP address from the first command, without the count, to `top-client.txt`.
+solution:
+  run: |
+    cd ~/exercise/text
+    head -n 3 access.log
+    awk '{print $1}' access.log | sort | uniq -c | sort -rn | head -n 1 | awk '{print $2}' > top-client.txt
+    awk '{print $9}' access.log | sort | uniq -c > status-counts.txt
+    sed -i 's/^log_level = .*/log_level = {{level}}/' server.conf
+    cat top-client.txt status-counts.txt server.conf

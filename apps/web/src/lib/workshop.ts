@@ -14,6 +14,10 @@ export function formatCode(s: string) {
 
 export const isCode = (s: string) => /^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(s);
 
+/** What a participant can send the trainer from the player. */
+export const REQUEST_KINDS = ['help', 'question', 'problem'] as const;
+export type RequestKind = (typeof REQUEST_KINDS)[number];
+
 const dayFmt = new Intl.DateTimeFormat('en-GB', {
 	weekday: 'short',
 	day: 'numeric',
@@ -36,4 +40,80 @@ export function ago(ms: number) {
 	if (s < 60) return `${s} s`;
 	if (s < 3600) return `${Math.floor(s / 60)} min`;
 	return `${Math.floor(s / 3600)} h`;
+}
+
+/** What the leaderboard needs from a console row. */
+export type Standing = {
+	id: string;
+	name: string;
+	/** XP from exercises completed during the workshop. */
+	xp: number;
+	done: number;
+	/** Completed without a hint or the solution. */
+	clean: number;
+	/** Median minutes per completed exercise. */
+	pace: number | null;
+	/** When the last exercise of the course was completed. */
+	finished: number | null;
+};
+
+/** Everyone with a completed exercise: most XP first, then most done, then fastest. */
+export const ranking = <T extends Standing>(rows: T[]) =>
+	rows
+		.filter((r) => r.done > 0)
+		.sort(
+			(a, b) => b.xp - a.xp || b.done - a.done || (a.pace ?? Infinity) - (b.pace ?? Infinity)
+		);
+
+/** The lowest score wins; nobody wins when nobody qualifies. */
+const best = <T>(xs: T[], score: (x: T) => number) =>
+	xs.reduce<T | undefined>((w, x) => (w === undefined || score(x) < score(w) ? x : w), undefined);
+
+/** Awards for the end of a workshop, in the order of the ranking for ties. */
+export function awards<T extends Standing>(rows: T[]) {
+	const ranked = ranking(rows);
+	const first = best(
+		ranked.filter((r) => r.finished != null),
+		(r) => r.finished!
+	);
+	const fast = best(
+		ranked.filter((r) => r.done >= 3 && r.pace != null),
+		(r) => r.pace!
+	);
+	const clean = best(
+		ranked.filter((r) => r.clean > 0),
+		(r) => -r.clean
+	);
+	return [
+		ranked[0] && {
+			key: 'top',
+			title: 'Top score',
+			who: ranked[0],
+			detail: `${ranked[0].xp} XP`
+		},
+		first && {
+			key: 'first',
+			title: 'First to finish',
+			who: first,
+			detail: `Last exercise done at ${time(first.finished!)}`
+		},
+		fast && {
+			key: 'fast',
+			title: 'Fastest solver',
+			who: fast,
+			detail: `${fast.pace} min per exercise`
+		},
+		clean && {
+			key: 'clean',
+			title: 'No hints needed',
+			who: clean,
+			detail: `${clean.clean} exercises without a hint`
+		}
+	].filter((a) => a !== undefined);
+}
+
+/** "Grace Brewster Hopper" → "Grace H.": enough for a projector. */
+export function shortName(name: string) {
+	const parts = name.trim().split(/\s+/);
+	return parts.length > 1 ? `${parts[0]} ${parts.at(-1)![0]}.` : parts[0];
 }

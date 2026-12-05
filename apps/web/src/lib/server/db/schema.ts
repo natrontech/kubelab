@@ -42,7 +42,11 @@ export const environment = pgTable(
 		expiresAt: ts('expires_at').notNull(),
 		stoppedAt: ts('stopped_at'),
 		updatedAt: ts('updated_at').notNull().defaultNow(),
-		error: text('error')
+		error: text('error'),
+		// Plan minutes left at the start and when they end (month end; null for a
+		// once plan). Running past them draws on hour packs (lab.ts packsOf).
+		planLeft: integer('plan_left'),
+		planUntil: ts('plan_until')
 	},
 	(t) => [
 		// One active environment per learner.
@@ -106,7 +110,8 @@ export const vmAssignment = pgTable(
 // Workshops reserve warm VMs ahead of their start.
 export const poolReservation = pgTable('pool_reservation', {
 	id: uuid('id').primaryKey().defaultRandom(),
-	workshopId: uuid('workshop_id'),
+	// Deleting a workshop (or its owner's account) ends its warm VMs.
+	workshopId: uuid('workshop_id').references(() => workshop.id, { onDelete: 'cascade' }),
 	size: text('size').notNull(),
 	count: integer('count').notNull(),
 	startsAt: ts('starts_at').notNull(),
@@ -285,6 +290,7 @@ export const helpRequest = pgTable('help_request', {
 		.notNull()
 		.references(() => user.id, { onDelete: 'cascade' }),
 	exerciseId: text('exercise_id'),
+	kind: text('kind').notNull().default('help'), // help | question | problem
 	message: text('message').notNull(),
 	status: text('status').notNull().default('open'), // open | resolved
 	resolvedBy: text('resolved_by'),
@@ -357,6 +363,23 @@ export const userPref = pgTable('user_pref', {
 });
 
 // Operational switches. 'labs_paused' = 'true' stops new labs (the orchestrator reads it).
+/** Bought hour packs, one row per checkout session. expires_at is fixed at purchase. */
+export const labPack = pgTable(
+	'lab_pack',
+	{
+		id: text('id').primaryKey(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		minutes: integer('minutes').notNull(),
+		boughtAt: ts('bought_at').notNull(),
+		expiresAt: ts('expires_at').notNull(),
+		// A refund or a dispute of this payment ends the pack.
+		paymentIntent: text('payment_intent')
+	},
+	(t) => [index('lab_pack_user').on(t.userId, t.boughtAt)]
+);
+
 export const setting = pgTable('setting', {
 	key: text('key').primaryKey(),
 	value: text('value').notNull(),

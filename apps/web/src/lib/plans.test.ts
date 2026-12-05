@@ -1,0 +1,48 @@
+import { describe, expect, it } from 'vitest';
+import { packBalance } from './plans.ts';
+
+const d = (s: string) => new Date(`${s}T00:00:00Z`);
+const pack = (bought: string, expires: string, minutes = 1200) => ({
+	minutes,
+	boughtAt: d(bought),
+	expiresAt: d(expires)
+});
+const left = (r: ReturnType<typeof packBalance>) => r.map((p) => p.left);
+
+describe('packBalance', () => {
+	it('takes the pack that expires first', () => {
+		const r = packBalance(
+			[pack('2027-03-01', '2028-02-29'), pack('2027-01-01', '2028-01-01')],
+			[{ at: d('2027-04-01'), minutes: 1500 }]
+		);
+		expect(r.map((p) => p.boughtAt)).toEqual([d('2027-01-01'), d('2027-03-01')]);
+		expect(left(r)).toEqual([0, 900]);
+	});
+
+	it('does not charge a pack bought after the lab started', () => {
+		const r = packBalance(
+			[pack('2027-01-01', '2028-01-01'), pack('2027-05-01', '2028-05-01')],
+			[{ at: d('2027-04-01'), minutes: 1300 }]
+		);
+		expect(left(r)).toEqual([0, 1200]);
+	});
+
+	it('does not charge a pack that had expired', () => {
+		const r = packBalance(
+			[pack('2026-01-01', '2027-01-01'), pack('2026-12-01', '2027-12-01')],
+			[{ at: d('2027-02-01'), minutes: 60 }]
+		);
+		expect(left(r)).toEqual([1200, 1140]);
+	});
+
+	it('charges draws in time order', () => {
+		const r = packBalance(
+			[pack('2027-01-01', '2028-01-01', 100), pack('2027-02-01', '2028-02-01', 100)],
+			[
+				{ at: d('2027-03-01'), minutes: 50 },
+				{ at: d('2027-01-15'), minutes: 80 }
+			]
+		);
+		expect(left(r)).toEqual([0, 70]);
+	});
+});

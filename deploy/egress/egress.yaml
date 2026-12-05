@@ -57,6 +57,7 @@ spec:
           volumeMounts:
             - { name: src, mountPath: /etc/egress, readOnly: true }
             - { name: run, mountPath: /run/egress }
+            - { name: hub, mountPath: /hub, readOnly: true }
       containers:
         - name: resolver
           image: coredns/coredns:1.15.0
@@ -103,6 +104,7 @@ spec:
             - { name: tmp, mountPath: /tmp }
             - { name: cache, mountPath: /var/lib/zot }
             - { name: tls, mountPath: /tls, readOnly: true }
+            - { name: hub, mountPath: /hub, readOnly: true }
       securityContext:
         fsGroup: 65532
         seccompProfile: { type: RuntimeDefault }
@@ -117,6 +119,10 @@ spec:
           persistentVolumeClaim: { claimName: kubelab-mirror }
         - name: tls
           secret: { secretName: kubelab-mirror-tls }
+        # Docker Hub login (docs/runbooks/platform.md, "Secrets"). Optional: without it
+        # zot pulls anonymously. The pod reads it at start; restart it after a change.
+        - name: hub
+          secret: { secretName: kubelab-mirror-hub, optional: true, defaultMode: 0440 }
 ---
 # The node's egress address, mapped to the pod. externalTrafficPolicy Local
 # keeps the VM's source address, which the proxy's per-/64 limits need.

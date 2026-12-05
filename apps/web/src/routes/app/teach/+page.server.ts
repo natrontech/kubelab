@@ -1,15 +1,18 @@
 import { error, fail, redirect } from '@sveltejs/kit';
-import { desc, eq, inArray, or, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
-import { poolReservation, workshop } from '#lib/server/db/schema.ts';
+import { poolReservation, workshop, workshopMember } from '#lib/server/db/schema.ts';
 import { allCourses } from '#lib/server/catalog.ts';
 import { requireUser } from '#lib/server/api.ts';
 import { track } from '#lib/server/events.ts';
 import { newCode, teachable, teachScope } from '#lib/server/workshop.ts';
 
-const NOT_TEACHER = 'Workshops are for site admins and for owners or admins of an organization.';
+const NOT_TEACHER =
+	'Workshops are for site admins and for owners or admins of a team on the Team plan.';
 
 const MAX_HOURS = 12;
+const OPEN_MAX = 3;
+const CAPPED = 'capped';
 
 export const load = async ({ locals }) => {
 	const u = locals.user!;
@@ -108,6 +111,22 @@ export const actions = {
 		for (let i = 0; i < 5 && !id; i++) {
 			try {
 				id = await db.transaction(async (tx) => {
+					// Each workshop keeps warm VMs: cap what one trainer can reserve. Site admins
+					// run public workshops. The lock keeps parallel requests from passing together.
+					if (!scope.admin) {
+						await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${u.id}))`);
+						const [open] = await tx
+							.select({ n: count() })
+							.from(workshop)
+							.where(
+								and(
+									eq(workshop.ownerId, u.id),
+									isNull(workshop.endedAt),
+									gt(workshop.endsAt, new Date())
+								)
+							);
+						if (open.n >= OPEN_MAX) return CAPPED;
+					}
 					const [w] = await tx
 						.insert(workshop)
 						.values({
@@ -127,6 +146,11 @@ export const actions = {
 							endsAt
 						})
 						.returning({ id: workshop.id });
+					// The trainer gets the participants' plan in the same window, for demos (planFor).
+					// The role keeps them off the seat count, the progress grid and the requests.
+					await tx
+						.insert(workshopMember)
+						.values({ workshopId: w.id, userId: u.id, role: 'instructor' });
 					// The orchestrator warms these VMs from 10 minutes before startsAt.
 					await tx.insert(poolReservation).values({
 						workshopId: w.id,
@@ -141,6 +165,11 @@ export const actions = {
 				if (!unique(e)) throw e; // a code collision: try another code
 			}
 		}
+		if (id === CAPPED)
+			return bad(
+				'title',
+				`Trainers keep up to ${OPEN_MAX} upcoming workshops. Create the next one when one has ended, or write to us.`
+			);
 		if (!id) return bad('title', 'Could not create the workshop. Try again.');
 		await track('workshop_create', u.id, { workshop: id, seats });
 		redirect(303, `/app/teach/${id}`);

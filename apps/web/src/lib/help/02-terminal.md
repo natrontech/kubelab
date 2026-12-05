@@ -4,7 +4,7 @@ The terminal is a root shell on your own Debian VM with k3s. You edit files in i
 
 ## What is installed
 
-kubectl with completion and the alias `k`, Helm, jq, yq, git, curl, tmux, vim and nano. `KUBECONFIG` is already set, so `kubectl get nodes` works right away. Exercises keep their files in `~/exercise`.
+kubectl with completion and the alias `k`, Helm, Podman (also as `docker`), jq, yq, git, curl, tmux, vim and nano. The demo web app `kubelab-demo` is in the `PATH` for container exercises. `KUBECONFIG` is already set, so `kubectl get nodes` works right away. Exercises keep their files in `~/exercise`.
 
 ## Edit files
 

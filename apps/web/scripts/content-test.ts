@@ -49,13 +49,15 @@ async function testOne(envId: string, e: Exercise): Promise<string | null> {
 			return `${at}: checks fail after solution: ${failed.map((c) => `${c.id}: ${tail(c.message, 200)}`).join('; ')}`;
 	}
 	const again = await run(envId, setup, 180);
-	if (again.exit_code !== 0) return `setup is not idempotent: exited ${again.exit_code}`;
+	if (again.exit_code !== 0)
+		return `setup is not idempotent: exited ${again.exit_code}: ${tail(again.stderr || again.stdout)}`;
 	if ((await checks(envId, e, last)).every((c) => c.passed))
 		return 'all checks pass after setup ran again: setup does not reset the task';
 	// Leave the cluster working for the next exercise in this environment
 	// (some setups break CoreDNS or cordon the node).
 	const clean = await run(envId, solution, 240);
-	if (clean.exit_code !== 0) return `solution after the last setup exited ${clean.exit_code}`;
+	if (clean.exit_code !== 0)
+		return `solution after the last setup exited ${clean.exit_code}: ${tail(clean.stderr || clean.stdout)}`;
 	return null;
 }
 

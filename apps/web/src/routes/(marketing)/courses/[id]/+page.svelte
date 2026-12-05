@@ -86,7 +86,7 @@
 		<div class="card p-5">
 			<p class="font-semibold">Start this course</p>
 			<p class="mt-1 text-sm text-fg-2">
-				Your own cluster with root. Checks tell you when each task is done.
+				Your own VM with root. Checks tell you when each task is done.
 			</p>
 			<p class="mt-3 text-sm text-muted">
 				{c.free ? 'Included in the Free plan.' : 'Included in Pro, Exam Pass and Team.'}

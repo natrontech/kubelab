@@ -7,9 +7,9 @@
 </script>
 
 <Seo
-	title="Kubernetes and Linux courses with hands-on labs · KubeLab"
+	title="Kubernetes, container and Linux courses with hands-on labs · KubeLab"
 	description="{data.facts.courses.length} hands-on courses with {data.facts
-		.exercises} exercises, from shell basics to cluster troubleshooting. Every exercise runs in your own cluster."
+		.exercises} exercises, from shell basics and containers to cluster troubleshooting. Every exercise runs on a VM of your own."
 	image={ogImage('courses')}
 	imageAlt="KubeLab courses"
 	ld={[
@@ -29,9 +29,9 @@
 	<h1 class="text-4xl font-semibold">Courses</h1>
 	<p class="mt-3 max-w-2xl text-lg text-fg-2">
 		{data.facts.exercises} hands-on exercises in {data.facts.courses.length} courses. Every exercise runs
-		in your own cluster and has automatic checks.
+		on a VM of your own and has automatic checks.
 	</p>
-	<div class="mt-10 grid gap-5 md:grid-cols-3">
+	<div class="mt-10 grid gap-5 md:grid-cols-2">
 		{#each data.facts.courses as c (c.id)}
 			<a href="/courses/{c.id}" class="group flex flex-col card p-6 hover:border-line-strong">
 				<span class="w-fit rounded-xs bg-subtle px-2 text-xs font-medium text-fg-2 capitalize">

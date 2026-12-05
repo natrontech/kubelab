@@ -10,7 +10,11 @@
 	<Logo />
 	<p class="mt-10 font-mono text-sm text-muted">{page.status}</p>
 	<h1 class="mt-2 text-2xl font-semibold">
-		{notFound ? 'This page does not exist' : 'Something went wrong on our side'}
+		{notFound
+			? 'This page does not exist'
+			: page.status < 500
+				? 'This did not work'
+				: 'Something went wrong on our side'}
 	</h1>
 	<p class="mt-2 max-w-md text-fg-2">
 		{page.error?.message && page.status < 500

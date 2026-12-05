@@ -19,14 +19,21 @@
 # Secrets never reach the repo or the output: dev generates its own on the
 # node; prod expects the sops-managed Secrets (docs/runbooks/platform.md).
 set -euo pipefail
+# hcloud prefers HCLOUD_TOKEN over the context's token: an exported prod token
+# would send "up dev" to the prod project. Contexts alone pick the project here.
+unset HCLOUD_TOKEN
 cd "$(dirname "$0")/.."
 cmd=${1:-} env=${2:-}
 case $env in
-dev) ctx=${HCLOUD_CONTEXT:-kubelab} lab_ctx=$ctx ;;
+dev)
+	ctx=${HCLOUD_CONTEXT:-kubelab} lab_ctx=$ctx
+	# An exported prod context must not turn "down dev" into a delete in prod.
+	case $ctx in kubelab-platform | kubelab-labs | "${HCLOUD_LAB_CONTEXT:-kubelab-labs}") echo "dev must not use a prod project ($ctx)" >&2; exit 2 ;; esac
+	;;
 prod)
 	ctx=${HCLOUD_CONTEXT:-kubelab-platform} lab_ctx=${HCLOUD_LAB_CONTEXT:-kubelab-labs}
-	# ssh and metrics change nothing by themselves.
-	[ "$cmd" = ssh ] || [ "$cmd" = metrics ] || [ "${CONFIRM:-}" = prod ] || { echo "prod: set CONFIRM=prod, and only with the owner's OK" >&2; exit 2; }
+	# metrics only reads. A root shell on the node can change anything.
+	[ "$cmd" = metrics ] || [ "${CONFIRM:-}" = prod ] || { echo "prod: set CONFIRM=prod, and only with the owner's OK" >&2; exit 2; }
 	for c in "$ctx" "$lab_ctx"; do
 		[ "$c" != "${HCLOUD_DEV_CONTEXT:-kubelab}" ] || { echo "prod must not use the dev project ($c)" >&2; exit 2; }
 	done

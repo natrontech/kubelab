@@ -41,7 +41,7 @@ export const plans: Record<PlanId, Plan> = {
 		allCourses: false,
 		features: [
 			'2 lab hours to try, no card needed',
-			'Linux and Kubernetes basics courses',
+			'Linux, containers and Kubernetes basics courses',
 			'Sessions up to 1 hour',
 			'Checks, hints and solutions',
 			'Your lab is saved when you stop'
@@ -127,6 +127,45 @@ export const plans: Record<PlanId, Plan> = {
 		features: []
 	}
 };
+
+/**
+ * Extra lab hours on a paid plan, bought once through Stripe Checkout. A lab uses
+ * the plan's hours of the month first, then packs, the one that expires first first.
+ */
+export const hourPack = {
+	hours: 20,
+	stripe: 'hours_20',
+	plans: ['pro', 'pass', 'team'] as string[],
+	/** Packs bought per account and calendar month. Packs pile up across months, so this caps purchases, not use. */
+	perMonth: 3,
+	/** Days a pack stays valid from purchase. Stored per pack, so a change applies to new packs only. */
+	days: 365
+};
+
+export type Pack = { minutes: number; boughtAt: Date; expiresAt: Date };
+
+/**
+ * Minutes left per pack, earliest expiry first. Plan hours go first: startEnv
+ * records the plan minutes left as plan_left, and a lab running past them (until
+ * plan_until) draws on packs. A draw takes the pack that expires first among
+ * those valid when the lab started.
+ */
+export function packBalance(packs: Pack[], draws: { at: Date; minutes: number }[]) {
+	const left = [...packs]
+		.sort((a, b) => +a.expiresAt - +b.expiresAt)
+		.map((p) => ({ ...p, left: p.minutes }));
+	for (const d of [...draws].sort((a, b) => +a.at - +b.at)) {
+		let m = d.minutes;
+		for (const p of left) {
+			if (m <= 0) break;
+			if (p.boughtAt > d.at || p.expiresAt <= d.at) continue;
+			const take = Math.min(p.left, m);
+			p.left -= take;
+			m -= take;
+		}
+	}
+	return left;
+}
 
 /** "2 lab hours" or "60 lab hours a month". */
 export const hoursLabel = (p: Plan) => `${p.hours} lab hours${p.once ? '' : ' a month'}`;
