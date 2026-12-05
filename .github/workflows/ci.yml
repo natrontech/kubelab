@@ -19,6 +19,7 @@ env:
   DATABASE_URL: postgres://kubelab:kubelab@127.0.0.1:5432/kubelab
   ORIGIN: http://localhost:5173
   BETTER_AUTH_SECRET: ci-only-secret-not-for-production-0000
+  NEWSLETTER_SECRET: ci-newsletter-secret-not-for-production
   LAB_INTERNAL_TOKEN: ci-internal-token
   LAB_TERMINAL_SECRET: ci-terminal-secret
   # e2e/inbound.e2e.ts signs with it; base64 of "ci-inbound-secret".

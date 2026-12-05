@@ -7,6 +7,7 @@ BIN := $(LAB)/bin
 export DATABASE_URL ?= postgres://kubelab:kubelab@127.0.0.1:55433/kubelab
 export ORIGIN ?= http://localhost:5173
 export BETTER_AUTH_SECRET ?= dev-only-secret-not-for-production-0000
+export NEWSLETTER_SECRET ?= dev-only-newsletter-secret-not-for-production
 export LAB_INTERNAL_TOKEN ?= dev-internal-token
 export LAB_TERMINAL_SECRET ?= dev-terminal-secret
 export LAB_GATEWAY_API ?= http://127.0.0.1:8081
