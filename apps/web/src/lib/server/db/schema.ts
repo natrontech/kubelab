@@ -350,7 +350,7 @@ export const supportMessage = pgTable('support_message', {
 });
 
 // Newsletter, double opt-in. Unconfirmed rows go after 7 days (mail-jobs.ts); unsubscribing
-// deletes the row. Links carry the id signed with BETTER_AUTH_SECRET (token.ts), never the address.
+// deletes the row. Links carry the id signed with NEWSLETTER_SECRET (token.ts), never the address.
 export const subscriber = pgTable('newsletter_subscriber', {
 	id: uuid('id').primaryKey().defaultRandom(),
 	email: text('email').notNull().unique(),
