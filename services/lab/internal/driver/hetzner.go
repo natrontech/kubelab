@@ -5,10 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"net/netip"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/hetznercloud/hcloud-go/v2/hcloud"
 )
@@ -65,7 +68,8 @@ func newHetzner(cfg map[string]string) (*hetzner, error) {
 		types[k] = v
 	}
 	return &hetzner{
-		c:        hcloud.NewClient(hcloud.WithToken(cfg["token"]), hcloud.WithApplication("kubelab", "2")),
+		c: hcloud.NewClient(hcloud.WithToken(cfg["token"]), hcloud.WithApplication("kubelab", "2"),
+			hcloud.WithHTTPClient(&http.Client{Timeout: 30 * time.Second})),
 		owner:    or(cfg["owner"], "kubelab"),
 		location: or(cfg["location"], "fsn1"),
 		types:    types,
@@ -102,17 +106,45 @@ func (h *hetzner) EnsureFirewall(ctx context.Context) error {
 		}
 	}
 	tcp, udp := hcloud.FirewallRuleProtocolTCP, hcloud.FirewallRuleProtocolUDP
-	actions, _, err := h.c.Firewall.SetRules(ctx, h.firewall, hcloud.FirewallSetRulesOpts{Rules: []hcloud.FirewallRule{
+	want := []hcloud.FirewallRule{
 		rule(tcp, "443", h.gateway, "kubelab gateway"),
 		rule(udp, "53", h.egress, "kubelab resolver"),
 		rule(tcp, "53", h.egress, "kubelab resolver"),
 		rule(tcp, "80", h.egress, "kubelab proxy"),
 		rule(tcp, "443", h.egress, "kubelab proxy and mirror"),
-	}})
+	}
+	if slices.Equal(ruleKeys(fw.Rules), ruleKeys(want)) {
+		return nil // a rewrite would re-apply the rules to every VM
+	}
+	actions, _, err := h.c.Firewall.SetRules(ctx, h.firewall, hcloud.FirewallSetRulesOpts{Rules: want})
 	if err != nil {
 		return fmt.Errorf("hetzner: firewall rules: %w", err)
 	}
 	return h.c.Action.WaitFor(ctx, actions...)
+}
+
+// ruleKeys makes rules comparable in any order.
+func ruleKeys(rs []hcloud.FirewallRule) []string {
+	str := func(p *string) string {
+		if p == nil {
+			return ""
+		}
+		return *p
+	}
+	keys := make([]string, 0, len(rs))
+	for _, r := range rs {
+		k := fmt.Sprint(r.Direction, " ", r.Protocol, " ", str(r.Port), " ", str(r.Description), " from")
+		for _, n := range r.SourceIPs {
+			k += " " + n.String()
+		}
+		k += " to"
+		for _, n := range r.DestinationIPs {
+			k += " " + n.String()
+		}
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	return keys
 }
 
 func (h *hetzner) Name() string { return "hetzner" }

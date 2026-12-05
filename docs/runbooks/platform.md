@@ -53,7 +53,7 @@ The overlay expects these Secrets and never contains them:
 | kubelab | kubelab-orchestrator | LAB_INTERNAL_TOKEN, HCLOUD_TOKEN (the `kubelab-labs` project) |
 | kubelab | kubelab-backup-s3 | ACCESS_KEY_ID, ACCESS_SECRET_KEY |
 
-They live as sops files encrypted with age. The owner holds the age key. Apply them over SSH: `sops -d <file> | ./deploy/platform.sh ssh prod k3s kubectl apply -f -`.
+They live as sops files encrypted with age. The owner holds the age key. Apply them over SSH: `sops -d <file> | ./deploy/platform.sh ssh prod k3s kubectl apply --server-side -f -`. Server-side apply keeps no plaintext copy in an annotation.
 
 Use separate Object Storage credentials for archives (gateway) and backups (Postgres), each limited to its bucket.
 

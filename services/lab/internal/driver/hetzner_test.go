@@ -20,6 +20,7 @@ func TestHetzner(t *testing.T) {
 	var selector string
 	var waited []string
 	fwOwner := "other-installation"
+	fwRules, setRules := "[]", 0
 	var rules struct {
 		Rules []struct {
 			Direction      string   `json:"direction"`
@@ -42,10 +43,13 @@ func TestHetzner(t *testing.T) {
 			json.Unmarshal(body, &rebuilt)
 			io.WriteString(w, `{"action":{"id":3,"status":"running"},"root_password":null}`)
 		case r.Method == http.MethodGet && r.URL.Path == "/firewalls/200":
-			io.WriteString(w, `{"firewall":{"id":200,"name":"labs","labels":{"kubelab/lab-firewall":"`+fwOwner+`"},"rules":[],"applied_to":[]}}`)
+			io.WriteString(w, `{"firewall":{"id":200,"name":"labs","labels":{"kubelab/lab-firewall":"`+fwOwner+`"},"rules":`+fwRules+`,"applied_to":[]}}`)
 		case r.Method == http.MethodPost && r.URL.Path == "/firewalls/200/actions/set_rules":
 			body, _ := io.ReadAll(r.Body)
 			json.Unmarshal(body, &rules)
+			var raw struct{ Rules json.RawMessage }
+			json.Unmarshal(body, &raw)
+			fwRules, setRules = string(raw.Rules), setRules+1
 			io.WriteString(w, `{"actions":[{"id":5,"status":"running"}]}`)
 		case r.Method == http.MethodGet && r.URL.Path == "/actions":
 			id := r.URL.Query().Get("id")
@@ -100,6 +104,9 @@ func TestHetzner(t *testing.T) {
 	}
 	if want := "tcp/443->2001:db8:aa::1/128 udp/53->2001:db8:aa::2/128 tcp/53->2001:db8:aa::2/128 tcp/80->2001:db8:aa::2/128 tcp/443->2001:db8:aa::2/128"; strings.Join(got, " ") != want {
 		t.Errorf("firewall rules\n got %s\nwant %s", strings.Join(got, " "), want)
+	}
+	if err := h.EnsureFirewall(ctx); err != nil || setRules != 1 {
+		t.Errorf("EnsureFirewall on unchanged rules: err %v, %d writes, want 1", err, setRules)
 	}
 
 	id, ip, err := h.Create(ctx, "small", Boot{VMID: "vm1", GatewayURL: "https://gw.example", BootKey: "boot-key"})

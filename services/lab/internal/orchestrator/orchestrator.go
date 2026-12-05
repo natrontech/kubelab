@@ -7,10 +7,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -38,6 +40,8 @@ type O struct {
 	inflight   sync.Map // env id -> struct{}
 	activating sync.Map // env id -> context.CancelFunc, so a stop interrupts activation
 	http       *http.Client
+	fwOK       atomic.Bool // learner firewall rules confirmed (driver.Guard)
+	fwTried    time.Time   // last guard attempt; Run's goroutine only
 }
 
 func New(cfg Config) *O {
@@ -58,30 +62,45 @@ func (o *O) Run(ctx context.Context) error {
 	sweep := time.NewTicker(5 * time.Minute)
 	defer tick.Stop()
 	defer sweep.Stop()
-	if g, ok := o.cfg.Driver.(driver.Guard); ok {
-		c, cancel := context.WithTimeout(ctx, time.Minute)
-		err := g.EnsureFirewall(c)
-		cancel()
-		if err != nil {
-			return err // without its rules, learner VMs would have open egress
-		}
-	}
+	o.guard(ctx)
 	o.Sweep(ctx)
 	for {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-sweep.C:
-			if g, ok := o.cfg.Driver.(driver.Guard); ok {
-				if err := g.EnsureFirewall(ctx); err != nil {
-					slog.Error("firewall", "err", err)
-				}
-			}
+			o.guard(ctx)
 			o.Sweep(ctx)
 		case <-tick.C:
+			if !o.firewallOK() && time.Since(o.fwTried) > 30*time.Second {
+				o.guard(ctx)
+			}
 			o.Tick(ctx)
 		}
 	}
+}
+
+// guard writes the learner firewall's rules. Until that succeeds, no VM is
+// created or rebuilt: without the rules a new VM would have open egress.
+// Running VMs keep the rules Hetzner already holds, so the loop goes on.
+func (o *O) guard(ctx context.Context) {
+	g, ok := o.cfg.Driver.(driver.Guard)
+	if !ok {
+		return
+	}
+	c, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	err := g.EnsureFirewall(c)
+	o.fwTried = time.Now() // after the call: a stalled one must not cause back-to-back retries
+	if err != nil {
+		slog.Error("learner firewall not confirmed, no new VMs", "err", err)
+	}
+	o.fwOK.Store(err == nil)
+}
+
+func (o *O) firewallOK() bool {
+	_, guarded := o.cfg.Driver.(driver.Guard)
+	return !guarded || o.fwOK.Load()
 }
 
 // Tick runs one reconcile pass. Exported for tests.
@@ -200,6 +219,9 @@ func (o *O) claim(ctx context.Context, env, size string) (bool, error) {
 
 // createVM inserts the row first so a crash never leaves an untracked server.
 func (o *O) createVM(ctx context.Context, size, env string) (string, error) {
+	if !o.firewallOK() {
+		return "", errors.New("learner firewall not confirmed")
+	}
 	if o.cfg.Paused() {
 		return "", fmt.Errorf("paused by kill switch")
 	}
@@ -379,7 +401,7 @@ func (o *O) recycle(ctx context.Context, e envVM) error {
 	if err != nil {
 		return err
 	}
-	if sched.OnRelease(e.paid, time.Now(), avail < target) == sched.Rebuild && !o.cfg.Paused() {
+	if sched.OnRelease(e.paid, time.Now(), avail < target) == sched.Rebuild && !o.cfg.Paused() && o.firewallOK() {
 		// Swap both keys first: neither the old agent nor a process the last
 		// learner left behind with the old boot key may serve the next learner.
 		// 'rebuilding' refuses every key until the old system is gone: it can

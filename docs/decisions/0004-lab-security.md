@@ -89,9 +89,9 @@ Previews use `kubelab.run` (0003) and are owner-only by default. A page a learne
 ## Residual risks
 
 - **DNS through Hetzner's resolvers.** Hetzner's firewall always lets traffic to its own DNS resolvers through, whatever the outbound rules say. A learner can point a VM at them, resolve any name and tunnel data over DNS (a few KB/s). VMs use our resolver by default; nothing at the firewall can close this.
-
 - **Domain fronting.** The proxy checks only the outer TLS name. Behind a CDN-hosted entry (npm on Cloudflare, PyPI on Fastly, kubernetes.io on Netlify), a client could send a different Host header or an ECH inner name and reach another site on that CDN. Cloudflare and Fastly reject a mismatched Host; ECH is not tested. Accepted for launch: it needs a deliberate client, and the traffic still leaves through our logs and limits.
 - **Other Hetzner customers** can use the egress services within the same per-/64 limits, and nobody in the assignment log stands behind them. Before launch, the node lets in only the /64s of live learner VMs (an nftables set filled from the `vm` table).
+- **The mirror's own IPv6 traffic.** k3s does not enforce IPv6 rules in a NetworkPolicy, so the egress pod can reach cluster-internal IPv6 addresses. The proxy resolves IPv4 only and stays out. The mirror dials only its five fixed registries, but a public image whose manifest names a foreign-layer URL is not tested.
 - **The mirror** keeps images pulled within 30 days on a fixed 30 GB filesystem. When it is full, pulls through the mirror fail until garbage collection frees space; Postgres is not affected.
 
 ## Flexibility kept

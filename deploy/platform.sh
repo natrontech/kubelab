@@ -94,8 +94,8 @@ deploy() {
 
 	if [ "$env" = dev ]; then
 		echo "== build $tag on the node"
-		# Tracked and new files only: nothing gitignored (.env, reports) leaves this machine.
-		git ls-files -co --exclude-standard | grep -v '^\.claude/' | while read -r f; do [ -e "$f" ] && echo "$f"; done |
+		# Tracked and new files only, never .env files or keys: nothing else leaves this machine.
+		git ls-files -co --exclude-standard | grep -vE '^\.claude/|(^|/)\.env|\.(pem|key)$' | while read -r f; do [ -e "$f" ] && echo "$f"; done |
 			rsync -az --files-from=- -e "ssh ${sshopts[*]}" ./ root@"$(ip4)":/root/kubelab/
 		r "set -e
 			if ! command -v docker >/dev/null; then
@@ -124,7 +124,8 @@ deploy() {
 		# One manifest on stdin: no secret on a command line, all three or none.
 		local internal terminal
 		internal=$(openssl rand -hex 32) terminal=$(openssl rand -hex 32)
-		k apply -f - >/dev/null <<EOF
+		# Server-side apply: no plaintext copy in a last-applied annotation.
+		k apply --server-side -f - >/dev/null <<EOF
 apiVersion: v1
 kind: Secret
 metadata: { name: kubelab-web, namespace: kubelab }
