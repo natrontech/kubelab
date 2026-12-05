@@ -49,7 +49,7 @@ func newMeters(reg prometheus.Registerer, o *O) *meters {
 			Buckets: []float64{5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 300, 600},
 		}),
 		swept:  prometheus.NewCounter(prometheus.CounterOpts{Name: "kubelab_sweeper_deleted_total", Help: "Orphan provider servers the sweeper deleted."}),
-		reaped: prometheus.NewCounter(prometheus.CounterOpts{Name: "kubelab_vms_reaped_total", Help: "VMs deleted because they never came up, never finished a rebuild or a delete hung."}),
+		reaped: prometheus.NewCounter(prometheus.CounterOpts{Name: "kubelab_vms_reaped_total", Help: "VMs deleted because they never came up, never finished a rebuild, went silent while warm or a delete hung."}),
 	}
 	// Known label values start at 0, so rate() and absent() work from the first scrape.
 	for _, op := range providerOps {
