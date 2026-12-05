@@ -35,7 +35,10 @@ export const handle: Handle = async ({ event, resolve }) => {
 		return new Response('Not Found', { status: 404 });
 	// Roles change only through set-role and two-factor only through its own endpoints;
 	// update-user writes any field and skips their checks.
-	if (path === '/api/auth/admin/update-user') return new Response('Not Found', { status: 404 });
+	const bare = path.replace(/\/+$/, ''); // a trailing slash must not slip past
+	if (bare === '/api/auth/admin/update-user') return new Response('Not Found', { status: 404 });
+	// remove-user skips the lab stop, the Stripe cancel and the cleanup of purgeAccount.
+	if (bare === '/api/auth/admin/remove-user') return new Response('Not Found', { status: 404 });
 
 	let session = await auth.api.getSession({ headers: event.request.headers });
 	// Impersonation lasts one hour, also when the session refresh would extend it.
