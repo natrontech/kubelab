@@ -73,3 +73,34 @@
 		</div>
 	</form>
 </section>
+
+{#if data.issues.length}
+	<section class="mt-8 max-w-2xl" aria-labelledby="sent-title">
+		<h2 id="sent-title" class="text-base font-semibold">Sent issues</h2>
+		<div class="mt-3 overflow-x-auto card">
+			<table class="w-full text-sm">
+				<thead class="bg-subtle text-muted">
+					<tr>
+						<th scope="col" class="px-4 py-2.5 text-left font-medium">Subject</th>
+						<th scope="col" class="px-4 py-2.5 text-left font-medium">First sent</th>
+						<th scope="col" class="px-4 py-2.5 text-right font-medium">Recipients</th>
+					</tr>
+				</thead>
+				<tbody>
+					{#each data.issues as issue (issue.createdAt)}
+						<tr class="border-t border-line">
+							<th scope="row" class="px-4 py-3 text-left font-normal">{issue.subject}</th>
+							<td class="px-4 whitespace-nowrap text-fg-2">
+								{issue.createdAt.toLocaleString('en-GB', {
+									dateStyle: 'medium',
+									timeStyle: 'short'
+								})}
+							</td>
+							<td class="px-4 text-right tabular-nums">{issue.sent}</td>
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+		</div>
+	</section>
+{/if}
