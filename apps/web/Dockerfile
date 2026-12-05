@@ -1,5 +1,5 @@
 # Web app. Build from the repository root: docker build -f apps/web/Dockerfile .
-FROM node:26-slim AS base
+FROM node:26-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 AS base
 RUN npm install -g pnpm@12.14.0
 WORKDIR /src
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
@@ -18,7 +18,7 @@ RUN cd apps/web && DATABASE_URL=postgres://build/build ORIGIN=http://build BETTE
 FROM base AS deps
 RUN pnpm install --frozen-lockfile --prod --ignore-scripts --filter web
 
-FROM node:26-slim
+FROM node:26-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389
 ENV NODE_ENV=production PORT=3000 CONTENT_DIR=/app/content
 WORKDIR /app/apps/web
 COPY --from=deps /src/node_modules /app/node_modules
