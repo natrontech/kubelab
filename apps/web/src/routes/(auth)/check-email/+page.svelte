@@ -2,7 +2,7 @@
 	import { page } from '$app/state';
 	import { MailCheck } from '@lucide/svelte';
 	import AuthShell from '#lib/components/AuthShell.svelte';
-	import { authClient } from '#lib/auth-client.ts';
+	import { authClient, noAnswerError } from '#lib/auth-client.ts';
 
 	import { onMount } from 'svelte';
 
@@ -12,11 +12,15 @@
 	onMount(() => (email = data.email || sessionStorage.getItem('kl_check') || ''));
 	const isLink = $derived(page.url.searchParams.has('link'));
 	let sent = $state(false);
+	let error = $state('');
 
 	async function resend() {
-		if (isLink) await authClient.signIn.magicLink({ email, callbackURL: '/app' });
-		else await authClient.sendVerificationEmail({ email, callbackURL: '/app' });
-		sent = true;
+		error = '';
+		const { error: err } = isLink
+			? await authClient.signIn.magicLink({ email, callbackURL: '/app' })
+			: await authClient.sendVerificationEmail({ email, callbackURL: '/app' });
+		if (err) error = noAnswerError(err) ?? err.message ?? 'Something went wrong. Try again.';
+		else sent = true;
 	}
 </script>
 
@@ -45,4 +49,7 @@
 			</button>
 		{/if}
 	</div>
+	{#if error}<p class="mt-4 rounded-lg bg-danger-50 px-3 py-2 text-sm text-danger-600" role="alert">
+			{error}
+		</p>{/if}
 </AuthShell>

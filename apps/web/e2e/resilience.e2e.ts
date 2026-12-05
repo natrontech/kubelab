@@ -128,3 +128,15 @@ test('a slow page shows a progress bar', async ({ page }) => {
 	await page.waitForURL('**/app/courses/**');
 	await expect(page.getByRole('progressbar', { name: 'Loading page' })).toBeHidden();
 });
+
+test('a reset link requested offline is not reported as sent', async ({ page }) => {
+	await open(page, '/forgot-password');
+	await page.getByLabel('Email').fill('learner@example.test');
+	await network(page, null, false);
+	await page.getByRole('button', { name: 'Send reset link' }).click();
+	await expect(page.getByRole('alert')).toContainText('You are offline');
+	await expect(page.getByText('the link is on its way')).toBeHidden();
+	await network(page, null, true);
+	await page.getByRole('button', { name: 'Send reset link' }).click();
+	await expect(page.getByText('the link is on its way')).toBeVisible();
+});

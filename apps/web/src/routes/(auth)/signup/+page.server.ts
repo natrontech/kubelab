@@ -1,3 +1,4 @@
+import { dev } from '$app/environment';
 import { fail, redirect } from '@sveltejs/kit';
 import { APIError } from 'better-auth/api';
 import { auth } from '#lib/server/auth.ts';
@@ -45,7 +46,8 @@ export const actions = {
 				...values,
 				error: 'The spam check did not pass. Wait a second and try again.'
 			});
-		const wait = signupWait(event.getClientAddress());
+		// Dev and e2e sign up from one address many times an hour.
+		const wait = dev ? 0 : signupWait(event.getClientAddress());
 		if (wait)
 			return fail(429, {
 				...values,

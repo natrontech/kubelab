@@ -91,9 +91,9 @@ content-test: ## Run setup, checks and solutions in real environments (EX=path f
 	pnpm --filter web exec node scripts/content-test.ts $(EX)
 
 .PHONY: e2e
-e2e: up ## Playwright golden paths against the local stack (dev server, Mailpit, demo seed)
+e2e: up ## Playwright golden paths against the local stack (one file: make e2e E2E=e2e/auth.e2e.ts; other port: E2E_PORT=5181 ORIGIN=http://localhost:5181)
 	pnpm --filter web exec node scripts/seed.ts
-	pnpm --filter web exec playwright test
+	pnpm --filter web exec playwright test $(E2E)
 
 .PHONY: demo
 demo: up ## Seed data and start everything with the feedback button on

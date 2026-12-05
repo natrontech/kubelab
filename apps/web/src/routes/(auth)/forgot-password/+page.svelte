@@ -1,12 +1,20 @@
 <script lang="ts">
 	import AuthShell from '#lib/components/AuthShell.svelte';
-	import { authClient } from '#lib/auth-client.ts';
+	import { authClient, noAnswerError } from '#lib/auth-client.ts';
 	let email = $state('');
 	let done = $state(false);
+	let busy = $state(false);
+	let error = $state('');
 	async function submit(e: SubmitEvent) {
 		e.preventDefault();
-		await authClient.requestPasswordReset({ email, redirectTo: '/reset-password' });
-		done = true;
+		busy = true;
+		const { error: err } = await authClient.requestPasswordReset({
+			email,
+			redirectTo: '/reset-password'
+		});
+		busy = false;
+		if (err) error = noAnswerError(err) ?? err.message ?? 'Something went wrong. Try again.';
+		else done = true;
 	}
 </script>
 
@@ -31,7 +39,10 @@
 					bind:value={email}
 				/>
 			</div>
-			<button class="btn-primary w-full">Send reset link</button>
+			{#if error}<p class="rounded-lg bg-danger-50 px-3 py-2 text-sm text-danger-600" role="alert">
+					{error}
+				</p>{/if}
+			<button class="btn-primary w-full" disabled={busy}>Send reset link</button>
 		</form>
 	{/if}
 	<p class="mt-6 text-center text-sm">
