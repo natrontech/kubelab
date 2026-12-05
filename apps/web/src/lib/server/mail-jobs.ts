@@ -42,8 +42,9 @@ export function welcome(u: { id: string; email: string }) {
 		.catch((e) => console.error('welcome mail failed', e));
 }
 
+// ISO strings: postgres-js does not bind Date objects inside raw sql.
 const day = (d: Date, offset = 0) =>
-	new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + offset));
+	new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + offset)).toISOString();
 
 type Row = Record<string, unknown>;
 
@@ -58,7 +59,8 @@ export async function streakReminders(now = new Date()) {
 		AND EXISTS (SELECT 1 FROM xp_event x WHERE x.user_id = u.id AND x.created_at >= ${y} AND x.created_at < ${today})
 		AND EXISTS (SELECT 1 FROM xp_event x WHERE x.user_id = u.id AND x.created_at >= ${y2} AND x.created_at < ${y})
 		AND NOT EXISTS (SELECT 1 FROM xp_event x WHERE x.user_id = u.id AND x.created_at >= ${today})
-		AND NOT EXISTS (SELECT 1 FROM event e WHERE e.user_id = u.id AND e.name = 'mail_streak' AND e.created_at >= ${today})
+		AND NOT EXISTS (SELECT 1 FROM event e WHERE e.user_id = u.id AND e.name = 'mail_streak'
+			AND e.props->>'day' = ${today.slice(0, 10)})
 		LIMIT 500`)) as unknown as Row[];
 	for (const r of rows) {
 		await mail(
@@ -69,21 +71,22 @@ export async function streakReminders(now = new Date()) {
 			`${ORIGIN}/app`,
 			'Continue'
 		);
-		await track('mail_streak', String(r.id));
+		await track('mail_streak', String(r.id), { day: today.slice(0, 10) });
 	}
 	return rows.length;
 }
 
 /** Participants of workshops that start within a day, once per workshop. */
 export async function workshopReminders(now = new Date()) {
-	const soon = new Date(now.getTime() + 24 * 3600_000);
+	const from = now.toISOString();
+	const soon = new Date(now.getTime() + 24 * 3600_000).toISOString();
 	const rows = (await db.execute(sql`
 		SELECT u.id, u.email, w.id AS workshop, w.title, w.code, w.starts_at, coalesce(p.timezone, 'UTC') AS tz
 		FROM workshop w
 		JOIN workshop_member m ON m.workshop_id = w.id AND m.role = 'learner'
 		JOIN "user" u ON u.id = m.user_id
 		LEFT JOIN user_pref p ON p.user_id = u.id
-		WHERE w.ended_at IS NULL AND w.starts_at > ${now} AND w.starts_at <= ${soon}
+		WHERE w.ended_at IS NULL AND w.starts_at > ${from} AND w.starts_at <= ${soon}
 		AND coalesce(p.workshop_mail, true) AND NOT coalesce(u.banned, false)
 		AND NOT EXISTS (SELECT 1 FROM event e WHERE e.user_id = u.id AND e.name = 'mail_workshop'
 			AND e.props->>'workshop' = w.id::text)
