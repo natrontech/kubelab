@@ -52,6 +52,10 @@
 				retry = 0;
 				onstate?.('open');
 				term.focus();
+				// The shell outlives the socket. A real size change makes bash redraw its prompt
+				// on the blank screen after a reload; a same-size signal does not.
+				send({ type: 'resize', cols: term.cols, rows: term.rows - 1 });
+				setTimeout(() => send({ type: 'resize', cols: term.cols, rows: term.rows }), 100);
 			};
 			ws.onmessage = (m) =>
 				term.write(typeof m.data === 'string' ? m.data : new Uint8Array(m.data));

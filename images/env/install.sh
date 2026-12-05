@@ -11,7 +11,7 @@ export DEBIAN_FRONTEND=noninteractive
 apt-get update
 apt-get install -y --no-install-recommends \
   ca-certificates curl wget bash-completion vim nano less jq git iproute2 iptables \
-  procps psmisc dnsutils iputils-ping netcat-openbsd tree tmux openssl gzip tar file man-db
+  procps psmisc dnsutils iputils-ping netcat-openbsd tree tmux dtach openssl gzip tar file man-db
 rm -rf /var/lib/apt/lists/*
 
 suffix=""; [ "$arch" = arm64 ] && suffix="-arm64"

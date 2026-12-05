@@ -12,7 +12,9 @@ import {
 } from '#lib/server/lab.ts';
 import { track } from '#lib/server/events.ts';
 
-async function status(userId: string) {
+// An impersonating admin gets no terminal: the shell outlives the socket (one dtach
+// session per VM), so it would be the learner's own live shell.
+async function status(userId: string, impersonated = false) {
 	const [env, { plan }, used] = await Promise.all([
 		activeEnv(userId),
 		planFor(userId),
@@ -37,7 +39,7 @@ async function status(userId: string) {
 		},
 		lastError: !env && last?.state === 'failed' ? last.error : null,
 		terminal:
-			env?.state === 'ready'
+			env?.state === 'ready' && !impersonated
 				? { url: `${LAB_GATEWAY_WS}/term`, token: terminalToken(env.id, userId) }
 				: null,
 		plan: {
@@ -50,7 +52,8 @@ async function status(userId: string) {
 	};
 }
 
-export const GET = (event) => guarded(() => status(requireUser(event).id));
+export const GET = (event) =>
+	guarded(() => status(requireUser(event).id, Boolean(event.locals.session?.impersonatedBy)));
 
 export const POST = (event) =>
 	guarded(async () => {
@@ -59,12 +62,12 @@ export const POST = (event) =>
 		const size = ['small', 'medium', 'large'].includes(body.size) ? body.size : 'small';
 		await startEnv(u.id, size);
 		await track('env_start', u.id, { size });
-		return status(u.id);
+		return status(u.id, Boolean(event.locals.session?.impersonatedBy));
 	});
 
 export const DELETE = (event) =>
 	guarded(async () => {
 		const u = requireUser(event);
 		await stopEnv(u.id);
-		return status(u.id);
+		return status(u.id, Boolean(event.locals.session?.impersonatedBy));
 	});

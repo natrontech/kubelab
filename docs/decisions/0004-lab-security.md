@@ -66,7 +66,8 @@ None. User-data holds the gateway URL, the VM id and a boot key that is useless 
 
 ### 5. Time and resources
 
-- Idle stop after the plan's idle timeout, counted from terminal input. A miner left running dies with the session.
+- Idle stop after the plan's idle timeout, counted from terminal input. A miner left running dies with the session, which here means the environment: the shell outlives a closed terminal socket (one `dtach` session per VM, so a reload keeps it) and ends with the stop and rebuild.
+- The shell session accepts input from every attach. Only the environment's owner gets a terminal token, and an impersonating admin gets none. A future trainer or support view gets its own shell or a read-only copy in the gateway, never an attach to the learner's session.
 - A hard session length, monthly hour quotas and one active environment per learner, enforced by the control plane.
 - Global and per-size VM caps, the kill switch and the orphan sweeper bound the worst case in cost.
 - The orchestrator reads CPU and network metrics from the Hetzner API. A VM near full CPU for a long time, or with unusual traffic, is flagged for review. It is not stopped automatically, because CPU-heavy exercises are legitimate.

@@ -157,8 +157,21 @@ func shellEnv() []string {
 	return env
 }
 
+// shellCmd attaches every terminal to one dtach session, so a reload or a dropped socket
+// finds the same shell with its variables, history and running programs. dtach passes
+// output through untouched (unlike tmux), so selection and scrollback stay the browser
+// terminal's own. -E: no detach key, -z: Ctrl-Z goes to the shell, -r winch: full-screen
+// programs repaint on attach. (ctrl_l would type ^L into vim in insert mode.) Closing the socket kills only the dtach client. A rebuild wipes the
+// VM, so no session outlives its learner. Without dtach: a fresh login shell.
+func shellCmd() *exec.Cmd {
+	if _, err := exec.LookPath("dtach"); err == nil {
+		return exec.Command("dtach", "-A", "/run/kubelab-shell", "-E", "-z", "-r", "winch", "bash", "-l")
+	}
+	return exec.Command("bash", "-l")
+}
+
 func runPTY(ctx context.Context, c *websocket.Conn, o proto.Open) error {
-	cmd := exec.Command("bash", "-l")
+	cmd := shellCmd()
 	cmd.Dir, cmd.Env = "/root", shellEnv()
 	f, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: max(o.Cols, 20), Rows: max(o.Rows, 5)})
 	if err != nil {
