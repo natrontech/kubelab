@@ -8,7 +8,8 @@ The first release of KubeLab 2.0, rebuilt from scratch.
 
 ### Labs
 
-- Every learner gets their own VM with k3s, kubectl, Helm, jq, yq, vim and nano. You are root.
+- Every learner gets their own VM with k3s, kubectl, Helm, Podman, jq, yq, vim and nano. You are root.
+- Podman also answers to `docker`. Build an image and run it in your cluster on the same VM. The demo web app `kubelab-demo` is on every VM and published as an image.
 - Your shell survives a page reload and a dropped connection.
 - Stopping a lab saves your cluster and your home directory. The next start restores them. **Start fresh** deletes the saved lab when it is broken.
 - Lab VMs run at Hetzner. Each one is rebuilt from a clean image before the next learner uses it.
@@ -16,7 +17,7 @@ The first release of KubeLab 2.0, rebuilt from scratch.
 
 ### Learning
 
-- 80 exercises in three courses: Linux basics, Kubernetes basics and Kubernetes advanced. CI runs every exercise's setup, checks and solution.
+- 94 exercises in four courses: Linux basics, Containers, Kubernetes basics and Kubernetes advanced. CI runs every exercise's setup, checks and solution.
 - Every exercise links the documentation page it needs, as in the real exam.
 - Named checks that show the cluster's own output when they fail.
 - Hints one at a time, and a solution that explains why it works.
@@ -29,7 +30,7 @@ The first release of KubeLab 2.0, rebuilt from scratch.
 
 - Sign in with a password, an emailed link or code, a passkey, or GitHub and Google. Two-factor sign-in.
 - Free, Pro, Exam Pass and Team plans, paid through Stripe.
-- Out of hours before the month ends? Paid plans add 20 lab hours with one payment.
+- Need more hours? Paid plans add 20 lab hours with one payment. A pack stays valid for 365 days and counts after the plan's monthly hours.
 - Download all your data, or delete your account, in Settings.
 
 ### Workshops

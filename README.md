@@ -4,7 +4,7 @@
 
 <h1 align="center">KubeLab</h1>
 
-<p align="center">Learn Kubernetes and Linux on a machine of your own, in your browser.</p>
+<p align="center">Learn Linux, containers and Kubernetes on a machine of your own, in your browser.</p>
 
 <p align="center">
   <a href="https://kubelab.ch">Website</a> ·
@@ -20,14 +20,14 @@
 
 <p align="center"><img src="assets/readme-player.png" width="760" alt="An exercise next to its terminal: both checks pass and the learner earns 20 XP." /></p>
 
-Every exercise boots a VM for you with k3s, kubectl, Helm, jq and yq. You are root. The task sits next to a terminal in the browser. Press Check, and checks run inside the machine and say what is still wrong: "Service web has no endpoints. Its selector app=frontend matches no pod."
+Every exercise boots a VM for you with k3s, kubectl, Helm, Podman, jq and yq. You are root. The task sits next to a terminal in the browser. Press Check, and checks run inside the machine and say what is still wrong: "Service web has no endpoints. Its selector app=frontend matches no pod."
 
 ## What you get
 
 - **A VM per learner.** Root, a real cluster, nothing shared with other learners. Stopping a lab saves the cluster and your home directory.
 - **Checks that explain.** Each exercise has named checks. A failing one shows what the cluster returned.
 - **Hints, one at a time.** The last hint is the command. The solution explains why it works.
-- **Courses** from shell basics to cluster troubleshooting, along the CKAD and CKA curricula. Exercises draw their own names and values for each learner.
+- **Courses** from shell basics and containers to cluster troubleshooting. Kubernetes courses follow the CKAD and CKA curricula. Exercises draw their own names and values for each learner.
 - **Practice exams.** Ten random tasks, 60 minutes, no hints.
 - **XP, streaks and certificates** with a public page you can link to.
 - **Workshops.** A trainer runs a group with a join code, sees who is stuck and answers help requests live.

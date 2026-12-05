@@ -12,7 +12,7 @@
 
 <Seo
 	title="{e.title} · {c.title} · KubeLab"
-	description="{e.summary} Solve it in your own cluster with automatic checks."
+	description="{e.summary} Solve it on your own VM with automatic checks."
 	type="article"
 	image={ogImage(`course-${c.id}`)}
 	imageAlt="{c.title}: a KubeLab course"
@@ -85,7 +85,7 @@
 	</div>
 	<aside class="lg:sticky lg:top-20 lg:self-start">
 		<div class="card p-5">
-			<p class="font-semibold">Solve it in your own cluster</p>
+			<p class="font-semibold">Solve it on your own VM</p>
 			<p class="mt-1 text-sm text-fg-2">
 				A VM with {e.linux ? 'Linux' : 'Kubernetes'} and root opens next to this task. Checks tell you
 				when you are done. Hints help when you are stuck.

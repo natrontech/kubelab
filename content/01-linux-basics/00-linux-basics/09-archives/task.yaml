@@ -1,0 +1,78 @@
+version: 1
+title: Archives with tar
+difficulty: beginner
+minutes: 10
+xp: 20
+topology: linux
+objectives:
+  - Create a gzip-compressed tar archive of a directory and leave out a subdirectory
+  - List the content of an archive
+  - Extract a single file from an archive
+concepts:
+  - linux.archive.tar
+  - linux.archive.gzip
+params:
+  skip: { pick: [cache, tmp, build] }
+  file: { pick: [app.env, database.yaml, nginx.conf] }
+setup:
+  script: |
+    mkdir -p ~/exercise
+    rm -rf ~/exercise/archives
+    mkdir ~/exercise/archives
+    cd ~/exercise/archives
+    mkdir -p project/src project/docs project/{{skip}}
+    printf '%s\n' '#!/bin/sh' '. "$(dirname "$0")/util.sh"' 'greet' > project/src/main.sh
+    printf '%s\n' 'greet() { echo "Hello from the project"; }' > project/src/util.sh
+    printf '%s\n' '# Project' 'Run src/main.sh.' > project/docs/README.md
+    head -c 524288 /dev/zero > project/{{skip}}/blob.bin
+    echo 'generated, safe to delete' > project/{{skip}}/note.txt
+    # backup.tar.gz: a backup with config and data.
+    mkdir -p .backup/config .backup/data
+    printf '%s\n' 'APP_ENV=production' 'APP_PORT=8080' > .backup/config/app.env
+    printf '%s\n' 'host: db.example.com' 'port: 5432' 'name: shop' > .backup/config/database.yaml
+    printf '%s\n' 'server {' '  listen 80;' '  root /srv/www;' '}' > .backup/config/nginx.conf
+    printf '%s\n' 'id,name' '1,Anna' '2,Ben' > .backup/data/users.csv
+    printf '%s\n' 'id,user,total' '1,1,42.50' '2,2,17.00' > .backup/data/orders.csv
+    tar -czf backup.tar.gz -C .backup config data
+    rm -rf .backup
+    mkdir restore
+checks:
+  - id: create
+    title: project.tar.gz holds project without project/{{skip}}
+    command: { run: "tar -tzf /root/exercise/archives/project.tar.gz | sed 's|^\\./||'" }
+    expect: >-
+      exit == 0 &&
+      ['project/src/main.sh', 'project/src/util.sh', 'project/docs/README.md'].all(p, stdout.contains(p + '\n')) &&
+      !stdout.contains('project/' + params.skip + '/')
+    fail: 'project.tar.gz should be a gzip-compressed tar archive with project/src and project/docs, and nothing from project/{{skip}}. Paths start with project/. tar lists: {{stdout}}{{stderr}}'
+  - id: list
+    title: contents.txt lists every entry of backup.tar.gz
+    command:
+      run: cd /root/exercise/archives && diff <(tar -tzf backup.tar.gz | sort) <(sort contents.txt)
+    fail: 'contents.txt should hold the names of all entries in backup.tar.gz, one per line, as tar -t prints them. {{stderr}}'
+  - id: extract
+    title: restore holds only config/{{file}}
+    command:
+      run: >-
+        cd /root/exercise/archives/restore && find . -type f &&
+        tar -xzOf ../backup.tar.gz config/{{file}} | cmp -s - config/{{file}}
+    expect: exit == 0 && stdout == './config/' + params.file + '\n'
+    fail: 'restore should hold exactly one file, config/{{file}} from backup.tar.gz, with its content unchanged. Files in restore: {{stdout}}'
+hints:
+  - '`tar` packs files into one archive and unpacks them again. `c` creates, `t` lists, `x` extracts, `z` adds gzip compression and `f` names the archive file. `--exclude` leaves paths out.'
+  - 'Run `tar -czf` from `~/exercise/archives`, so the paths in the archive start with `project/`. Put `--exclude` before the directory you archive. When you extract, name the member as `tar -t` shows it, and `-C DIR` picks the target directory.'
+  - |
+    ```bash
+    cd ~/exercise/archives
+    tar -czf project.tar.gz --exclude=project/{{skip}} project
+    tar -tzf backup.tar.gz > contents.txt
+    tar -xzf backup.tar.gz -C restore config/{{file}}
+    ```
+solution:
+  run: |
+    cd ~/exercise/archives
+    tar -czf project.tar.gz --exclude=project/{{skip}} project
+    tar -tzvf project.tar.gz
+    tar -tzf backup.tar.gz > contents.txt
+    tar -xzf backup.tar.gz -C restore config/{{file}}
+    find restore
