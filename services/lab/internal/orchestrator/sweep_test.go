@@ -48,6 +48,27 @@ func TestPoolSeesEverySize(t *testing.T) {
 	if err != nil || !got[size] || !got["small"] {
 		t.Fatalf("poolSizes = %v, %v; want small and %s", got, err, size)
 	}
+
+	// Demand for this size warms it only when LAB_MIN_POOL lists it.
+	if _, err := db.Exec(ctx, `INSERT INTO "user" (id, name, email, email_verified, created_at, updated_at)
+		VALUES ('pool-test', 'Pool test', 'pool-test@test.kubelab.ch', true, now(), now()) ON CONFLICT DO NOTHING`); err != nil {
+		t.Fatal(err)
+	}
+	defer db.Exec(ctx, `DELETE FROM "user" WHERE id = 'pool-test'`)
+	if _, err := db.Exec(ctx, `INSERT INTO environment (user_id, size, persist, idle_minutes, expires_at, state)
+		VALUES ('pool-test', $1, false, 10, now() + interval '1 hour', 'stopped')`, size); err != nil {
+		t.Fatal(err)
+	}
+	for minPool, want := range map[bool]bool{false: false, true: true} {
+		mp := map[string]int{}
+		if minPool {
+			mp[size] = 0
+		}
+		_, target, err := New(Config{DB: db, MinPool: mp, Boot: time.Minute}).poolState(ctx, size)
+		if err != nil || (target > 0) != want {
+			t.Fatalf("listed in LAB_MIN_POOL %v: target %d, %v; want warm %v", minPool, target, err, want)
+		}
+	}
 }
 
 // TestSweepKeepsServersWhenTheDatabaseIsDown: an unreachable database must not

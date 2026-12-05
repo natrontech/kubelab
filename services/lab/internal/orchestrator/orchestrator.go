@@ -471,6 +471,11 @@ func (o *O) poolState(ctx context.Context, size string) (avail, target int, err 
 			AND extract(hour FROM requested_at) = extract(hour FROM now())),
 		(SELECT coalesce(sum(count), 0) FROM pool_reservation WHERE size = $1
 			AND starts_at - interval '10 minutes' < now() AND ends_at > now())`, size).Scan(&avail, &lambda, &reserved)
+	// Demand warms only the sizes in LAB_MIN_POOL. Others get VMs on request and
+	// for workshop reservations: an idle medium or large VM costs too much.
+	if _, ok := o.cfg.MinPool[size]; !ok {
+		lambda = 0
+	}
 	return avail, sched.Target(lambda, o.cfg.Boot, o.cfg.MinPool[size]) + reserved, err
 }
 
@@ -539,7 +544,9 @@ func (o *O) pool(ctx context.Context) error {
 				if err := o.deleteVM(ctx, x.id, x.pid); err != nil {
 					return err
 				}
-				avail--
+				if !x.assigned { // avail counts idle VMs only
+					avail--
+				}
 				continue
 			}
 			o.cfg.DB.Exec(ctx, `UPDATE vm SET paid_until = paid_until + interval '1 hour' WHERE id = $1::uuid`, x.id)
