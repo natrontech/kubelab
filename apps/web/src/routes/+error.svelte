@@ -17,7 +17,7 @@
 		{notFound ? m.error_404() : page.status < 500 ? m.error_4xx() : m.error_5xx()}
 	</h1>
 	<p class="mt-2 max-w-md text-fg-2">
-		{page.error?.message && page.status < 500
+		{page.error?.message && page.status < 500 && page.error.message !== 'Not Found'
 			? page.error.message
 			: notFound
 				? m.error_404_text()

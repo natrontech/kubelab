@@ -291,6 +291,11 @@
 	label:has(input:not(:disabled)) {
 		cursor: pointer;
 	}
+	/* In a flex label with long text, a checkbox would shrink and sit out of line. */
+	input[type='checkbox'],
+	input[type='radio'] {
+		flex-shrink: 0;
+	}
 	html {
 		background: var(--color-canvas);
 		color: var(--color-fg);
@@ -382,10 +387,13 @@
 	/* File paths in the task open in the lab editor. */
 	& button.file-link {
 		font: inherit;
+		/* A long path wraps left-aligned, not as a centred block. */
+		text-align: start;
 		cursor: pointer;
 		border-radius: var(--radius-xs);
 	}
 	& button.file-link code {
+		overflow-wrap: anywhere;
 		color: var(--color-accent-600);
 		text-decoration: underline dotted;
 		text-underline-offset: 3px;

@@ -17,7 +17,7 @@
 
 <div class="mt-6 flex flex-col gap-6 md:flex-row md:gap-10">
 	<nav aria-label="Settings" class="md:w-[200px] md:shrink-0">
-		<ul class="flex gap-1 overflow-x-auto md:flex-col">
+		<ul class="flex flex-wrap gap-1 md:flex-col">
 			{#each items as i (i.href)}
 				{@const current = page.url.pathname.startsWith(i.href)}
 				<li>
