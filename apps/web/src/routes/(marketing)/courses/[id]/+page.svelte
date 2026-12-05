@@ -3,6 +3,7 @@
 	import { duration } from '#lib/format.ts';
 	import Seo from '#lib/components/Seo.svelte';
 	import { ogImage } from '#lib/og.ts';
+	import { EXAM_PAGES } from '#lib/curriculum.ts';
 	import { breadcrumbs, org } from '#lib/seo.ts';
 	let { data } = $props();
 	const c = $derived(data.course);
@@ -48,9 +49,12 @@
 		</a>
 		<div class="mt-4 flex gap-2 text-xs">
 			<span class="rounded-xs bg-subtle px-2 font-medium text-fg-2 capitalize">{c.level}</span>
-			{#if c.track}<span class="rounded-xs bg-accent-50 px-2 font-medium text-accent-700">
+			{#if c.track}<a
+					href={(EXAM_PAGES as readonly string[]).includes(c.track) ? `/${c.track}` : undefined}
+					class="rounded-xs bg-accent-50 px-2 font-medium text-accent-700 hover:underline"
+				>
 					Aligned with the {c.track.toUpperCase()} curriculum
-				</span>{/if}
+				</a>{/if}
 		</div>
 		<h1 class="mt-3 text-4xl font-semibold">{c.title}</h1>
 		<p class="mt-3 text-lg text-fg-2">{c.summary}</p>

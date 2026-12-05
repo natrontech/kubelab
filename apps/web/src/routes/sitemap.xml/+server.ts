@@ -1,6 +1,7 @@
 import { ORIGIN } from '$app/env/private';
 import { catalog } from '#lib/server/catalog.ts';
 import { help, legal } from '#lib/server/docs.ts';
+import { EXAM_PAGES } from '#lib/curriculum.ts';
 
 // Public pages only. Certificates (/c/...) stay out: they are noindex.
 export const GET = () => {
@@ -9,6 +10,7 @@ export const GET = () => {
 		'/',
 		'/pricing',
 		'/workshops',
+		...EXAM_PAGES.map((e) => `/${e}`),
 		'/courses',
 		...catalog().flatMap((c) => [
 			`/courses/${c.id}`,

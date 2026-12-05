@@ -218,7 +218,8 @@
 	</h2>
 	<p class="mt-3 max-w-2xl text-lg text-fg-2">
 		Start with the shell, build and run containers, then finish with cluster troubleshooting.
-		Kubernetes exercises follow the public CKAD and CKA curricula.
+		Kubernetes exercises follow the public
+		<a class="underline" href="/ckad">CKAD</a> and <a class="underline" href="/cka">CKA</a> curricula.
 	</p>
 	<div class="mt-10 grid gap-5 md:grid-cols-2 xl:grid-cols-4">
 		{#each f.courses as c (c.id)}
