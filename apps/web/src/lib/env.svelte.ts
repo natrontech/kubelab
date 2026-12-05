@@ -60,9 +60,10 @@ export class Env {
 
 	refresh = () => this.#call('GET');
 
-	async start(size = 'small') {
+	/** fresh deletes the saved cluster first. */
+	async start(size = 'small', fresh = false) {
 		this.busy = true;
-		if ((await this.#call('POST', { size }))?.first) goal('First lab');
+		if ((await this.#call('POST', { size, fresh }))?.first) goal('First lab');
 		this.busy = false;
 		this.poll();
 	}

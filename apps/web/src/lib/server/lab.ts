@@ -134,7 +134,13 @@ export async function queuePosition(requestedAt: Date) {
 
 export class LabError extends Error {}
 
-export async function startEnv(userId: string, size: Size = 'small', workshopId?: string) {
+/** fresh deletes the saved lab first, once the plan allows the start. */
+export async function startEnv(
+	userId: string,
+	size: Size = 'small',
+	workshopId?: string,
+	fresh = false
+) {
 	const existing = await activeEnv(userId);
 	if (existing) return existing;
 	const { plan, used, total } = await quota(userId);
@@ -147,6 +153,7 @@ export async function startEnv(userId: string, size: Size = 'small', workshopId?
 				: `You used your ${total / 60} lab hours this month.`
 		);
 	const minutes = Math.min(plan.sessionMinutes, left);
+	if (fresh) await discardLab(userId);
 	try {
 		const [e] = await db
 			.insert(environment)
@@ -166,6 +173,25 @@ export async function startEnv(userId: string, size: Size = 'small', workshopId?
 		if (e) return e;
 		throw new LabError('Could not start an environment.');
 	}
+}
+
+/** Deletes the saved cluster so the next lab starts fresh. The gateway refuses while a lab runs. */
+export async function discardLab(userId: string) {
+	const r = await fetch(`${LAB_GATEWAY_API}/internal/discard`, {
+		method: 'POST',
+		headers: {
+			authorization: `Bearer ${LAB_INTERNAL_TOKEN}`,
+			'content-type': 'application/json'
+		},
+		body: JSON.stringify({ user_id: userId }),
+		signal: AbortSignal.timeout(30_000)
+	});
+	if (!r.ok)
+		throw new LabError(
+			r.status === 409
+				? 'Stop your lab before you start fresh.'
+				: `Could not delete the saved lab (${r.status}).`
+		);
 }
 
 export async function stopEnv(userId: string) {

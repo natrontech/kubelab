@@ -14,6 +14,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -98,6 +99,7 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("POST /internal/exec", s.internal(s.exec))
 	m.HandleFunc("POST /internal/archive", s.internal(s.archive))
 	m.HandleFunc("POST /internal/restore", s.internal(s.restore))
+	m.HandleFunc("POST /internal/discard", s.internal(s.discard))
 	m.HandleFunc("GET /internal/agents", s.internal(s.listAgents))
 	m.HandleFunc("GET /internal/egress-prefixes", s.internal(s.egressPrefixes))
 	return m
@@ -754,6 +756,37 @@ func prefixes64(ips []string) string {
 	}
 	slices.Sort(out)
 	return strings.Join(slices.Compact(out), "")
+}
+
+var userID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+
+// discard deletes a learner's saved lab so the next one starts fresh. Refused
+// while an environment is active: its release would archive over the reset.
+func (s *Server) discard(w http.ResponseWriter, r *http.Request) {
+	var q struct {
+		User string `json:"user_id"`
+	}
+	if json.NewDecoder(r.Body).Decode(&q) != nil || !userID.MatchString(q.User) {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	var busy bool
+	if err := s.cfg.DB.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM environment WHERE user_id = $1
+		AND state IN ('requested','provisioning','ready','stopping'))`, q.User).Scan(&busy); err != nil {
+		http.Error(w, "database error", http.StatusInternalServerError)
+		return
+	}
+	if busy {
+		http.Error(w, "environment active", http.StatusConflict)
+		return
+	}
+	if s.cfg.S3 != nil {
+		if err := s.cfg.S3.RemoveObject(r.Context(), s.cfg.Bucket, "state/"+q.User+".tar.gz", minio.RemoveObjectOptions{}); err != nil {
+			http.Error(w, "storage error", http.StatusBadGateway)
+			return
+		}
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // PruneArchives deletes saved labs whose account is gone. Accounts are

@@ -183,9 +183,17 @@
 	};
 	let size = $state('small');
 	const sizes = $derived(env.status?.plan.sizes ?? ['small']);
-	const startLab = () => {
+	const startLab = (fresh = false) => {
 		localStorage.setItem('kl_size', size);
-		env.start(sizes.includes(size) ? size : 'small');
+		env.start(sizes.includes(size) ? size : 'small', fresh);
+	};
+	const startFresh = () => {
+		if (
+			confirm(
+				'Start with a fresh cluster? Everything you built in your saved lab is deleted. Your progress and XP stay.'
+			)
+		)
+			startLab(true);
 	};
 
 	onMount(() => {
@@ -705,7 +713,7 @@
 								{/if}
 								{#if env.minutesLeft > 0}
 									{#if sizes.length > 1}
-										<div class="mx-auto mt-6 w-60 text-left">
+										<div class="mt-6 w-60">
 											<Select
 												aria-label="Lab size"
 												bind:value={size}
@@ -713,9 +721,16 @@
 											/>
 										</div>
 									{/if}
-									<button class="mt-6 btn-primary" onclick={startLab} disabled={env.busy}>
+									<button class="mt-6 btn-primary" onclick={() => startLab()} disabled={env.busy}>
 										<Play class="size-4" />
 										{env.status?.lastError ? 'Try again' : 'Start lab'}
+									</button>
+									<button
+										class="mt-3 flex items-center gap-1.5 text-sm underline underline-offset-4 hover:text-term-fg"
+										onclick={startFresh}
+										disabled={env.busy}
+									>
+										<RotateCcw class="size-3.5" /> Start fresh
 									</button>
 								{:else}
 									<a class="mt-6 btn-primary" href="/pricing">See plans</a>

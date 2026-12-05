@@ -34,3 +34,7 @@ The shell ends when your lab stops. The next start opens a new shell.
 ## What is saved
 
 When your lab stops, we save your cluster and your home directory (`/root`). The next start restores both. Changes outside them, such as installed packages, start fresh.
+
+## Start with a fresh cluster
+
+If your cluster is broken beyond repair, stop the lab and choose **Start fresh**. It deletes the saved cluster and home directory and starts a new lab. Your progress and XP stay.
