@@ -2,14 +2,15 @@
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import AuthShell from '#lib/components/AuthShell.svelte';
-	import { authClient } from '#lib/auth-client.ts';
+	import { authClient, noAnswerError } from '#lib/auth-client.ts';
 	const token = $derived(page.url.searchParams.get('token') ?? '');
 	let password = $state('');
 	let error = $state('');
 	async function submit(e: SubmitEvent) {
 		e.preventDefault();
 		const { error: err } = await authClient.resetPassword({ newPassword: password, token });
-		if (err) error = 'The link expired or was already used. Request a new one.';
+		if (err)
+			error = noAnswerError(err) ?? 'The link expired or was already used. Request a new one.';
 		else goto('/login');
 	}
 </script>

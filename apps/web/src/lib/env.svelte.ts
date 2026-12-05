@@ -1,4 +1,6 @@
 // Client view of the learner's environment, polled from /api/env.
+import { request } from '#lib/net.svelte.ts';
+
 export type EnvStatus = {
 	env: {
 		id: string;
@@ -19,7 +21,11 @@ export class Env {
 	status = $state<EnvStatus | null>(null);
 	error = $state('');
 	busy = $state(false);
+	/** The last call got no answer. Polling goes on with backoff until one does. */
+	lost = $state(false);
 	#timer: ReturnType<typeof setTimeout> | undefined;
+	#gen = 0;
+	#fails = 0;
 
 	get state() {
 		return this.status?.env?.state ?? 'none';
@@ -30,19 +36,15 @@ export class Env {
 	}
 
 	async #call(method: string, body?: object) {
-		const r = await fetch('/api/env', {
-			method,
-			headers: { 'content-type': 'application/json' },
-			body: body ? JSON.stringify(body) : undefined
-		});
-		const j = await r.json().catch(() => ({}));
+		const r = await request('/api/env', { method, json: body });
+		this.lost = r.status === 0;
 		if (!r.ok) {
-			this.error = j.message ?? 'Something went wrong. Try again.';
+			this.error = r.message;
 			return null;
 		}
 		this.error = '';
-		this.status = j;
-		return j as EnvStatus;
+		this.status = r.data;
+		return r.data as EnvStatus;
 	}
 
 	refresh = () => this.#call('GET');
@@ -61,19 +63,29 @@ export class Env {
 		this.poll();
 	}
 
-	/** Polls while the environment is changing state. */
+	/** Polls while the environment is changing state, and with backoff while the network is gone. */
 	poll = async () => {
+		const gen = ++this.#gen;
 		clearTimeout(this.#timer);
 		const s = await this.refresh();
+		if (gen !== this.#gen) return; // a newer poll owns the loop
+		this.#fails = this.lost ? this.#fails + 1 : 0;
 		const st = s?.env?.state;
-		if (st && st !== 'ready') this.#timer = setTimeout(this.poll, 1500);
-		else if (st === 'ready') this.#timer = setTimeout(this.poll, 30000);
+		const wait = this.lost
+			? Math.min(15_000, 1000 * 2 ** this.#fails)
+			: st === 'ready'
+				? 30_000
+				: st
+					? 1500
+					: 0;
+		if (wait) this.#timer = setTimeout(this.poll, wait);
 	};
 
 	/** A fresh terminal token (they live 60 s). */
 	terminal = async () => (await this.refresh())?.terminal ?? null;
 
 	dispose() {
+		this.#gen++;
 		clearTimeout(this.#timer);
 	}
 }

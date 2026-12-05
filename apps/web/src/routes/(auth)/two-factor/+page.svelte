@@ -3,7 +3,7 @@
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import AuthShell from '#lib/components/AuthShell.svelte';
-	import { authClient } from '#lib/auth-client.ts';
+	import { authClient, noAnswerError } from '#lib/auth-client.ts';
 	import { codeOf } from '#lib/mfa.ts';
 
 	const next = $derived(safeNext(page.url.searchParams.get('next')));
@@ -24,15 +24,17 @@
 		busy = false;
 		if (!err) return goto(next, { invalidateAll: true });
 		expired = codeOf(err) === 'INVALID_TWO_FACTOR_COOKIE';
-		error = expired
-			? 'This sign-in timed out after 10 minutes.'
-			: codeOf(err) === 'ACCOUNT_TEMPORARILY_LOCKED'
-				? 'Too many wrong codes. Wait 15 minutes, then sign in again.'
-				: err.status === 429
-					? 'Too many attempts. Wait 10 seconds, then try again.'
-					: backup
-						? 'That backup code is wrong or already used.'
-						: 'That code is wrong. Check the time on your phone and use the newest code.';
+		error =
+			noAnswerError(err) ??
+			(expired
+				? 'This sign-in timed out after 10 minutes.'
+				: codeOf(err) === 'ACCOUNT_TEMPORARILY_LOCKED'
+					? 'Too many wrong codes. Wait 15 minutes, then sign in again.'
+					: err.status === 429
+						? 'Too many attempts. Wait 10 seconds, then try again.'
+						: backup
+							? 'That backup code is wrong or already used.'
+							: 'That code is wrong. Check the time on your phone and use the newest code.');
 	}
 
 	function toggle() {

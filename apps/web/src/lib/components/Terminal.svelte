@@ -20,17 +20,30 @@
 		let ws: WebSocket | null = null;
 		let disposed = false;
 		let retry = 0;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		let waiting = false;
 		const enc = new TextEncoder();
 		let term: import('@xterm/xterm').Terminal;
 		let fit: import('@xterm/addon-fit').FitAddon;
 
 		const send = (msg: object) => ws?.readyState === WebSocket.OPEN && ws.send(JSON.stringify(msg));
 
-		async function open() {
+		// The shell exited, the network dropped or no token came back: try again with a fresh
+		// token. The state stays 'closed' until a socket opens, so the banner stays up.
+		function again() {
+			onstate?.('closed');
 			if (disposed) return;
-			onstate?.('connecting');
-			const c = await connect();
-			if (!c || disposed) return onstate?.('closed');
+			retry = Math.min(retry + 1, 5);
+			waiting = true;
+			timer = setTimeout(open, retry * 1000);
+		}
+
+		async function open() {
+			waiting = false;
+			if (disposed) return;
+			const c = await connect().catch(() => null);
+			if (disposed) return;
+			if (!c) return again();
 			ws = new WebSocket(
 				`${c.url}?token=${encodeURIComponent(c.token)}&cols=${term.cols}&rows=${term.rows}`
 			);
@@ -42,14 +55,17 @@
 			};
 			ws.onmessage = (m) =>
 				term.write(typeof m.data === 'string' ? m.data : new Uint8Array(m.data));
-			ws.onclose = () => {
-				onstate?.('closed');
-				if (disposed) return;
-				// The shell exited or the network dropped: reconnect with a fresh token.
-				retry = Math.min(retry + 1, 5);
-				setTimeout(open, retry * 1000);
-			};
+			ws.onclose = again;
 		}
+
+		// Back online: skip the rest of the backoff.
+		const wake = () => {
+			if (!waiting) return;
+			clearTimeout(timer);
+			retry = 0;
+			open();
+		};
+		addEventListener('online', wake);
 
 		(async () => {
 			const [{ Terminal }, { FitAddon }, { WebLinksAddon }] = await Promise.all([
@@ -84,6 +100,8 @@
 
 		return () => {
 			disposed = true;
+			removeEventListener('online', wake);
+			clearTimeout(timer);
 			ws?.close();
 			term?.dispose();
 		};

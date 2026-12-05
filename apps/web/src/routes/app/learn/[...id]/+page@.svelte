@@ -21,6 +21,7 @@
 	} from '@lucide/svelte';
 	import Terminal from '#lib/components/Terminal.svelte';
 	import { Env } from '#lib/env.svelte.ts';
+	import { net, request } from '#lib/net.svelte.ts';
 	import { badgeLabel, xpForLevel, level } from '#lib/plans.ts';
 
 	let { data } = $props();
@@ -119,13 +120,13 @@
 	});
 
 	async function post(action: string, extra: object = {}) {
-		const r = await fetch(`/api/exercise/${action}`, {
+		const r = await request(`/api/exercise/${action}`, {
 			method: 'POST',
-			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({ id: ex.id, ...extra })
+			json: { id: ex.id, ...extra },
+			// setup and checks run in the VM: the server gives them up to 90 s
+			timeout: action === 'check' || action === 'start' ? 100_000 : 15_000
 		});
-		const j = await r.json().catch(() => ({}));
-		return { ok: r.ok, message: (j.message as string) ?? 'Something went wrong. Try again.', ...j };
+		return { ...r.data, ok: r.ok, message: r.message };
 	}
 
 	async function check(fromKeyboard = false) {
@@ -189,15 +190,23 @@
 			}
 		};
 		addEventListener('keydown', onKey, true);
+		// Back online or back in the tab: ask for the lab state now instead of after the backoff.
+		const wake = () => document.visibilityState === 'visible' && env.poll();
+		addEventListener('online', wake);
+		document.addEventListener('visibilitychange', wake);
 		const clock = setInterval(() => (now = Date.now()), 1000);
 		return () => {
 			removeEventListener('keydown', onKey, true);
+			removeEventListener('online', wake);
+			document.removeEventListener('visibilitychange', wake);
 			clearInterval(clock);
 			env.dispose();
 		};
 	});
 
 	const pill = $derived.by(() => {
+		if (env.lost || !net.online)
+			return { dot: 'bg-warning-500 animate-pulse', text: 'Connection lost', detail: 'retrying' };
 		if (env.status?.lastError && env.state === 'none')
 			return { dot: 'bg-danger-600', text: 'Lab failed' };
 		// detail hides on phones, where the bar has no room for it
@@ -229,17 +238,13 @@
 	let asking = $state(false);
 	async function askHelp() {
 		asking = true;
-		const r = await fetch('/api/workshop/help', {
+		const r = await request('/api/workshop/help', {
 			method: 'POST',
-			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({ exerciseId: ex.id })
-		}).catch(() => null);
-		const j = await r?.json().catch(() => ({}));
+			json: { exerciseId: ex.id }
+		});
 		asking = false;
-		if (r?.ok) ws = j.workshop;
-		announce = r?.ok
-			? 'Your trainer sees your request.'
-			: (j?.message ?? 'Could not send. Try again.');
+		if (r.ok) ws = r.data.workshop;
+		announce = r.ok ? 'Your trainer sees your request.' : r.message;
 	}
 	$effect(() => {
 		if (!data.workshop) return;
@@ -687,7 +692,9 @@
 									<a class="mt-6 btn-primary" href="/pricing">See plans</a>
 								{/if}
 							{/if}
-							{#if env.error}<p class="mt-4 text-sm text-term-danger" role="alert">
+							{#if env.lost}<p class="mt-4 text-sm text-term-fg" role="status">
+									No connection. This page reconnects on its own.
+								</p>{:else if env.error}<p class="mt-4 text-sm text-term-danger" role="alert">
 									{env.error}
 								</p>{/if}
 						</div>

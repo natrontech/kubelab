@@ -7,12 +7,13 @@ import { safeNext } from '#lib/next.ts';
 
 // ponytail: per-process limit; move to Postgres if we run more than one replica.
 const recent = new Map<string, number[]>();
-function limited(ip: string) {
-	const now = Date.now();
+/** Five sign-ups per address and hour. Returns the minutes to wait, or 0. */
+function signupWait(ip: string, now = Date.now()) {
 	const hits = (recent.get(ip) ?? []).filter((t) => now - t < 3600_000);
-	hits.push(now);
 	recent.set(ip, hits);
-	return hits.length > 5;
+	if (hits.length >= 5) return Math.ceil((hits[0] + 3600_000 - now) / 60_000);
+	hits.push(now);
+	return 0;
 }
 
 export const load = () => ({ captcha: captchaEnabled });
@@ -44,10 +45,11 @@ export const actions = {
 				...values,
 				error: 'The spam check did not pass. Wait a second and try again.'
 			});
-		if (limited(event.getClientAddress()))
+		const wait = signupWait(event.getClientAddress());
+		if (wait)
 			return fail(429, {
 				...values,
-				error: 'Too many sign-ups from your network. Try again later.'
+				error: `Too many sign-ups from your network. Try again in ${wait} minute${wait === 1 ? '' : 's'}.`
 			});
 		// A plan picked on /pricing survives sign-up: the verification link opens checkout.
 		const plan = event.url.searchParams.get('plan') ?? '';

@@ -3,9 +3,11 @@
 	import { onMount } from 'svelte';
 	import AuthShell from '#lib/components/AuthShell.svelte';
 	import SocialButtons from '#lib/components/SocialButtons.svelte';
+	import { noAnswer } from '#lib/net.svelte.ts';
 
 	let { data, form } = $props();
 	let busy = $state(false);
+	let lost = $state('');
 	onMount(() => {
 		if (data.captcha) import('altcha');
 	});
@@ -18,11 +20,22 @@
 	<form
 		method="POST"
 		class="space-y-4"
-		use:enhance={() => {
+		use:enhance={({ controller }) => {
 			busy = true;
-			return async ({ update }) => {
-				await update();
+			lost = '';
+			// enhance has no timeout and drops aborted requests silently: end both ourselves
+			const t = setTimeout(() => {
+				controller.abort();
 				busy = false;
+				lost = noAnswer();
+			}, 20_000);
+			return async ({ result, update }) => {
+				clearTimeout(t);
+				busy = false;
+				// a thrown fetch would render the 500 page; say what happened instead
+				if (result.type === 'error' && !(result.status && result.status >= 400))
+					return void (lost = noAnswer());
+				await update();
 			};
 		}}
 	>
@@ -82,11 +95,11 @@
 				hidelogo
 				style="--altcha-max-width:100%"
 			></altcha-widget>{/if}
-		{#if form?.error}<p
+		{#if lost || form?.error}<p
 				class="rounded-lg bg-danger-50 px-3 py-2 text-sm text-danger-600"
 				role="alert"
 			>
-				{form.error}
+				{lost || form?.error}
 			</p>{/if}
 		<button class="btn-primary w-full" disabled={busy}>
 			{busy ? 'Creating your account' : 'Create account'}

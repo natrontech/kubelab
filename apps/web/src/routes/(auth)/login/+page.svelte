@@ -7,7 +7,7 @@
 	import { KeyRound } from '@lucide/svelte';
 	import AuthShell from '#lib/components/AuthShell.svelte';
 	import SocialButtons from '#lib/components/SocialButtons.svelte';
-	import { authClient } from '#lib/auth-client.ts';
+	import { authClient, noAnswerError } from '#lib/auth-client.ts';
 
 	let { data } = $props();
 	const next = $derived(safeNext(page.url.searchParams.get('next')));
@@ -46,9 +46,11 @@
 		const { error: err } = await authClient.signIn.passkey();
 		busy = false;
 		if (!err) return done();
-		error = ['AUTH_CANCELLED', 'ERROR_CEREMONY_ABORTED'].includes(codeOf(err))
-			? 'Passkey sign-in was cancelled. Try again or use another way.'
-			: 'That passkey did not work. Try again or use another way.';
+		error =
+			noAnswerError(err) ??
+			(['AUTH_CANCELLED', 'ERROR_CEREMONY_ABORTED'].includes(codeOf(err))
+				? 'Passkey sign-in was cancelled. Try again or use another way.'
+				: 'That passkey did not work. Try again or use another way.');
 	}
 
 	function switchTo(m: typeof mode) {
@@ -64,8 +66,14 @@
 		error = '';
 		unverified = false;
 		if (mode === 'link') {
-			await authClient.signIn.magicLink({ email, callbackURL: next, errorCallbackURL: '/login' });
+			const { error: err } = await authClient.signIn.magicLink({
+				email,
+				callbackURL: next,
+				errorCallbackURL: '/login'
+			});
 			busy = false;
+			const lost = noAnswerError(err);
+			if (lost) return (error = lost);
 			sessionStorage.setItem('kl_check', email);
 			return goto('/check-email?link=1');
 		}
@@ -78,9 +86,10 @@
 				busy = false;
 				if (err)
 					error =
-						err.status === 429
+						noAnswerError(err) ??
+						(err.status === 429
 							? 'Too many codes. Wait a minute, then try again.'
-							: 'We could not send a code. Try again.';
+							: 'We could not send a code. Try again.');
 				else codeSent = true;
 				return;
 			}
@@ -88,13 +97,14 @@
 			busy = false;
 			if (!err) return done();
 			error =
-				codeOf(err) === 'TWO_FACTOR_REQUIRED'
+				noAnswerError(err) ??
+				(codeOf(err) === 'TWO_FACTOR_REQUIRED'
 					? signInError('failed_to_create_session')
 					: err.status === 429
 						? 'Too many attempts. Wait a minute, then try again.'
 						: codeOf(err) === 'TOO_MANY_ATTEMPTS'
 							? 'Too many wrong codes. Send a new one.'
-							: 'That code is wrong or has expired.';
+							: 'That code is wrong or has expired.');
 			return;
 		}
 		// No callbackURL: Better Auth would add a full-page redirect that races goto.
@@ -104,11 +114,13 @@
 			return goto(`/two-factor?next=${encodeURIComponent(next)}`);
 		if (!err) return done();
 		unverified = err.status === 403;
-		error = unverified
-			? 'Confirm your email first. We can send the link again.'
-			: err.status === 429
-				? 'Too many attempts. Try again in 10 seconds.'
-				: 'That email and password do not match.';
+		error =
+			noAnswerError(err) ??
+			(unverified
+				? 'Confirm your email first. We can send the link again.'
+				: err.status === 429
+					? 'Too many attempts. Try again in 10 seconds.'
+					: 'That email and password do not match.');
 	}
 
 	async function resend() {
