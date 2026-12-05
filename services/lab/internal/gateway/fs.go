@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -25,10 +26,10 @@ type fsReq struct {
 }
 
 type fsResp struct {
-	Content *string         `json:"content,omitempty"`
-	Listing json.RawMessage `json:"listing,omitempty"`
-	Version string          `json:"version,omitempty"`
-	Error   string          `json:"error,omitempty"`
+	Content *string        `json:"content,omitempty"`
+	Listing *proto.Listing `json:"listing,omitempty"`
+	Version *string        `json:"version,omitempty"` // set when the agent answered: a 409 with "" means deleted on disk
+	Error   string         `json:"error,omitempty"`
 }
 
 // fsCodes are the statuses an agent may answer with. Anything else from the
@@ -100,8 +101,9 @@ func (s *Server) fs(w http.ResponseWriter, r *http.Request) {
 		}
 		wsjson.Write(ctx, sc.c, proto.Ctrl{Type: "eof"})
 	}
-	// A listing of MaxEntries long names stays under 4 MB; a write answers no body.
-	limit := map[string]int{"list": 4 * proto.MaxFile, "read": proto.MaxFile, "write": 0}[q.Op]
+	// MaxEntries names of 255 bytes stay under 2 MB, even with every byte escaped.
+	// A write answers no body.
+	limit := map[string]int{"list": 2 * proto.MaxFile, "read": proto.MaxFile, "write": 0}[q.Op]
 	var buf []byte
 	end, err := collect(ctx, sc.c, func(b []byte) error {
 		if buf = append(buf, b...); len(buf) > limit {
@@ -117,33 +119,81 @@ func (s *Server) fs(w http.ResponseWriter, r *http.Request) {
 		writeFS(w, http.StatusBadGateway, fsResp{Error: "bad answer from the environment"})
 		return
 	}
-	res := fsResp{Version: end.Version, Error: end.Stderr}
-	if len(res.Version) > 64 || len(res.Error) > 200 {
+	res := fsResp{Version: &end.Version, Error: end.Stderr}
+	if len(end.Version) > 64 || len(res.Error) > 200 {
 		writeFS(w, http.StatusBadGateway, fsResp{Error: "bad answer from the environment"})
 		return
 	}
-	if end.Code == http.StatusOK {
-		switch q.Op {
-		case "list":
-			if !json.Valid(buf) {
-				writeFS(w, http.StatusBadGateway, fsResp{Error: "bad answer from the environment"})
-				return
-			}
-			res.Listing = buf
-		case "read":
-			if len(buf) > proto.MaxFile {
-				writeFS(w, http.StatusBadGateway, fsResp{Error: "bad answer from the environment"})
-				return
-			}
-			c := string(buf)
-			res.Content = &c
-		}
+	code := end.Code
+	if code == http.StatusOK {
+		code = shapeFS(q.Op, buf, &res)
 	}
-	writeFS(w, end.Code, res)
+	writeFS(w, code, res)
+}
+
+// shapeFS checks an agent's 200 answer, which the guest controls, and puts it in res.
+// Plain text and the known listing shape keep the JSON within about twice the bytes.
+func shapeFS(op string, buf []byte, res *fsResp) int {
+	bad := func(code int, msg string) int {
+		*res = fsResp{Error: msg}
+		return code
+	}
+	switch op {
+	case "list":
+		// Decoded and encoded again, so only the known shape reaches the web app.
+		l, ok := decodeListing(buf)
+		if !ok || len(l.Path) > 4096 || !proto.Text([]byte(l.Path)) {
+			return bad(http.StatusBadGateway, "bad answer from the environment")
+		}
+		n := len(l.Entries)
+		l.Entries = slices.DeleteFunc(l.Entries, func(e proto.Entry) bool {
+			return e.Name == "" || len(e.Name) > 255 || !proto.Text([]byte(e.Name))
+		})
+		l.Truncated = l.Truncated || len(l.Entries) < n // names the editor cannot show
+		res.Listing = &l
+	case "read":
+		if len(buf) > proto.MaxFile {
+			return bad(http.StatusBadGateway, "bad answer from the environment")
+		}
+		if !proto.Text(buf) {
+			return bad(http.StatusUnsupportedMediaType, "binary file")
+		}
+		c := string(buf)
+		res.Content = &c
+	}
+	return http.StatusOK
 }
 
 func writeFS(w http.ResponseWriter, code int, res fsResp) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
-	json.NewEncoder(w).Encode(res)
+	enc := json.NewEncoder(w)
+	enc.SetEscapeHTML(false) // "<" would cost six bytes
+	enc.Encode(res)
+}
+
+// decodeListing stops at MaxEntries, so a list of {} cannot make the gateway
+// allocate an entry for every three bytes.
+func decodeListing(buf []byte) (proto.Listing, bool) {
+	var raw struct {
+		Path      string          `json:"path"`
+		Entries   json.RawMessage `json:"entries"`
+		Truncated bool            `json:"truncated"`
+	}
+	if json.Unmarshal(buf, &raw) != nil {
+		return proto.Listing{}, false
+	}
+	l := proto.Listing{Path: raw.Path, Entries: []proto.Entry{}, Truncated: raw.Truncated}
+	dec := json.NewDecoder(bytes.NewReader(raw.Entries))
+	if t, err := dec.Token(); err != nil || t != json.Delim('[') {
+		return l, false
+	}
+	for dec.More() {
+		var e proto.Entry
+		if len(l.Entries) == proto.MaxEntries || dec.Decode(&e) != nil {
+			return l, false
+		}
+		l.Entries = append(l.Entries, e)
+	}
+	return l, true
 }

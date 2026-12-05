@@ -6,6 +6,8 @@
 // On a stream, binary frames carry bytes and text frames carry Ctrl JSON.
 package proto
 
+import "unicode/utf8"
+
 const (
 	KindPTY  = "pty"
 	KindExec = "exec"
@@ -47,6 +49,20 @@ type Ctrl struct {
 	Version string `json:"version,omitempty"`
 }
 
+// Entry is one row of a directory listing.
+type Entry struct {
+	Name string `json:"name"`
+	Dir  bool   `json:"dir"`
+	Size int64  `json:"size"`
+}
+
+// Listing is the agent's answer to an fs list.
+type Listing struct {
+	Path      string  `json:"path"`
+	Entries   []Entry `json:"entries"`
+	Truncated bool    `json:"truncated"`
+}
+
 // Limits for hostile input from the guest.
 const (
 	MaxExecOutput = 64 << 10
@@ -54,3 +70,15 @@ const (
 	MaxFile       = 1 << 20 // editor reads and writes
 	MaxEntries    = 2000    // one directory listing
 )
+
+// Text reports whether b is UTF-8 without control characters other than tab,
+// newline and carriage return. The editor only handles such files, and JSON
+// then grows them at most twofold (each other control byte costs six).
+func Text(b []byte) bool {
+	for _, c := range b {
+		if c < 0x20 && c != '\t' && c != '\n' && c != '\r' {
+			return false
+		}
+	}
+	return utf8.Valid(b)
+}

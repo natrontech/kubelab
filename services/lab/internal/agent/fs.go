@@ -1,7 +1,6 @@
 package agent
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -14,7 +13,6 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
-	"unicode/utf8"
 
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
@@ -32,19 +30,6 @@ type fsErr struct {
 }
 
 func (e fsErr) Error() string { return e.msg }
-
-// Entry is one row of a directory listing.
-type Entry struct {
-	Name string `json:"name"`
-	Dir  bool   `json:"dir"`
-	Size int64  `json:"size"`
-}
-
-type Listing struct {
-	Path      string  `json:"path"`
-	Entries   []Entry `json:"entries"`
-	Truncated bool    `json:"truncated"`
-}
 
 // cleanPath expands ~ to home and returns a clean absolute path.
 func cleanPath(p string) (string, error) {
@@ -72,33 +57,33 @@ func version(fi fs.FileInfo) string {
 	return strconv.FormatInt(fi.ModTime().UnixNano(), 36) + "." + strconv.FormatInt(fi.Size(), 36)
 }
 
-func fsList(p string) (Listing, error) {
+func fsList(p string) (proto.Listing, error) {
 	p, err := cleanPath(p)
 	if err != nil {
-		return Listing{}, err
+		return proto.Listing{}, err
 	}
 	d, err := os.Open(p)
 	if err != nil {
-		return Listing{}, statErr(err)
+		return proto.Listing{}, statErr(err)
 	}
 	defer d.Close()
 	des, err := d.ReadDir(proto.MaxEntries + 1)
 	if err != nil && err != io.EOF {
 		if errors.Is(err, syscall.ENOTDIR) {
-			return Listing{}, fsErr{http.StatusBadRequest, "not a directory"}
+			return proto.Listing{}, fsErr{http.StatusBadRequest, "not a directory"}
 		}
-		return Listing{}, statErr(err)
+		return proto.Listing{}, statErr(err)
 	}
-	l := Listing{Path: p, Entries: []Entry{}, Truncated: len(des) > proto.MaxEntries}
+	l := proto.Listing{Path: p, Entries: []proto.Entry{}, Truncated: len(des) > proto.MaxEntries}
 	for _, de := range des[:min(len(des), proto.MaxEntries)] {
-		e := Entry{Name: de.Name(), Dir: de.IsDir()}
+		e := proto.Entry{Name: de.Name(), Dir: de.IsDir()}
 		// A symlink to a directory opens like one.
 		if fi, err := os.Stat(filepath.Join(p, de.Name())); err == nil {
 			e.Dir, e.Size = fi.IsDir(), fi.Size()
 		}
 		l.Entries = append(l.Entries, e)
 	}
-	slices.SortFunc(l.Entries, func(a, b Entry) int {
+	slices.SortFunc(l.Entries, func(a, b proto.Entry) int {
 		if a.Dir != b.Dir {
 			if a.Dir {
 				return -1
@@ -123,11 +108,6 @@ func regular(p string) (fs.FileInfo, error) {
 		return nil, fsErr{http.StatusRequestEntityTooLarge, "file is larger than 1 MB"}
 	}
 	return fi, nil
-}
-
-// isText: valid UTF-8 without NUL bytes.
-func isText(b []byte) bool {
-	return !bytes.ContainsRune(b, 0) && utf8.Valid(b)
 }
 
 func fsRead(p string) ([]byte, string, error) {
@@ -155,7 +135,7 @@ func fsRead(p string) ([]byte, string, error) {
 	if len(b) > proto.MaxFile {
 		return nil, "", fsErr{http.StatusRequestEntityTooLarge, "file is larger than 1 MB"}
 	}
-	if !isText(b) {
+	if !proto.Text(b) {
 		return nil, "", fsErr{http.StatusUnsupportedMediaType, "binary file"}
 	}
 	return b, version(fi), nil
@@ -171,7 +151,7 @@ func fsWrite(p string, data []byte, base string, force bool) (string, error) {
 	if len(data) > proto.MaxFile {
 		return "", fsErr{http.StatusRequestEntityTooLarge, "file is larger than 1 MB"}
 	}
-	if !isText(data) {
+	if !proto.Text(data) {
 		return "", fsErr{http.StatusUnsupportedMediaType, "only text can be saved"}
 	}
 	// Writing through a symlink replaces its target, as an editor would. Resolve
@@ -234,7 +214,7 @@ func runFS(ctx context.Context, c *websocket.Conn, o proto.Open) error {
 	var err error
 	switch o.FS {
 	case "list":
-		var l Listing
+		var l proto.Listing
 		if l, err = fsList(o.Path); err == nil {
 			out, err = json.Marshal(l)
 		}

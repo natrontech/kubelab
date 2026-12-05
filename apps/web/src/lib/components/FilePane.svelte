@@ -404,7 +404,7 @@
 					class="flex flex-wrap items-center gap-2 border-b border-warning-200 bg-warning-50 px-3 py-2 text-sm text-warning-700"
 					role="alert"
 				>
-					This file changed on disk since you opened it.
+					This file changed or was deleted on disk since you opened it.
 					<button class="ml-auto underline" onclick={() => load(tab.path)}>Reload from disk</button>
 					<button class="font-medium underline" onclick={() => save(tab.path, true)}>
 						Overwrite

@@ -7,6 +7,7 @@ import { auth } from '#lib/server/auth.ts';
 import { planFor, stopEnv } from '#lib/server/lab.ts';
 import { requireAdmin } from '#lib/server/admin.ts';
 import { track } from '#lib/server/events.ts';
+import { dropAssignments } from '#lib/server/workshop.ts';
 
 const likeEscape = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
 
@@ -103,6 +104,9 @@ export const actions = {
 		const { f, id, self } = await target(request, u.id);
 		const role = f.get('role') === 'admin' ? 'admin' : 'user';
 		if (self) return fail(400, { error: 'You cannot change your own role.' });
+		// Make admin then Remove admin leaves a plain user: a trainer's assignments go too.
+		// First, so a failed delete leaves the role as it was.
+		if (role === 'user') await dropAssignments(id);
 		const failed = await call(() =>
 			auth.api.setRole({ body: { userId: id, role }, headers: request.headers })
 		);
