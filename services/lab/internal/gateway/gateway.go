@@ -408,6 +408,9 @@ func (s *Server) readyVM(ctx context.Context, env, user string) (string, error) 
 // term serves a browser terminal. The token binds environment, user and expiry.
 func (s *Server) term(w http.ResponseWriter, r *http.Request) {
 	env, user, err := token.Verify(s.cfg.TermSecret, r.URL.Query().Get("token"), time.Now())
+	if err == nil && user == "" {
+		err = errors.New("invalid token") // readyVM skips the owner check without a user
+	}
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusUnauthorized)
 		return

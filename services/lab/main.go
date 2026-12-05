@@ -117,10 +117,19 @@ func runOrchestrator(ctx context.Context, sweepOnly bool) error {
 	minPool := map[string]int{}
 	for _, kv := range strings.Split(env("LAB_MIN_POOL", "small=1"), ",") {
 		k, v, _ := strings.Cut(kv, "=")
-		minPool[k], _ = strconv.Atoi(v)
+		if minPool[k], err = strconv.Atoi(v); err != nil {
+			return fmt.Errorf("LAB_MIN_POOL %q: %w", kv, err)
+		}
 	}
-	maxVMs, _ := strconv.Atoi(env("LAB_MAX_VMS", "10"))
-	boot, _ := time.ParseDuration(env("LAB_BOOT", "1m"))
+	// A typo must not fall back silently to the cap of 20 in orchestrator.New.
+	maxVMs, err := strconv.Atoi(env("LAB_MAX_VMS", "10"))
+	if err != nil || maxVMs < 1 {
+		return fmt.Errorf("LAB_MAX_VMS: want a positive number")
+	}
+	boot, err := time.ParseDuration(env("LAB_BOOT", "1m"))
+	if err != nil {
+		return fmt.Errorf("LAB_BOOT: %w", err)
+	}
 	pool := db(ctx)
 	killFile := env("LAB_KILL_FILE", "/tmp/kubelab-paused")
 	// Kill switch: a file on the host, or the 'labs_paused' setting from the admin page.

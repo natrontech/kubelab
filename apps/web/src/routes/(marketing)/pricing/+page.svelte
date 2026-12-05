@@ -3,7 +3,7 @@
 	import { page } from '$app/state';
 	import { Check, Minus, Users, Presentation } from '@lucide/svelte';
 	import PlanCards from '#lib/components/PlanCards.svelte';
-	import { plans } from '#lib/plans.ts';
+	import { hourPack, plans } from '#lib/plans.ts';
 	import { money } from '#lib/money.ts';
 	import Seo from '#lib/components/Seo.svelte';
 	import { ogImage } from '#lib/og.ts';
@@ -48,6 +48,7 @@
 			'Labs',
 			[
 				['Lab hours', (p) => `${p.hours} h ${p.once ? 'once' : 'a month'}`],
+				['Extra hours', (p) => hourPack.plans.includes(p.id) && `${hourPack.hours} h packs`],
 				['Session length', (p) => `up to ${p.sessionMinutes / 60} h`],
 				['Idle stop after', (p) => `${p.idleMinutes} min`],
 				['Lab sizes', (p) => p.sizes.join(', ')],
@@ -57,7 +58,7 @@
 		[
 			'Learning',
 			[
-				['Linux and Kubernetes basics', () => true],
+				['Linux, containers and Kubernetes basics', () => true],
 				['Advanced course', (p) => p.allCourses],
 				['Checks, hints, solutions', () => true],
 				['Timed practice exams', (p) => p.exams]
@@ -110,7 +111,7 @@
 				{
 					'@type': 'Product',
 					name: 'KubeLab',
-					description: 'Hands-on Kubernetes and Linux labs in the browser.',
+					description: 'Hands-on Linux, container and Kubernetes labs in the browser.',
 					brand: { '@type': 'Brand', name: 'KubeLab' },
 					offers
 				}
@@ -221,5 +222,11 @@
 	</div>
 	<p class="mt-4 text-sm text-muted">
 		Exam Pass limits apply for 90 days. Team values are per seat.
+	</p>
+	<p id="hours" class="mt-2 text-sm text-muted">
+		Need more hours? Paid plans add {hourPack.hours} lab hours{data.pricing.hours?.once
+			? ` for ${money(data.pricing.hours.once, data.pricing.hours.currency)}`
+			: ''} under Settings → Billing. A pack stays valid for {hourPack.days} days and counts after the
+		plan's monthly hours.
 	</p>
 </section>

@@ -24,7 +24,8 @@
 	import Select from '#lib/components/Select.svelte';
 	import { Env } from '#lib/env.svelte.ts';
 	import { net, request } from '#lib/net.svelte.ts';
-	import { badgeLabel, xpForLevel, level } from '#lib/plans.ts';
+	import type { RequestKind } from '#lib/workshop.ts';
+	import { badgeLabel, hourPack, xpForLevel, level } from '#lib/plans.ts';
 
 	let { data } = $props();
 	const ex = $derived(data.exercise);
@@ -259,18 +260,32 @@
 	};
 	const nextLevelXp = $derived(award ? xpForLevel(level(award.totalXp) + 1) : 0);
 
-	// Workshop participants: trainer broadcast and "Ask for help", polled for new broadcasts.
+	// Workshop participants: trainer broadcast and "Ask your trainer", polled for new broadcasts.
 	let ws = $derived(data.workshop);
 	let asking = $state(false);
-	async function askHelp() {
+	let askDlg = $state<HTMLDialogElement>();
+	let askKind = $state<RequestKind>('help');
+	let askMsg = $state('');
+	let askError = $state('');
+	const askKinds: [RequestKind, string][] = [
+		['help', 'I am stuck on this exercise'],
+		['question', 'I have a question'],
+		['problem', 'Something does not work']
+	];
+	async function askTrainer(e: SubmitEvent) {
+		e.preventDefault();
 		asking = true;
 		const r = await request('/api/workshop/help', {
 			method: 'POST',
-			json: { exerciseId: ex.id }
+			json: { exerciseId: ex.id, kind: askKind, message: askMsg }
 		});
 		asking = false;
-		if (r.ok) ws = r.data.workshop;
-		announce = r.ok ? 'Your trainer sees your request.' : r.message;
+		askError = r.ok ? '' : r.message;
+		if (!r.ok) return;
+		ws = r.data.workshop;
+		askMsg = '';
+		askDlg?.close();
+		announce = 'Your trainer sees your request.';
 	}
 	$effect(() => {
 		if (!data.workshop) return;
@@ -340,9 +355,9 @@
 		</div>
 		<div class="ml-auto flex items-center gap-2 text-sm">
 			{#if ws}
-				<button class="btn-ghost btn-sm" onclick={askHelp} disabled={asking || ws.helpOpen}>
+				<button class="btn-ghost btn-sm" onclick={() => askDlg?.showModal()}>
 					<Hand class="size-4" aria-hidden="true" />
-					<span class="max-sm:sr-only">{ws.helpOpen ? 'Help requested' : 'Ask for help'}</span>
+					<span class="max-sm:sr-only">{ws.open.length ? 'Trainer notified' : 'Ask trainer'}</span>
 				</button>
 			{/if}
 			<span
@@ -703,7 +718,9 @@
 									<p class="mt-2 text-sm">
 										{env.status?.plan.once
 											? 'Your progress stays. Upgrade to keep going.'
-											: 'Your progress stays. Hours reset on the 1st.'}
+											: hourPack.plans.includes(env.status?.plan.id ?? 'free')
+												? `Your progress stays. Add ${hourPack.hours} hours, or wait for the 1st.`
+												: 'Your progress stays. Hours reset on the 1st.'}
 									</p>
 								{:else}
 									<p class="text-lg font-semibold text-term-fg">Lab stopped</p>
@@ -732,6 +749,8 @@
 									>
 										<RotateCcw class="size-3.5" /> Start fresh
 									</button>
+								{:else if hourPack.plans.includes(env.status?.plan.id ?? 'free')}
+									<a class="mt-6 btn-primary" href="/app/settings/billing#hours-h">Add hours</a>
 								{:else}
 									<a class="mt-6 btn-primary" href="/pricing">See plans</a>
 								{/if}
@@ -757,3 +776,43 @@
 		</section>
 	</div>
 </div>
+
+{#if ws}
+	<dialog
+		bind:this={askDlg}
+		class="m-auto w-full max-w-md rounded-lg bg-surface p-6 shadow-lg backdrop:bg-fg/40"
+		aria-labelledby="ask-title"
+	>
+		<form onsubmit={askTrainer}>
+			<h2 id="ask-title" class="text-lg font-semibold">Ask your trainer</h2>
+			<p class="mt-1 text-sm text-muted">Your trainer sees it in the workshop console.</p>
+			<fieldset class="mt-4">
+				<legend class="label">What do you need?</legend>
+				{#each askKinds as [k, l] (k)}
+					<label class="flex items-center gap-2 py-1 text-sm">
+						<input type="radio" name="kind" value={k} bind:group={askKind} />
+						{l}{#if ws.open.includes(k)}<span class="text-muted">(sent)</span>{/if}
+					</label>
+				{/each}
+			</fieldset>
+			<label class="mt-4 label" for="ask-msg">
+				Message{askKind === 'help' ? ' (optional)' : ''}
+			</label>
+			<textarea
+				id="ask-msg"
+				class="field"
+				rows="3"
+				maxlength="280"
+				required={askKind !== 'help'}
+				bind:value={askMsg}></textarea>
+			{#if askError}<p class="mt-2 text-sm text-danger-700" role="alert">{askError}</p>{/if}
+			<div class="mt-6 flex justify-end gap-2">
+				<button type="button" class="btn-secondary" onclick={() => askDlg?.close()}>Cancel</button>
+				<button class="btn-primary" disabled={asking} aria-busy={asking}>
+					{#if asking}<Loader class="size-4 animate-spin" aria-hidden="true" />{/if}
+					Send
+				</button>
+			</div>
+		</form>
+	</dialog>
+{/if}

@@ -19,7 +19,7 @@ export const mark = (path: string, key: string, value: string) =>
 /**
  * Goals that markers in a URL stand for, and the URL without them, so a reload
  * does not count twice. Markers: welcome=email|social after a confirmed sign-up,
- * plan=<id> next to checkout=done after Stripe Checkout.
+ * plan=<id> next to checkout=done after Stripe Checkout (plan=hours: an hour pack).
  */
 export function urlGoals(url: URL) {
 	const goals: [string, Props][] = [];
@@ -29,7 +29,7 @@ export function urlGoals(url: URL) {
 	if (welcome === 'social') goals.push(['Sign up', { method }]);
 	if (welcome) goals.push(['Email verified', { method }]);
 	const plan = url.searchParams.get('checkout') === 'done' ? url.searchParams.get('plan') : null;
-	if (plan) goals.push(['Upgrade', { plan }]);
+	if (plan) goals.push(plan === 'hours' ? ['Buy hours', {}] : ['Upgrade', { plan }]);
 	if (!goals.length) return { goals, clean: null };
 	const clean = new URL(url);
 	clean.searchParams.delete('welcome');

@@ -1,0 +1,70 @@
+version: 1
+title: Push an image to a registry
+difficulty: intermediate
+minutes: 10
+xp: 35
+topology: linux
+objectives:
+  - Run a container registry
+  - Tag an image for a registry, push it and pull it back
+concepts:
+  - container.registry
+  - container.image.tag
+  - container.image.push
+params:
+  registry: { pick: [registry, depot, warehouse] }
+  port: { int: [5001, 5009] }
+  app: { pick: [quotes, weather, notes] }
+  tag: { pick: [v1, v2, v3] }
+setup:
+  script: |
+    # -v also removes the registry's storage volume.
+    podman rm -f -i -v -t 0 {{registry}} >/dev/null
+    # A container from an earlier attempt may still hold the port.
+    podman ps -a --format json | jq -r '.[] | select(any(.Ports[]?; .host_port == {{port}})) | .Id' | xargs -r podman rm -f -v -t 0 >/dev/null
+    podman rmi -f -i localhost:{{port}}/{{app}}:{{tag}} localhost/{{app}}:{{tag}} >/dev/null
+    # The image to push: the static kubelab-demo binary in an empty image.
+    dir=$(mktemp -d)
+    cp /usr/local/bin/kubelab-demo "$dir/"
+    printf 'FROM scratch\nCOPY kubelab-demo /kubelab-demo\nENV VERSION={{tag}}\nENTRYPOINT ["/kubelab-demo"]\n' > "$dir/Containerfile"
+    podman build -q -t localhost/{{app}}:{{tag}} "$dir" >/dev/null
+    rm -rf "$dir"
+checks:
+  - id: registry
+    title: A registry answers on localhost:{{port}}
+    http: { url: 'http://127.0.0.1:{{port}}/v2/' }
+    fail: 'No registry answers on port {{port}}: {{body}}'
+  - id: pushed
+    title: The registry holds {{app}}:{{tag}}
+    http: { url: 'http://127.0.0.1:{{port}}/v2/{{app}}/tags/list' }
+    expect: status == 200 && json.tags.exists(t, t == params.tag)
+    fail: 'The registry on port {{port}} has no {{app}}:{{tag}} yet: {{body}}'
+  - id: pulled
+    title: localhost:{{port}}/{{app}}:{{tag}} is pulled back from the registry
+    command:
+      run: |
+        podman image exists localhost:{{port}}/{{app}}:{{tag}} || { echo "There is no local image localhost:{{port}}/{{app}}:{{tag}}. Pull it from your registry."; exit 1; }
+        podman container exists {{registry}} || { echo "There is no container named {{registry}}."; exit 1; }
+        # A pull asks the registry for the manifest; a push only uploads it.
+        podman logs {{registry}} 2>&1 | grep -q '"GET /v2/{{app}}/manifests/' || { echo "Nobody pulled {{app}} from {{registry}} yet. Remove localhost:{{port}}/{{app}}:{{tag}} from your local images, then pull it."; exit 1; }
+    fail: '{{stdout}}'
+hints:
+  - A registry is a container like any other. The first part of an image name is the registry it belongs to, so `podman push` sends `localhost:{{port}}/NAME` to the registry on port {{port}}.
+  - '`podman tag SOURCE TARGET` adds a name to an image, and `podman rmi NAME` removes a name again. Your registry speaks plain HTTP, so `podman push` and `podman pull` need `--tls-verify=false`.'
+  - |
+    ```bash
+    podman run -d --name {{registry}} -p {{port}}:5000 registry:3
+    podman tag localhost/{{app}}:{{tag}} localhost:{{port}}/{{app}}:{{tag}}
+    podman push --tls-verify=false localhost:{{port}}/{{app}}:{{tag}}
+    ```
+
+    Then remove `localhost:{{port}}/{{app}}:{{tag}}` with `podman rmi` and pull it back.
+solution:
+  run: |
+    podman run -d --name {{registry}} -p {{port}}:5000 registry:3
+    for _ in $(seq 30); do curl -sf localhost:{{port}}/v2/ >/dev/null && break; sleep 1; done
+    podman tag localhost/{{app}}:{{tag}} localhost:{{port}}/{{app}}:{{tag}}
+    podman push --tls-verify=false localhost:{{port}}/{{app}}:{{tag}}
+    podman rmi localhost:{{port}}/{{app}}:{{tag}}
+    podman pull --tls-verify=false localhost:{{port}}/{{app}}:{{tag}}
+    curl -s localhost:{{port}}/v2/{{app}}/tags/list

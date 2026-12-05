@@ -1,0 +1,54 @@
+version: 1
+title: Keep data in a volume
+difficulty: beginner
+minutes: 8
+xp: 20
+topology: linux
+objectives:
+  - Create a named volume and mount it into a container
+  - Keep data after the container that wrote it is gone
+concepts:
+  - container.volume
+params:
+  volume: { pick: [notes, journal, logbook] }
+  word: { pick: [granite, marble, basalt, quartz] }
+setup:
+  script: |
+    # --force also removes the containers that use the volume.
+    podman volume rm -f {{volume}} >/dev/null
+checks:
+  - id: volume
+    title: The volume {{volume}} exists
+    command: { run: 'podman volume exists {{volume}}' }
+    fail: 'There is no volume named {{volume}}. List volumes with podman volume ls.'
+  - id: data
+    title: note.txt in {{volume}} holds {{word}}
+    command:
+      run: |
+        mp=$(podman volume inspect {{volume}} 2>/dev/null | jq -r '.[0].Mountpoint // empty')
+        if [ -z "$mp" ]; then echo "There is no volume named {{volume}}."; exit 1; fi
+        if [ ! -f "$mp/note.txt" ]; then echo "The volume {{volume}} has no note.txt."; exit 1; fi
+        got=$(cat "$mp/note.txt")
+        if [ "$got" != "{{word}}" ]; then echo "note.txt in {{volume}} holds '$got', not {{word}}."; exit 1; fi
+    fail: '{{stdout}}'
+  - id: removed
+    title: No container uses {{volume}} any more
+    command:
+      run: podman ps -a --filter volume={{volume}} --format json | jq -j '[.[].Names[]] | join(", ")'
+    expect: exit == 0 && stdout == ''
+    fail: 'These containers still use {{volume}}: {{stdout}}. Remove them. The data stays in the volume.'
+hints:
+  - Podman has a `volume` subcommand. `podman run` has an option that mounts a volume into the new container.
+  - '`podman volume create NAME` creates the volume and `-v NAME:/data` mounts it at `/data`. `sh -c "..."` runs a short shell command in the container. `podman rm` removes a stopped container.'
+  - |
+    ```bash
+    podman volume create {{volume}}
+    podman run --name writer -v {{volume}}:/data busybox:1.37 sh -c 'echo {{word}} > /data/note.txt'
+    ```
+
+    Then remove the container `writer`.
+solution:
+  run: |
+    podman volume create {{volume}}
+    podman run --rm -v {{volume}}:/data busybox:1.37 sh -c 'echo {{word}} > /data/note.txt'
+    podman run --rm -v {{volume}}:/data busybox:1.37 cat /data/note.txt

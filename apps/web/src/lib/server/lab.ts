@@ -1,9 +1,10 @@
 // Web side of the lab plane: plans, environments, terminal tokens, scripts.
-import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { LAB_GATEWAY_API, LAB_INTERNAL_TOKEN, LAB_TERMINAL_SECRET } from '$app/env/private';
 import { db } from '#lib/server/db/index.ts';
 import {
 	environment,
+	labPack,
 	member,
 	setting,
 	subscription,
@@ -11,7 +12,15 @@ import {
 	workshopMember
 } from '#lib/server/db/schema.ts';
 import { signTerminalToken } from '#lib/server/token.ts';
-import { better, plans, type Plan, type PlanId, type Size } from '#lib/plans.ts';
+import {
+	better,
+	hourPack,
+	packBalance,
+	plans,
+	type Plan,
+	type PlanId,
+	type Size
+} from '#lib/plans.ts';
 
 export const ACTIVE = ['requested', 'provisioning', 'ready', 'stopping'] as const;
 
@@ -31,14 +40,14 @@ export async function planFor(userId: string): Promise<{ plan: Plan; source: str
 				inArray(subscription.status, ['active', 'trialing', 'paid', 'past_due']),
 				gt(subscription.currentPeriodEnd, now),
 				or(
-					eq(subscription.userId, userId),
-					inArray(
-						subscription.organizationId,
-						db
-							.select({ id: member.organizationId })
-							.from(member)
-							.where(eq(member.userId, userId))
-					)
+					// Team rows carry the buyer too: they count only through a seat.
+					and(eq(subscription.userId, userId), isNull(subscription.organizationId)),
+					// A team plan covers as many members as it has seats, earliest first:
+					// fewer seats after renewal must not leave every member on Team.
+					sql`${subscription.organizationId} in (
+						select m.organization_id from ${member} m where m.user_id = ${userId}
+						and (select count(*) from ${member} o where o.organization_id = m.organization_id
+							and (o.created_at, o.id) <= (m.created_at, m.id)) <= ${subscription.seats})`
 				)
 			)
 		);
@@ -65,7 +74,7 @@ export async function planFor(userId: string): Promise<{ plan: Plan; source: str
 
 /** Lab minutes used since the start of the month (UTC), or ever with `once`. */
 export async function minutesUsed(userId: string, once = false) {
-	const since = once ? sql`'-infinity'::timestamptz` : sql`date_trunc('month', now())`;
+	const since = once ? sql`'-infinity'::timestamptz` : sql`date_trunc('month', now(), 'UTC')`;
 	const [r] = await db
 		.select({
 			m: sql<number>`coalesce(sum(extract(epoch from (coalesce(${environment.stoppedAt}, now()) - greatest(${environment.readyAt}, ${since}))) / 60), 0)::int`
@@ -96,11 +105,74 @@ export async function bonusMinutes(userId: string) {
 	return Math.max(0, Number.parseInt(r?.v ?? '0', 10) || 0);
 }
 
-/** The plan, its lab minutes (plan plus this month's admin bonus) and minutes used. */
+/** Hour packs not yet expired, with the minutes left in each. */
+export async function packsOf(userId: string, now = new Date()) {
+	// A draw counts against the packs valid when it happened: read one validity further back.
+	const since = new Date(now.getTime() - 2 * hourPack.days * 86_400_000);
+	const packs = await db
+		.select({
+			minutes: labPack.minutes,
+			boughtAt: labPack.boughtAt,
+			expiresAt: labPack.expiresAt
+		})
+		.from(labPack)
+		.where(and(eq(labPack.userId, userId), gt(labPack.expiresAt, since)));
+	// Most learners hold no pack: skip the labs query (GET /api/env polls this).
+	if (!packs.some((p) => p.expiresAt > now)) return [];
+	const first = new Date(Math.min(...packs.map((p) => +p.boughtAt)));
+	const draw = sql<number>`greatest(0, extract(epoch from (least(coalesce(${environment.stoppedAt}, now()), coalesce(${environment.planUntil}, 'infinity'::timestamptz)) - ${environment.readyAt})) / 60 - ${environment.planLeft})::int`;
+	const draws = await db
+		.select({ at: environment.readyAt, minutes: draw })
+		.from(environment)
+		.where(
+			and(
+				eq(environment.userId, userId),
+				isNotNull(environment.planLeft),
+				gte(environment.readyAt, first),
+				sql`${draw} > 0`
+			)
+		);
+	const used = draws.flatMap((d) => (d.at ? [{ at: d.at, minutes: d.minutes }] : []));
+	return packBalance(packs, used).filter((p) => p.expiresAt > now);
+}
+
+/** Hour packs bought this calendar month (UTC), for the purchase cap. */
+export async function packsBoughtThisMonth(userId: string) {
+	const [r] = await db
+		.select({ n: sql<number>`count(*)::int` })
+		.from(labPack)
+		.where(
+			and(
+				eq(labPack.userId, userId),
+				sql`${labPack.boughtAt} >= date_trunc('month', now(), 'UTC')`
+			)
+		);
+	return r?.n ?? 0;
+}
+
+/**
+ * The plan and its lab minutes: the plan with this month's admin bonus
+ * (`planTotal`), then hour packs. `total - used` is what is left.
+ */
 export async function quota(userId: string) {
-	const [{ plan, source }, bonus] = await Promise.all([planFor(userId), bonusMinutes(userId)]);
+	const [{ plan, source }, bonus, packList] = await Promise.all([
+		planFor(userId),
+		bonusMinutes(userId),
+		packsOf(userId)
+	]);
 	const used = await minutesUsed(userId, plan.once);
-	return { plan, source, used, bonus, total: plan.hours * 60 + bonus };
+	const planTotal = plan.hours * 60 + bonus;
+	const packs = packList.reduce((s, p) => s + p.left, 0);
+	return {
+		plan,
+		source,
+		used,
+		bonus,
+		planTotal,
+		packs,
+		packList: packList.filter((p) => p.left > 0),
+		total: Math.max(used, planTotal) + packs
+	};
 }
 
 export async function activeEnv(userId: string) {
@@ -143,16 +215,18 @@ export async function startEnv(
 ) {
 	const existing = await activeEnv(userId);
 	if (existing) return existing;
-	const { plan, used, total } = await quota(userId);
+	const { plan, used, planTotal, packs } = await quota(userId);
 	if (!plan.sizes.includes(size)) throw new LabError(`The ${size} size needs a paid plan.`);
-	const left = total - used;
+	const planLeft = Math.max(0, planTotal - used);
+	const left = planLeft + packs;
 	if (left < 1)
 		throw new LabError(
 			plan.once
 				? 'You used your free lab hours. Upgrade to keep going.'
-				: `You used your ${total / 60} lab hours this month.`
+				: `You used your ${planTotal / 60} lab hours this month.${hourPack.plans.includes(plan.id) ? ` Add ${hourPack.hours} hours under Billing, or wait for the 1st.` : ''}`
 		);
 	const minutes = Math.min(plan.sessionMinutes, left);
+	const now = new Date();
 	if (fresh) await discardLab(userId);
 	try {
 		const [e] = await db
@@ -163,7 +237,12 @@ export async function startEnv(
 				persist: plan.persist,
 				idleMinutes: plan.idleMinutes,
 				workshopId,
-				expiresAt: new Date(Date.now() + minutes * 60_000)
+				expiresAt: new Date(now.getTime() + minutes * 60_000),
+				planLeft,
+				// Minutes after the month ends come from the next month's plan, not from packs.
+				planUntil: plan.once
+					? null
+					: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1))
 			})
 			.returning();
 		return e;

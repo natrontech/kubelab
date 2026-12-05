@@ -1,6 +1,6 @@
 // Stripe event → subscription row. Pure, so it runs in tests without a database.
 import type Stripe from 'stripe';
-import { plans, type PlanId } from '#lib/plans.ts';
+import { hourPack, plans, type PlanId } from '#lib/plans.ts';
 
 /** Stripe price lookup key → plan, built from plans.ts. */
 export const planByLookupKey: Record<string, PlanId> = Object.fromEntries(
@@ -23,6 +23,17 @@ export type SubRow = {
 export type Change =
 	| { kind: 'upsert'; row: SubRow }
 	| { kind: 'status'; id: string; status: string; at: Date }
+	/** An hour pack, keyed by its checkout session so a retried event adds it once. */
+	| {
+			kind: 'hours';
+			session: string;
+			userId: string;
+			minutes: number;
+			paymentIntent: string | null;
+			at: Date;
+	  }
+	/** A refunded or disputed payment: the hour pack it bought ends. */
+	| { kind: 'revoke'; paymentIntent: string; at: Date }
 	| null;
 
 const idOf = (x: string | { id: string } | null | undefined) =>
@@ -33,11 +44,23 @@ export function changeFromEvent(e: Stripe.Event): Change {
 	switch (e.type) {
 		case 'checkout.session.completed':
 		case 'checkout.session.async_payment_succeeded': {
-			// Subscriptions arrive through customer.subscription.*; only the pass is paid here.
+			// Subscriptions arrive through customer.subscription.*; only one-time payments land here.
 			const s = e.data.object;
-			if (s.mode !== 'payment' || s.payment_status !== 'paid' || s.metadata?.plan !== 'pass')
-				return null;
-			const userId = s.metadata.user_id || s.client_reference_id;
+			if (s.mode !== 'payment' || s.payment_status !== 'paid') return null;
+			const userId = s.metadata?.user_id || s.client_reference_id;
+			// The pack size comes from plans.ts, never from metadata.
+			if (s.metadata?.plan === 'hours')
+				return userId
+					? {
+							kind: 'hours',
+							session: s.id,
+							userId,
+							minutes: hourPack.hours * 60,
+							paymentIntent: idOf(s.payment_intent),
+							at
+						}
+					: null;
+			if (s.metadata?.plan !== 'pass') return null;
 			const customer = idOf(s.customer);
 			if (!userId || !customer) return null;
 			return {
@@ -88,6 +111,11 @@ export function changeFromEvent(e: Stripe.Event): Change {
 					updatedAt: at
 				}
 			};
+		}
+		case 'charge.refunded':
+		case 'charge.dispute.created': {
+			const pi = idOf(e.data.object.payment_intent);
+			return pi ? { kind: 'revoke', paymentIntent: pi, at } : null;
 		}
 		case 'invoice.payment_failed': {
 			const sub = idOf(e.data.object.parent?.subscription_details?.subscription);

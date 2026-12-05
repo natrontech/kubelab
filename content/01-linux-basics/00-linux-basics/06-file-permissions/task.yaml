@@ -1,0 +1,78 @@
+version: 1
+title: File permissions and ownership
+difficulty: beginner
+minutes: 10
+xp: 20
+topology: linux
+objectives:
+  - Set a file mode with chmod in octal and in symbolic notation
+  - Change the owner and the group of a file with chown
+  - Close a directory to other users
+concepts:
+  - linux.permissions.chmod
+  - linux.permissions.chown
+  - linux.permissions.execute
+params:
+  user: { pick: [alice, bruno, carla] }
+  group: { pick: [devs, ops, webteam] }
+  octal: { pick: ['600', '640', '660'] }
+setup:
+  script: |
+    getent group {{group}} >/dev/null || groupadd {{group}}
+    id -u {{user}} >/dev/null 2>&1 || useradd --no-create-home --shell /usr/sbin/nologin {{user}}
+    mkdir -p ~/exercise
+    rm -rf ~/exercise/permissions
+    mkdir ~/exercise/permissions
+    cd ~/exercise/permissions
+    printf '%s\n' 'host=db.example.com' 'port=5432' 'user=app' > db.conf
+    printf '%s\n' '#!/bin/sh' 'echo "Deploying version 1.4.2"' > deploy.sh
+    printf '%s\n' 'app started' 'app ready' > app.log
+    mkdir private
+    echo 'Only for the owner and the group.' > private/notes.txt
+    chown root:root db.conf deploy.sh app.log private private/notes.txt
+    chmod 644 db.conf deploy.sh app.log private/notes.txt
+    chmod 755 private
+checks:
+  - id: octal
+    title: db.conf has mode {{octal}}
+    file: { path: /root/exercise/permissions/db.conf }
+    # mode is a number: turn its three octal digits into the decimal number they read as.
+    expect: exists && mode / 64 * 100 + mode / 8 % 8 * 10 + mode % 8 == int(params.octal)
+    fail: 'db.conf should have mode {{octal}}. Run ls -l db.conf to see its mode now.'
+  - id: execute
+    title: deploy.sh is executable for everyone
+    file: { path: /root/exercise/permissions/deploy.sh }
+    expect: exists && mode == 493
+    fail: 'deploy.sh should read rwxr-xr-x (755) in ls -l: executable for owner, group and others, and only the owner may write.'
+  - id: owner
+    title: app.log belongs to {{user}} and the group {{group}}
+    command: { run: stat -c %U:%G /root/exercise/permissions/app.log }
+    expect: exit == 0 && stdout.trim() == params.user + ':' + params.group
+    fail: 'app.log should belong to the user {{user}} and the group {{group}}. stat reads: {{stdout}}{{stderr}}'
+  - id: private
+    title: Others cannot enter or list private
+    file: { path: /root/exercise/permissions/private }
+    expect: exists && dir && mode / 64 == 7 && mode % 8 == 0
+    fail: 'Others should have no permissions on the directory private, and you, the owner, keep rwx. Run ls -ld private to see its mode now.'
+hints:
+  - '`ls -l` shows the mode as three sets of `rwx`: for the owner, for the group and for everyone else. On a directory, `x` means you may enter it and `r` means you may list it.'
+  - 'In octal, `r` is 4, `w` is 2 and `x` is 1. Each digit is the sum for one set, so `640` reads `rw-r-----`. In symbolic notation, `u`, `g`, `o` and `a` pick the sets, and `+` or `-` adds or removes bits: `chmod g+w file`. `chown user:group file` sets owner and group at once.'
+  - |
+    ```bash
+    cd ~/exercise/permissions
+    chmod {{octal}} db.conf
+    chmod a+x deploy.sh
+    ./deploy.sh
+    chown {{user}}:{{group}} app.log
+    chmod o-rwx private
+    ```
+solution:
+  run: |
+    cd ~/exercise/permissions
+    ls -l
+    chmod {{octal}} db.conf
+    chmod a+x deploy.sh
+    ./deploy.sh
+    chown {{user}}:{{group}} app.log
+    chmod o-rwx private
+    ls -l

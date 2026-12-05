@@ -1,0 +1,84 @@
+version: 1
+title: Shell scripts and environment variables
+difficulty: intermediate
+minutes: 10
+xp: 30
+topology: linux
+objectives:
+  - Write an executable shell script with a shebang that reads an argument and an environment variable
+  - Put a directory on PATH and export a variable for every new shell
+concepts:
+  - linux.shell.script
+  - linux.shell.env
+  - linux.shell.path
+params:
+  script: { pick: [greet, hello, welcome] }
+  greeting: { pick: [Hello, Hi, Hey, Servus, Hoi] }
+setup:
+  script: |
+    mkdir -p ~/exercise ~/.bashrc.d
+    rm -rf ~/exercise/scripts
+    mkdir -p ~/exercise/scripts/bin
+    rm -f ~/.bashrc.d/scripts.sh
+    # Every new bash shell loads the files in ~/.bashrc.d. Added once.
+    if ! grep -q 'kubelab: load ~/.bashrc.d' ~/.bashrc; then
+      cat >> ~/.bashrc <<'RC'
+    # kubelab: load ~/.bashrc.d
+    for f in ~/.bashrc.d/*.sh; do
+      if [ -r "$f" ]; then . "$f"; fi
+    done
+    unset f
+    RC
+    fi
+checks:
+  - id: script
+    title: '{{script}} is an executable script that prints the greeting'
+    command:
+      run: >-
+        f=/root/exercise/scripts/bin/{{script}} &&
+        test -f "$f" && test -x "$f" && [ "$(head -c 2 "$f")" = '#!' ] &&
+        GREETING=Servus "$f" Lena && GREETING=Hi "$f" Sam
+    expect: exit == 0 && stdout == 'Servus, Lena!\nHi, Sam!\n'
+    fail: '~/exercise/scripts/bin/{{script}} should be executable, start with a shebang line, and print "$GREETING, <first argument>!". With GREETING=Servus and the argument Lena, it should print "Servus, Lena!". It printed: {{stdout}}{{stderr}}'
+  - id: path
+    title: Every new shell finds {{script}} on its PATH
+    # which walks PATH like every program does. bash alone would also expand a literal ~.
+    command: { run: "bash -lc 'which {{script}}' 2>/dev/null" }
+    expect: stdout.trim() == '/root/exercise/scripts/bin/' + params.script
+    fail: 'A new shell should find {{script}} in /root/exercise/scripts/bin. Add that directory to PATH in ~/.bashrc.d/scripts.sh. Use $HOME instead of ~ inside quotes. A new shell finds: {{stdout}}'
+  - id: export
+    title: Every new shell exports GREETING={{greeting}}
+    command: { run: "bash -lc 'printenv GREETING' 2>/dev/null" }
+    expect: stdout == params.greeting + '\n'
+    fail: 'A new shell should export GREETING with the value {{greeting}}. A variable without export stays in the shell and programs do not see it. printenv reads: {{stdout}}'
+hints:
+  - 'A script starts with a shebang line such as `#!/bin/bash`, and it needs the execute bit. In the script, `$1` is the first argument and `$GREETING` reads the environment variable. Every new login or interactive bash shell loads `~/.bashrc`, and your `~/.bashrc` loads every `*.sh` file in `~/.bashrc.d`.'
+  - '`echo "$GREETING, $1!"` prints the line. `export PATH="$HOME/exercise/scripts/bin:$PATH"` adds a directory in front of the others. `export NAME=value` sets a variable for the shell and every program it starts. Your open shell does not reread the file: run `source ~/.bashrc.d/scripts.sh` or start a new shell with `bash -l`.'
+  - |
+    ```bash
+    cat > ~/exercise/scripts/bin/{{script}} <<'EOF'
+    #!/bin/bash
+    echo "$GREETING, $1!"
+    EOF
+    chmod +x ~/exercise/scripts/bin/{{script}}
+
+    cat > ~/.bashrc.d/scripts.sh <<'EOF'
+    export PATH="$HOME/exercise/scripts/bin:$PATH"
+    export GREETING={{greeting}}
+    EOF
+    source ~/.bashrc.d/scripts.sh
+    {{script}} Anna
+    ```
+solution:
+  run: |
+    cat > ~/exercise/scripts/bin/{{script}} <<'EOF'
+    #!/bin/bash
+    echo "$GREETING, $1!"
+    EOF
+    chmod +x ~/exercise/scripts/bin/{{script}}
+    cat > ~/.bashrc.d/scripts.sh <<'EOF'
+    export PATH="$HOME/exercise/scripts/bin:$PATH"
+    export GREETING={{greeting}}
+    EOF
+    source ~/.bashrc.d/scripts.sh
+    {{script}} Anna

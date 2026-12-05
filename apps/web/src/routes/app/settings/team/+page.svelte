@@ -114,6 +114,13 @@
 							{data.invites.length === 1 ? 'invite' : 'invites'} pending)
 						</span>{/if}
 				</p>
+				{#if data.members.length > data.sub.seats}
+					<p class="mt-2 flex gap-2 text-sm" role="status">
+						<CircleAlert class="mt-0.5 size-4 shrink-0 text-warning-700" aria-hidden="true" />
+						The team has {data.members.length} members and {data.sub.seats} seats. The
+						{data.sub.seats} who joined first have Pro. Add seats or remove members.
+					</p>
+				{/if}
 				<div
 					class="mt-2 h-1.5 overflow-hidden rounded-full bg-subtle"
 					role="progressbar"
