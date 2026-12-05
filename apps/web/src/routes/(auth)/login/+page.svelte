@@ -26,7 +26,8 @@
 			sessionStorage.setItem('kl_check', email);
 			return goto('/check-email?link=1');
 		}
-		const { error: err } = await authClient.signIn.email({ email, password, callbackURL: next });
+		// No callbackURL: Better Auth would add a full-page redirect that races goto.
+		const { error: err } = await authClient.signIn.email({ email, password });
 		busy = false;
 		if (!err) return goto(next, { invalidateAll: true });
 		unverified = err.status === 403;
