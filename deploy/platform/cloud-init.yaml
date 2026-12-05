@@ -68,9 +68,19 @@ write_files:
       delete table inet kubelab_egress
       table inet kubelab_egress {
         set live { type ipv6_addr; flags interval; }
+        # Bandwidth per learner VM /64 and direction: 10 MB/s, 20 MB burst.
+        # Only live VMs get an element: a full set would let new keys pass.
+        set up { type ipv6_addr; size 65535; flags dynamic,timeout; timeout 5m; }
+        set down { type ipv6_addr; size 65535; flags dynamic,timeout; timeout 5m; }
         chain pre {
           type filter hook prerouting priority raw; policy accept;
           ip6 daddr $eg6 meta l4proto { tcp, udp } th dport { 53, 80, 443 } ip6 saddr != @live drop
+          ip6 daddr $eg6 ip6 saddr @live update @up { ip6 saddr and ffff:ffff:ffff:ffff:: limit rate over 10 mbytes/second burst 20 mbytes } drop
+        }
+        # After the reply's source is rewritten back to the egress address.
+        chain post {
+          type filter hook postrouting priority srcnat + 10; policy accept;
+          ip6 saddr $eg6 ip6 daddr @live update @down { ip6 daddr and ffff:ffff:ffff:ffff:: limit rate over 10 mbytes/second burst 20 mbytes } drop
         }
       }
       EOF

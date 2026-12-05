@@ -81,7 +81,7 @@ printf '%s 1;\n' $names >"$out/http.map"
 cat >"$out/nginx.conf" <<EOF
 worker_processes auto;
 pid /tmp/nginx.pid;
-events {}
+events { worker_connections 4096; }
 
 stream {
 	resolver $UPSTREAM_DNS valid=60s ipv6=off;
@@ -106,10 +106,11 @@ stream {
 	server {
 		listen $l443;
 		ssl_preread on;
-		# ponytail: 16 x 5 MB/s per /64 here and as much again over HTTP, so
-		# up to 160 MB/s. Add an nftables byte meter per /64 if one learner
-		# crowds the node's uplink.
-		limit_conn src 16;
+		# Mirror and proxy share this limit: limit_conn runs before the SNI
+		# is read, and containerd keeps a dozen mirror connections open.
+		# On the platform node, nftables caps each /64 at 10 MB/s per
+		# direction, so the count only guards nginx's connection slots.
+		limit_conn src 64;
 		proxy_pass \$upstream;
 		proxy_connect_timeout 10s;
 		proxy_timeout 5m;
