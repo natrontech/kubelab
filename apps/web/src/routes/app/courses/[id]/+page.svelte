@@ -10,7 +10,8 @@
 		Award
 	} from '@lucide/svelte';
 	import CourseGlyph from '#lib/components/CourseGlyph.svelte';
-	import CourseMark from '#lib/components/CourseMark.svelte';
+	import Certificate from '#lib/components/Certificate.svelte';
+	import CourseProgress from '#lib/components/CourseProgress.svelte';
 	import { hue } from '#lib/course-look.ts';
 	import { duration } from '#lib/format.ts';
 	let { data } = $props();
@@ -27,6 +28,10 @@
 	const isOpen = (m: (typeof data.modules)[number]) =>
 		toggled[m.id] ?? (finished || doneIn(m) < m.exercises.length);
 	const STATUS = { done: 'Done', started: 'Started', new: 'Not started' } as const;
+	// The certificate renders at 800px and scales to the sidebar, so it is the same design.
+	// Absolute, so its 800px do not widen the grid column on phones.
+	let certW = $state(0);
+	const cert = $derived(data.certificate);
 </script>
 
 <svelte:head><title>{c.title} · KubeLab</title></svelte:head>
@@ -45,12 +50,17 @@
 				icon={c.icon}
 				class="absolute -right-6 -bottom-10 -z-10 size-48 text-(--hue) opacity-10"
 			/>
-			<CourseMark icon={c.icon} color={c.color} size="lg" />
+			<CourseProgress icon={c.icon} color={c.color} done={c.completed} total={c.total} size="lg" />
 			<h1 class="mt-4 text-2xl font-semibold">{c.title}</h1>
 			<p class="mt-2 max-w-2xl text-fg-2">{c.summary}</p>
 			<div class="mt-4 flex items-center gap-2 text-xs">
 				<span class="badge capitalize">{c.level}</span>
 				{#if c.track}<span class="badge">{c.track.toUpperCase()} track</span>{/if}
+				{#if finished}<span
+						class="inline-flex h-6 items-center gap-1 rounded-full bg-success-50 px-2.5 font-semibold text-success-600"
+					>
+						<Award class="size-3.5" aria-hidden="true" /> Completed
+					</span>{/if}
 			</div>
 		</header>
 
@@ -125,11 +135,11 @@
 		{/each}
 	</div>
 
-	<aside class="lg:sticky lg:top-20 lg:self-start">
+	<aside class="lg:sticky lg:top-20 lg:self-start" style={hue(c.color)}>
 		<div class="card p-5">
 			<p class="text-sm font-medium">{pct}% complete</p>
 			<div class="mt-2 h-1.5 rounded-full bg-subtle">
-				<div class="h-full rounded-full bg-accent-500" style="width: {pct}%"></div>
+				<div class="h-full rounded-full bg-(--hue)" style="width: {pct}%"></div>
 			</div>
 			<p class="mt-2 text-xs text-muted">
 				{c.completed} of {c.total} exercises · {c.modules}
@@ -147,31 +157,63 @@
 					</p>{/if}
 			{/if}
 		</div>
-		<div class="mt-4 flex gap-3 card p-5 text-sm">
-			<Award class="size-5 shrink-0 text-warning-700" />
-			{#if data.certificate}
-				<p>
-					You completed this course. <a
-						class="font-medium text-accent-600"
-						href="/c/{data.certificate}"
+		{#if data.hasCertificate}
+			<section class="mt-4 card p-5 text-sm" aria-labelledby="cert-h">
+				<h2 id="cert-h" class="flex items-center gap-2 font-semibold">
+					<Award class="size-4 text-warning-700" aria-hidden="true" /> Certificate
+				</h2>
+				<div
+					class="relative mt-3 aspect-[1.414] overflow-hidden rounded-md"
+					bind:clientWidth={certW}
+					role="img"
+					aria-label={cert
+						? `Your certificate for ${c.title}`
+						: `Preview of your certificate for ${c.title}`}
+				>
+					<div
+						class="absolute top-0 left-0 w-[800px] origin-top-left {certW ? '' : 'invisible'}"
+						style="transform: scale({certW / 800})"
+						inert
 					>
-						View certificate
-					</a>
-				</p>
-			{:else if data.certificates}
-				<p class="text-muted">
-					Finish every exercise to get a completion certificate you can share.
-				</p>
-			{:else}
-				<p class="text-muted">
-					Certificates come with Pro and the Exam Pass. <a
-						class="font-medium text-accent-600"
-						href="/pricing"
-					>
-						See plans
-					</a>
-				</p>
-			{/if}
-		</div>
+						<Certificate
+							name={cert?.name || data.me.name || 'Your name'}
+							course={{ ...c, exercises: c.total }}
+							short={cert?.short}
+							date={cert
+								? new Date(cert.issuedAt).toLocaleDateString('en-GB', {
+										day: 'numeric',
+										month: 'long',
+										year: 'numeric'
+									})
+								: ''}
+							preview={!cert}
+						/>
+					</div>
+				</div>
+				{#if cert}
+					<p class="mt-3">
+						You completed this course. <a class="font-medium text-accent-600" href="/c/{cert.id}">
+							View certificate
+						</a>
+					</p>
+				{:else if !data.certificates}
+					<p class="mt-3 flex gap-2 text-muted">
+						<Lock class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+						<span>
+							Certificates come with Pro and the Exam Pass. <a
+								class="font-medium text-accent-600"
+								href="/pricing"
+							>
+								See plans
+							</a>
+						</span>
+					</p>
+				{:else}
+					<p class="mt-3 text-muted">
+						Solve all {c.total} exercises to get it. {c.completed} done.
+					</p>
+				{/if}
+			</section>
+		{/if}
 	</aside>
 </div>

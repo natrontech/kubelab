@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Lock, Award } from '@lucide/svelte';
 	import CourseGlyph from '#lib/components/CourseGlyph.svelte';
-	import CourseMark from '#lib/components/CourseMark.svelte';
+	import CourseProgress from '#lib/components/CourseProgress.svelte';
 	import { hue, type CourseColor, type CourseIcon } from '#lib/course-look.ts';
 	import { duration } from '#lib/format.ts';
 	type C = {
@@ -19,7 +19,6 @@
 		nextTitle?: string | null;
 	};
 	let { course: c, href, locked = false }: { course: C; href: string; locked?: boolean } = $props();
-	const pct = $derived(c.total ? Math.round((c.completed / c.total) * 100) : 0);
 </script>
 
 <a
@@ -32,13 +31,13 @@
 		class="absolute -top-8 -right-8 -z-10 size-36 text-(--hue) opacity-[0.07] transition-transform duration-(--duration-slow) ease-(--ease-out) motion-safe:group-hover:-rotate-6"
 	/>
 	<div class="flex items-start justify-between gap-2">
-		<CourseMark icon={c.icon} color={c.color} />
+		<CourseProgress icon={c.icon} color={c.color} done={c.completed} total={c.total} />
 		{#if locked}<span class="inline-flex items-center gap-1 text-xs text-muted">
 				<Lock class="size-3.5" /> Pro
-			</span>{:else if pct === 100}<span
-				class="inline-flex items-center gap-1 text-xs font-medium text-success-600"
+			</span>{:else if c.total && c.completed >= c.total}<span
+				class="inline-flex h-6 items-center gap-1 rounded-full bg-success-50 px-2.5 text-xs font-semibold text-success-600"
 			>
-				<Award class="size-3.5" /> Done
+				<Award class="size-3.5" /> Completed
 			</span>{/if}
 	</div>
 	<h3 class="mt-4 font-semibold">{c.title}</h3>
@@ -55,18 +54,8 @@
 				{c.nextTitle}
 			</p>{/if}
 		<div class="flex justify-between font-mono text-xs text-muted tabular-nums">
-			<span>{c.completed}/{c.total} done</span>
+			<span>{c.completed}/{c.total} solved</span>
 			<span>{duration(c.minutes)}</span>
-		</div>
-		<div
-			class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-subtle"
-			role="progressbar"
-			aria-valuenow={pct}
-			aria-valuemin={0}
-			aria-valuemax={100}
-			aria-label="{c.title} progress"
-		>
-			<div class="h-full rounded-full bg-accent-500 transition-[width]" style="width: {pct}%"></div>
 		</div>
 	</div>
 </a>
