@@ -10,8 +10,8 @@ Production runs on one dual-stack Hetzner server with single-node k3s, in a Hetz
 |---|---|---|
 | public IPv4 | 80, 443 | Traefik: kubelab.ch, gateway.kubelab.ch |
 | `<prefix>::1` | 80, 443 | Traefik, same as IPv4. Learner VMs reach the gateway here. |
-| `<prefix>::2` | 53 | Resolver for learner VMs (split DNS), Hetzner sources only |
-| `<prefix>::2` | 80, 443 | SNI proxy for allowlisted names, registry mirror, Hetzner sources only |
+| `<prefix>::2` | 53 | Resolver for learner VMs (split DNS), live learner VMs only |
+| `<prefix>::2` | 80, 443 | SNI proxy for allowlisted names, registry mirror, live learner VMs only |
 | any | 22 | SSH, key only. kubectl runs over SSH; the Kubernetes API is not exposed. |
 
 Traefik is the only proxy hop. Its Service uses `externalTrafficPolicy: Local`, so the web app and the gateway see client addresses. Do not put a Hetzner Load Balancer in front: the gateway would see the balancer's address and refuse every agent. The gateway's Ingress routes only `/agent`, `/term` and `/healthz`.

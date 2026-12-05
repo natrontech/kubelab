@@ -9,6 +9,46 @@
 # ponytail: not run on Hetzner yet; check every step on the first bootstrap.
 packages: [nftables, bind9-dnsutils]
 write_files:
+  - path: /usr/local/sbin/kubelab-egress-sync
+    permissions: '0755'
+    content: |
+      #!/bin/sh
+      # Loads the /64s of live learner VMs from the gateway into the nftables
+      # set that guards the egress services (ADR 0004). Rewrites it every
+      # round in one transaction, so a set emptied by hand refills. Keeps
+      # the last good set while the gateway is down. Reads the gateway's token from its
+      # Secret into a root-only header file, never onto a command line.
+      set -u
+      auth=/run/kubelab-egress-sync.header
+      svc=
+      while sleep 2; do
+        if [ -z "$svc" ] || [ ! -s $auth ]; then
+          svc=$(k3s kubectl -n kubelab get svc kubelab-gateway -o jsonpath='{.spec.clusterIP}' 2>/dev/null) || continue
+          tok=$(k3s kubectl -n kubelab get secret kubelab-gateway -o jsonpath='{.data.LAB_INTERNAL_TOKEN}' 2>/dev/null | base64 -d) || continue
+          [ -n "$svc" ] && [ -n "$tok" ] || { svc=; continue; }
+          (umask 077 && printf 'Authorization: Bearer %s\n' "$tok" >$auth)
+        fi
+        if ! list=$(curl -sf --max-time 3 -H @$auth "http://$svc:8081/internal/egress-prefixes"); then
+          svc=
+          continue
+        fi
+        list=$(printf '%s\n' "$list" | grep -xE '[0-9a-f:]+::/64' | sort -u | paste -sd, -)
+        { echo 'flush set inet kubelab_egress live'
+          [ -z "$list" ] || echo "add element inet kubelab_egress live { $list }"
+        } | nft -f -
+      done
+  - path: /etc/systemd/system/kubelab-egress-sync.service
+    content: |
+      [Unit]
+      Description=Live learner VM /64s into the egress set (ADR 0004)
+      After=k3s.service kubelab-egress-address.service
+      PartOf=kubelab-egress-address.service
+      [Service]
+      ExecStart=/usr/local/sbin/kubelab-egress-sync
+      Restart=always
+      RestartSec=5
+      [Install]
+      WantedBy=multi-user.target kubelab-egress-address.service
   - path: /usr/local/sbin/kubelab-platform-init
     permissions: '0755'
     content: |
@@ -20,17 +60,17 @@ write_files:
       eg6=${gw6%::1}::2
       v4=$(ip -4 addr show dev "$dev" scope global | awk '/inet / {print $2; exit}' | cut -d/ -f1)
 
-      # Only Hetzner addresses reach the egress services: learner VMs live
-      # there, and the proxy and mirror are no relay for the whole internet.
-      # ponytail: any Hetzner customer still can; a set of live VM /64s
-      # is the upgrade if that gets abused.
+      # Only live learner VMs reach the egress services: the proxy and
+      # mirror are no relay for anyone else. kubelab-egress-sync fills the
+      # set; until it has, nobody gets through.
       cat >/etc/kubelab-egress.nft <<EOF
       table inet kubelab_egress
       delete table inet kubelab_egress
       table inet kubelab_egress {
+        set live { type ipv6_addr; flags interval; }
         chain pre {
           type filter hook prerouting priority raw; policy accept;
-          ip6 daddr $eg6 meta l4proto { tcp, udp } th dport { 53, 80, 443 } ip6 saddr != 2a01:4f8::/29 drop
+          ip6 daddr $eg6 meta l4proto { tcp, udp } th dport { 53, 80, 443 } ip6 saddr != @live drop
         }
       }
       EOF
@@ -89,6 +129,8 @@ write_files:
         --service-cidr=10.43.0.0/16,fd42:43::/112 \
         --flannel-ipv6-masq \
         --secrets-encryption
+      systemctl daemon-reload
+      systemctl enable --now kubelab-egress-sync.service
       printf 'IPV4=%s\nGATEWAY6=%s\nEGRESS6=%s\n' "$v4" "$gw6" "$eg6" >/root/kubelab-addresses
 runcmd:
   - [/usr/local/sbin/kubelab-platform-init]

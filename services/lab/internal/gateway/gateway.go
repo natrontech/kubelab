@@ -14,6 +14,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -21,6 +22,7 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/minio/minio-go/v7"
 
@@ -87,6 +89,7 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("POST /internal/archive", s.internal(s.archive))
 	m.HandleFunc("POST /internal/restore", s.internal(s.restore))
 	m.HandleFunc("GET /internal/agents", s.internal(s.listAgents))
+	m.HandleFunc("GET /internal/egress-prefixes", s.internal(s.egressPrefixes))
 	return m
 }
 
@@ -658,6 +661,38 @@ func (s *Server) listAgents(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Unlock()
 	json.NewEncoder(w).Encode(ids)
+}
+
+// egressPrefixes lists the /64 of every live learner VM, one per line. The
+// platform node loads them into the nftables set that guards the egress
+// services (ADR 0004), so only our VMs reach the resolver, proxy and mirror.
+func (s *Server) egressPrefixes(w http.ResponseWriter, r *http.Request) {
+	rows, err := s.cfg.DB.Query(r.Context(), `SELECT ip FROM vm WHERE state NOT IN ('deleting','deleted') AND ip IS NOT NULL`)
+	if err != nil {
+		http.Error(w, "db", http.StatusInternalServerError)
+		return
+	}
+	ips, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		http.Error(w, "db", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/plain")
+	io.WriteString(w, prefixes64(ips))
+}
+
+// prefixes64 keeps only IPv6 /64s, normalized and deduplicated, one per line.
+func prefixes64(ips []string) string {
+	var out []string
+	for _, ip := range ips {
+		p, err := netip.ParsePrefix(ip)
+		if err != nil || !p.Addr().Is6() || p.Addr().Is4In6() || p.Bits() != 64 {
+			continue
+		}
+		out = append(out, p.Masked().String()+"\n")
+	}
+	slices.Sort(out)
+	return strings.Join(slices.Compact(out), "")
 }
 
 // PruneArchives deletes saved labs whose account is gone. Accounts are

@@ -26,3 +26,11 @@ func TestAddrIn(t *testing.T) {
 		}
 	}
 }
+
+func TestPrefixes64(t *testing.T) {
+	got := prefixes64([]string{"2001:db8:1:2::/64", "203.0.113.7", "2001:db8::/32", "::/0", "::ffff:203.0.113.0/120",
+		"2001:db8:1:2:0:0:0:0/64", "2001:db8:0:1::5/64", "junk", "2001:db8:1:2::/64\n0.0.0.0/0"})
+	if want := "2001:db8:0:1::/64\n2001:db8:1:2::/64\n"; got != want {
+		t.Errorf("prefixes64 = %q, want %q", got, want)
+	}
+}

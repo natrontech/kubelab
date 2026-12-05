@@ -187,6 +187,7 @@ smoke() {
 	for _ in $(seq 12); do quiet r curl -fsS --resolve "mirror.$host:443:[$EGRESS6]" "https://mirror.$host/v2/" && break; sleep 10; done
 	check "mirror on the egress address with a valid certificate" 200 \
 		"$(r curl -s -o /dev/null -w '%{http_code}' --resolve "mirror.$host:443:[$EGRESS6]" "https://mirror.$host/v2/")"
+	check "egress set sync runs" active "$(r systemctl is-active kubelab-egress-sync)"
 	check "orchestrator wrote the learner firewall's five rules" 5 "$(lab firewall describe "$name-labs" -o json | jq '.rules | length')"
 	# The NetworkPolicy keeps the proxy off the node and the cluster.
 	local e="k -n kubelab-egress exec deploy/kubelab-egress -c proxy --"
