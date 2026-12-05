@@ -269,7 +269,7 @@
 						: ''}. They count until {day(lastDay)}.
 				</p>
 				<button
-					class="btn-secondary btn-sm"
+					class="btn-primary btn-sm"
 					disabled={!!busy}
 					aria-busy={busy === 'hours'}
 					onclick={() => go('hours', '/api/billing/checkout', { plan: 'hours' })}
