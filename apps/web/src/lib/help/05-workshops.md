@@ -21,6 +21,10 @@ From one day before the start until the workshop ends, you get the {{workshop.na
 
 Your account, your progress and your certificates stay after the workshop.
 
+## Demo lab for the trainer
+
+The trainer gets the same lab access as the participants, in the same window. **Demo lab** in the workshop console opens the first exercise, so you can show a step on the projector in a lab of your own. Your lab stops when you end the workshop.
+
 ## Book a workshop for your team
 
 Write to [hello@kubelab.ch](mailto:hello@kubelab.ch?subject=KubeLab%20workshop). Workshops run remote or on site, for half a day, one day or two days.

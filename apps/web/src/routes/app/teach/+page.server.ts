@@ -1,7 +1,7 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { and, count, desc, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
-import { poolReservation, workshop } from '#lib/server/db/schema.ts';
+import { poolReservation, workshop, workshopMember } from '#lib/server/db/schema.ts';
 import { allCourses } from '#lib/server/catalog.ts';
 import { requireUser } from '#lib/server/api.ts';
 import { track } from '#lib/server/events.ts';
@@ -154,6 +154,11 @@ export const actions = {
 							endsAt
 						})
 						.returning({ id: workshop.id });
+					// The trainer gets the participants' plan in the same window, for demos (planFor).
+					// The role keeps them off the seat count, the progress grid and the requests.
+					await tx
+						.insert(workshopMember)
+						.values({ workshopId: w.id, userId: u.id, role: 'instructor' });
 					// The orchestrator warms these VMs from 10 minutes before startsAt.
 					await tx.insert(poolReservation).values({
 						workshopId: w.id,
