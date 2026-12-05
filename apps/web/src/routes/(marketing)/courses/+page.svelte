@@ -36,11 +36,15 @@
 	<div class="mt-10 grid gap-5 md:grid-cols-2">
 		{#each data.facts.courses as c (c.id)}
 			<a href="/courses/{c.id}" class="group flex flex-col card p-6 hover:border-line-strong">
-				<span class="w-fit rounded-xs bg-subtle px-2 text-xs font-medium text-fg-2 capitalize">
+				<!-- Course text stays English (ADR 0013); lang tells screen readers. -->
+				<span
+					class="w-fit rounded-xs bg-subtle px-2 text-xs font-medium text-fg-2 capitalize"
+					lang="en"
+				>
 					{c.level}
 				</span>
-				<h2 class="mt-3 text-lg font-semibold group-hover:text-accent-600">{c.title}</h2>
-				<p class="mt-1 text-sm text-fg-2">{c.summary}</p>
+				<h2 class="mt-3 text-lg font-semibold group-hover:text-accent-600" lang="en">{c.title}</h2>
+				<p class="mt-1 text-sm text-fg-2" lang="en">{c.summary}</p>
 				<p class="mt-auto pt-5 text-sm text-muted">
 					{m.courses_count({ exercises: c.exercises })} · {duration(c.minutes)}
 				</p>

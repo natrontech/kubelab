@@ -5,7 +5,9 @@ test('German pages live under /de, English stays at /', async ({ page }) => {
 	await expect(page.getByRole('heading', { level: 1, name: 'Kurse' })).toBeVisible();
 	await expect(page.locator('html')).toHaveAttribute('lang', 'de');
 
-	await page.goto('/courses');
+	// A link to the English page switches the text and the lang attribute too.
+	await page.getByRole('banner').getByRole('link', { name: 'Courses', exact: true }).click();
+	await expect(page).toHaveURL(/\/courses$/);
 	await expect(page.getByRole('heading', { level: 1, name: 'Courses' })).toBeVisible();
 	await expect(page.locator('html')).toHaveAttribute('lang', 'en');
 });
