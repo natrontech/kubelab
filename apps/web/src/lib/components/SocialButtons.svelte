@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { authClient } from '#lib/auth-client.ts';
+	import { mark } from '#lib/goals.ts';
 	let { providers, next = '/app' }: { providers: string[]; next?: string } = $props();
 	const names: Record<string, string> = { github: 'GitHub', google: 'Google' };
 </script>
@@ -14,6 +15,7 @@
 					authClient.signIn.social({
 						provider: p as 'github' | 'google',
 						callbackURL: next,
+						newUserCallbackURL: mark(next, 'welcome', 'social'),
 						errorCallbackURL: '/login'
 					})}
 			>

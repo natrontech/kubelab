@@ -22,10 +22,22 @@ test('sign up, confirm the email, land on the dashboard', async ({ page }) => {
 	await page.waitForURL('**/check-email');
 	await expect(page.getByText(email)).toBeVisible();
 
-	await page.goto(await verifyLink(email));
-	await page.waitForURL('**/app**');
+	const link = await verifyLink(email);
+	// The confirmation lands with a funnel marker, which the page drops after counting it.
+	expect(new URL(link).searchParams.get('callbackURL')).toBe('/app?welcome=email');
+	await page.goto(link);
+	await page.waitForURL('**/app');
 	await expect(page.getByRole('heading', { level: 1 })).toContainText('E2E');
 	expect(await fromMail(email, /(Start learning)/)).toBeTruthy();
+
+	const sql = postgres(process.env.DATABASE_URL!);
+	const events = await sql`SELECT e.name, e.props FROM event e JOIN "user" u ON u.id = e.user_id
+		WHERE u.email = ${email} AND e.name IN ('signup', 'email_verified') ORDER BY e.created_at`;
+	await sql.end();
+	expect(events.map((e) => [e.name, e.props])).toEqual([
+		['signup', { method: 'email' }],
+		['email_verified', { method: 'email' }]
+	]);
 });
 
 test('a learner with progress sees streak, level and the next exercise', async ({ page }) => {

@@ -1,5 +1,6 @@
 // Client view of the learner's environment, polled from /api/env.
 import { request } from '#lib/net.svelte.ts';
+import { goal } from '#lib/goals.ts';
 
 export type EnvStatus = {
 	env: {
@@ -23,6 +24,8 @@ export type EnvStatus = {
 		/** The hours never reset (Free). */
 		once?: boolean;
 	};
+	/** On POST: this was the account's first lab. */
+	first?: boolean;
 };
 
 export class Env {
@@ -59,7 +62,7 @@ export class Env {
 
 	async start(size = 'small') {
 		this.busy = true;
-		await this.#call('POST', { size });
+		if ((await this.#call('POST', { size }))?.first) goal('First lab');
 		this.busy = false;
 		this.poll();
 	}

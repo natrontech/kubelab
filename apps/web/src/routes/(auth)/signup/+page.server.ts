@@ -5,6 +5,7 @@ import { auth } from '#lib/server/auth.ts';
 import { captchaEnabled, captchaPassed } from '#lib/server/altcha.ts';
 import { isDisposable } from '#lib/server/disposable.ts';
 import { safeNext } from '#lib/next.ts';
+import { mark } from '#lib/goals.ts';
 
 // ponytail: per-process limit; move to Postgres if we run more than one replica.
 const recent = new Map<string, number[]>();
@@ -55,9 +56,13 @@ export const actions = {
 			});
 		// A plan picked on /pricing survives sign-up: the verification link opens checkout.
 		const plan = event.url.searchParams.get('plan') ?? '';
-		const callbackURL = /^(pro-(month|year)|pass|team)$/.test(plan)
-			? `/pricing?checkout=${plan}`
-			: safeNext(event.url.searchParams.get('next'));
+		const callbackURL = mark(
+			/^(pro-(month|year)|pass|team)$/.test(plan)
+				? `/pricing?checkout=${plan}`
+				: safeNext(event.url.searchParams.get('next')),
+			'welcome',
+			'email'
+		);
 		try {
 			await auth.api.signUpEmail({
 				body: { name, email, password, callbackURL },

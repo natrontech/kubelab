@@ -9,6 +9,9 @@ import {
 	stopEnv,
 	terminalToken
 } from '#lib/server/lab.ts';
+import { and, count, eq } from 'drizzle-orm';
+import { db } from '#lib/server/db/index.ts';
+import { event as eventTable } from '#lib/server/db/schema.ts';
 import { track } from '#lib/server/events.ts';
 
 // An impersonating admin gets no terminal: the shell outlives the socket (one dtach
@@ -63,7 +66,15 @@ export const POST = (event) =>
 		const size = ['small', 'medium', 'large'].includes(body.size) ? body.size : 'small';
 		await startEnv(u.id, size);
 		await track('env_start', u.id, { size });
-		return status(u.id, Boolean(event.locals.session?.impersonatedBy));
+		// ponytail: counts this user's starts on every start; an index on (user_id, name) if it gets slow.
+		const [{ n }] = await db
+			.select({ n: count() })
+			.from(eventTable)
+			.where(and(eq(eventTable.userId, u.id), eq(eventTable.name, 'env_start')));
+		return {
+			...(await status(u.id, Boolean(event.locals.session?.impersonatedBy))),
+			first: n === 1
+		};
 	});
 
 export const DELETE = (event) =>

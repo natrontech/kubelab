@@ -20,7 +20,7 @@
 	<!-- Plausible ignores clicks inside forms. It counts the submit of a tagged form. -->
 	<form
 		method="POST"
-		class="plausible-event-name=Sign+up space-y-4"
+		class="plausible-event-name=Sign+up plausible-event-method=email space-y-4"
 		use:enhance={({ controller }) => {
 			busy = true;
 			lost = '';
