@@ -59,6 +59,14 @@
 			'Where does my lab run?',
 			'On a VM of your own at Hetzner. Every VM is rebuilt from a clean image before anyone else uses it.'
 		],
+		[
+			'Can I cancel?',
+			'Yes, any time in Settings. Your plan runs to the end of the period you paid for. We do not refund payments.'
+		],
+		[
+			'Can my team learn together?',
+			'Yes. On the Team plan every seat gets Pro, and admins manage seats on one invoice. For a live session with a trainer, book a workshop.'
+		],
 		['Is the source code public?', 'Yes. KubeLab is open source on GitHub.']
 	]);
 </script>
@@ -328,7 +336,7 @@
 	>
 		<div class="relative">
 			<h2 class="text-4xl font-extrabold tracking-tight md:text-6xl">
-				Your cluster is 20 seconds away
+				Your first lab is one click away
 			</h2>
 			<p class="mt-3 text-lg text-accent-100">
 				Free account, {f.freeHours} lab hours to try, no credit card.

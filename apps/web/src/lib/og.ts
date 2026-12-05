@@ -34,7 +34,7 @@ export function cards(courses: Course[]): Record<string, Card> {
 		},
 		pricing: {
 			eyebrow: 'Pricing',
-			title: 'Pay for lab hours, not for content',
+			title: 'Start free. Pay for more lab hours.',
 			sub: `Try it free with ${free.hours} lab hours. No credit card.`,
 			rows: [
 				`${free.name}: ${free.hours} lab hours to try`,
