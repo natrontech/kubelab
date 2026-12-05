@@ -3,7 +3,7 @@
 	import { page } from '$app/state';
 	import { Check, Minus, Users, Presentation } from '@lucide/svelte';
 	import PlanCards from '#lib/components/PlanCards.svelte';
-	import { plans } from '#lib/plans.ts';
+	import { hourPack, plans } from '#lib/plans.ts';
 	import { money } from '#lib/money.ts';
 	import Seo from '#lib/components/Seo.svelte';
 	import { ogImage } from '#lib/og.ts';
@@ -48,6 +48,7 @@
 			'Labs',
 			[
 				['Lab hours', (p) => `${p.hours} h ${p.once ? 'once' : 'a month'}`],
+				['Extra hours', (p) => hourPack.plans.includes(p.id) && `${hourPack.hours} h packs`],
 				['Session length', (p) => `up to ${p.sessionMinutes / 60} h`],
 				['Idle stop after', (p) => `${p.idleMinutes} min`],
 				['Lab sizes', (p) => p.sizes.join(', ')],
@@ -223,5 +224,11 @@
 	</div>
 	<p class="mt-4 text-sm text-muted">
 		Exam Pass limits apply for 90 days. Team values are per seat.
+	</p>
+	<p id="hours" class="mt-2 text-sm text-muted">
+		Out of hours before the month ends? Paid plans add {hourPack.hours} lab hours{data.pricing.hours
+			?.once
+			? ` for ${money(data.pricing.hours.once, data.pricing.hours.currency)}`
+			: ''} under Settings → Billing. They count until the end of that month.
 	</p>
 </section>

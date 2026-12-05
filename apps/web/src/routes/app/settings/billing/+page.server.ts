@@ -1,11 +1,11 @@
 import { PRICING } from '$app/env/private';
 import { currentSub, customerOf, stripeAccount } from '#lib/server/billing.ts';
 import { quota } from '#lib/server/lab.ts';
-import { hoursLabel } from '#lib/plans.ts';
+import { hourPack, hoursLabel } from '#lib/plans.ts';
 
 export const load = async ({ locals }) => {
 	const id = locals.user!.id;
-	const [{ plan, source, used, bonus }, sub, customer] = await Promise.all([
+	const [{ plan, source, used, bonus, packs }, sub, customer] = await Promise.all([
 		quota(id),
 		currentSub(id),
 		customerOf(id)
@@ -20,6 +20,8 @@ export const load = async ({ locals }) => {
 			label: hoursLabel(plan)
 		},
 		extraHours: bonus / 60,
+		packHours: packs / 60,
+		pack: hourPack.plans.includes(plan.id) ? { hours: hourPack.hours } : null,
 		source,
 		sub: sub && {
 			plan: sub.plan,
@@ -29,7 +31,11 @@ export const load = async ({ locals }) => {
 			team: !!sub.organizationId
 		},
 		usedMinutes: used,
-		prices: { pro: PRICING.pro ?? null, pass: PRICING.pass ?? null },
+		prices: {
+			pro: PRICING.pro ?? null,
+			pass: PRICING.pass ?? null,
+			hours: PRICING.hours ?? null
+		},
 		hasCustomer: !!customer,
 		// Streamed: the page renders before Stripe answers.
 		stripe: stripeAccount(id, recurring)

@@ -128,6 +128,16 @@ export const plans: Record<PlanId, Plan> = {
 	}
 };
 
+/**
+ * Extra lab hours on a paid plan, bought once through Stripe Checkout. A pack
+ * counts for the calendar month (UTC) it is bought in, like the plan's hours.
+ */
+export const hourPack = {
+	hours: 20,
+	stripe: 'hours_20',
+	plans: ['pro', 'pass', 'team'] as string[]
+};
+
 /** "2 lab hours" or "60 lab hours a month". */
 export const hoursLabel = (p: Plan) => `${p.hours} lab hours${p.once ? '' : ' a month'}`;
 

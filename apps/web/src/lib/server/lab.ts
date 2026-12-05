@@ -11,7 +11,7 @@ import {
 	workshopMember
 } from '#lib/server/db/schema.ts';
 import { signTerminalToken } from '#lib/server/token.ts';
-import { better, plans, type Plan, type PlanId, type Size } from '#lib/plans.ts';
+import { better, hourPack, plans, type Plan, type PlanId, type Size } from '#lib/plans.ts';
 
 export const ACTIVE = ['requested', 'provisioning', 'ready', 'stopping'] as const;
 
@@ -96,11 +96,31 @@ export async function bonusMinutes(userId: string) {
 	return Math.max(0, Number.parseInt(r?.v ?? '0', 10) || 0);
 }
 
-/** The plan, its lab minutes (plan plus this month's admin bonus) and minutes used. */
+// Hour packs live in `setting` as 'lab_pack:<user>:<YYYY-MM>:<checkout session>' =
+// minutes. One row per purchase, so a repeated webhook cannot add a pack twice.
+export const packPrefix = (userId: string) => `lab_pack:${userId}:`;
+export const packKey = (userId: string, session: string, at: Date) =>
+	`${packPrefix(userId)}${at.toISOString().slice(0, 7)}:${session}`;
+
+/** Minutes from hour packs bought this month. */
+export async function packMinutes(userId: string) {
+	const month = packPrefix(userId) + new Date().toISOString().slice(0, 7) + ':';
+	const [r] = await db
+		.select({ m: sql<number>`coalesce(sum(${setting.value}::int), 0)::int` })
+		.from(setting)
+		.where(sql`starts_with(${setting.key}, ${month})`);
+	return r?.m ?? 0;
+}
+
+/** The plan, its lab minutes (plan, this month's admin bonus and hour packs) and minutes used. */
 export async function quota(userId: string) {
-	const [{ plan, source }, bonus] = await Promise.all([planFor(userId), bonusMinutes(userId)]);
+	const [{ plan, source }, bonus, packs] = await Promise.all([
+		planFor(userId),
+		bonusMinutes(userId),
+		packMinutes(userId)
+	]);
 	const used = await minutesUsed(userId, plan.once);
-	return { plan, source, used, bonus, total: plan.hours * 60 + bonus };
+	return { plan, source, used, bonus, packs, total: plan.hours * 60 + bonus + packs };
 }
 
 export async function activeEnv(userId: string) {
@@ -150,7 +170,7 @@ export async function startEnv(
 		throw new LabError(
 			plan.once
 				? 'You used your free lab hours. Upgrade to keep going.'
-				: `You used your ${total / 60} lab hours this month.`
+				: `You used your ${total / 60} lab hours this month.${hourPack.plans.includes(plan.id) ? ` Add ${hourPack.hours} hours under Billing, or wait for the 1st.` : ''}`
 		);
 	const minutes = Math.min(plan.sessionMinutes, left);
 	if (fresh) await discardLab(userId);

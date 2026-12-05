@@ -59,6 +59,32 @@ describe('changeFromEvent', () => {
 		);
 	});
 
+	it('adds an hour pack sized by plans.ts, whatever metadata says', () => {
+		const c = changeFromEvent(
+			signed('checkout.session.completed', {
+				id: 'cs_h',
+				mode: 'payment',
+				payment_status: 'paid',
+				customer: 'cus_1',
+				metadata: { plan: 'hours', user_id: 'u1', minutes: '99999' }
+			})
+		);
+		expect(c).toEqual({
+			kind: 'hours',
+			session: 'cs_h',
+			userId: 'u1',
+			minutes: 20 * 60,
+			at: new Date(1_800_000_000 * 1000)
+		});
+		const unpaid = signed('checkout.session.completed', {
+			id: 'cs_h2',
+			mode: 'payment',
+			payment_status: 'unpaid',
+			metadata: { plan: 'hours', user_id: 'u1' }
+		});
+		expect(changeFromEvent(unpaid)).toBeNull();
+	});
+
 	it('ignores subscription checkouts and unpaid sessions', () => {
 		expect(
 			changeFromEvent(

@@ -15,18 +15,20 @@ import {
 	event,
 	member,
 	organization,
+	setting,
 	stripeEvent,
 	subscription,
 	user
 } from '#lib/server/db/schema.ts';
 import { auth } from '#lib/server/auth.ts';
-import { plans } from '#lib/plans.ts';
+import { hourPack, plans } from '#lib/plans.ts';
 import { changeFromEvent, type Change } from '#lib/server/billing-events.ts';
+import { packKey, planFor } from '#lib/server/lab.ts';
 
 export class BillingError extends Error {}
 
 type Buyer = { id: string; email: string; name: string };
-export type Paid = 'pro' | 'pass' | 'team';
+export type Paid = 'pro' | 'pass' | 'team' | 'hours';
 export type Interval = 'month' | 'year';
 
 /** Statuses that still bill or grant access. */
@@ -142,8 +144,30 @@ async function liveSub(plan: 'pro' | 'team', userId: string, orgId?: string) {
 	return s ?? null;
 }
 
+/** An hour pack for this month, only on a plan that has one. */
+async function hoursCheckout(u: Buyer) {
+	const { plan } = await planFor(u.id);
+	if (!hourPack.plans.includes(plan.id))
+		throw new BillingError('Hour packs are for Pro, Exam Pass and Team. Upgrade first.');
+	const back = `${ORIGIN}/app/settings/billing`;
+	const session = await stripe().checkout.sessions.create({
+		mode: 'payment',
+		customer: await customerFor(u),
+		client_reference_id: u.id,
+		line_items: [{ price: await priceId(hourPack.stripe), quantity: 1 }],
+		allow_promotion_codes: true,
+		metadata: { user_id: u.id, plan: 'hours' },
+		invoice_creation: { enabled: true },
+		success_url: `${back}?checkout=done&plan=hours`,
+		cancel_url: `${back}?checkout=canceled`
+	});
+	if (!session.url) throw new BillingError('Checkout did not open.');
+	return session.url;
+}
+
 /** Stripe Checkout URL. Prices are looked up by key; the amount never comes from the client. */
 export async function checkout(u: Buyer, plan: Paid, interval: Interval = 'year', seats = 0) {
+	if (plan === 'hours') return hoursCheckout(u);
 	const p = plans[plan];
 	const key =
 		plan === 'pass'
@@ -306,6 +330,22 @@ type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 async function apply(tx: Tx, c: Change) {
 	if (!c) return;
+	if (c.kind === 'hours') {
+		if (!(await tx.select({ id: user.id }).from(user).where(eq(user.id, c.userId))).length)
+			return;
+		const added = await tx
+			.insert(setting)
+			.values({ key: packKey(c.userId, c.session, c.at), value: String(c.minutes) })
+			.onConflictDoNothing()
+			.returning({ key: setting.key });
+		if (added.length)
+			await tx.insert(event).values({
+				name: 'hours',
+				userId: c.userId,
+				props: { hours: c.minutes / 60 }
+			});
+		return;
+	}
 	if (c.kind === 'status') {
 		await tx
 			.update(subscription)

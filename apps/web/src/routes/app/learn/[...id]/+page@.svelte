@@ -25,7 +25,7 @@
 	import { Env } from '#lib/env.svelte.ts';
 	import { net, request } from '#lib/net.svelte.ts';
 	import type { RequestKind } from '#lib/workshop.ts';
-	import { badgeLabel, xpForLevel, level } from '#lib/plans.ts';
+	import { badgeLabel, hourPack, xpForLevel, level } from '#lib/plans.ts';
 
 	let { data } = $props();
 	const ex = $derived(data.exercise);
@@ -718,7 +718,9 @@
 									<p class="mt-2 text-sm">
 										{env.status?.plan.once
 											? 'Your progress stays. Upgrade to keep going.'
-											: 'Your progress stays. Hours reset on the 1st.'}
+											: hourPack.plans.includes(env.status?.plan.id ?? 'free')
+												? `Your progress stays. Add ${hourPack.hours} hours, or wait for the 1st.`
+												: 'Your progress stays. Hours reset on the 1st.'}
 									</p>
 								{:else}
 									<p class="text-lg font-semibold text-term-fg">Lab stopped</p>
@@ -747,6 +749,8 @@
 									>
 										<RotateCcw class="size-3.5" /> Start fresh
 									</button>
+								{:else if hourPack.plans.includes(env.status?.plan.id ?? 'free')}
+									<a class="mt-6 btn-primary" href="/app/settings/billing#hours-h">Add hours</a>
 								{:else}
 									<a class="mt-6 btn-primary" href="/pricing">See plans</a>
 								{/if}

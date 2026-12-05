@@ -28,6 +28,7 @@ The first release of KubeLab 2.0, rebuilt from scratch.
 
 - Sign in with a password, an emailed link or code, a passkey, or GitHub and Google. Two-factor sign-in.
 - Free, Pro, Exam Pass and Team plans, paid through Stripe.
+- Out of hours before the month ends? Paid plans add 20 lab hours with one payment.
 - Download all your data, or delete your account, in Settings.
 
 ### Workshops

@@ -93,7 +93,13 @@
 			{duration(data.lab.used)} of {duration(data.lab.total)}
 		</dd>
 		<dd class="text-sm text-muted tabular-nums">
-			{data.lab.bonus ? `Includes ${data.lab.bonus / 60} h added by support` : 'Plan hours only'}
+			{[
+				data.lab.packs && `${data.lab.packs / 60} h bought`,
+				data.lab.bonus && `${data.lab.bonus / 60} h added by support`
+			]
+				.filter(Boolean)
+				.join(', ')
+				.replace(/^./, (c) => `Includes ${c}`) || 'Plan hours only'}
 		</dd>
 	</div>
 	<div class="card p-5">

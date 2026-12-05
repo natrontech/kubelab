@@ -19,13 +19,13 @@ The switch from the legacy site to KubeLab 2.0. Work top to bottom. Each step na
 
 ## 2. Accounts and keys (owner)
 
-- Stripe live mode: secret key, webhook secret, the four price lookup keys, customer portal with quantity changes, promotion codes as wanted.
+- Stripe live mode: secret key, webhook secret, the five price lookup keys (`hours_20` is a one-time price), customer portal with quantity changes, promotion codes as wanted.
 - Resend: domain verified, SMTP credentials, an inbound route for the support address, the webhook secret (`RESEND_WEBHOOK_SECRET`) and an API key that reads received mail (`RESEND_API_KEY`).
 - Hetzner: the two production projects and their hcloud contexts (platform.md, "Production bootstrap").
 - GitHub and Google OAuth apps with the production callback URLs.
 - The age key for the platform Secrets.
 - A Docker Hub account for the registry mirror.
-- Plausible: the site, the goals `Start free`, `Choose plan` and `Sign up`, and the custom properties `position` and `plan`.
+- Plausible: the site, the goals `Start free`, `Choose plan`, `Sign up`, `Email verified`, `Upgrade` and `Buy hours`, and the custom properties `position` and `plan`.
 
 ## 3. The day
 
