@@ -6,7 +6,8 @@ set -euo pipefail
 tag=${1:?usage: release-notes.sh <tag>}
 to=$tag
 git rev-parse -q --verify "refs/tags/$tag" >/dev/null || to=HEAD
-prev=$(git describe --tags --abbrev=0 "$to^" 2>/dev/null || true)
+# CalVer tags (26.12.1) first; the first release falls back to the last legacy v* tag.
+prev=$(git describe --tags --abbrev=0 --match '[0-9]*' "$to^" 2>/dev/null || git describe --tags --abbrev=0 "$to^" 2>/dev/null || true)
 range=${prev:+$prev..}$to
 
 git log --no-merges --format='%s' "$range" | awk -v prev="$prev" -v tag="$tag" '

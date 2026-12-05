@@ -14,7 +14,7 @@
 # ENV dev: everything in the hcloud context "kubelab", names on sslip.io.
 # The dev node runs unreviewed builds, so dev and prod never share a project.
 # ENV prod: node in "kubelab-platform", learner VMs in "kubelab-labs", a
-# release (VERSION=x.y.z) with its snapshot (HCLOUD_IMAGE), and CONFIRM=prod
+# release (VERSION=26.12.1) with its snapshot (HCLOUD_IMAGE), and CONFIRM=prod
 # after the owner's OK.
 # Secrets never reach the repo or the output: dev generates its own on the
 # node; prod expects the sops-managed Secrets (docs/runbooks/platform.md).
@@ -117,9 +117,9 @@ deploy() {
 		image=${HCLOUD_IMAGE:-$(lab image list -t snapshot -l kubelab/image=env -o json | jq -r 'sort_by(.created) | last | .id // empty')}
 		tag=dev-$(git rev-parse --short HEAD)-$(date +%s)
 	else
-		: "${VERSION:?prod deploys a release: VERSION=x.y.z}" "${HCLOUD_IMAGE:?prod pins the release snapshot: HCLOUD_IMAGE=<id>}"
+		: "${VERSION:?prod deploys a release: VERSION=26.12.1}" "${HCLOUD_IMAGE:?prod pins the release snapshot: HCLOUD_IMAGE=<id>}"
 		image=$HCLOUD_IMAGE
-		tag=v$VERSION
+		tag=$VERSION
 	fi
 	[ -n "$image" ] || { echo "no learner snapshot in context $lab_ctx: make snapshot" >&2; exit 1; }
 

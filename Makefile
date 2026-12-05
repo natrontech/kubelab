@@ -138,10 +138,12 @@ pins: ## List pins Dependabot does not see that have a newer upstream release
 platform-down: ## Delete the dev platform node, its learner VMs and firewalls
 	./deploy/platform.sh down $(or $(ENV),dev)
 
-release: ## Tag vVERSION and push the tag: CI builds the images and writes the release notes
-	@test -n "$(VERSION)" || { echo "usage: make release VERSION=x.y.z" >&2; exit 2; }
+release: ## Tag the next CalVer version (yy.m.index, or VERSION=26.12.1) and push it: CI builds the images and writes the release notes
 	@git diff --quiet HEAD || { echo "commit first" >&2; exit 1; }
-	git tag -a v$(VERSION) -m v$(VERSION) && git push origin v$(VERSION)
+	@v=$(VERSION); m=$$(date +%y.%-m); \
+	[ -n "$$v" ] || v=$$m.$$(( $$(git tag -l "$$m.*" | wc -l) + 1 )); \
+	echo "$$v" | grep -Eq '^[0-9]{2}\.[0-9]{1,2}\.[0-9]+$$' || { echo "VERSION must be yy.m.index, like 26.12.1" >&2; exit 2; }; \
+	git tag -a "$$v" -m "$$v" && git push origin "$$v"
 
 .PHONY: kind-test
 kind-test: ## Deploy the Kustomize base to a kind cluster and smoke test it

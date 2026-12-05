@@ -29,10 +29,10 @@ The switch from the legacy site to KubeLab 2.0. Work top to bottom. Each step na
 
 ## 3. The day
 
-1. `make release VERSION=x.y.z`. Wait for the release workflow: images in GHCR, release notes on GitHub.
+1. `make release`. It tags the next CalVer version (`26.12.1`, then `26.12.2`; a new month starts at `.1`). Wait for the release workflow: images in GHCR, release notes on GitHub.
 2. Prepend the release notes to `CHANGELOG.md` and rename "Unreleased".
-3. `make snapshot VERSION=x.y.z` in the labs project. Note the snapshot id.
-4. `make platform-up ENV=prod` once, then `make deploy ENV=prod VERSION=x.y.z HCLOUD_IMAGE=<id> CONFIRM=prod`. All smoke checks pass.
+3. `make snapshot VERSION=26.12.1` in the labs project. Note the snapshot id.
+4. `make platform-up ENV=prod` once, then `make deploy ENV=prod VERSION=26.12.1 HCLOUD_IMAGE=<id> CONFIRM=prod`. All smoke checks pass.
 5. Sign up with a real address, confirm it, finish the first exercise, buy Pro with a real card, refund it in Stripe (**owner**).
 6. Every admin signs in with an email code and turns on two-factor at once (ADR 0011). Then `SELECT email FROM "user" WHERE role = 'admin' AND NOT coalesce(two_factor_enabled, false)` returns no rows.
 7. DNS for the apex and `www` to the platform node (**owner**). Keep the old record's TTL low the day before.
