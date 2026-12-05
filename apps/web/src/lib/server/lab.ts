@@ -9,6 +9,8 @@ import {
 	isNotNull,
 	isNull,
 	lt,
+	lte,
+	ne,
 	notLike,
 	or,
 	sql
@@ -53,6 +55,15 @@ export async function planFor(userId: string): Promise<{ plan: Plan; source: str
 				// past_due keeps access while Stripe retries; it ends at canceled or unpaid.
 				inArray(subscription.status, ['active', 'trialing', 'paid', 'past_due']),
 				gt(subscription.currentPeriodEnd, now),
+				// A pass bought ahead starts when the one before it ends (billing.ts), so it counts
+				// only from then. Otherwise withdrawing the first pass would leave the second running.
+				or(
+					ne(subscription.plan, 'pass'),
+					lte(
+						subscription.currentPeriodEnd,
+						new Date(now.getTime() + (plans.pass.passDays ?? 90) * 86_400_000)
+					)
+				),
 				or(
 					// Team rows carry the buyer too: they count only through a seat.
 					and(eq(subscription.userId, userId), isNull(subscription.organizationId)),

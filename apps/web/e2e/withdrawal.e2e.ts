@@ -49,3 +49,26 @@ test('a learner withdraws an hour pack in its first 14 days', async ({ page }) =
 		await sql.end();
 	}
 });
+
+test('a pass bought ahead counts only from its own start', async ({ page }) => {
+	const t = Date.now();
+	const email = `e2e-pass-ahead-${t}@example.test`;
+	const pass = `pass_cs_ahead_${t}`;
+	await signUp(page, email, `${PASSWORD}-${t}`);
+	const sql = postgres(process.env.DATABASE_URL!);
+	const [u] = await sql`SELECT id FROM "user" WHERE email = ${email}`;
+	try {
+		// The pass before it was withdrawn, so this one starts in 90 days.
+		await sql`INSERT INTO subscription (id, user_id, stripe_customer_id, plan, status, seats, current_period_end)
+			VALUES (${pass}, ${u.id}, 'cus_e2e', 'pass', 'paid', 1, now() + interval '180 days')`;
+		await open(page, '/app/settings/billing');
+		await expect(page.getByText(/of 2 h used/)).toBeVisible();
+		await sql`UPDATE subscription SET current_period_end = now() + interval '89 days' WHERE id = ${pass}`;
+		await open(page, '/app/settings/billing');
+		await expect(page.getByText(/of 60 h used/)).toBeVisible();
+	} finally {
+		await sql`DELETE FROM subscription WHERE user_id = ${u.id}`;
+		await sql`DELETE FROM "user" WHERE id = ${u.id}`;
+		await sql.end();
+	}
+});

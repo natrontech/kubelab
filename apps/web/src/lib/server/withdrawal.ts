@@ -8,7 +8,7 @@ import { db } from '#lib/server/db/index.ts';
 import { event, labPack, subscription } from '#lib/server/db/schema.ts';
 import { hourPack, plans } from '#lib/plans.ts';
 import { money } from '#lib/money.ts';
-import { minutesUsed, packsOf } from '#lib/server/lab.ts';
+import { minutesUsed, packsOf, stopEnv } from '#lib/server/lab.ts';
 import { BillingError, stripe } from '#lib/server/billing.ts';
 import { layout, mailError, send } from '#lib/server/email.ts';
 
@@ -283,6 +283,8 @@ export async function withdraw(u: { id: string; name: string; email: string }, i
 		});
 		return true;
 	});
+	// A running lab was sized by the hours before the withdrawal and would run on to its end.
+	await stopEnv(u.id);
 	const amount = money(refund / 100, w.currency.toUpperCase());
 	if (first) {
 		const ended =

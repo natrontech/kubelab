@@ -47,9 +47,9 @@
 	let asking = $state('');
 	let withdrawn = $state<{ refund: number; currency: string } | null>(null);
 	const ends = {
-		pro: 'Pro ends at once and does not renew.',
-		pass: 'The Exam Pass ends at once.',
-		hours: 'The hour pack ends at once.'
+		pro: 'Pro ends at once and does not renew. A running lab stops.',
+		pass: 'The Exam Pass ends at once. A running lab stops.',
+		hours: 'The hour pack ends at once. A running lab stops.'
 	};
 	async function withdrawNow(id: string) {
 		busy = 'withdraw';
