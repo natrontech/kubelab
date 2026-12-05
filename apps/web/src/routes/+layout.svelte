@@ -4,7 +4,8 @@
 	import { LAB_GATEWAY_WS, PUBLIC_PLAUSIBLE_DOMAIN } from '$app/env/public';
 	import Feedback from '#lib/components/Feedback.svelte';
 	import ImpersonationBanner from '#lib/components/ImpersonationBanner.svelte';
-	import { onNavigate } from '$app/navigation';
+	import { afterNavigate, onNavigate, replaceState } from '$app/navigation';
+	import { goal, urlGoals } from '#lib/goals.ts';
 	import { navigating, page } from '$app/state';
 	import { WifiOff } from '@lucide/svelte';
 	import { net } from '#lib/net.svelte.ts';
@@ -18,6 +19,14 @@
 		if (!navigating.to) return void (slow = false);
 		const t = setTimeout(() => (slow = true), 150);
 		return () => clearTimeout(t);
+	});
+
+	// Funnel goals that a redirect marked in the URL (welcome=…, plan=…), counted once.
+	afterNavigate(({ to }) => {
+		if (!to) return;
+		const { goals, clean } = urlGoals(to.url);
+		for (const [name, props] of goals) goal(name, props);
+		if (clean) replaceState(clean, page.state);
 	});
 
 	// Cross-fade between pages where the browser supports it. Reduced motion skips it.

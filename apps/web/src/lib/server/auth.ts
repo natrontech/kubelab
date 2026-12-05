@@ -69,7 +69,10 @@ export const auth = betterAuth({
 	emailVerification: {
 		sendOnSignUp: true,
 		autoSignInAfterVerification: true,
-		afterEmailVerification: async (u) => welcome(u),
+		afterEmailVerification: async (u) => {
+			await track('email_verified', u.id, { method: 'email' });
+			welcome(u);
+		},
 		sendVerificationEmail: async ({ user, url }) => {
 			await send({
 				to: user.email,
@@ -103,8 +106,13 @@ export const auth = betterAuth({
 					}
 				}),
 				after: async (u) => {
-					await track('signup', u.id, {});
-					if (u.emailVerified) welcome(u); // a social provider confirmed the address
+					// A social provider confirms the address at sign-up.
+					const method = u.emailVerified ? 'social' : 'email';
+					await track('signup', u.id, { method });
+					if (u.emailVerified) {
+						await track('email_verified', u.id, { method });
+						welcome(u);
+					}
 				}
 			},
 			update: {

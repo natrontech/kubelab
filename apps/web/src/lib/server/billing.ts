@@ -2,7 +2,7 @@
 // Entitlements come only from webhooks (billing-events.ts maps them).
 import Stripe from 'stripe';
 import { json } from '@sveltejs/kit';
-import { and, desc, eq, gt, inArray, lte, max, ne, notLike } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, lte, max, ne, notLike, sql } from 'drizzle-orm';
 import {
 	ORIGIN,
 	STRIPE_API_BASE,
@@ -11,7 +11,14 @@ import {
 	SUPPORT_ADDRESS
 } from '$app/env/private';
 import { db } from '#lib/server/db/index.ts';
-import { member, organization, stripeEvent, subscription, user } from '#lib/server/db/schema.ts';
+import {
+	event,
+	member,
+	organization,
+	stripeEvent,
+	subscription,
+	user
+} from '#lib/server/db/schema.ts';
 import { auth } from '#lib/server/auth.ts';
 import { plans } from '#lib/plans.ts';
 import { changeFromEvent, type Change } from '#lib/server/billing-events.ts';
@@ -169,7 +176,8 @@ export async function checkout(u: Buyer, plan: Paid, interval: Interval = 'year'
 		...(plan === 'pass'
 			? { invoice_creation: { enabled: true } }
 			: { subscription_data: { metadata } }),
-		success_url: `${back}?checkout=done`,
+		// plan= lets the page count the upgrade in Plausible (goals.ts); it holds no personal data.
+		success_url: `${back}?checkout=done&plan=${plan}`,
 		cancel_url: `${back}?checkout=canceled`
 	});
 	if (!session.url) throw new BillingError('Checkout did not open.');
@@ -340,7 +348,7 @@ async function apply(tx: Tx, c: Change) {
 				p.end.getTime() + (plans.pass.passDays ?? 0) * 86_400_000
 			);
 	}
-	await tx
+	const [saved] = await tx
 		.insert(subscription)
 		.values(row)
 		.onConflictDoUpdate({
@@ -356,6 +364,14 @@ async function apply(tx: Tx, c: Change) {
 				updatedAt: row.updatedAt
 			},
 			setWhere: lte(subscription.updatedAt, row.updatedAt)
+		})
+		// xmax = 0: this statement inserted the row, so the plan is new.
+		.returning({ fresh: sql<boolean>`xmax = 0` });
+	if (saved?.fresh && ['active', 'trialing', 'paid'].includes(row.status))
+		await tx.insert(event).values({
+			name: 'upgrade',
+			userId: row.userId,
+			props: { plan: row.plan, seats: row.seats }
 		});
 }
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { goal } from '#lib/goals.ts';
 	import Flask from '#lib/components/Flask.svelte';
 	import { onMount, tick } from 'svelte';
 	import {
@@ -150,6 +151,8 @@
 		if (r.passed === r.total) {
 			completed = true;
 			if (r.award) award = r.award;
+			// The badge comes with an account's first solved exercise only.
+			if (r.award?.badges.includes('first-steps')) goal('First check passed');
 			if (!fromKeyboard) tab = 'task';
 			await tick();
 			taskPane?.scrollTo({ top: 0, behavior: 'smooth' });
