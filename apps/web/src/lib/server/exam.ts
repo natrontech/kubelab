@@ -177,6 +177,10 @@ export async function flagTask(userId: string, attemptId: string, position: numb
 	await db.update(examTask).set({ flagged: on }).where(where(t));
 }
 
+/** Tasks whose setup runs right now, by attempt and position. */
+// ponytail: in-process like limit(), one web replica; a database lock if the app scales out.
+const preparing = new Set<string>();
+
 /** Runs the task's setup once. Checks only count for tasks the server set up. */
 export async function prepareTask(userId: string, attemptId: string, position: number) {
 	const t = await taskIn(userId, attemptId, position, ['running']);
@@ -184,13 +188,11 @@ export async function prepareTask(userId: string, attemptId: string, position: n
 	const ex = exerciseById(t.exerciseId);
 	if (!ex) throw new LabError('This task is no longer available.');
 	const env = await readyEnv(userId);
-	// Claim the task first, so parallel calls run the setup once.
-	const claimed = await db
-		.update(examTask)
-		.set({ preparedAt: new Date() })
-		.where(and(where(t), isNull(examTask.preparedAt)))
-		.returning({ position: examTask.position });
-	if (!claimed.length) return;
+	// Parallel calls run the setup once. preparedAt is written only after it
+	// succeeded, so a restart in the middle leaves the task to set up again.
+	const key = `${t.attemptId}:${position}`;
+	if (preparing.has(key)) return;
+	preparing.add(key);
 	try {
 		// The attempt is the seed: a fresh exam gets fresh names and values.
 		const { setup } = renderExercise(ex, t.attemptId);
@@ -199,9 +201,12 @@ export async function prepareTask(userId: string, attemptId: string, position: n
 			if (r.exit_code !== 0)
 				throw new LabError('This task could not be prepared. Try again.');
 		}
-	} catch (e) {
-		await db.update(examTask).set({ preparedAt: null }).where(where(t));
-		throw e;
+		await db
+			.update(examTask)
+			.set({ preparedAt: new Date() })
+			.where(and(where(t), isNull(examTask.preparedAt)));
+	} finally {
+		preparing.delete(key);
 	}
 }
 
