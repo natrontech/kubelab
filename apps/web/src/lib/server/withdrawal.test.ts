@@ -5,15 +5,15 @@ describe('withdrawal', () => {
 	it('runs 14 days after the purchase day in any EU time zone, weekends to Monday', () => {
 		// Thursday 31 Dec: the last day is Thursday 14 Jan, a day more for zones east of UTC.
 		expect(withdrawUntil(new Date('2026-12-31T00:00:00Z')).toISOString()).toBe(
-			'2027-01-16T00:00:00.000Z'
+			'2027-01-16T04:00:00.000Z'
 		);
-		// Sunday 6 Dec 00:30 in Zurich: Sunday 20 Dec moves to Monday 21, which ends 23:00 UTC.
+		// Sunday 6 Dec 00:30 in Zurich: Sunday 20 Dec moves to Monday 21.
 		expect(withdrawUntil(new Date('2026-12-05T23:30:00Z')).toISOString()).toBe(
-			'2026-12-22T00:00:00.000Z'
+			'2026-12-22T04:00:00.000Z'
 		);
 		// Saturday 5 Dec at noon: Saturday 19 Dec moves to Monday 21.
 		expect(withdrawUntil(new Date('2026-12-05T11:00:00Z')).toISOString()).toBe(
-			'2026-12-22T00:00:00.000Z'
+			'2026-12-22T04:00:00.000Z'
 		);
 	});
 

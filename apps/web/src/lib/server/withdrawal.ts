@@ -18,7 +18,7 @@ const DAY = 86_400_000;
 /**
  * The 14 days start the day after the purchase. The last day counts from the UTC date with
  * one day extra, so a buyer east of UTC keeps their own last day. A last day on a weekend
- * moves to Monday (Reg. 1182/71 Art. 3(4)). The result is the midnight UTC after it.
+ * moves to Monday (Reg. 1182/71 Art. 3(4)). The result is 04:00 UTC the day after it.
  */
 // ponytail: public holidays do not extend it; add a list if a lawyer asks.
 export function withdrawUntil(boughtAt: Date) {
@@ -27,6 +27,7 @@ export function withdrawUntil(boughtAt: Date) {
 	);
 	const wd = last.getUTCDay();
 	last.setUTCDate(last.getUTCDate() + (wd === 6 ? 2 : wd === 0 ? 1 : 0) + 1);
+	last.setUTCHours(4); // the EU's outermost regions lie up to four hours west of UTC
 	return last;
 }
 

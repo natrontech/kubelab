@@ -202,12 +202,13 @@ const finished = (doneIds: Set<string>) =>
 
 /** A certificate for each finished course that has one, if the plan includes them. One per user and course. */
 async function issueCertificates(
-	q: Pick<typeof db, 'select' | 'insert'>,
+	q: Pick<typeof db, 'select' | 'insert' | 'execute'>,
 	userId: string,
 	doneIds: Set<string>
 ) {
 	const courses = finished(doneIds).filter((c) => c.certificate);
 	if (!courses.length) return [];
+	await lockCertificates(q, userId);
 	const { plan, purchase } = await planFor(userId, q);
 	if (!plan.certificates) return [];
 	const [u] = await q.select({ name: user.name }).from(user).where(eq(user.id, userId));
@@ -225,8 +226,10 @@ async function issueCertificates(
  */
 export async function issueMissingCertificates(
 	userId: string,
-	q: Pick<typeof db, 'select' | 'insert'> = db
-) {
+	q?: Pick<typeof db, 'select' | 'insert' | 'execute'>
+): Promise<{ id: string }[]> {
+	// The lock in issueCertificates holds only inside a transaction.
+	if (!q) return db.transaction((tx) => issueMissingCertificates(userId, tx));
 	const [done, have] = await Promise.all([
 		q
 			.select({ id: exerciseProgress.exerciseId })
@@ -292,11 +295,19 @@ export async function recentActivity(userId: string, limit = 5) {
 export async function takeBackCertificates(
 	userId: string,
 	purchase: string,
-	q: Pick<typeof db, 'select' | 'insert' | 'delete'> = db
+	q: Pick<typeof db, 'select' | 'insert' | 'delete' | 'execute'>
 ) {
+	await lockCertificates(q, userId);
 	const gone = await q
 		.delete(certificate)
 		.where(and(eq(certificate.userId, userId), eq(certificate.purchase, purchase)))
 		.returning({ id: certificate.id });
 	if (gone.length) await issueMissingCertificates(userId, q);
 }
+
+/**
+ * Serialises issuing and taking back per learner until the transaction ends. Without it,
+ * withdrawing Pro and a pass at once could each reissue under the other and keep both.
+ */
+const lockCertificates = (q: Pick<typeof db, 'execute'>, userId: string) =>
+	q.execute(sql`select pg_advisory_xact_lock(hashtext(${'certificates:' + userId}))`);
