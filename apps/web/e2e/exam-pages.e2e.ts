@@ -19,9 +19,7 @@ test('/ckad maps the curriculum to exercises and links them', async ({ page }) =
 	await expect(rbac.locator('a[href^="/courses/"]').first()).toBeVisible();
 	await expect(page.getByText('The Linux Foundation runs the CKAD.')).toBeVisible();
 	await expect(
-		page
-			.getByRole('contentinfo')
-			.getByText(/not affiliated with The\s+Linux Foundation/)
+		page.getByRole('contentinfo').getByText(/not affiliated with The\s+Linux Foundation/)
 	).toBeVisible();
 	await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
 		'content',
