@@ -1,22 +1,33 @@
 // Theory slides per module: a title, up to three points and a diagram that builds up in steps.
-// Keyed by module ID (`<course>/<module>`). A module without a deck gets its opener and hands-on slides only.
+// Keyed by module ID (`<course>/<module>`). A module without a deck, like kubernetes-advanced/pro,
+// gets its opener and hands-on slides only.
 import type { Component } from 'svelte';
+import AddonCrash from './diagrams/AddonCrash.svelte';
 import ApiRemoved from './diagrams/ApiRemoved.svelte';
 import ApiResources from './diagrams/ApiResources.svelte';
 import ApiVersion from './diagrams/ApiVersion.svelte';
 import Base64 from './diagrams/Base64.svelte';
+import BuildLayers from './diagrams/BuildLayers.svelte';
 import Capabilities from './diagrams/Capabilities.svelte';
 import Claim from './diagrams/Claim.svelte';
+import ClassProvision from './diagrams/ClassProvision.svelte';
 import Cluster from './diagrams/Cluster.svelte';
 import ConfigOutside from './diagrams/ConfigOutside.svelte';
 import CrdKind from './diagrams/CrdKind.svelte';
 import CronSchedule from './diagrams/CronSchedule.svelte';
+import CrossNamespace from './diagrams/CrossNamespace.svelte';
+import DefaultClass from './diagrams/DefaultClass.svelte';
 import Dns from './diagrams/Dns.svelte';
 import EnvOrFile from './diagrams/EnvOrFile.svelte';
+import FileModes from './diagrams/FileModes.svelte';
+import GatewayRoles from './diagrams/GatewayRoles.svelte';
 import HelmHistory from './diagrams/HelmHistory.svelte';
 import HelmRelease from './diagrams/HelmRelease.svelte';
 import HelmValues from './diagrams/HelmValues.svelte';
 import Hierarchy from './diagrams/Hierarchy.svelte';
+import HpaScale from './diagrams/HpaScale.svelte';
+import HpaUnknown from './diagrams/HpaUnknown.svelte';
+import ImageToContainer from './diagrams/ImageToContainer.svelte';
 import Ingress from './diagrams/Ingress.svelte';
 import InitFail from './diagrams/InitFail.svelte';
 import InitSidecar from './diagrams/InitSidecar.svelte';
@@ -28,26 +39,36 @@ import KustomizeOverlay from './diagrams/KustomizeOverlay.svelte';
 import KustomizePatch from './diagrams/KustomizePatch.svelte';
 import Labels from './diagrams/Labels.svelte';
 import Limits from './diagrams/Limits.svelte';
+import LogsExec from './diagrams/LogsExec.svelte';
 import Namespaces from './diagrams/Namespaces.svelte';
 import NetPolicy from './diagrams/NetPolicy.svelte';
+import NodeRefuses from './diagrams/NodeRefuses.svelte';
 import NodeSelector from './diagrams/NodeSelector.svelte';
 import NoEndpoints from './diagrams/NoEndpoints.svelte';
 import Parallel from './diagrams/Parallel.svelte';
+import PathTree from './diagrams/PathTree.svelte';
 import PodAnatomy from './diagrams/PodAnatomy.svelte';
 import PodIdentity from './diagrams/PodIdentity.svelte';
 import Ports from './diagrams/Ports.svelte';
+import ProcSignals from './diagrams/ProcSignals.svelte';
 import Readiness from './diagrams/Readiness.svelte';
+import ReclaimBinding from './diagrams/ReclaimBinding.svelte';
 import Reconcile from './diagrams/Reconcile.svelte';
+import RegistryPush from './diagrams/RegistryPush.svelte';
 import RoleGrant from './diagrams/RoleGrant.svelte';
 import Rollback from './diagrams/Rollback.svelte';
 import Rolling from './diagrams/Rolling.svelte';
 import Scale from './diagrams/Scale.svelte';
 import SecurityContext from './diagrams/SecurityContext.svelte';
 import Service from './diagrams/Service.svelte';
+import ShellPipe from './diagrams/ShellPipe.svelte';
+import SmallImage from './diagrams/SmallImage.svelte';
 import StatefulClaims from './diagrams/StatefulClaims.svelte';
 import Strategy from './diagrams/Strategy.svelte';
 import Stuck from './diagrams/Stuck.svelte';
+import TopUsage from './diagrams/TopUsage.svelte';
 import TwoWays from './diagrams/TwoWays.svelte';
+import VolumeNet from './diagrams/VolumeNet.svelte';
 import Volumes from './diagrams/Volumes.svelte';
 
 export type Concept = {
@@ -615,6 +636,238 @@ export const decks: Record<string, Concept[]> = {
 			diagram: NodeSelector,
 			steps: 2,
 			alt: 'Three nodes are labelled disktype=hdd or disktype=ssd. The pod web asks for ssd and lands on node-2. The pod db asks for nvme and stays Pending.'
+		}
+	],
+	'linux-basics/linux-basics': [
+		{
+			title: 'The file system is one tree',
+			points: [
+				'Every file sits in one tree that starts at /.',
+				'Absolute paths start at /, relative paths start where you are.',
+				'pwd prints where you are, and ~ is your home directory.'
+			],
+			diagram: PathTree,
+			steps: 3,
+			alt: 'A tree from / holds etc, home, root and tmp, and pwd prints /root. From there, notes.txt is /root/app/notes.txt as an absolute path, app/notes.txt as a relative path and ~/app/notes.txt through the home directory.'
+		},
+		{
+			title: 'Pipes join small tools',
+			points: [
+				'A pipe | sends the output of one command into the next.',
+				'grep filters lines, awk picks fields, sort and uniq -c count.',
+				'sed changes text and jq changes JSON, and both print the result.'
+			],
+			diagram: ShellPipe,
+			steps: 3,
+			alt: 'grep ERROR app.log keeps three error lines, and awk prints their third field. sort puts equal names next to each other, and uniq -c counts them: 1 auth, 2 db.'
+		},
+		{
+			title: 'Permissions and ownership',
+			points: [
+				'Each file has an owner, a group and a mode.',
+				'r, w and x apply to the owner, the group and others.',
+				'chmod changes the mode, chown changes owner and group.'
+			],
+			diagram: FileModes,
+			steps: 3,
+			alt: 'ls -l shows run.sh with the owner anna, the group dev and the mode -rwxr-x---: rwx for the owner, r-x for the group and nothing for others, 750 in octal. chmod 750, chmod o-r and chown anna:dev change mode and ownership, and on a directory r lists the content and x lets you enter.'
+		},
+		{
+			title: 'Processes, signals and ports',
+			points: [
+				'pgrep and ps find a process and its PID.',
+				'kill sends TERM, and kill -KILL ends a process that ignores it.',
+				'ss -tlnp shows which process listens on which TCP port.'
+			],
+			diagram: ProcSignals,
+			steps: 2,
+			alt: 'pgrep finds web-app with the PID 4211. kill 4211 sends TERM, which the process may catch or ignore, and kill -KILL 4211 ends it. ss -tlnp shows web-app listening on TCP port 3000, where curl localhost:3000 connects.'
+		}
+	],
+	'containers/run-containers': [
+		{
+			title: 'Images and containers',
+			points: [
+				'A container runs from an image, a read-only template.',
+				'-d runs it in the background, -p host:container publishes a port.',
+				'-e NAME=value sets an environment variable when the container is created.'
+			],
+			diagram: ImageToContainer,
+			steps: 2,
+			alt: 'podman run turns the read-only image nginx:1.29-alpine into the container demo with its own writable layer. -d runs it in the background, and -p 8080:80 forwards host port 8080 to port 80 in the container, so curl localhost:8080 reaches nginx.'
+		},
+		{
+			title: 'Look inside a running container',
+			points: [
+				'podman logs shows what the main process prints to stdout and stderr.',
+				'podman exec runs another command in the running container.',
+				'-it and sh give you a shell in the container.'
+			],
+			diagram: LogsExec,
+			steps: 2,
+			alt: 'The container demo runs nginx as its main process, and podman logs demo shows what nginx prints. podman exec -it demo sh starts a shell as a second process in the same container; exit leaves it and the container keeps running.'
+		},
+		{
+			title: 'Keep data, connect containers',
+			points: [
+				"A container's own files are gone when you remove it.",
+				'-v name:/path mounts a named volume, which outlives containers.',
+				'On a network you create, containers reach each other by name.'
+			],
+			diagram: VolumeNet,
+			steps: 2,
+			alt: 'The container job writes report.txt to the volume reports. After podman rm job the volume keeps the file and the container viewer mounts it again. On the network demo-net, frontend reaches the container cache by its name.'
+		}
+	],
+	'containers/build-images': [
+		{
+			title: 'From Containerfile to image',
+			points: [
+				'FROM picks a base, and RUN and COPY add layers on top.',
+				'podman build -t name:tag . builds from the current directory.',
+				'Podman names images you build localhost/name:tag.'
+			],
+			diagram: BuildLayers,
+			steps: 2,
+			alt: 'A Containerfile with FROM alpine:3.22, RUN, COPY and CMD. podman build -t check:1.0 . turns it into the image localhost/check:1.0 with the alpine layer at the bottom, a RUN layer and a COPY layer on top, while CMD adds no layer.'
+		},
+		{
+			title: 'Small images without root',
+			points: [
+				'A smaller base means fewer files, faster pulls and less to attack.',
+				'USER 10001 runs the app as that user instead of root.',
+				'podman run --health-cmd sets a command that checks the app.'
+			],
+			diagram: SmallImage,
+			steps: 2,
+			alt: 'debian:13-slim holds libraries and a shell with apt under the app, alpine:3.22 holds busybox and apk, and scratch holds only a static app. USER 10001 runs the app without root, and podman run --health-cmd adds a check that podman ps shows as healthy.'
+		},
+		{
+			title: 'Share images through a registry',
+			points: [
+				'The image name says where it lives: registry/name:tag.',
+				'podman tag adds a name, podman push uploads the image.',
+				'podman pull downloads it on any host that can reach the registry.'
+			],
+			diagram: RegistryPush,
+			steps: 2,
+			alt: 'The name registry.example.com/web:2.1 splits into registry, name and tag. podman tag gives localhost/web:2.1 this second name, podman push uploads it to the registry, and podman pull downloads it again.'
+		}
+	],
+	'kubernetes-advanced/autoscaling': [
+		{
+			title: 'An HPA scales on CPU usage',
+			points: [
+				'metrics-server measures the CPU use of every pod, about every 15 seconds.',
+				'The HPA compares the usage with the CPU request, in percent.',
+				'It sets replicas on the Deployment, between minReplicas and maxReplicas.'
+			],
+			diagram: HpaScale,
+			steps: 2,
+			alt: 'metrics-server reads the CPU use of the two pods of the Deployment web: 90m each, with a request of 100m. The HPA web with averageUtilization 50 computes 90% and scales the Deployment to 4 replicas, within 1 to 5, so each pod uses about 45m.'
+		},
+		{
+			title: 'Why an HPA shows <unknown>',
+			points: [
+				'A Utilization target needs a CPU request in every container.',
+				'It also needs metrics. New pods have none at first.',
+				'kubectl describe hpa shows the reason under Conditions.'
+			],
+			diagram: HpaUnknown,
+			steps: 2,
+			alt: 'kubectl get hpa shows cpu: <unknown>/50% for the HPA web, and kubectl describe hpa shows ScalingActive False with FailedGetResourceMetric. The two causes: a container that requests memory but no CPU, or no metrics from metrics-server yet.'
+		},
+		{
+			title: 'kubectl top shows live usage',
+			points: [
+				'kubectl top node shows CPU and memory use per node.',
+				'kubectl top pod shows it per pod. --sort-by ranks them.',
+				'Both read metrics-server, the same source the HPA uses.'
+			],
+			diagram: TopUsage,
+			steps: 2,
+			alt: 'kubectl top node shows the node kubelab at 412m CPU and 1830Mi memory. kubectl top pod -n shop lists api, worker and cache, and with --sort-by=cpu the busiest pod, worker at 198m, comes first.'
+		}
+	],
+	'kubernetes-advanced/storage-classes': [
+		{
+			title: 'A StorageClass makes volumes on demand',
+			points: [
+				'A StorageClass names a provisioner, the program that creates volumes.',
+				'A PVC asks for a class by name in storageClassName.',
+				'k3s ships the class local-path. It makes a directory on the node.'
+			],
+			diagram: ClassProvision,
+			steps: 2,
+			alt: 'The pod app uses the PVC data, which names the class local-path. The StorageClass local-path names the provisioner rancher.io/local-path, which creates a 1Gi PersistentVolume as a directory on the node kubelab, and the claim is Bound to it.'
+		},
+		{
+			title: 'Binding mode and reclaim policy',
+			points: [
+				'Immediate creates the volume at once. WaitForFirstConsumer waits for a pod.',
+				'Waiting puts a node-local volume where the pod runs.',
+				'reclaimPolicy Delete removes the volume with its claim. Retain keeps it.'
+			],
+			diagram: ReclaimBinding,
+			steps: 2,
+			alt: 'A StorageClass with reclaimPolicy Retain and volumeBindingMode WaitForFirstConsumer. The claim stays Pending until a pod is scheduled, then binds to a new PV on that node. After the claim is deleted, the PV is Released and keeps its data.'
+		},
+		{
+			title: 'The default StorageClass',
+			points: [
+				'A PVC without storageClassName gets the default class.',
+				'An annotation set to "true" makes a class the default.',
+				'Keep one default. A claim keeps its class once created.'
+			],
+			diagram: DefaultClass,
+			steps: 2,
+			alt: 'kubectl get storageclass lists local-path (default) and archive. The mark comes from the annotation storageclass.kubernetes.io/is-default-class: "true" on local-path, and a PVC applied without storageClassName is stored with storageClassName local-path.'
+		}
+	],
+	'kubernetes-advanced/cluster-troubleshooting': [
+		{
+			title: 'Test connections between namespaces',
+			points: [
+				'Every pod reaches every pod by IP, across namespaces, without NAT.',
+				'Test the IP first. If it fails, look for a NetworkPolicy.',
+				'If the IP works but the name fails, look at DNS.'
+			],
+			diagram: CrossNamespace,
+			steps: 2,
+			alt: 'The pod client in the namespace frontend connects to the pod api in backend at 10.42.0.17:8080, found with kubectl get pod -o wide and tested with nc from client. A NetworkPolicy around api then denies the connection.'
+		},
+		{
+			title: 'The Gateway API in three objects',
+			points: [
+				'The GatewayClass says which controller serves Gateways.',
+				'A Gateway opens a listener: a protocol on a port.',
+				'An HTTPRoute joins a Gateway in parentRefs and sends hosts to Services.'
+			],
+			diagram: GatewayRoles,
+			steps: 2,
+			alt: 'The GatewayClass traefik is cluster-wide. The Gateway edge refers to it with gatewayClassName and opens an HTTP listener, and the HTTPRoute shop attaches to edge and sends requests for shop.example to the Service web.'
+		},
+		{
+			title: 'A broken add-on hits every namespace',
+			points: [
+				'CoreDNS, Traefik and metrics-server run as pods in kube-system.',
+				'If CoreDNS fails, pods in every namespace lose name lookups.',
+				'kubectl logs --previous shows why the last container crashed.'
+			],
+			diagram: AddonCrash,
+			steps: 2,
+			alt: 'Pods in the namespaces shop, blog and ci send DNS queries to the Service kube-dns at 10.43.0.10 in kube-system, whose pod coredns reads the ConfigMap coredns and is in CrashLoopBackOff. kubectl get pods and kubectl logs --previous in kube-system find the cause.'
+		},
+		{
+			title: 'Why a node refuses new pods',
+			points: [
+				'A cordoned node takes no new pods. Running pods stay.',
+				'A NoSchedule taint admits only pods that tolerate it.',
+				'Conditions like DiskPressure taint the node automatically.'
+			],
+			diagram: NodeRefuses,
+			steps: 2,
+			alt: 'The pod web stays Pending because the node kubelab refuses it, for one of three reasons: a cordon (Unschedulable: true), the taint dedicated=gpu:NoSchedule, or the condition DiskPressure True. kubectl describe pod and kubectl describe node show which one applies.'
 		}
 	]
 };
