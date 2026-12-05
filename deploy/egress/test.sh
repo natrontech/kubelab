@@ -62,6 +62,9 @@ check "mirror pulls on demand" "200" "curl -s -o /dev/null -w '%{http_code}' --c
 # k3s's own images on Docker Hub still use Docker media types.
 check "mirror pulls Docker media types" "200" "curl -s -o /dev/null -w '%{http_code}' --cacert /tls/tls.crt -H 'Accept: application/vnd.docker.distribution.manifest.list.v2+json' https://$mirror/v2/docker.io/rancher/mirrored-pause/manifests/3.10.2"
 check "mirror refuses pushes" "40" "curl -s -o /dev/null -w '%{http_code}' --cacert /tls/tls.crt -X POST https://$mirror/v2/docker.io/library/evil/blobs/uploads/"
+# Docker Hub images come from Google's cache first, so no Docker Hub account is needed.
+jq -e '.extensions.sync.registries[] | select(.content[0].destination == "/docker.io") | .urls | index("https://mirror.gcr.io") == 1' "$work/conf/zot.json" >/dev/null &&
+	echo "ok   Docker Hub images come from mirror.gcr.io first" || { echo "FAIL zot has no mirror.gcr.io for docker.io"; fail=1; }
 # Without the Docker Hub Secret zot pulls anonymously; with it, zot.json names the file.
 hub=$(grep -c credentialsFile "$work/conf/zot.json" || true)
 mkdir -p "$work/hub" && echo '{}' >"$work/hub/credentials.json"

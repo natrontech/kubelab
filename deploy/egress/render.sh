@@ -5,7 +5,9 @@
 #               everything else is NXDOMAIN. Never asks upstream.
 #   nginx.conf  SNI proxy on 443 and Host proxy on 80 for allowlisted names;
 #               the mirror's name goes to zot.
-#   zot.json    pull-through cache for five registries, read-only.
+#   zot.json    pull-through cache for five registries, read-only. Docker Hub
+#               images come from Google's cache mirror.gcr.io first: it has no
+#               pull limit. An image it does not hold comes from Docker Hub.
 # Usage: render.sh <allowlist> <outdir>
 # Env:   EGRESS_ADDR  address learner VMs reach (IPv6 in production)
 #        MIRROR_HOST  the mirror's name, also its TLS certificate's name
@@ -15,7 +17,8 @@
 #        UPSTREAM_DNS resolver the proxy and zot use (default Quad9)
 #        ZOT_TLS_DIR  directory with tls.crt and tls.key (empty: plain HTTP, tests only)
 #        ZOT_HUB_CREDENTIALS  Docker Hub login for zot (default /hub/credentials.json);
-#                     without the file zot pulls anonymously, under Hub's lower limit
+#                     optional: without it, the images mirror.gcr.io lacks come
+#                     from Docker Hub anonymously, under Hub's lower limit
 set -eu
 list=$1
 out=$2
@@ -167,7 +170,9 @@ tls=''
 creds=''
 [ -s "$ZOT_HUB_CREDENTIALS" ] && creds="\"credentialsFile\": \"$ZOT_HUB_CREDENTIALS\","
 echo "render.sh: Docker Hub login $([ -n "$creds" ] && echo on || echo off)" >&2
-reg() { printf '{"urls": ["%s"], "onDemand": true, "tlsVerify": true, "maxRetries": 2, "retryDelay": "5s", "content": [{"prefix": "**", "destination": "/%s"}]}' "$1" "$2"; }
+# The first URL is the registry; zot's client (regclient) tries the others first
+# and falls back to the registry on a 404 or an error.
+reg() { printf '{"urls": [%s], "onDemand": true, "tlsVerify": true, "maxRetries": 2, "retryDelay": "5s", "content": [{"prefix": "**", "destination": "/%s"}]}' "$1" "$2"; }
 cat >"$out/zot.json" <<EOF
 {
 	"distSpecVersion": "1.1.1",
@@ -192,11 +197,11 @@ cat >"$out/zot.json" <<EOF
 			"enable": true,
 			$creds
 			"registries": [
-				$(reg https://registry-1.docker.io docker.io),
-				$(reg https://ghcr.io ghcr.io),
-				$(reg https://quay.io quay.io),
-				$(reg https://registry.k8s.io registry.k8s.io),
-				$(reg https://gcr.io gcr.io)
+				$(reg '"https://registry-1.docker.io", "https://mirror.gcr.io"' docker.io),
+				$(reg '"https://ghcr.io"' ghcr.io),
+				$(reg '"https://quay.io"' quay.io),
+				$(reg '"https://registry.k8s.io"' registry.k8s.io),
+				$(reg '"https://gcr.io"' gcr.io)
 			]
 		}
 	}
