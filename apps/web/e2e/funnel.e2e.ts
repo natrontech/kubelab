@@ -9,6 +9,11 @@ const sign = (body: string, secret = process.env.STRIPE_WEBHOOK_SECRET ?? 'whsec
 };
 
 test('a new paid plan counts one upgrade, its later updates none', async ({ request }) => {
+	// make e2e sets both (stripe-mock). CI has no Stripe: a key there would reach the real API.
+	test.skip(
+		!process.env.STRIPE_SECRET_KEY || !process.env.STRIPE_WEBHOOK_SECRET,
+		'needs the Stripe env of make e2e'
+	);
 	const sql = postgres(process.env.DATABASE_URL!);
 	const sub = `sub_e2e_${Date.now()}`;
 	// Its own account: parallel tests never see this plan.
