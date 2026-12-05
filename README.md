@@ -1,8 +1,6 @@
-<p align="center">
-  <a href="https://kubelab.ch"><img height="110" src="assets/kubelab-logo.png" alt="KubeLab" /></a>
-</p>
-
-<h1 align="center">KubeLab</h1>
+<h1 align="center">
+  <a href="https://kubelab.ch"><img height="90" src="assets/kubelab-logo.svg" alt="KubeLab" /></a>
+</h1>
 
 <p align="center">Learn Linux, containers and Kubernetes on a machine of your own, in your browser.</p>
 
