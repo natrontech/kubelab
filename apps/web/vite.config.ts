@@ -21,7 +21,8 @@ export default defineConfig({
 			},
 			adapter: adapter(),
 			// hooks.server.ts runs SvelteKit's origin check itself, so that RFC 8058 one-click
-			// unsubscribe can skip it (src/lib/server/csrf.ts). Remote functions keep theirs.
+			// unsubscribe can skip it (src/lib/server/csrf.ts). Remote function calls under
+			// /_app/remote keep SvelteKit's own check; remote form posts go through ours.
 			csrf: { trustedOrigins: ['*'] },
 			// Lessons and the changelog are Markdown rendered with {@html}. Only the
 			// app's own scripts and Plausible run, whatever that Markdown holds.

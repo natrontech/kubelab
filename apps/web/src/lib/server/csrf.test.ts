@@ -31,8 +31,14 @@ test('same-origin posts, reads and JSON pass', () => {
 		expect(crossSiteForm(...req('/workshops', init)), JSON.stringify(init)).toBe(false);
 });
 
-test('only the exact one-click path skips the check', () => {
+test('only the default action on the one-click path skips the check', () => {
 	expect(crossSiteForm(...req('/newsletter/unsubscribe?t=x', { type: form }))).toBe(false);
-	for (const p of ['/newsletter/unsubscribe/', '/de/newsletter/unsubscribe', '/newsletter'])
+	for (const p of [
+		'/newsletter/unsubscribe/',
+		'/de/newsletter/unsubscribe',
+		'/newsletter',
+		'/newsletter/unsubscribe?t=x&/remote=abc/save',
+		'/newsletter/unsubscribe?/other&t=x'
+	])
 		expect(crossSiteForm(...req(p, { type: form })), p).toBe(true);
 });
