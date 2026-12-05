@@ -24,6 +24,8 @@ export const POST = async (event) => {
 	if (!ex) error(400, 'Unknown exercise.');
 	const ws = await playerWorkshop(u.id, ex.id);
 	if (!ws) return json({ message: 'You are not in a running workshop.' }, { status: 409 });
+	// Only the workshop's own exercises: the console shows their titles to the trainer.
+	if (ex.courseId !== ws.courseId) error(400, 'Unknown exercise.');
 	if (!ws.helpOpen) {
 		await db.insert(helpRequest).values({
 			workshopId: ws.id,

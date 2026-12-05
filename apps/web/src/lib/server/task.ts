@@ -4,7 +4,10 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 
 // A parameter value goes into shell scripts and manifests: keep it to a safe alphabet.
-const value = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/, 'letters, digits, . _ - only');
+const value = z
+	.string()
+	.regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/, 'letters, digits, . _ - only')
+	.refine((v) => !/^KUBELAB_/.test(v), 'KUBELAB_ is reserved for heredoc tags');
 const param = z.union([
 	z.object({ pick: z.array(value).min(1) }).strict(),
 	z.object({ int: z.tuple([z.number().int().min(0), z.number().int().min(0)]) })

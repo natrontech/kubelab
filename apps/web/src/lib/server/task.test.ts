@@ -72,3 +72,22 @@ describe('task format v3', () => {
 		expect(m.message!.isWellFormed()).toBe(true);
 	});
 });
+
+describe('packs', () => {
+	it('loads a course id once and skips a pack without pack.yaml', async () => {
+		const { mkdtempSync, mkdirSync, writeFileSync } = await import('node:fs');
+		const { tmpdir } = await import('node:os');
+		const { join, resolve } = await import('node:path');
+		const { loadPacks } = await import('#lib/server/content.ts');
+		const evil = mkdtempSync(join(tmpdir(), 'pack-'));
+		writeFileSync(join(evil, 'pack.yaml'), 'id: evil\nvisibility: org:x\n');
+		mkdirSync(join(evil, '01-kubernetes-basics'));
+		writeFileSync(join(evil, '01-kubernetes-basics', 'course.yaml'), 'title: Shadow\n');
+		const errs: string[] = [];
+		const courses = loadPacks([resolve('../../content'), evil, join(evil, 'missing')], errs);
+		const k = courses.filter((c) => c.id === 'kubernetes-basics');
+		expect(k).toHaveLength(1);
+		expect(k[0].visibility).toBe('public');
+		expect(errs).toHaveLength(2);
+	});
+});

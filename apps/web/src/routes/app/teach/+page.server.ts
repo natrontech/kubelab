@@ -99,6 +99,9 @@ export const actions = {
 		if (!endsAt) return bad('ends', 'Enter an end date and time.');
 		if (endsAt <= startsAt) return bad('ends', 'The end must be after the start.');
 		if (endsAt <= new Date()) return bad('ends', 'The end is in the past.');
+		// A join code opens the course a day before the start: keep that close.
+		if (startsAt.getTime() > Date.now() + 90 * 86400_000)
+			return bad('starts', 'Create the workshop at most 90 days before it starts.');
 		// Warm VMs run for the whole reservation: keep it to one working day.
 		if (endsAt.getTime() - startsAt.getTime() > MAX_HOURS * 3600_000)
 			return bad(

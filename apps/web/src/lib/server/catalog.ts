@@ -1,7 +1,7 @@
 // The content catalog, loaded once per process, with Markdown rendered on the
 // server. Content is trusted repo content (see .claude/rules/frontend.md).
 import { resolve } from 'node:path';
-import { and, eq, gt, isNull } from 'drizzle-orm';
+import { and, eq, gt, isNull, sql } from 'drizzle-orm';
 import { marked } from 'marked';
 import { CONTENT_DIR, CONTENT_PACKS } from '$app/env/private';
 import { loadPacks, renderExercise, type Course, type Exercise } from '#lib/server/content.ts';
@@ -12,9 +12,14 @@ let cache: Course[] | null = null;
 
 /** Every course, private packs included. Check mayOpen before a learner sees one. */
 export function allCourses(): Course[] {
-	cache ??= loadPacks(
-		[CONTENT_DIR, ...(CONTENT_PACKS ?? '').split(',')].filter(Boolean).map((d) => resolve(d))
-	);
+	if (!cache) {
+		const errs: string[] = [];
+		cache = loadPacks(
+			[CONTENT_DIR, ...(CONTENT_PACKS ?? '').split(',')].filter(Boolean).map((d) => resolve(d)),
+			errs
+		);
+		for (const e of errs) console.error(`content: ${e}`);
+	}
 	return cache;
 }
 
@@ -44,6 +49,7 @@ export async function privateCourses(userId: string): Promise<Course[]> {
 				and(
 					eq(workshopMember.userId, userId),
 					isNull(workshop.endedAt),
+					sql`${workshop.startsAt} - interval '1 day' < now()`,
 					gt(workshop.endsAt, new Date())
 				)
 			)

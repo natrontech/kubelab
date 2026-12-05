@@ -4,7 +4,15 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'yaml';
-import { fill, renderParams, setupScript, taskSchema, type Params, type Task } from './task.ts';
+import {
+	badNamespace,
+	fill,
+	renderParams,
+	setupScript,
+	taskSchema,
+	type Params,
+	type Task
+} from './task.ts';
 
 export type Check = { id: string; title: string; script: string };
 export type Exercise = {
@@ -53,8 +61,28 @@ const dirs = (p: string) =>
 		.sort();
 const read = (p: string) => (existsSync(p) ? readFileSync(p, 'utf8') : '');
 
-/** The public content plus private packs (ADR 0005). */
-export const loadPacks = (roots: string[]) => roots.flatMap(loadContent);
+/**
+ * The public content plus private packs (ADR 0005). A course id exists once: a
+ * later pack never adds to an earlier course, so private exercises cannot land
+ * in a public course. Problems go to errs.
+ */
+export function loadPacks(roots: string[], errs: string[] = []): Course[] {
+	const seen = new Set<string>();
+	return roots.flatMap((root) => {
+		if (!existsSync(join(root, 'pack.yaml'))) {
+			errs.push(`${root}: no pack.yaml, pack not loaded`);
+			return [];
+		}
+		return loadContent(root).filter((c) => {
+			if (seen.has(c.id)) {
+				errs.push(`${root}: course ${c.id} exists in an earlier pack, not loaded`);
+				return false;
+			}
+			seen.add(c.id);
+			return true;
+		});
+	});
+}
 
 export function loadContent(root: string): Course[] {
 	// Without pack.yaml nobody may open the pack's courses: fail closed.
@@ -249,6 +277,15 @@ function lintTask(e: Exercise): string[] {
 	const errs: string[] = [];
 	for (const f of t.setup.fixtures)
 		if (!e.fixtures.has(f.name)) errs.push(`${e.id}: unknown fixture ${f.name}`);
+	for (const n of t.namespaces)
+		for (const k of [...n.matchAll(/\{\{\s*(\w+)\s*\}\}/g)].map((m) => m[1])) {
+			const p = t.params[k];
+			const values = !p ? [] : 'pick' in p ? p.pick : p.int.map(String);
+			for (const v of values) {
+				const ns = fill(n, { ...renderParams(t, e.id, 'a'), [k]: v });
+				if (badNamespace(ns)) errs.push(`${e.id}: namespace ${ns} is not allowed`);
+			}
+		}
 	const ids = t.checks.map((c) => c.id);
 	if (new Set(ids).size !== ids.length) errs.push(`${e.id}: duplicate check ids`);
 	const left = /\{\{\s*([a-zA-Z][a-zA-Z0-9]*)\s*\}\}/;

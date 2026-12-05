@@ -110,7 +110,12 @@ export async function takeSeat(w: Workshop, userId: string) {
  */
 export async function playerWorkshop(userId: string, exerciseId?: string) {
 	const [w] = await db
-		.select({ id: workshop.id, title: workshop.title, broadcast: workshop.broadcast })
+		.select({
+			id: workshop.id,
+			title: workshop.title,
+			broadcast: workshop.broadcast,
+			courseId: workshop.courseId
+		})
 		.from(workshopMember)
 		.innerJoin(workshop, eq(workshop.id, workshopMember.workshopId))
 		.where(
