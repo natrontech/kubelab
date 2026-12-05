@@ -45,7 +45,7 @@ test('subscribe in the footer, confirm, unsubscribe', async ({ page }) => {
 	);
 	expect((await mails.json()).messages_count).toBe(1);
 
-	const t = signId(process.env.BETTER_AUTH_SECRET!, 'newsletter-unsubscribe', row.id);
+	const t = signId(process.env.NEWSLETTER_SECRET!, 'newsletter-unsubscribe', row.id);
 	await open(page, `/newsletter/unsubscribe?t=${t}`);
 	await page.getByRole('button', { name: 'Unsubscribe' }).click();
 	await expect(page.getByRole('heading', { name: 'You are unsubscribed' })).toBeVisible();
