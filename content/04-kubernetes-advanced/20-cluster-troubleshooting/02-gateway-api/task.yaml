@@ -71,11 +71,16 @@ setup:
           kubernetesGateway:
             enabled: true
     YAML
-    for _ in $(seq 120); do
+    # Usually 30 s, longer on a busy machine. Setup as a whole has 180 s.
+    for _ in $(seq 150); do
       [ "$(kubectl get gatewayclass traefik -o jsonpath='{.status.conditions[?(@.type=="Accepted")].status}' 2>/dev/null)" = True ] && break
       sleep 1
     done
-    [ "$(kubectl get gatewayclass traefik -o jsonpath='{.status.conditions[?(@.type=="Accepted")].status}' 2>/dev/null)" = True ] || { echo "Traefik did not accept the GatewayClass traefik" >&2; exit 1; }
+    [ "$(kubectl get gatewayclass traefik -o jsonpath='{.status.conditions[?(@.type=="Accepted")].status}' 2>/dev/null)" = True ] || {
+      echo "Traefik did not accept the GatewayClass traefik" >&2
+      kubectl -n kube-system get job helm-install-traefik pod -l app.kubernetes.io/name=traefik >&2 || true
+      exit 1
+    }
     kubectl -n kube-system rollout status deployment traefik --timeout=90s >/dev/null
 checks:
   - id: gateway
