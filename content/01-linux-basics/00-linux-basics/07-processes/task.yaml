@@ -1,0 +1,79 @@
+version: 1
+title: Processes and signals
+difficulty: intermediate
+minutes: 10
+xp: 30
+topology: linux
+objectives:
+  - Find a process and its PID with ps and pgrep
+  - Stop a process that ignores SIGTERM with SIGKILL
+  - Run a program in the background with its output in a file
+concepts:
+  - linux.process.list
+  - linux.process.signal
+  - linux.process.background
+params:
+  app: { pick: [billing-api, image-resizer, mail-queue] }
+  stuck: { pick: [old-backup, stale-export, hung-cleanup] }
+setup:
+  script: |
+    # Stop what an earlier setup or solution started. The pattern is anchored,
+    # so it never matches this script's own command line.
+    pkill -9 -f '^/bin/bash /root/exercise/processes/' || true
+    pkill -9 -x ticker.sh || true
+    for i in $(seq 50); do
+      if ! pgrep -f '^/bin/bash /root/exercise/processes/' >/dev/null && ! pgrep -x ticker.sh >/dev/null; then break; fi
+      sleep 0.1
+    done
+    mkdir -p ~/exercise
+    rm -rf ~/exercise/processes
+    mkdir -p ~/exercise/processes/bin
+    cd ~/exercise/processes
+    printf '%s\n' '#!/bin/bash' '# A busy service. Leave it running.' 'while :; do sleep 60; done' > bin/{{app}}
+    printf '%s\n' '#!/bin/bash' '# Hangs and ignores SIGTERM, SIGINT and SIGHUP.' "trap '' TERM INT HUP" 'while :; do sleep 60; done' > bin/{{stuck}}
+    printf '%s\n' '#!/bin/bash' '# Prints the time every 2 seconds until you stop it.' 'while :; do' "  date '+%H:%M:%S tick'" '  sleep 2' 'done' > ticker.sh
+    chmod +x bin/{{app}} bin/{{stuck}} ticker.sh
+    # setsid: a session of their own, so the processes outlive this script.
+    setsid /root/exercise/processes/bin/{{app}} >/dev/null 2>&1 </dev/null &
+    setsid /root/exercise/processes/bin/{{stuck}} >/dev/null 2>&1 </dev/null &
+    for i in $(seq 50); do
+      if pgrep -x {{app}} >/dev/null && pgrep -x {{stuck}} >/dev/null; then break; fi
+      sleep 0.1
+    done
+    pgrep -x {{app}} >/dev/null && pgrep -x {{stuck}} >/dev/null
+checks:
+  - id: pid
+    title: app.pid holds the PID of {{app}}
+    command:
+      run: p=$(pgrep -x {{app}}) && f=$(cat /root/exercise/processes/app.pid) && [ "$(echo $f)" = "$p" ]
+    fail: 'app.pid should hold only the PID of the running {{app}} process. {{app}} must still run: if you stopped it, run the setup again. {{stderr}}'
+  - id: stuck
+    title: '{{stuck}} is stopped'
+    command: { run: '! pgrep -x {{stuck}}' }
+    fail: '{{stuck}} still runs. It ignores the signal that kill sends by default. pgrep finds PID {{stdout}}'
+  - id: ticker
+    title: ticker.sh runs in the background and writes to ticker.log
+    # [.] keeps the pattern from matching this check's own command line.
+    command: { run: "pgrep -f 'ticker[.]sh' >/dev/null && test -s /root/exercise/processes/ticker.log" }
+    fail: 'ticker.sh should still run, and ticker.log in ~/exercise/processes should have at least one line from it.'
+    within: 15s
+hints:
+  - '`ps aux` lists every process with its PID. `pgrep NAME` prints only the PIDs of processes with that name. `kill PID` sends a signal to a process.'
+  - '`kill` sends SIGTERM by default. A program may catch or ignore it, and `{{stuck}}` does. SIGKILL cannot be ignored: `kill -KILL PID` or `kill -9 PID`. A command followed by `&` runs in the background, and `>` sends its output to a file.'
+  - |
+    ```bash
+    cd ~/exercise/processes
+    pgrep {{app}} > app.pid
+    pkill -KILL {{stuck}}
+    ./ticker.sh > ticker.log &
+    ```
+solution:
+  run: |
+    cd ~/exercise/processes
+    ps -ef | grep -E '{{app}}|{{stuck}}'
+    pgrep -x {{app}} > app.pid
+    pkill -x {{stuck}}
+    sleep 1
+    pgrep -x {{stuck}} && echo "{{stuck}} ignored SIGTERM"
+    pkill -KILL -x {{stuck}}
+    nohup ./ticker.sh > ticker.log 2>&1 &

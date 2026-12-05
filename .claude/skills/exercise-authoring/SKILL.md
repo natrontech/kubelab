@@ -20,7 +20,7 @@ content/<course>/<NN-module>/<NN-exercise>/
 content/fixtures/<name>.yaml                 # shared manifests, used by setup.fixtures
 ```
 
-The id of an exercise is its path without number prefixes, for example `kubernetes-basics/first-steps/run-pod`. Order comes from the `NN-` prefixes. `content/02-kubernetes-basics/03-deploy-and-scale/02-scale-deploy` is the reference task.
+The id of an exercise is its path without number prefixes, for example `kubernetes-basics/first-steps/run-pod`. Order comes from the `NN-` prefixes. `content/03-kubernetes-basics/03-deploy-and-scale/02-scale-deploy` is the reference task.
 
 ## task.yaml
 

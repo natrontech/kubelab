@@ -1,0 +1,55 @@
+version: 1
+title: Run a container
+difficulty: beginner
+minutes: 5
+xp: 15
+topology: linux
+objectives:
+  - Run a container in the background with a name
+  - Publish a container port on the host
+concepts:
+  - container.run
+  - container.port
+params:
+  name: { pick: [web, site, homepage] }
+  port: { int: [8081, 8089] }
+setup:
+  script: |
+    podman rm -f -i -t 0 {{name}} >/dev/null
+    # A container from an earlier attempt may still hold the port.
+    podman ps -a --format json | jq -r '.[] | select(any(.Ports[]?; .host_port == {{port}})) | .Id' | xargs -r podman rm -f -t 0 >/dev/null
+checks:
+  - id: running
+    title: A container named {{name}} runs nginx:1.29-alpine
+    command:
+      run: |
+        want=$(podman image inspect nginx:1.29-alpine 2>/dev/null | jq -r '.[0].Id')
+        podman container inspect {{name}} 2>/dev/null | jq -r --arg want "$want" '.[0] |
+          if . == null then "There is no container named {{name}}."
+          elif .State.Status != "running" then "{{name}} is \(.State.Status), not running."
+          elif .Image != $want then "{{name}} runs \(.ImageName), not nginx:1.29-alpine."
+          else "ok" end'
+    expect: stdout.trim() == 'ok'
+    fail: '{{stdout}}'
+  - id: published
+    title: '{{name}} publishes port 80 on port {{port}}'
+    command:
+      run: |
+        podman container inspect {{name}} 2>/dev/null | jq -e '.[0].HostConfig.PortBindings["80/tcp"] // [] | any(.[]; .HostPort == "{{port}}")'
+    fail: '{{name}} does not publish its port 80 on port {{port}}. A port is set when the container is created: remove the container and run it again.'
+  - id: answers
+    title: nginx answers on localhost:{{port}}
+    http: { url: 'http://127.0.0.1:{{port}}/' }
+    expect: status == 200 && body.contains('Welcome to nginx!')
+    fail: 'Port {{port}} does not answer with the nginx welcome page: {{body}}'
+hints:
+  - '`podman run` starts a container from an image. It has one option to run the container in the background, one to name it and one to publish a port. `podman run --help` lists them.'
+  - '`-d` runs the container detached, `--name` names it and `-p HOST:CONTAINER` publishes a port. nginx listens on port 80 inside the container.'
+  - |
+    ```bash
+    podman run -d --name {{name}} -p {{port}}:80 nginx:1.29-alpine
+    ```
+solution:
+  run: |
+    podman run -d --name {{name}} -p {{port}}:80 nginx:1.29-alpine
+    podman ps

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { ArrowRight, Award, Flame } from '@lucide/svelte';
 	import CourseCard from '#lib/components/CourseCard.svelte';
-	import { badgeLabel, xpForLevel } from '#lib/plans.ts';
+	import { badgeLabel, hourPack, xpForLevel } from '#lib/plans.ts';
 
 	let { data } = $props();
 	const first = $derived(data.me.name?.split(' ')[0] || 'there');
@@ -108,12 +108,17 @@
 				></div>
 			</div>
 			<p class="mt-2 text-xs text-muted">
-				{data.planName} plan. Resets on the 1st.
+				{data.planName} plan. {data.planId === 'free' ? 'They do not reset.' : 'Resets on the 1st.'}
 				{#if data.planId === 'free'}<a
 						href="/pricing"
 						class="font-medium text-accent-600 underline underline-offset-2"
 					>
 						Get more hours
+					</a>{:else if hourPack.plans.includes(data.planId)}<a
+						href="/app/settings/billing#hours-h"
+						class="font-medium text-accent-600 underline underline-offset-2"
+					>
+						Add hours
 					</a>{/if}
 			</p>
 		</div>

@@ -1,11 +1,13 @@
 # Learner environment
 
-`install.sh` installs everything a learner gets: Debian, k3s, kubectl, helm, jq, yq and the editors. Two builds use it:
+`install.sh` installs everything a learner gets: Debian, k3s, kubectl, helm, Podman (also as `docker`), jq, yq and the editors. Two builds use it:
 
 - `Dockerfile`: the container image for the docker driver (local dev, the demo, content CI). `make env-image`.
 - `env.pkr.hcl`: the Hetzner snapshot for the hetzner driver. `make snapshot VERSION=x` with `HCLOUD_TOKEN` of the kubelab project.
 
-The VM runs `k3s.service` at boot. cloud-init writes `/etc/kubelab/agent.env` (gateway URL, VM id, single-use boot key) and starts `kubelab-agent.service`. SSH is disabled: the agent dials out, nothing dials in.
+Both builds add `kubelab-demo`, the exercise web app from `services/lab/cmd/demo`: exercises build it into images `FROM scratch`, with no registry. The release also publishes it as `ghcr.io/natrontech/kubelab-demo`.
+
+The VM runs `k3s.service` at boot. cloud-init writes `/etc/kubelab/agent.env` (gateway URL, VM id, single-use boot key), the registry mirror for k3s and for Podman, and starts `kubelab-agent.service`. SSH is disabled: the agent dials out, nothing dials in.
 
 ## First test on Hetzner
 
@@ -19,4 +21,4 @@ Costs one `cpx12` for a few minutes. Delete everything right after.
 
 ## Egress
 
-ADR 0004: the firewall allows only the gateway, the egress resolver, the SNI proxy and the registry mirror. Each VM gets the resolver and the mirror in its user-data from the Hetzner driver, so one snapshot works with any platform node. `deploy/egress/allowlist.txt` lists the names the proxy lets through.
+ADR 0004: the firewall allows only the gateway, the egress resolver, the SNI proxy and the registry mirror. Each VM gets the resolver and the mirror (k3s `registries.yaml`, Podman `registries.conf.d`) in its user-data from the Hetzner driver, so one snapshot works with any platform node. `deploy/egress/allowlist.txt` lists the names the proxy lets through.

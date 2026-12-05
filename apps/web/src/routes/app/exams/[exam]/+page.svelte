@@ -122,6 +122,7 @@
 				stop it.
 			</li>
 			<li>Move between tasks as you like and flag the ones you want to revisit.</li>
+			<li>The Kubernetes docs are allowed, as in the real exam. The link sits under every task.</li>
 			<li>
 				No hints, no solutions and no XP. Exercises stay locked until you finish or the time runs
 				out.

@@ -25,8 +25,8 @@ export function cards(courses: Course[]): Record<string, Card> {
 	return {
 		courses: {
 			eyebrow: `${courses.length} courses · ${exercises} exercises`,
-			title: 'Kubernetes and Linux, hands-on',
-			sub: 'Every exercise runs in a cluster of your own and checks your work.',
+			title: 'Linux, containers and Kubernetes, hands-on',
+			sub: 'Every exercise runs on a VM of your own and checks your work.',
 			rows: clip(
 				courses.map((c) => c.title),
 				'courses'

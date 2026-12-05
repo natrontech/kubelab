@@ -220,13 +220,20 @@ func (h *hetzner) List(ctx context.Context) ([]Server, error) {
 // own resolvers (which its firewall always lets through) answered first and
 // the gateway's name had no AAAA record there.
 func (h *hetzner) cloudInit(b Boot) string {
-	mirrors := ""
+	mirrors, podman := "", ""
 	for _, r := range []string{"docker.io", "ghcr.io", "quay.io", "registry.k8s.io", "gcr.io"} {
 		// zot stores each registry under its name (deploy/egress/render.sh).
 		mirrors += fmt.Sprintf(`        %s:
           endpoint: ["https://%s"]
           rewrite: {"^(.*)$": "%s/$1"}
 `, r, h.mirror, r)
+		// The same mirror for Podman (containers course).
+		podman += fmt.Sprintf(`      [[registry]]
+      prefix = "%s"
+      location = "%s"
+      [[registry.mirror]]
+      location = "%s/%s"
+`, r, r, h.mirror, r)
 	}
 	return fmt.Sprintf(`#cloud-config
 bootcmd:
@@ -241,7 +248,9 @@ write_files:
   - path: /etc/rancher/k3s/registries.yaml
     content: |
       mirrors:
+%s  - path: /etc/containers/registries.conf.d/50-kubelab-mirror.conf
+    content: |
 %sruncmd:
   - [systemctl, enable, --now, kubelab-agent.service]
-`, h.egress, b.GatewayURL, b.VMID, b.BootKey, mirrors)
+`, h.egress, b.GatewayURL, b.VMID, b.BootKey, mirrors, podman)
 }

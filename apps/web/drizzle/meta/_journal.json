@@ -54,8 +54,36 @@
     {
       "idx": 7,
       "version": "7",
-      "when": 1796478749451,
-      "tag": "0007_newsletter",
+      "when": 1796482363200,
+      "tag": "0007_workshop_request_kind",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796484255654,
+      "tag": "0008_reservation_workshop_fk",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796491533302,
+      "tag": "0009_lab_pack",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796492601869,
+      "tag": "0010_lab_pack_payment",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796493986947,
+      "tag": "0011_newsletter",
       "breakpoints": true
     }
   ]

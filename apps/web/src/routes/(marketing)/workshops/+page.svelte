@@ -38,7 +38,7 @@
 		],
 		[
 			'Can we choose the topics?',
-			'Yes. Tell us what your team works with. Workshops use the KubeLab courses: Linux basics, Kubernetes basics (CKAD) and Kubernetes advanced (CKA).'
+			'Yes. Tell us what your team works with. Workshops use the KubeLab courses: Linux basics, Containers, Kubernetes basics (CKAD) and Kubernetes advanced (CKA).'
 		],
 		[
 			'What stays after the workshop?',
@@ -135,9 +135,14 @@
 		<h2 class="text-2xl font-semibold">Request a workshop</h2>
 		<div aria-live="polite">
 			{#if form?.sent}
-				<p class="mt-6 flex gap-2.5 rounded-lg bg-success-50 px-4 py-3 text-success-600">
+				<!-- The form and its focused button disappear: keep keyboard focus here. -->
+				<p
+					class="mt-6 flex gap-2.5 rounded-lg bg-success-50 px-4 py-3 text-success-600"
+					tabindex="-1"
+					{@attach (el) => el.focus()}
+				>
 					<CircleCheck class="mt-0.5 size-5 shrink-0" aria-hidden="true" />
-					Thanks. We sent you a confirmation by email and reply with dates and an offer.
+					Thanks. We reply by email with dates and an offer.
 				</p>
 			{/if}
 		</div>
@@ -245,7 +250,8 @@
 						maxlength="4000"
 						value={form?.message ?? ''}></textarea>
 				</div>
-				<Captcha enabled={data.captcha} />
+				<!-- A refused request used up the solution: start a fresh one. -->
+				{#key form}<Captcha enabled={data.captcha} />{/key}
 				{#if lost || form?.error}<p
 						class="rounded-lg bg-danger-50 px-3 py-2 text-sm text-danger-600"
 						role="alert"

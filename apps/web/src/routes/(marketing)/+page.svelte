@@ -46,7 +46,11 @@
 		],
 		[
 			'What happens when my lab hours run out?',
-			'Your lab stops and your progress stays. Paid hours reset on the 1st of every month. The free hours are a one-time trial.'
+			'Your lab stops and your progress stays. Paid hours reset on the 1st of every month, and paid plans can add hour packs that stay valid for 365 days. The free hours are a one-time trial.'
+		],
+		[
+			'Do I need Docker?',
+			'No. Every lab VM has Podman, which also answers to the docker command. You build and run containers in the lab, not on your laptop.'
 		],
 		[
 			'Is my lab saved between sessions?',
@@ -65,8 +69,8 @@
 </script>
 
 <Seo
-	title="KubeLab: learn Kubernetes on a cluster of your own"
-	description="Hands-on Kubernetes and Linux labs in the browser. Your own VM with root, a terminal and checks that tell you what went wrong. {f.freeHours} free lab hours to try."
+	title="KubeLab: hands-on Kubernetes, container and Linux labs"
+	description="Hands-on Kubernetes, container and Linux labs in the browser. Your own VM with root, a terminal and checks that tell you what went wrong. {f.freeHours} free lab hours to try."
 	ld={[
 		org(data.origin),
 		{
@@ -85,7 +89,7 @@
 	>
 		<div>
 			<p class="text-sm font-semibold text-accent-100">
-				{f.exercises} exercises · CKAD and CKA tracks
+				{f.exercises} exercises · Linux, containers, CKAD and CKA
 			</p>
 			<h1 class="mt-5 text-6xl leading-[0.88] font-extrabold tracking-[-0.05em] md:text-[8.5rem]">
 				<span class="block">Break a</span>
@@ -93,8 +97,8 @@
 				<span class="block">Fix it.</span>
 			</h1>
 			<p class="mt-8 max-w-md text-lg text-pretty text-accent-100 md:text-xl">
-				Every exercise boots your own VM with Kubernetes and root. Checks tell you what is still
-				broken.
+				Every exercise boots your own VM with root, Podman and Kubernetes. Checks tell you what is
+				still broken.
 			</p>
 			<div class="mt-9 flex flex-wrap gap-3">
 				<a
@@ -183,8 +187,11 @@
 	class="mx-auto grid max-w-page items-center gap-12 px-4 py-16 md:grid-cols-12 md:px-8 md:py-24"
 >
 	<div class="md:col-span-5">
-		<h2 class="text-3xl font-semibold md:text-4xl">k3s on your own VM</h2>
-		<p class="mt-4 text-lg text-fg-2">Each learner gets a VM with k3s, kubectl, Helm, jq and yq.</p>
+		<h2 class="text-3xl font-semibold md:text-4xl">k3s and Podman on your own VM</h2>
+		<p class="mt-4 text-lg text-fg-2">
+			Each learner gets a Debian VM with k3s, kubectl, Helm, Podman, jq and yq. Build an image and
+			run it in your cluster on the same machine.
+		</p>
 	</div>
 	<div class="grid gap-3 sm:grid-cols-3 md:col-span-7">
 		{#each vmFacts as [Icon, t, d] (t)}
@@ -202,10 +209,10 @@
 		{f.courses.length} courses, {f.exercises} exercises
 	</h2>
 	<p class="mt-3 max-w-2xl text-lg text-fg-2">
-		Start with the shell and finish with cluster troubleshooting. Exercises follow the public CKAD
-		and CKA curricula.
+		Start with the shell, build and run containers, then finish with cluster troubleshooting.
+		Kubernetes exercises follow the public CKAD and CKA curricula.
 	</p>
-	<div class="mt-10 grid gap-5 md:grid-cols-3">
+	<div class="mt-10 grid gap-5 md:grid-cols-2 xl:grid-cols-4">
 		{#each f.courses as c (c.id)}
 			<a href="/courses/{c.id}" class="group flex flex-col card p-6 hover:bg-accent-50">
 				<span class="badge w-fit capitalize">

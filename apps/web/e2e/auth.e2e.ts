@@ -128,6 +128,9 @@ test('an admin turns on two-factor, then needs a code to sign in', async ({ page
 			data: { twoFactorEnabled: false }
 		})
 	).toBe(404);
+	expect(await post('/api/auth/admin/update-user/', { userId: 'x', data: {} })).toBe(404);
+	// remove-user skips the lab stop and the Stripe cancel of account deletion.
+	expect(await post('/api/auth/admin/remove-user', { userId: 'x' })).toBe(404);
 	expect(await post('/api/auth/admin/set-role', { userId: 'x', role: 'user,admin' })).toBe(400);
 
 	// One-factor email sign-in no longer works for this account.
@@ -152,18 +155,21 @@ test('turning two-factor off needs a current code, with a per-user limit', async
 		);
 
 	// With two-factor on, a session cannot call the verify endpoints directly.
-	const direct = await page.evaluate(
-		async (code) =>
-			(
-				await fetch('/api/auth/two-factor/verify-totp', {
-					method: 'POST',
-					headers: { 'content-type': 'application/json' },
-					body: JSON.stringify({ code })
-				})
-			).text(),
-		totp(secret)
-	);
-	expect(direct).toContain('ALREADY_SIGNED_IN');
+	// Enabling just used the /two-factor/* limit (3 calls per 10 s), so retry on it.
+	await expect(async () => {
+		const direct = await page.evaluate(
+			async (code) =>
+				(
+					await fetch('/api/auth/two-factor/verify-totp', {
+						method: 'POST',
+						headers: { 'content-type': 'application/json' },
+						body: JSON.stringify({ code })
+					})
+				).text(),
+			totp(secret)
+		);
+		expect(direct).toContain('ALREADY_SIGNED_IN');
+	}).toPass({ intervals: [5_000], timeout: 30_000 });
 
 	await page.getByRole('button', { name: 'Turn off two-factor sign-in' }).click();
 	await page.getByLabel('Your password').fill(password);

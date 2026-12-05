@@ -1,1 +1,1 @@
-Get comfortable on the Linux command line. You work with files, edit them in nano or vim, change YAML and JSON, and search text with grep.
+Get comfortable on the Linux command line. You work with files, edit them in nano or vim, change YAML and JSON, and search text with grep. Then you set file permissions, stop processes with signals, find listening ports, pack tar archives, process logs with awk and sed, and write your own shell scripts.

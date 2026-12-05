@@ -1,0 +1,66 @@
+version: 1
+title: Ports and sockets
+difficulty: beginner
+minutes: 10
+xp: 20
+topology: linux
+objectives:
+  - Find which program listens on which TCP port with ss
+  - Send an HTTP request to a local service with curl
+concepts:
+  - linux.network.ports
+  - linux.network.ss
+  - linux.network.curl
+params:
+  port: { int: [20000, 29999] }
+  code: { int: [100000, 999999] }
+setup:
+  script: |
+    # Stop the service an earlier setup started, and wait until its port is free.
+    pkill -9 -x inventory-api || true
+    for i in $(seq 50); do
+      if [ -z "$(ss -Htln 'sport = :{{port}}')" ] && ! pgrep -x inventory-api >/dev/null; then break; fi
+      sleep 0.1
+    done
+    mkdir -p ~/exercise
+    rm -rf ~/exercise/ports
+    mkdir -p ~/exercise/ports/.service
+    # The service is the demo web app under its own name, so ss and ps show inventory-api.
+    ln -s /usr/local/bin/kubelab-demo ~/exercise/ports/.service/inventory-api
+    PORT={{port}} MESSAGE='Your access code is {{code}}.' \
+      setsid ~/exercise/ports/.service/inventory-api >/dev/null 2>&1 </dev/null &
+    for i in $(seq 50); do
+      if [ -n "$(ss -Htln 'sport = :{{port}}')" ]; then break; fi
+      sleep 0.1
+    done
+    [ -n "$(ss -Htlnp 'sport = :{{port}}' | grep inventory-api)" ] || { echo 'inventory-api does not listen on its port' >&2; exit 1; }
+checks:
+  - id: port
+    title: port.txt holds the port of inventory-api
+    file: { path: /root/exercise/ports/port.txt }
+    expect: exists && content.trim() == string(params.port)
+    fail: 'port.txt should hold only the TCP port that inventory-api listens on. The file holds: {{content}}'
+  - id: response
+    title: response.txt holds the answer of inventory-api
+    file: { path: /root/exercise/ports/response.txt }
+    expect: >-
+      exists && content.startsWith('kubelab-demo ') &&
+      content.contains('Your access code is ' + string(params.code) + '.')
+    fail: 'response.txt should hold the body that inventory-api sends for GET /, without the HTTP headers. The file holds: {{content}}'
+hints:
+  - '`ss` lists sockets. `-t` shows TCP, `-l` shows only listening sockets, `-n` prints port numbers instead of service names and `-p` adds the program that owns each socket.'
+  - 'The column `Local Address:Port` holds the port after the last colon. `*:8080` means port 8080 on every address. curl talks to a local port like this: `curl http://localhost:8080/`. `>` or `-o` saves the answer to a file.'
+  - |
+    ```bash
+    cd ~/exercise/ports
+    ss -tlnp | grep inventory-api
+    echo {{port}} > port.txt
+    curl -s http://localhost:{{port}}/ > response.txt
+    ```
+solution:
+  run: |
+    cd ~/exercise/ports
+    ss -tlnp
+    ss -Htlnp | grep inventory-api | awk '{print $4}' | sed 's/.*://' > port.txt
+    curl -s --retry 5 --retry-connrefused --retry-delay 1 "http://localhost:$(cat port.txt)/" > response.txt
+    cat response.txt
