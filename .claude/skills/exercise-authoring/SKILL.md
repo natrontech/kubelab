@@ -33,7 +33,7 @@ The id of an exercise is its path without number prefixes, for example `kubernet
 - Setup is idempotent and does not leak the solution.
 - Hints escalate. Hint 1 never contains the full command.
 - Current API versions for the k3s version in `images/env`. Pinned image tags.
-- No internet beyond the egress allowlist (`images/env/egress-allowlist.txt`).
+- No internet beyond the egress allowlist (`deploy/egress/allowlist.txt`).
 - Clear international English, short sentences, second person.
 - XP: beginner 10 to 30, intermediate 30 to 60, advanced 60 to 120.
 

@@ -10,7 +10,7 @@ Intent, scope and what needs the owner: the private brief in `$KUBELAB_OPS_DIR/b
 - `services/lab`: one Go binary `lab` with subcommands `orchestrator`, `gateway`, `agent`. Talks to Postgres with pgx and plain SQL.
 - `images/env`: the learner environment (Debian, k3s, tools, agent). The same install script builds the local container image and the Hetzner snapshot.
 - `content`: courses and exercises (format v2), tested in CI.
-- `deploy`: Kustomize base and the kind overlay. The natr-shared-001 overlay lives in applications-natron.
+- `deploy`: Kustomize base and the kind overlay. Production runs on a Hetzner platform node (ADR 0002).
 
 # Commands
 
