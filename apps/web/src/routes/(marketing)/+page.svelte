@@ -31,8 +31,8 @@
 		[Award, 'Certificate', 'Kubernetes basics, completed']
 	];
 	const whereFacts: [typeof Server, string, string][] = [
-		[Server, 'Labs', 'Hetzner, Falkenstein, Germany'],
 		[MapPin, 'Company', 'Natron Tech AG, Bern, Switzerland'],
+		[ShieldCheck, 'ISO 27001', 'Natron is certified, software development included'],
 		[ChartLine, 'Analytics', 'Plausible, no tracking cookies']
 	];
 
@@ -56,7 +56,7 @@
 		],
 		[
 			'Where does my lab run?',
-			'On a VM at Hetzner in Germany. Every VM is rebuilt from a clean image before anyone else uses it.'
+			'On a VM of your own at Hetzner. Every VM is rebuilt from a clean image before anyone else uses it.'
 		],
 		['Is the source code public?', 'Yes. KubeLab is open source on GitHub.']
 	]);
@@ -283,7 +283,7 @@
 </section>
 
 <section class="mx-auto max-w-page px-4 py-16 md:px-8">
-	<h2 class="text-3xl font-semibold md:text-4xl">Made in Switzerland. Labs in Germany.</h2>
+	<h2 class="text-3xl font-semibold md:text-4xl">Made in Switzerland.</h2>
 	<ul class="mt-8 grid gap-5 md:grid-cols-3">
 		{#each whereFacts as [Icon, t, d] (t)}
 			<li class="flex gap-3">

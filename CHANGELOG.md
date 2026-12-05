@@ -11,7 +11,7 @@ The first release of KubeLab 2.0, rebuilt from scratch.
 - Every learner gets their own VM with k3s, kubectl, Helm, jq, yq, vim and nano. You are root.
 - Your shell survives a page reload and a dropped connection.
 - Stopping a lab saves your cluster and your home directory. The next start restores them.
-- Lab VMs run at Hetzner in Germany. Each one is rebuilt from a clean image before the next learner uses it.
+- Lab VMs run at Hetzner. Each one is rebuilt from a clean image before the next learner uses it.
 - Outgoing traffic from a lab goes through an allowlist and a bandwidth cap.
 
 ### Learning
