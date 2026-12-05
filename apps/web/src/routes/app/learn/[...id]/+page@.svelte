@@ -20,10 +20,12 @@
 		Megaphone,
 		Loader,
 		RotateCcw,
+		Search,
 		Square,
 		Play
 	} from '@lucide/svelte';
 	import Terminal from '#lib/components/Terminal.svelte';
+	import SearchPalette from '#lib/components/SearchPalette.svelte';
 	import CourseMark from '#lib/components/CourseMark.svelte';
 	import Select from '#lib/components/Select.svelte';
 	import { Popover } from 'bits-ui';
@@ -59,6 +61,7 @@
 	let termState = $state<'connecting' | 'open' | 'closed'>('connecting');
 	let tab = $state<'task' | 'terminal'>('task');
 	let tabMoves = $state(false);
+	let palette = $state<SearchPalette>();
 	let announce = $state('');
 	let now = $state(Date.now());
 	let nextBtn = $state<HTMLAnchorElement>();
@@ -233,6 +236,14 @@
 				e.preventDefault();
 				e.stopPropagation();
 				check(document.activeElement?.closest('[role=application]') != null);
+			} else if (
+				// Search: ⌘K, or "/" outside a field. Not Ctrl K: bash uses it to cut a line.
+				(e.metaKey && e.key.toLowerCase() === 'k') ||
+				(e.key === '/' && !/^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement).tagName))
+			) {
+				e.preventDefault();
+				e.stopPropagation();
+				palette?.open();
 			} else if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'm') {
 				e.preventDefault();
 				e.stopPropagation();
@@ -337,6 +348,8 @@
 	Skip to terminal
 </a>
 <p class="sr-only" aria-live="polite">{announce}</p>
+
+<SearchPalette bind:this={palette} />
 
 <div class="flex h-dvh flex-col bg-canvas">
 	<header
@@ -453,6 +466,16 @@
 			</a>
 		</div>
 		<div class="ml-auto flex items-center gap-2 text-sm">
+			<!-- Hidden on phones: the bar needs the room for "10 of 63". -->
+			<button
+				class="btn-ghost btn-sm max-sm:hidden"
+				onclick={() => palette?.open()}
+				aria-label="Search courses and exercises"
+				aria-keyshortcuts="Meta+K /"
+				title="Search (/)"
+			>
+				<Search class="size-4" aria-hidden="true" />
+			</button>
 			{#if ws}
 				<button class="btn-ghost btn-sm" onclick={() => askDlg?.showModal()}>
 					<Hand class="size-4" aria-hidden="true" />

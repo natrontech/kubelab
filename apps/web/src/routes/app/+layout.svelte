@@ -1,13 +1,35 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
-	import { CircleQuestionMark, Flame, LogOut, Settings, Shield, Users } from '@lucide/svelte';
+	import {
+		CircleQuestionMark,
+		Flame,
+		LogOut,
+		Search,
+		Settings,
+		Shield,
+		Users
+	} from '@lucide/svelte';
 	import Logo from '#lib/components/Logo.svelte';
+	import SearchPalette from '#lib/components/SearchPalette.svelte';
 	import { authClient } from '#lib/auth-client.ts';
 	import { xpForLevel } from '#lib/plans.ts';
 
 	let { data, children } = $props();
 	let menu = $state(false);
+	let palette = $state<SearchPalette>();
+
+	// Ctrl K or ⌘K anywhere, "/" when the learner is not typing.
+	function onkeydown(e: KeyboardEvent) {
+		if (e.key === 'Escape') menu = false;
+		const t = e.target as HTMLElement;
+		const typing = t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName);
+		if (((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') || (e.key === '/' && !typing)) {
+			e.preventDefault();
+			menu = false;
+			palette?.open();
+		}
+	}
 
 	const links = $derived([
 		{ href: '/app', label: 'Home' },
@@ -30,7 +52,8 @@
 	}
 </script>
 
-<svelte:window onkeydown={(e) => e.key === 'Escape' && (menu = false)} />
+<svelte:window {onkeydown} />
+<SearchPalette bind:this={palette} />
 
 <header class="sticky top-0 z-30 border-b border-line bg-surface/90 backdrop-blur">
 	<div class="mx-auto flex h-14 max-w-6xl items-center gap-6 px-5">
@@ -49,6 +72,16 @@
 			{/each}
 		</nav>
 		<div class="ml-auto flex items-center gap-2 text-sm">
+			<button
+				class="flex h-8 items-center gap-2 rounded-md border border-line px-2 text-muted hover:border-line-strong hover:text-fg md:w-56"
+				onclick={() => palette?.open()}
+				aria-label="Search courses and exercises"
+				aria-keyshortcuts="Control+K Meta+K /"
+			>
+				<Search class="size-4" aria-hidden="true" />
+				<span class="hidden md:inline">Search</span>
+				<kbd class="ml-auto hidden kbd md:inline">/</kbd>
+			</button>
 			<!-- The dashboard shows the same in full, so the chip only appears elsewhere. -->
 			{#if page.url.pathname !== '/app'}
 				<a
