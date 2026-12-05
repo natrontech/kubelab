@@ -26,9 +26,9 @@ test('German pages live under /de, English stays at /', async ({ page }) => {
 test('the German home page links its English twin for search engines', async ({ page }) => {
 	await page.goto('/de');
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-		/Cluster\s*kaputt\?\s*Flick ihn\./
+		/Ein Cluster\s*nur für\s*dich\./
 	);
-	await expect(page.getByRole('link', { name: 'Gratis starten' }).first()).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Kostenlos starten' }).first()).toBeVisible();
 	const alt = (l: string) => page.locator(`link[rel="alternate"][hreflang="${l}"]`);
 	await expect(alt('en')).toHaveAttribute('href', /\/$/);
 	await expect(alt('de')).toHaveAttribute('href', /\/de$/);

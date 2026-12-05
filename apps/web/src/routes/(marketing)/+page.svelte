@@ -43,7 +43,19 @@
 
 	const f = $derived(data.facts);
 	const faq: [string, string][] = (
-		['exam', 'hours', 'docker', 'saved', 'need', 'where', 'cancel', 'team', 'source'] as const
+		[
+			'exam',
+			'like',
+			'local',
+			'hours',
+			'pass',
+			'saved',
+			'docker',
+			'team',
+			'where',
+			'cancel',
+			'source'
+		] as const
 	).map((k) => [m[`landing_faq_${k}`](), m[`landing_faq_${k}_a`]()]);
 	// Trusted messages from messages/*.json, with links in place of {ckad} and {cka}.
 	const curricula = m.landing_courses_curricula({
@@ -75,7 +87,9 @@
 			<p class="text-sm font-semibold text-accent-100">
 				{m.landing_kicker({ exercises: f.exercises })}
 			</p>
-			<h1 class="mt-5 text-6xl leading-[0.88] font-extrabold tracking-[-0.05em] md:text-[8.5rem]">
+			<h1
+				class="mt-5 text-6xl leading-[0.88] font-extrabold tracking-[-0.05em] md:text-[8rem] lg:text-[5.5rem] xl:text-[7rem]"
+			>
 				<span class="block">{m.landing_hero_1()}</span>
 				<span class="block">{m.landing_hero_2()}</span>
 				<span class="block">{m.landing_hero_3()}</span>
@@ -181,10 +195,10 @@
 
 <section class="mx-auto max-w-page px-4 py-16 md:px-8 md:py-24">
 	<h2 class="text-3xl font-semibold md:text-4xl">
-		{m.landing_courses_title({ courses: f.courses.length, exercises: f.exercises })}
+		{m.landing_courses_title()}
 	</h2>
 	<p class="mt-3 max-w-2xl text-lg text-fg-2">
-		{m.landing_courses_text()}
+		{m.landing_courses_text({ courses: f.courses.length, exercises: f.exercises })}
 		<!-- eslint-disable-next-line svelte/no-at-html-tags -->
 		{@html curricula}
 	</p>
