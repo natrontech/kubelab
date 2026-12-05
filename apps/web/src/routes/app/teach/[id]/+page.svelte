@@ -14,6 +14,7 @@
 		Medal,
 		Megaphone,
 		MessageCircleQuestionMark,
+		Presentation,
 		Search,
 		Square,
 		SquareTerminal,
@@ -173,6 +174,9 @@
 		<button class="btn-secondary btn-sm" onclick={openCast} disabled={ended}>
 			<Megaphone class="size-4" aria-hidden="true" /> Broadcast
 		</button>
+		<a class="btn-secondary btn-sm" href="/app/teach/slides/{w.courseId}?w={w.id}">
+			<Presentation class="size-4" aria-hidden="true" /> Slides
+		</a>
 		{#if live.exercises.length}
 			<a class="btn-secondary btn-sm" href="/app/learn/{live.exercises[0].id}">
 				<SquareTerminal class="size-4" aria-hidden="true" /> Demo lab
