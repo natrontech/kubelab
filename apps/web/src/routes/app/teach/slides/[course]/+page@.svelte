@@ -1,14 +1,73 @@
 <script lang="ts">
 	import { ArrowLeft, Expand, Printer, Timer } from '@lucide/svelte';
-	import { topicsOf, type Topic } from './concepts.ts';
+	import Flask from '#lib/components/Flask.svelte';
+	import { decks, type Concept } from '#lib/slides/decks.ts';
+	import '#lib/slides/diagram.css';
+	import type { PageData } from './$types';
+
+	type Mod = PageData['modules'][number];
+	type Slide =
+		| { kind: 'title' | 'map' | 'end' }
+		| { kind: 'module'; m: Mod }
+		| { kind: 'concept'; m: Mod; c: Concept }
+		| { kind: 'handson'; m: Mod; list: Mod['exercises'] };
 
 	let { data } = $props();
 	let deck = $state<HTMLElement>();
+	let frames = $state<HTMLElement[]>([]);
 	const c = $derived(data.course);
-	const exercises = $derived(data.modules.flatMap((m) => m.exercises));
-	const minutes = $derived(exercises.reduce((t, e) => t + e.minutes, 0));
 	const fmt = (min: number) => (min < 90 ? `${min} min` : `${Math.round(min / 30) / 2} h`);
-	const level = { beginner: 1, intermediate: 2, advanced: 3 } as Record<string, number>;
+	// Four QR cards fit one row and stay large enough to scan from the back of a room.
+	const chunks = <T,>(xs: T[], n: number) =>
+		Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, (i + 1) * n));
+
+	// Per module: an opener, the theory, then the exercises to do now.
+	const slides = $derived<Slide[]>([
+		{ kind: 'title' },
+		{ kind: 'map' },
+		...data.modules.flatMap((m): Slide[] => [
+			{ kind: 'module', m },
+			...(decks[m.id] ?? []).map((x) => ({ kind: 'concept' as const, m, c: x })),
+			...chunks(m.exercises, 4).map((list) => ({ kind: 'handson' as const, m, list }))
+		]),
+		{ kind: 'end' }
+	]);
+
+	// Present mode: Next builds the current diagram step by step, then moves to the next slide.
+	// Outside it, every diagram shows complete, also on paper.
+	let presenting = $state(false);
+	let current = $state(0);
+	let step = $state(0);
+	const stepsOf = (s: Slide) => (s.kind === 'concept' ? s.c.steps : 0);
+	const stepOf = (i: number) => (!presenting || i < current ? 99 : i > current ? 0 : step);
+
+	function go(dir: 1 | -1) {
+		if (dir > 0 && step < stepsOf(slides[current])) step++;
+		else if (dir > 0 && current < slides.length - 1) [current, step] = [current + 1, 0];
+		else if (dir < 0 && step > 0) step--;
+		else if (dir < 0 && current > 0) [current, step] = [current - 1, stepsOf(slides[current - 1])];
+	}
+	const keys: Record<string, 1 | -1> = {
+		ArrowRight: 1,
+		ArrowDown: 1,
+		PageDown: 1,
+		' ': 1,
+		ArrowLeft: -1,
+		ArrowUp: -1,
+		PageUp: -1
+	};
+	function onkey(e: KeyboardEvent) {
+		if (!presenting || !(e.key in keys)) return;
+		e.preventDefault();
+		go(keys[e.key]);
+	}
+	function present() {
+		[current, step] = [0, 0];
+		deck?.requestFullscreen();
+	}
+	$effect(() => {
+		if (presenting) frames[current]?.scrollIntoView({ block: 'start' });
+	});
 
 	// Long slides shrink their text until it fits. Sizes are in container units, so the fit
 	// holds on screen, full screen and paper. ponytail: 1.2cqw floor; split the slide if text gets that long.
@@ -21,29 +80,32 @@
 	$effect(() => {
 		if (deck) fit(deck);
 	});
-
-	function step(e: KeyboardEvent) {
-		if (!deck || !document.fullscreenElement) return;
-		const dir = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
-		if (dir) deck.scrollBy({ top: dir * deck.clientHeight });
-	}
 </script>
 
 <svelte:head><title>Slides · {c.title} · KubeLab</title></svelte:head>
-<svelte:window onkeydown={step} />
+<svelte:window
+	onkeydown={onkey}
+	onclick={(e) => presenting && !(e.target as Element).closest('a') && go(1)}
+/>
+<svelte:document onfullscreenchange={() => (presenting = document.fullscreenElement === deck)} />
 
 {#snippet foot(n: number)}
-	<p class="foot">KubeLab · {c.title}<span>{n} / {data.total}</span></p>
-	<div class="progress" style:width="{(n / data.total) * 100}%" aria-hidden="true"></div>
+	<p class="foot">
+		<span class="brand"><Flask class="mark" />KubeLab · {c.title}</span>
+		<span>{n} / {slides.length}</span>
+	</p>
+	<div class="progress" style:width="{(n / slides.length) * 100}%" aria-hidden="true"></div>
 {/snippet}
 
-{#snippet tiles(list: Topic[])}
-	{#if list.length}
-		<ul class="tiles" aria-label="Topics">
-			{#each list as t (t.label)}
-				<li><span class="ico"><t.icon aria-hidden="true" /></span>{t.label}</li>
-			{/each}
-		</ul>
+{#snippet joinCard()}
+	{#if data.join}
+		<div class="join">
+			<!-- QR codes are SVG generated on the server from our own URLs. -->
+			<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+			<span class="qr" aria-hidden="true">{@html data.join.qr}</span>
+			<p>{data.host}/join</p>
+			<p class="code">{data.join.code}</p>
+		</div>
 	{/if}
 {/snippet}
 
@@ -53,7 +115,7 @@
 			<ArrowLeft class="size-4" aria-hidden="true" />Teach
 		</a>
 		<h1 class="mr-auto font-semibold">Slides: {c.title}</h1>
-		<button class="btn-secondary btn-sm" onclick={() => deck?.requestFullscreen()}>
+		<button class="btn-secondary btn-sm" onclick={present}>
 			<Expand class="size-4" aria-hidden="true" />Present
 		</button>
 		<button class="btn-primary btn-sm" onclick={() => print()}>
@@ -61,131 +123,118 @@
 		</button>
 	</div>
 	<p class="mx-auto max-w-page px-4 pb-3 text-xs text-muted md:px-8">
-		Present opens full screen: arrow keys and Page Down move between slides, Esc ends. For a PDF,
-		choose "Save as PDF" in the print dialog.
+		Present opens full screen. Arrow keys, Space or a click build each diagram, then move on. Esc
+		ends. For a PDF, choose "Save as PDF" in the print dialog.
 	</p>
 </div>
 
 <main bind:this={deck} class="deck" tabindex="-1">
-	<div class="frame">
-		<section class="slide dark" aria-label="Title">
-			<p class="kicker">KubeLab{c.track ? ` · ${c.track.toUpperCase()} track` : ''}</p>
-			<h2 class="big">{c.title}</h2>
-			<p class="sub">{c.summary}</p>
-			<dl class="stats">
-				<div>
-					<dt>Modules</dt>
-					<dd>{data.modules.length}</dd>
-				</div>
-				<div>
-					<dt>Exercises</dt>
-					<dd>{exercises.length}</dd>
-				</div>
-				<div>
-					<dt>Hands-on time</dt>
-					<dd>{fmt(minutes)}</dd>
-				</div>
-			</dl>
-			{@render foot(1)}
-		</section>
-	</div>
-	<div class="frame">
-		<section class="slide" aria-label="Course map">
-			<p class="kicker">Course map</p>
-			<h2>What we cover</h2>
-			<ol class="map">
-				{#each data.modules as m (m.number)}
-					<li>
-						<span class="num" aria-hidden="true">{m.number}</span>
-						<span>
-							<strong>{m.title}</strong><small>
-								{m.exercises.length} exercises · {fmt(m.minutes)}
-							</small>
-						</span>
-					</li>
-				{/each}
-			</ol>
-			{@render foot(2)}
-		</section>
-	</div>
-	{#each data.modules as m (m.number)}
-		<div class="frame">
-			<section class="slide dark" aria-label="Module {m.number}">
-				<div class="split">
-					<div>
-						<p class="kicker">Module {m.number} of {data.modules.length}</p>
-						<h2>{m.title}</h2>
-						<!-- Trusted repo content, rendered on the server. -->
-						<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-						<div class="prose">{@html m.lead}</div>
-						<p class="meta">
-							<Timer aria-hidden="true" />{m.exercises.length} exercises · {fmt(m.minutes)}
-						</p>
+	{#each slides as s, i (i)}
+		<div class="frame" bind:this={frames[i]}>
+			{#if s.kind === 'title'}
+				<section class="slide dark" aria-label="Title">
+					<div class="split">
+						<div>
+							<p class="logo"><Flask class="mark" />KubeLab</p>
+							{#if c.track}<p class="kicker">{c.track.toUpperCase()} track</p>{/if}
+							<h2 class="big">{c.title}</h2>
+							<p class="sub">{c.summary}</p>
+						</div>
+						{@render joinCard()}
 					</div>
-					<div>
-						{#if m.learn}
-							<p class="listhead">You will learn how to</p>
+					{@render foot(i + 1)}
+				</section>
+			{:else if s.kind === 'map'}
+				<section class="slide" aria-label="Course map">
+					<p class="kicker">Course map</p>
+					<h2>What we cover</h2>
+					<ol class="map">
+						{#each data.modules as m (m.id)}
+							<li>
+								<span class="num" aria-hidden="true">{m.number}</span>
+								<span>
+									<strong>{m.title}</strong>
+									<small>{m.exercises.length} exercises · {fmt(m.minutes)}</small>
+								</span>
+							</li>
+						{/each}
+					</ol>
+					{@render foot(i + 1)}
+				</section>
+			{:else if s.kind === 'module'}
+				<section class="slide dark" aria-label="Module {s.m.number}">
+					<span class="bignum" data-n={s.m.number} aria-hidden="true"></span>
+					<div class="split">
+						<div>
+							<p class="kicker">Module {s.m.number} of {data.modules.length}</p>
+							<h2>{s.m.title}</h2>
+							<!-- Trusted repo content, rendered on the server. -->
 							<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-							<div class="prose">{@html m.learn}</div>
-						{:else}
-							<p class="listhead">Exercises</p>
-							<ol class="steps">
-								{#each m.exercises.slice(0, 5) as e (e.number)}<li>{e.title}</li>{/each}
-							</ol>
+							<div class="prose">{@html s.m.lead}</div>
+						</div>
+						{#if s.m.learn}
+							<div>
+								<p class="listhead">You will learn how to</p>
+								<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+								<div class="prose">{@html s.m.learn}</div>
+							</div>
 						{/if}
 					</div>
-				</div>
-				{@render tiles(
-					topicsOf(
-						m.exercises.flatMap((e) => e.concepts),
-						6
-					)
-				)}
-				{@render foot(m.slide)}
-			</section>
-		</div>
-		{#each m.exercises as e (e.number)}
-			{@const [hero, ...rest] = topicsOf(e.concepts, 3)}
-			<div class="frame">
-				<section class="slide" aria-label="Exercise {e.number}">
-					<p class="kicker">Exercise {e.number} · {m.title}</p>
-					<div class="task">
-						<div>
-							<h2>{e.title}</h2>
-							{#if e.objectives.length}
-								<ul class="objectives">
-									{#each e.objectives as o (o)}<li>{o}</li>{/each}
-								</ul>
-							{/if}
-						</div>
-						<aside class="facts">
-							{#if hero}
-								<span class="hero"><hero.icon aria-hidden="true" /></span>
-								<p class="topic">{[hero, ...rest].map((t) => t.label).join(' · ')}</p>
-							{/if}
-							<p class="fact"><Timer aria-hidden="true" />{e.minutes} min</p>
-							<p class="fact">
-								<span class="level" aria-hidden="true">
-									{#each [1, 2, 3] as l (l)}<i class:on={l <= (level[e.difficulty] ?? 1)}
-										></i>{/each}
-								</span>
-								<span class="capitalize">{e.difficulty}</span>
-							</p>
-						</aside>
-					</div>
-					{@render foot(e.slide)}
+					{@render foot(i + 1)}
 				</section>
-			</div>
-		{/each}
+			{:else if s.kind === 'concept'}
+				{@const Diagram = s.c.diagram}
+				<section class="slide" data-kind="concept" aria-label={s.c.title}>
+					<p class="kicker">Module {s.m.number} · {s.m.title}</p>
+					<div class="concept">
+						<div>
+							<h2>{s.c.title}</h2>
+							<ul class="points">
+								{#each s.c.points as p (p)}<li>{p}</li>{/each}
+							</ul>
+						</div>
+						<figure role="img" aria-label={s.c.alt}><Diagram step={stepOf(i)} /></figure>
+					</div>
+					{@render foot(i + 1)}
+				</section>
+			{:else if s.kind === 'handson'}
+				<section class="slide hands" aria-label="Hands-on: {s.m.title}">
+					<p class="kicker">Hands-on · Module {s.m.number}</p>
+					<h2>Your turn</h2>
+					<p class="hint">Scan a code to open the exercise in your own lab.</p>
+					<ul class="cards">
+						{#each s.list as e (e.id)}
+							<li>
+								<a href={e.href}>
+									<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+									<span class="qr" aria-hidden="true">{@html e.qr}</span>
+									<strong>{e.title}</strong>
+									<small><Timer aria-hidden="true" />{e.minutes} min</small>
+								</a>
+							</li>
+						{/each}
+					</ul>
+					{@render foot(i + 1)}
+				</section>
+			{:else}
+				<section class="slide dark" aria-label="End">
+					<div class="split">
+						<div>
+							<p class="logo"><Flask class="mark" />KubeLab</p>
+							<h2 class="big">{data.join ? 'Join the workshop' : 'Keep practising'}</h2>
+							<p class="sub">
+								{data.join
+									? 'Scan the code or open the address and enter the code.'
+									: `Every exercise runs in a cluster of your own at ${data.host}.`}
+							</p>
+						</div>
+						{@render joinCard()}
+					</div>
+					{@render foot(i + 1)}
+				</section>
+			{/if}
+		</div>
 	{/each}
-	<div class="frame">
-		<section class="slide dark" aria-label="Your turn">
-			<p class="kicker">Your turn</p>
-			<h2 class="big">Solve it in your own cluster</h2>
-			<p class="sub">Open {data.host}/join and enter the code from your trainer.</p>
-			{@render foot(data.total)}
-		</section>
-	</div>
 </main>
 
 <style>
@@ -245,11 +294,11 @@
 		text-wrap: balance;
 	}
 	h2.big {
-		font-size: 3.2em;
+		font-size: 3em;
 	}
 	.sub {
 		margin-top: 0.8em;
-		max-width: 36em;
+		max-width: 30em;
 		font-size: 1.1em;
 	}
 	.slide :global(.prose) {
@@ -271,23 +320,53 @@
 		content: none;
 	}
 
-	.stats {
+	.logo {
 		display: flex;
-		gap: 4em;
-		margin-top: 2.5em;
+		gap: 0.3em;
+		align-items: center;
+		margin-bottom: 1.2em;
+		font-family: var(--font-display);
+		font-size: 1.4em;
+		font-weight: 800;
+		letter-spacing: -0.01em;
 	}
-	.stats div {
+	.logo :global(.mark) {
+		width: 1.6em;
+		height: 1.6em;
+	}
+	.split {
+		display: grid;
+		grid-template-columns: 1fr auto;
+		gap: 5cqw;
+		align-items: center;
+	}
+	.join {
 		display: flex;
-		flex-direction: column-reverse;
+		flex-direction: column;
+		align-items: center;
+		width: 15em;
+		padding: 1.2em;
+		border-radius: 1em;
+		background: white;
+		color: var(--color-fg);
+		text-align: center;
+		font-size: 0.85em;
 	}
-	.stats dd {
-		font-size: 2.4em;
+	.join .code {
+		margin-top: 0.2em;
+		font-family: var(--font-mono);
+		font-size: 1.6em;
 		font-weight: 600;
-		line-height: 1;
+		letter-spacing: 0.08em;
 	}
-	.stats dt {
-		margin-top: 0.3em;
-		font-size: 0.8em;
+	.qr {
+		display: block;
+		width: 100%;
+	}
+	.qr :global(svg) {
+		display: block;
+		width: 100%;
+		height: auto;
 	}
 
 	.map {
@@ -324,133 +403,89 @@
 		color: var(--color-muted);
 	}
 
-	.split {
-		display: grid;
-		grid-template-columns: 1.1fr 1fr;
-		gap: 5cqw;
-		align-items: center;
+	/* A large module number behind the opener: decoration, so it lives in CSS content, not in the text. */
+	.bignum {
+		position: absolute;
+		inset: 0;
+		overflow: hidden;
+		pointer-events: none;
 	}
-	.meta,
-	.fact {
-		display: flex;
-		gap: 0.5em;
-		align-items: center;
-		margin-top: 1.2em;
-		font-size: 0.85em;
-	}
-	:is(.meta, .fact) :global(svg) {
-		width: 1.2em;
-		height: 1.2em;
+	.bignum::after {
+		content: attr(data-n);
+		position: absolute;
+		right: 4cqw;
+		bottom: -6cqw;
+		font-family: var(--font-display);
+		font-size: 30cqw;
+		font-weight: 800;
+		line-height: 1;
+		color: rgb(255 255 255 / 0.1);
 	}
 	.listhead {
 		font-size: 0.85em;
 		font-weight: 600;
 	}
-	.steps {
-		margin-top: 0.6em;
-		padding-left: 1.4em;
-		list-style: decimal;
-		font-size: 1.1em;
-	}
-	.steps li + li {
-		margin-top: 0.4em;
-	}
-	.tiles {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 1.6em;
-		margin-top: 2.2em;
-		font-size: 0.7em;
-	}
-	.tiles li {
-		display: flex;
-		flex-direction: column;
-		gap: 0.5em;
-		align-items: center;
-		min-width: 6em;
-		font-weight: 600;
-	}
-	.ico {
+
+	.concept {
 		display: grid;
-		place-items: center;
-		width: 3.6em;
-		height: 3.6em;
-		border-radius: 0.9em;
-		background: rgb(255 255 255 / 0.15);
+		grid-template-columns: 1fr 1.25fr;
+		gap: 4cqw;
+		align-items: center;
 	}
-	.ico :global(svg) {
-		width: 55%;
-		height: 55%;
+	.concept h2 {
+		font-size: 1.9em;
+	}
+	.points {
+		margin-top: 1em;
+		padding-left: 1.1em;
+		list-style: disc;
+		font-size: 1.05em;
+	}
+	.points li + li {
+		margin-top: 0.6em;
+	}
+	.points li::marker {
+		color: var(--color-accent-600);
 	}
 
-	.task {
-		display: grid;
-		grid-template-columns: 1fr 15em;
-		gap: 5cqw;
-		align-items: center;
-		margin-top: 0.3em;
-	}
-	.objectives {
-		margin-top: 1.2em;
-		padding-left: 1.2em;
-		list-style: disc;
-		font-size: 1.15em;
-	}
-	.objectives li + li {
-		margin-top: 0.5em;
-	}
-	.facts {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		padding: 2em 1.5em;
-		border-radius: 1.2em;
+	.slide.hands {
 		background: var(--color-subtle);
-		text-align: center;
 	}
-	.hero {
-		display: grid;
-		place-items: center;
-		width: 6em;
-		height: 6em;
-		border-radius: 999px;
-		background: var(--color-accent-600);
-		color: white;
-	}
-	.hero :global(svg) {
-		width: 50%;
-		height: 50%;
-	}
-	.topic {
-		margin-top: 0.8em;
-		font-size: 0.9em;
-		font-weight: 600;
-	}
-	.facts .fact {
-		margin-top: 0.8em;
+	.hint {
+		margin-top: 0.4em;
 		color: var(--color-fg-2);
 	}
-	.level {
+	.cards {
+		display: grid;
+		grid-template-columns: repeat(4, 1fr);
+		gap: 1.5em;
+		margin-top: 1.6em;
+	}
+	.cards a {
 		display: flex;
-		gap: 0.2em;
-		align-items: flex-end;
+		flex-direction: column;
+		height: 100%;
+		padding: 1em;
+		border: 1px solid var(--color-line);
+		border-radius: 1em;
+		background: var(--color-surface);
+		font-size: 0.85em;
+		line-height: 1.25;
 	}
-	.level i {
-		width: 0.35em;
-		border-radius: 0.1em;
-		background: var(--color-line-strong);
+	.cards strong {
+		margin-top: 0.7em;
 	}
-	.level i:nth-child(1) {
-		height: 0.5em;
+	.cards small {
+		display: flex;
+		gap: 0.3em;
+		align-items: center;
+		margin-top: auto;
+		padding-top: 0.5em;
+		color: var(--color-fg-2);
 	}
-	.level i:nth-child(2) {
-		height: 0.8em;
-	}
-	.level i:nth-child(3) {
+	.cards small :global(svg) {
+		width: 1.1em;
 		height: 1.1em;
-	}
-	.level i.on {
-		background: var(--color-accent-600);
 	}
 
 	.foot {
@@ -460,6 +495,19 @@
 		justify-content: space-between;
 		font-size: 0.6em;
 		color: var(--color-muted);
+	}
+	.brand {
+		display: flex;
+		gap: 0.4em;
+		align-items: center;
+	}
+	.brand :global(.mark) {
+		width: 1.5em;
+		height: 1.5em;
+		color: var(--color-accent-600);
+	}
+	.dark .brand :global(.mark) {
+		color: white;
 	}
 	.progress {
 		position: absolute;
@@ -472,12 +520,12 @@
 		background: white;
 	}
 
-	/* Present: one slide fills the screen, scrolling snaps from slide to slide. */
+	/* Present: one slide fills the screen. The keys and clicks move, the deck never scrolls by itself. */
 	.deck:fullscreen {
-		overflow-y: auto;
-		scroll-snap-type: y mandatory;
+		overflow: hidden;
 		padding: 0;
 		background: black;
+		cursor: pointer;
 	}
 	.deck:fullscreen .frame {
 		display: grid;
@@ -485,7 +533,6 @@
 		width: min(100vw, 100vh * 16 / 9);
 		height: 100vh;
 		padding: 0;
-		scroll-snap-align: start;
 	}
 	.deck:fullscreen .slide {
 		border: 0;

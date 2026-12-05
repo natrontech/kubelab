@@ -1,0 +1,185 @@
+/* Teaching diagrams on slides. Colours come from the theme tokens. */
+.diagram {
+	display: block;
+	width: 100%;
+	height: auto;
+	overflow: visible;
+}
+.diagram text {
+	font-size: 13px;
+	fill: var(--color-fg);
+}
+.diagram .d-label {
+	font-weight: 600;
+}
+.diagram .d-small {
+	font-size: 11px;
+	fill: var(--color-fg-2);
+}
+.diagram .d-big {
+	font-size: 22px;
+	font-weight: 600;
+}
+.diagram .d-mono {
+	font-family: var(--font-mono);
+}
+.diagram .d-accent {
+	fill: var(--color-accent-700);
+}
+.diagram .d-danger {
+	fill: var(--color-danger-700);
+}
+.diagram .d-ok {
+	fill: var(--color-success-600);
+}
+.d-box {
+	fill: var(--color-subtle);
+	stroke: var(--color-line-strong);
+	stroke-width: 1.2;
+}
+.d-box.plane {
+	fill: var(--color-accent-50);
+	stroke: var(--color-accent-200);
+}
+.d-box.ns {
+	fill: none;
+	stroke: var(--color-control);
+	stroke-dasharray: 5 4;
+}
+.d-box.card {
+	fill: var(--color-surface);
+}
+.d-box.hl {
+	fill: var(--color-accent-50);
+	stroke: var(--color-accent-600);
+	stroke-width: 2;
+}
+.d-box.bad {
+	fill: var(--color-danger-50);
+	stroke: var(--color-danger-600);
+}
+.d-box.new {
+	fill: var(--color-success-50);
+	stroke: var(--color-success-600);
+}
+.d-pod {
+	fill: var(--color-accent-100);
+	stroke: var(--color-accent-600);
+	stroke-width: 1.5;
+}
+.d-cube {
+	fill: none;
+	stroke: var(--color-accent-600);
+	stroke-width: 1.4;
+	stroke-linejoin: round;
+}
+.d-pod.new {
+	fill: var(--color-success-50);
+	stroke: var(--color-success-600);
+}
+.d-cube.new {
+	stroke: var(--color-success-600);
+}
+.d-pod.old {
+	fill: var(--color-subtle);
+	stroke: var(--color-control);
+}
+.d-cube.old {
+	stroke: var(--color-control);
+}
+.d-pod.bad {
+	fill: var(--color-danger-50);
+	stroke: var(--color-danger-600);
+}
+.d-cube.bad {
+	stroke: var(--color-danger-600);
+}
+.d-pod.hl {
+	stroke: var(--color-warning-500);
+	stroke-width: 3;
+}
+.d-arrow {
+	stroke: var(--color-fg-2);
+	stroke-width: 1.5;
+}
+.d-arrow.dashed {
+	stroke-dasharray: 4 4;
+}
+.d-arrow-head {
+	fill: var(--color-fg-2);
+}
+.d-flow {
+	fill: var(--color-pop-yellow);
+	stroke: var(--color-fg);
+	stroke-width: 1;
+	opacity: 0;
+	animation: d-move var(--dur) linear var(--delay) infinite;
+}
+@keyframes d-move {
+	0% {
+		transform: translate(0, 0);
+		opacity: 0;
+	}
+	12%,
+	85% {
+		opacity: 1;
+	}
+	100% {
+		transform: translate(var(--dx), var(--dy));
+		opacity: 0;
+	}
+}
+.d-spin {
+	transform-box: fill-box;
+	transform-origin: center;
+	animation: d-spin 4s linear infinite;
+}
+@keyframes d-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+.diagram g,
+.diagram text,
+.diagram rect {
+	transition:
+		opacity 0.5s ease,
+		fill 0.5s ease,
+		stroke 0.5s ease;
+}
+/* Steps a presenter has not reached yet. Beats the packet animation's opacity. */
+.diagram .d-off {
+	opacity: 0 !important;
+}
+@media (prefers-reduced-motion: reduce) {
+	.d-flow,
+	.d-spin {
+		animation: none;
+	}
+	.diagram * {
+		transition: none;
+	}
+}
+@media print {
+	.d-flow {
+		display: none;
+	}
+}
+/* A container's memory use that grows past its limit. */
+.d-usage {
+	fill: var(--color-accent-500);
+	width: 0;
+	animation: d-grow 5s ease-in infinite;
+}
+@keyframes d-grow {
+	70%,
+	100% {
+		width: 340px;
+	}
+}
+@media print, (prefers-reduced-motion: reduce) {
+	.d-usage {
+		width: 340px;
+		animation: none;
+	}
+}

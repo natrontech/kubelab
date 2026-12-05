@@ -1,9 +1,10 @@
 import { error } from '@sveltejs/kit';
+import { renderSVG } from 'uqr';
 import { ORIGIN } from '$app/env/private';
 import { md } from '#lib/server/catalog.ts';
-import { teachable, teachScope } from '#lib/server/workshop.ts';
+import { managedWorkshop, teachable, teachScope } from '#lib/server/workshop.ts';
 
-/** The first sentence of a module intro: the slide shows one line, the course page has the rest. */
+/** The first sentence of a module intro: the opener shows one line, the course page has the rest. */
 const firstSentence = (s: string) => {
 	const para = s.trim().split(/\n\s*\n/)[0] ?? '';
 	return md(para.match(/^.*?[.!?](?=\s|$)/s)?.[0] ?? para);
@@ -12,39 +13,39 @@ const firstSentence = (s: string) => {
 /** The intro's bullet list ("You will learn how to"), at most four items. */
 const bullets = (s: string) => [...s.matchAll(/^[-*] (.+)$/gm)].slice(0, 4).map((m) => m[1]);
 
-// Slides from the course data: titles, objectives and topics. Task text only:
-// no checks, hints or solutions, like the public exercise pages.
-export const load = async ({ locals, params }) => {
+/** A QR code as an SVG string, dark on white so phones read it from a projector. */
+const qr = (url: string) =>
+	renderSVG(url, { border: 1, blackColor: '#121211', whiteColor: '#fff' });
+
+// The deck comes from the course: module intros, the theory decks in #lib/slides and the
+// exercise titles. No task text, checks, hints or solutions.
+export const load = async ({ locals, params, url }) => {
 	const scope = await teachScope(locals.user!);
 	const c = scope.allowed ? teachable(scope).find((x) => x.id === params.course) : undefined;
 	if (!c) error(404, 'No slides for this course.');
-	let slide = 2; // 1 is the title, 2 the course map.
-	let n = 0;
-	const modules = c.modules.map((m, i) => ({
-		number: i + 1,
-		slide: ++slide,
-		title: m.title,
-		lead: firstSentence(m.intro),
-		learn: md(
-			bullets(m.intro)
-				.map((b) => `- ${b}`)
-				.join('\n')
-		),
-		minutes: m.exercises.reduce((t, e) => t + e.minutes, 0),
-		exercises: m.exercises.map((e) => ({
-			number: ++n,
-			slide: ++slide,
-			title: e.title,
-			minutes: e.minutes,
-			difficulty: e.difficulty,
-			objectives: e.objectives.slice(0, 3),
-			concepts: e.concepts
-		}))
-	}));
+	// Opened from a workshop console: its join code goes on the first and last slide.
+	const wid = url.searchParams.get('w');
+	const w = wid ? await managedWorkshop(locals.user!, wid) : null;
+	const join = w && `${ORIGIN}/join/${w.code}`;
 	return {
 		course: { id: c.id, title: c.title, summary: c.summary, track: c.track ?? null },
 		host: new URL(ORIGIN).host,
-		modules,
-		total: slide + 1
+		join: w && join ? { code: w.code, url: join, qr: qr(join) } : null,
+		modules: c.modules.map((m, i) => ({
+			id: m.id,
+			number: i + 1,
+			title: m.title,
+			lead: firstSentence(m.intro),
+			learn: md(
+				bullets(m.intro)
+					.map((b) => `- ${b}`)
+					.join('\n')
+			),
+			minutes: m.exercises.reduce((t, e) => t + e.minutes, 0),
+			exercises: m.exercises.map((e) => {
+				const href = `${ORIGIN}/app/learn/${e.id}`;
+				return { id: e.id, title: e.title, minutes: e.minutes, href, qr: qr(href) };
+			})
+		}))
 	};
 };

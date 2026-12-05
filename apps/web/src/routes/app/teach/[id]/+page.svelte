@@ -151,7 +151,7 @@
 		<button class="btn-secondary btn-sm" onclick={openCast} disabled={ended}>
 			<Megaphone class="size-4" aria-hidden="true" /> Broadcast
 		</button>
-		<a class="btn-secondary btn-sm" href="/app/teach/slides/{w.courseId}">
+		<a class="btn-secondary btn-sm" href="/app/teach/slides/{w.courseId}?w={w.id}">
 			<Presentation class="size-4" aria-hidden="true" /> Slides
 		</a>
 		<a class="btn-secondary btn-sm" href="/app/teach/{w.id}/export" download>
