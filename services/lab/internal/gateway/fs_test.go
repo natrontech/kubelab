@@ -61,7 +61,8 @@ func TestShapeFS(t *testing.T) {
 	if c := shapeFS("read", []byte("<a> & \"b\"\n"), &res); c != 200 || *res.Content != "<a> & \"b\"\n" {
 		t.Errorf("text read: %d", c)
 	}
-	for _, b := range []string{`[{},{}]`, `{"entries":"x"}`, `nope`} {
+	flood := `{"entries":[` + strings.Repeat(`{"name":"a"},`, proto.MaxEntries) + `{"name":"a"}]}`
+	for _, b := range []string{`[{},{}]`, `{"entries":"x"}`, `nope`, flood} {
 		var res fsResp
 		if c := shapeFS("list", []byte(b), &res); c != http.StatusBadGateway {
 			t.Errorf("list %s: %d", b, c)
@@ -73,7 +74,7 @@ func TestShapeFS(t *testing.T) {
 		t.Fatalf("list: %d", c)
 	}
 	out, _ := json.Marshal(res.Listing)
-	if string(out) != `{"path":"/root","entries":[{"name":"a","dir":true,"size":0}],"truncated":false}` {
+	if string(out) != `{"path":"/root","entries":[{"name":"a","dir":true,"size":0}],"truncated":true}` {
 		t.Errorf("list: %s", out)
 	}
 }

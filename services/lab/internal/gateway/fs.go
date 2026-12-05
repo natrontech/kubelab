@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -100,8 +101,9 @@ func (s *Server) fs(w http.ResponseWriter, r *http.Request) {
 		}
 		wsjson.Write(ctx, sc.c, proto.Ctrl{Type: "eof"})
 	}
-	// MaxEntries names of 255 bytes stay under 1 MB; a write answers no body.
-	limit := map[string]int{"list": proto.MaxFile, "read": proto.MaxFile, "write": 0}[q.Op]
+	// MaxEntries names of 255 bytes stay under 2 MB, even with every byte escaped.
+	// A write answers no body.
+	limit := map[string]int{"list": 2 * proto.MaxFile, "read": proto.MaxFile, "write": 0}[q.Op]
 	var buf []byte
 	end, err := collect(ctx, sc.c, func(b []byte) error {
 		if buf = append(buf, b...); len(buf) > limit {
@@ -139,14 +141,15 @@ func shapeFS(op string, buf []byte, res *fsResp) int {
 	switch op {
 	case "list":
 		// Decoded and encoded again, so only the known shape reaches the web app.
-		var l proto.Listing
-		if json.Unmarshal(buf, &l) != nil || len(l.Entries) > proto.MaxEntries ||
-			len(l.Path) > 4096 || !proto.Text([]byte(l.Path)) {
+		l, ok := decodeListing(buf)
+		if !ok || len(l.Path) > 4096 || !proto.Text([]byte(l.Path)) {
 			return bad(http.StatusBadGateway, "bad answer from the environment")
 		}
+		n := len(l.Entries)
 		l.Entries = slices.DeleteFunc(l.Entries, func(e proto.Entry) bool {
 			return e.Name == "" || len(e.Name) > 255 || !proto.Text([]byte(e.Name))
 		})
+		l.Truncated = l.Truncated || len(l.Entries) < n // names the editor cannot show
 		res.Listing = &l
 	case "read":
 		if len(buf) > proto.MaxFile {
@@ -167,4 +170,30 @@ func writeFS(w http.ResponseWriter, code int, res fsResp) {
 	enc := json.NewEncoder(w)
 	enc.SetEscapeHTML(false) // "<" would cost six bytes
 	enc.Encode(res)
+}
+
+// decodeListing stops at MaxEntries, so a list of {} cannot make the gateway
+// allocate an entry for every three bytes.
+func decodeListing(buf []byte) (proto.Listing, bool) {
+	var raw struct {
+		Path      string          `json:"path"`
+		Entries   json.RawMessage `json:"entries"`
+		Truncated bool            `json:"truncated"`
+	}
+	if json.Unmarshal(buf, &raw) != nil {
+		return proto.Listing{}, false
+	}
+	l := proto.Listing{Path: raw.Path, Entries: []proto.Entry{}, Truncated: raw.Truncated}
+	dec := json.NewDecoder(bytes.NewReader(raw.Entries))
+	if t, err := dec.Token(); err != nil || t != json.Delim('[') {
+		return l, false
+	}
+	for dec.More() {
+		var e proto.Entry
+		if len(l.Entries) == proto.MaxEntries || dec.Decode(&e) != nil {
+			return l, false
+		}
+		l.Entries = append(l.Entries, e)
+	}
+	return l, true
 }
