@@ -1,0 +1,332 @@
+<!doctype html>
+<html>
+	<head>
+		<meta charset="utf-8" />
+		<link
+			href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Inter:wght@400..700&family=JetBrains+Mono:wght@400;600&display=swap"
+			rel="stylesheet"
+		/>
+		<style>
+			html {
+				overflow: auto;
+			}
+			* {
+				box-sizing: border-box;
+				margin: 0;
+			}
+			body {
+				font-family: Inter, sans-serif;
+				width: 1440px;
+				height: 900px;
+				overflow: hidden;
+				background: #2557d6;
+				color: #fff;
+				position: relative;
+			}
+			nav {
+				display: flex;
+				justify-content: space-between;
+				align-items: center;
+				padding: 24px 176px;
+				font-weight: 500;
+				font-size: 15px;
+			}
+			nav b {
+				font-family: 'Bricolage Grotesque';
+				font-weight: 800;
+				font-size: 20px;
+			}
+			.logo {
+				display: inline-flex;
+				align-items: center;
+				gap: 8px;
+			}
+			nav a {
+				margin-left: 24px;
+			}
+			.left {
+				position: absolute;
+				left: 176px;
+				top: 190px;
+				width: 520px;
+			}
+			h1 {
+				font-family: 'Bricolage Grotesque';
+				font-size: 112px;
+				line-height: 0.9;
+				letter-spacing: -0.05em;
+				font-weight: 800;
+			}
+			.lead {
+				font-size: 20px;
+				line-height: 1.4;
+				color: #dce6ff;
+				margin-top: 32px;
+				max-width: 440px;
+			}
+			.btn {
+				display: inline-block;
+				padding: 14px 22px;
+				border-radius: 999px;
+				font-weight: 600;
+				margin: 36px 10px 0 0;
+			}
+			.w {
+				background: #fff;
+				color: #1d46b0;
+			}
+			.o {
+				box-shadow: inset 0 0 0 2px #fff;
+			}
+
+			/* The product: the exercise player, cropped by the right edge */
+			.app {
+				position: absolute;
+				left: 700px;
+				top: 255px;
+				width: 820px;
+				background: #fff;
+				border-radius: 20px;
+				color: #121211;
+				display: grid;
+				grid-template-columns: 300px 1fr;
+				overflow: hidden;
+				box-shadow: 0 30px 60px -20px rgb(0 0 0 / 0.35);
+			}
+			.task {
+				padding: 28px;
+				display: flex;
+				flex-direction: column;
+			}
+			.crumb {
+				font-size: 13px;
+				color: #66655e;
+			}
+			.task h2 {
+				font-family: 'Bricolage Grotesque';
+				font-size: 30px;
+				letter-spacing: -0.02em;
+				font-weight: 800;
+				margin-top: 6px;
+			}
+			.task p {
+				font-size: 15px;
+				line-height: 1.5;
+				color: #3b3b37;
+				margin-top: 12px;
+			}
+			code {
+				font-family: 'JetBrains Mono';
+				font-size: 13px;
+				background: #f0f3fa;
+				padding: 1px 5px;
+				border-radius: 4px;
+			}
+			ul {
+				list-style: none;
+				padding: 0;
+				margin-top: 28px;
+			}
+			li {
+				display: flex;
+				align-items: center;
+				gap: 10px;
+				font-size: 15px;
+				font-weight: 500;
+				padding: 12px 14px;
+				border-radius: 12px;
+				background: #f0f3fa;
+			}
+			li + li {
+				margin-top: 8px;
+			}
+			.dot {
+				width: 20px;
+				height: 20px;
+				border-radius: 50%;
+				display: grid;
+				place-items: center;
+				font-size: 12px;
+				font-weight: 700;
+				color: #fff;
+				background: #16803c;
+				flex: none;
+			}
+			.foot {
+				margin-top: 28px;
+				display: flex;
+				align-items: center;
+				justify-content: space-between;
+			}
+			.check {
+				background: #2557d6;
+				color: #fff;
+				border-radius: 999px;
+				padding: 10px 20px;
+				font-weight: 600;
+				font-size: 15px;
+			}
+			.xp {
+				background: #ffd23f;
+				border-radius: 999px;
+				padding: 6px 14px;
+				font-family: 'Bricolage Grotesque';
+				font-weight: 800;
+				font-size: 20px;
+			}
+			.term {
+				background: #0d0e0d;
+				color: #e9e9e4;
+				font-family: 'JetBrains Mono';
+				font-size: 14px;
+				line-height: 1.75;
+				padding: 28px;
+				white-space: pre;
+			}
+			.p {
+				color: #7aa2ff;
+			}
+			.m {
+				color: #8e918a;
+			}
+			.ok {
+				color: #5bd68a;
+			}
+			.cur {
+				display: inline-block;
+				width: 8px;
+				height: 16px;
+				background: #7aa2ff;
+				vertical-align: -3px;
+				animation: blink 1.1s steps(1) infinite;
+			}
+
+			.type {
+				display: inline-block;
+				overflow: hidden;
+				vertical-align: bottom;
+				width: 27ch;
+				animation: type 6s infinite;
+			}
+			@keyframes type {
+				0%,
+				4% {
+					width: 0;
+					animation-timing-function: steps(27, end);
+				}
+				18%,
+				100% {
+					width: 27ch;
+				}
+			}
+			/* One loop: the get output appears, check 2 passes, XP pops */
+			.out {
+				animation: show 6s infinite;
+			}
+			.li2 .dot {
+				animation: pass 6s infinite;
+			}
+			.li2 {
+				animation: row 6s infinite;
+			}
+			.xp {
+				animation: pop 6s infinite;
+			}
+			@keyframes show {
+				0%,
+				20% {
+					opacity: 0;
+				}
+				24%,
+				100% {
+					opacity: 1;
+				}
+			}
+			@keyframes pass {
+				0%,
+				42% {
+					background: #fff;
+					box-shadow: inset 0 0 0 2px #a3a29a;
+					color: transparent;
+				}
+				46%,
+				100% {
+					background: #16803c;
+					box-shadow: none;
+					color: #fff;
+				}
+			}
+			@keyframes row {
+				0%,
+				42% {
+					background: #f0f3fa;
+				}
+				46% {
+					background: #d9f2e2;
+				}
+				60%,
+				100% {
+					background: #f0f3fa;
+				}
+			}
+			@keyframes pop {
+				0%,
+				48% {
+					opacity: 0;
+					transform: scale(0.6);
+				}
+				54% {
+					opacity: 1;
+					transform: scale(1.1);
+				}
+				58%,
+				100% {
+					opacity: 1;
+					transform: none;
+				}
+			}
+			@keyframes blink {
+				50% {
+					opacity: 0;
+				}
+			}
+			@media (prefers-reduced-motion: reduce) {
+				* {
+					animation: none !important;
+				}
+			}
+		</style>
+	</head>
+	<body>
+		<nav>
+			<b class="logo"><svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#fff"/><path d="M10 9v14M10 16l8-7M12.5 14l6 9" stroke="#2557d6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/><circle cx="23" cy="22" r="2.2" fill="#2557d6"/></svg>KubeLab</b><span><a>Courses</a><a>Pricing</a><a>Teams</a></span>
+		</nav>
+		<div class="left">
+			<h1>Break a<br />cluster.<br />Fix it.</h1>
+			<p class="lead">
+				Every exercise boots your own VM with Kubernetes and root. Checks tell you what is still
+				broken.
+			</p>
+			<span class="btn w">Start free</span><span class="btn o">Book a team workshop</span>
+		</div>
+
+		<div class="app" aria-hidden="true">
+			<div class="task">
+				<p class="crumb">Kubernetes basics · 3 of 12</p>
+				<h2>Run a pod</h2>
+				<p>Start a pod named <code>web</code> from <code>nginx</code> in the namespace <code>app1</code>.</p>
+				<ul>
+					<li><span class="dot">✓</span>Pod web exists</li>
+					<li class="li2"><span class="dot">✓</span>Pod web is Running</li>
+				</ul>
+				<div class="foot"><span class="check">Check</span><span class="xp">+20 XP</span></div>
+			</div>
+			<div class="term"><span class="p">#</span> kubectl run web --image nginx -n app1
+pod/web created
+<span class="p">#</span> <span class="type">kubectl get pod web -n app1</span>
+<span class="out"><span class="m">NAME   READY   STATUS    AGE</span>
+web    1/1     <span class="ok">Running</span>   9s
+<span class="p">#</span> <span class="cur"></span></span></div>
+		</div>
+	</body>
+</html>

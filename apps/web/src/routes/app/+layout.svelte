@@ -34,7 +34,7 @@
 				<a
 					href={l.href}
 					class="rounded-md px-3 py-1.5 text-sm font-medium {active(l.href)
-						? 'bg-canvas text-fg'
+						? 'bg-subtle text-fg'
 						: 'text-muted hover:text-fg'}"
 					aria-current={active(l.href) ? 'page' : undefined}
 				>
@@ -44,17 +44,17 @@
 		</nav>
 		<div class="ml-auto flex items-center gap-2 text-sm">
 			<span
-				class="hidden items-center gap-1 rounded-full bg-warning-50 px-2.5 py-1 font-medium text-warning-700 sm:inline-flex"
+				class="hidden h-7 items-center gap-1.5 rounded-md border border-line px-2 font-mono text-xs text-fg-2 tabular-nums sm:inline-flex"
 				title="Days in a row with progress"
 			>
-				<Flame class="size-3.5" />
+				<Flame class="size-3.5 text-warning-500" aria-hidden="true" />
 				{data.streak}
 			</span>
 			<span
-				class="hidden items-center gap-1 rounded-full bg-accent-50 px-2.5 py-1 font-medium text-accent-600 sm:inline-flex"
+				class="hidden h-7 items-center gap-1.5 rounded-md border border-line px-2 font-mono text-xs text-fg-2 tabular-nums sm:inline-flex"
 				title="{data.xp} XP"
 			>
-				<Zap class="size-3.5" /> Level {data.level}
+				<Zap class="size-3.5 text-accent-500" aria-hidden="true" /> Lvl {data.level}
 			</span>
 			<div class="relative">
 				<button
@@ -76,7 +76,10 @@
 						aria-label="Close menu"
 						onclick={() => (menu = false)}
 					></button>
-					<div class="absolute right-0 z-20 mt-2 w-60 card p-1.5 shadow-lg" role="menu">
+					<div
+						class="absolute right-0 z-20 mt-2 w-60 animate-fade-up card p-1.5 shadow-md"
+						role="menu"
+					>
 						<div class="px-3 py-2">
 							<p class="truncate text-sm font-medium">{data.me.name}</p>
 							<p class="truncate text-xs text-muted">{data.me.email}</p>

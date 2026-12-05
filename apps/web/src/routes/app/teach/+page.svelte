@@ -40,7 +40,7 @@
 
 <svelte:head><title>Teach · KubeLab</title></svelte:head>
 
-<h1 class="text-2xl font-semibold tracking-tight">Teach</h1>
+<h1 class="text-2xl font-semibold">Teach</h1>
 <p class="mt-1 text-sm text-muted">
 	Participants join with a code and get their own lab. You see their progress live.
 </p>

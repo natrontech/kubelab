@@ -115,7 +115,7 @@
 
 <header class="mt-3 flex flex-wrap items-start gap-x-6 gap-y-4">
 	<div class="min-w-0 flex-1">
-		<h1 class="text-2xl font-semibold tracking-tight">{w.title}</h1>
+		<h1 class="text-2xl font-semibold">{w.title}</h1>
 		<p class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
 			<span>{w.course}</span>
 			<span>{span(w.startsAt, w.endsAt)}</span>
@@ -153,10 +153,7 @@
 			<Download class="size-4" aria-hidden="true" /> Export CSV
 		</a>
 		{#if !w.endedAt}
-			<button
-				class="btn bg-danger-600 btn-sm text-white hover:bg-danger-700"
-				onclick={() => endDlg?.showModal()}
-			>
+			<button class="btn-danger btn-sm" onclick={() => endDlg?.showModal()}>
 				<Square class="size-4" aria-hidden="true" /> End workshop
 			</button>
 		{/if}
@@ -463,11 +460,7 @@
 		</p>
 		<div class="mt-6 flex justify-end gap-2">
 			<button type="button" class="btn-secondary" onclick={() => endDlg?.close()}>Cancel</button>
-			<button
-				class="btn bg-danger-600 text-white hover:bg-danger-700"
-				disabled={busy}
-				aria-busy={busy}
-			>
+			<button class="btn-danger" disabled={busy} aria-busy={busy}>
 				{#if busy}<Loader class="size-4 animate-spin" aria-hidden="true" />{/if}
 				End workshop
 			</button>

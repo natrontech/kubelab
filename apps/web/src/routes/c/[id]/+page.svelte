@@ -82,13 +82,11 @@
 				: ''}"
 			aria-label="Certificate"
 		>
-			<div class="absolute inset-x-0 top-0 h-1.5 bg-accent-600"></div>
+			<div class="absolute inset-x-0 top-0 h-1.5 bg-accent-500"></div>
 			<div class="flex items-start justify-between">
 				<Logo href="" /><span class="font-mono text-xs text-muted">{c.short}</span>
 			</div>
-			<p class="mt-[8%] text-sm font-medium tracking-wide text-muted uppercase">
-				Certificate of completion
-			</p>
+			<p class="mt-[8%] eyebrow">Certificate of completion</p>
 			<p class="mt-4 text-3xl font-semibold md:text-4xl">{c.name}</p>
 			<p class="mt-3 text-lg text-fg-2">
 				completed <strong class="font-semibold text-fg">

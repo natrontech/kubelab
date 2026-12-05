@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Flask from '#lib/components/Flask.svelte';
 	import { onMount, tick } from 'svelte';
 	import {
 		ArrowLeft,
@@ -82,7 +83,7 @@
 	);
 	const hoursLeft = $derived(
 		env.minutesLeft >= 60
-			? `${Math.round(env.minutesLeft / 6) / 10} h left`
+			? `${Math.floor(env.minutesLeft / 60)} h ${env.minutesLeft % 60} min left`
 			: `${env.minutesLeft} min left`
 	);
 	const passing = $derived(
@@ -199,9 +200,8 @@
 	const pill = $derived.by(() => {
 		if (env.status?.lastError && env.state === 'none')
 			return { dot: 'bg-danger-600', text: 'Lab failed' };
-		if (ready) return { dot: 'bg-success-600', text: `Running · stops in ${sessionLeft} min` };
-		if (starting)
-			return { dot: 'bg-warning-500 animate-pulse', text: `Starting lab, ${elapsed} s` };
+		if (ready) return { dot: 'bg-success-600', text: `Running · ${sessionLeft} min left` };
+		if (starting) return { dot: 'bg-warning-500 animate-pulse', text: `Booting · ${elapsed} s` };
 		if (env.state === 'stopping') return { dot: 'bg-warning-500 animate-pulse', text: 'Saving' };
 		return { dot: 'bg-faint', text: 'Stopped' };
 	});
@@ -313,13 +313,14 @@
 				</button>
 			{/if}
 			<span
-				class="inline-flex items-center gap-2 rounded-full border border-line px-3 py-1 whitespace-nowrap tabular-nums"
+				class="inline-flex h-7 items-center gap-2 rounded-full border border-line bg-canvas px-2.5 font-mono text-xs whitespace-nowrap text-fg-2 tabular-nums"
 				role="status"
 			>
 				<span class="size-2 rounded-full {pill.dot}"></span>{pill.text}
 			</span>
 			<span
-				class="hidden whitespace-nowrap tabular-nums sm:inline {env.minutesLeft < 60
+				class="hidden font-mono text-xs whitespace-nowrap tabular-nums sm:inline {env.minutesLeft <
+				60
 					? 'text-warning-700'
 					: 'text-muted'}"
 			>
@@ -337,6 +338,19 @@
 			{/if}
 		</div>
 	</header>
+	<div
+		class="h-0.5 shrink-0 bg-line"
+		role="progressbar"
+		aria-label="Course progress"
+		aria-valuenow={data.nav.index}
+		aria-valuemin={1}
+		aria-valuemax={data.nav.total}
+	>
+		<div
+			class="h-full bg-accent-500 shadow-[0_0_8px_rgb(59_111_240/0.6)]"
+			style="width: {(data.nav.index / data.nav.total) * 100}%"
+		></div>
+	</div>
 	{#if ws?.broadcast}
 		<p
 			class="flex shrink-0 items-start gap-2 border-b border-accent-200 bg-accent-50 px-4 py-2 text-sm text-accent-700"
@@ -383,11 +397,15 @@
 					<div class="mb-6 animate-fade-up rounded-lg border border-success-200 bg-success-50 p-4">
 						<div class="flex items-center gap-2">
 							<CircleCheck class="size-5 text-success-600" />
-							<p class="font-semibold">Exercise complete</p>
+							<p class="font-semibold">All checks pass</p>
 							{#if award?.xp}<span
 									class="ml-auto animate-pop font-semibold text-success-600 tabular-nums"
 								>
-									+{award.xp} XP
+									+<span class="xp-count" style="--xp: {award.xp}" aria-hidden="true"></span><span
+										class="sr-only"
+									>
+										{award.xp}
+									</span> XP
 								</span>{/if}
 						</div>
 						{#if award}
@@ -422,7 +440,8 @@
 					</div>
 				{/if}
 
-				<h1 class="text-xl font-semibold">{ex.title}</h1>
+				<p class="eyebrow">Exercise {data.nav.index} of {data.nav.total}</p>
+				<h1 class="mt-2 text-2xl font-semibold text-balance">{ex.title}</h1>
 				<p class="mt-1 flex flex-wrap gap-x-2 text-sm text-muted">
 					<span class="capitalize {diff[ex.difficulty] ?? ''}">{ex.difficulty}</span><span
 						aria-hidden="true"
@@ -448,25 +467,32 @@
 				</article>
 
 				<div class="mt-8 flex items-baseline justify-between">
-					<h2 class="text-sm font-semibold">Checks</h2>
-					<span class="text-xs text-muted tabular-nums">{passing} of {ex.checks.length}</span>
+					<h2 class="eyebrow">Checks</h2>
+					<span class="font-mono text-xs text-muted tabular-nums">
+						{passing} of {ex.checks.length}
+					</span>
 				</div>
 				<ul class="mt-2 space-y-2">
 					{#each ex.checks as c (c.id)}
 						{@const r = results?.find((x) => x.id === c.id)}
 						<li
-							class="flex gap-3 rounded-lg border px-3.5 py-3 text-sm {r && !r.passed
+							class="flex gap-3 rounded-md border px-3.5 py-3 text-sm transition-colors duration-(--duration-base) {r &&
+							!r.passed
 								? 'border-danger-200 bg-danger-50'
-								: 'border-line'}"
+								: r?.passed
+									? 'animate-pass border-success-200'
+									: 'border-line'}"
 						>
 							{#if checking}<Loader class="mt-0.5 size-4 shrink-0 animate-spin text-faint" /><span
 									class="sr-only"
 								>
 									Running:
 								</span>
-							{:else if r?.passed || (!results && completed)}<CircleCheck
-									class="mt-0.5 size-4 shrink-0 text-success-600"
-								/><span class="sr-only">Passed:</span>
+							{:else if r?.passed || (!results && completed)}<span
+									class="relative mt-0.5 flex shrink-0 {r?.passed ? 'burst' : ''}"
+								>
+									<CircleCheck class="size-4 text-success-600 {r?.passed ? 'animate-pop' : ''}" />
+								</span><span class="sr-only">Passed:</span>
 							{:else if r}<CircleX class="mt-0.5 size-4 shrink-0 text-danger-600" /><span
 									class="sr-only"
 								>
@@ -487,8 +513,10 @@
 
 				{#if ex.hintCount}
 					<div class="mt-8 flex items-baseline justify-between">
-						<h2 class="text-sm font-semibold">Hints</h2>
-						<span class="text-xs text-muted tabular-nums">{hints.length} of {ex.hintCount}</span>
+						<h2 class="eyebrow">Hints</h2>
+						<span class="font-mono text-xs text-muted tabular-nums">
+							{hints.length} of {ex.hintCount}
+						</span>
 					</div>
 					{#each hints as h, i (i)}
 						<div class="mt-2 rounded-lg border border-warning-200 bg-warning-50 px-4 py-3 text-sm">
@@ -509,7 +537,7 @@
 				{/if}
 
 				<div class="mt-8 flex items-baseline justify-between">
-					<h2 class="text-sm font-semibold">Solution</h2>
+					<h2 class="eyebrow">Solution</h2>
 					{#if !solution}<button class="btn-ghost btn-sm" onclick={showSolution}>
 							<Eye class="size-4" /> Show solution
 						</button>{/if}
@@ -543,7 +571,8 @@
 
 		<section
 			id="terminal"
-			class="on-dark relative min-h-0 min-w-0 flex-1 flex-col bg-term-bg lg:flex {tab === 'terminal'
+			class="on-dark relative min-h-0 min-w-0 flex-1 flex-col bg-term-bg ring-1 ring-transparent transition-shadow duration-(--duration-base) ring-inset focus-within:shadow-[inset_0_0_48px_-12px_rgb(122_162_255/0.25)] focus-within:ring-term-accent/40 lg:flex {tab ===
+			'terminal'
 				? 'flex'
 				: 'hidden'}"
 			aria-label="Your lab"
@@ -551,7 +580,9 @@
 			<div
 				class="flex h-10 shrink-0 items-center gap-1 border-b border-term-line bg-term-chrome px-2 text-sm"
 			>
-				<span class="rounded-md bg-term-bg px-3 py-1 text-term-fg">Terminal</span>
+				<span class="rounded-md bg-term-bg px-3 py-1 font-mono text-xs text-term-fg">
+					<span class="text-term-accent">~</span> bash
+				</span>
 				{#if ready}
 					<button
 						class="ml-auto inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-term-muted hover:bg-white/5 hover:text-term-fg"
@@ -583,7 +614,7 @@
 							class="absolute inset-x-0 top-0 border-b border-term-line bg-term-chrome/95 px-4 py-2.5 text-sm text-term-muted"
 							role="status"
 						>
-							Connection lost. Reconnecting.
+							Terminal disconnected. Reconnecting. Your lab keeps running.
 						</div>
 					{/if}
 				{:else}
@@ -593,8 +624,13 @@
 								<p class="text-lg font-semibold text-term-fg">Confirm your email first</p>
 								<p class="mt-2 text-sm">We sent you a link. Your lab starts right after.</p>
 							{:else if starting}
+								<Flask
+									loading
+									level={0.15 + steps.filter((s) => s.done).length * 0.25}
+									class="mb-4 size-14 text-term-fg"
+								/>
 								<p class="text-lg font-semibold text-term-fg">
-									Starting your lab <span class="font-normal text-term-muted tabular-nums">
+									Booting your lab <span class="font-normal text-term-muted tabular-nums">
 										{elapsed} s
 									</span>
 								</p>
@@ -612,7 +648,7 @@
 									{/each}
 								</ol>
 								{#if env.status?.env?.queue}<p class="mt-5 text-sm">
-										All lab machines are busy. Keep this page open; your lab starts by itself.
+										Every lab VM is busy. Keep this tab open and the lab starts on its own.
 									</p>{/if}
 							{:else if env.state === 'stopping'}
 								<p class="text-lg font-semibold text-term-fg">Saving your lab</p>
@@ -656,7 +692,9 @@
 					? 'text-term-accent'
 					: 'text-term-muted'}"
 			>
-				{tabMoves ? 'Tab moves focus · Ctrl Shift M to turn off' : 'Ctrl Shift M: Tab moves focus'}
+				{tabMoves
+					? 'Tab moves focus · Ctrl Shift M to turn off'
+					: 'Ctrl Shift M lets Tab leave the terminal'}
 			</p>
 		</section>
 	</div>

@@ -14,7 +14,6 @@
 		MapPin,
 		Lock
 	} from '@lucide/svelte';
-	import HeroWindow from '#lib/components/HeroWindow.svelte';
 	import PlanCards from '#lib/components/PlanCards.svelte';
 	import { duration } from '#lib/format.ts';
 
@@ -69,35 +68,68 @@
 	/>
 </svelte:head>
 
-<section class="-mt-topbar pt-topbar sky">
-	<div class="mx-auto max-w-page px-4 pt-20 pb-16 text-center md:px-8 md:pt-28">
-		<h1 class="mx-auto max-w-3xl text-4xl font-semibold md:text-6xl">
-			Learn Kubernetes on a cluster of your own.
-		</h1>
-		<p class="mx-auto mt-5 max-w-2xl text-lg text-fg-2">
-			A real VM with root, a browser terminal and checks that tell you what went wrong. {f.freeHours}
-			free lab hours a month.
-		</p>
-		<div class="mt-8 flex flex-wrap justify-center gap-3">
-			<a
-				href="/signup"
-				class="btn-primary px-6 py-3 text-base"
-				data-event="cta_clicked"
-				data-cta="hero_start_free"
-			>
-				Start free
-			</a>
-			<a
-				href="#teams"
-				class="btn-secondary px-6 py-3 text-base"
-				data-event="cta_clicked"
-				data-cta="hero_workshop"
-			>
-				Book a team workshop
-			</a>
+<section class="on-dark relative -mt-topbar overflow-hidden bg-accent-600 pt-topbar text-white">
+	<div
+		class="relative mx-auto grid max-w-page gap-12 px-4 pt-16 pb-20 md:px-8 md:pt-24 md:pb-28 lg:grid-cols-[1.1fr_1fr]"
+	>
+		<div>
+			<p class="text-sm font-semibold text-accent-100">
+				{f.exercises} exercises · CKAD and CKS tracks
+			</p>
+			<h1 class="mt-5 text-6xl leading-[0.88] font-extrabold tracking-[-0.05em] md:text-[8.5rem]">
+				Break a cluster. Fix it.
+			</h1>
+			<p class="mt-8 max-w-md text-lg text-pretty text-accent-100 md:text-xl">
+				Every exercise boots your own VM with Kubernetes and root. Checks tell you what is still
+				broken.
+			</p>
+			<div class="mt-9 flex flex-wrap gap-3">
+				<a
+					href="/signup"
+					class="btn btn-lg bg-white text-accent-700 hover:bg-accent-50"
+					data-event="cta_clicked"
+					data-cta="hero_start_free"
+				>
+					Start free
+				</a>
+				<a
+					href="#teams"
+					class="btn btn-lg text-white ring-2 ring-white ring-inset hover:bg-white/10"
+					data-event="cta_clicked"
+					data-cta="hero_workshop"
+				>
+					Book a team workshop
+				</a>
+			</div>
+			<p class="mt-4 text-sm text-accent-100">
+				{f.freeHours} lab hours a month free. No credit card.
+			</p>
 		</div>
-		<p class="mt-4 text-sm text-muted">No credit card. Made in Switzerland, labs in Germany.</p>
-		<div class="mx-auto mt-14 max-w-5xl"><HeroWindow /></div>
+		<div class="relative hidden h-[34rem] lg:block" aria-hidden="true">
+			<div class="absolute top-8 left-[8%] tile size-36 -rotate-12 bg-pop-yellow text-4xl text-fg">
+				pod
+			</div>
+			<div
+				class="absolute top-0 right-[6%] tile size-48 rotate-[9deg] bg-white text-5xl text-accent-600"
+			>
+				k8s
+			</div>
+			<div
+				class="absolute top-64 left-[14%] tile h-28 w-64 -rotate-[4deg] bg-term-bg font-mono text-3xl text-term-success"
+			>
+				✓ Ready
+			</div>
+			<div
+				class="absolute right-0 bottom-4 tile size-40 rotate-[14deg] bg-pop-coral text-5xl text-white"
+			>
+				+20
+			</div>
+			<div
+				class="absolute bottom-0 left-[4%] tile size-32 -rotate-[8deg] bg-accent-200 text-4xl text-accent-700"
+			>
+				svc
+			</div>
+		</div>
 	</div>
 </section>
 
@@ -113,9 +145,9 @@
 	</dl>
 </section>
 
-<section class="mx-auto max-w-page px-4 py-20 md:px-8 md:py-28">
-	<h2 class="text-3xl font-semibold md:text-4xl">Three steps to your first passing check</h2>
-	<p class="mt-3 text-lg text-fg-2">No install. Your lab runs in the browser.</p>
+<section class="mx-auto max-w-page px-4 py-16 md:px-8 md:py-24">
+	<h2 class="text-3xl font-semibold md:text-4xl">From zero to a passing check in five minutes</h2>
+	<p class="mt-3 text-lg text-fg-2">Nothing to install. Open a tab, get a shell.</p>
 	<ol class="mt-12 grid gap-8 md:grid-cols-3">
 		{#each [['Pick an exercise.', 'Start with Linux basics or go straight to Kubernetes. Most exercises take about 5 minutes.'], ['Work in your own cluster.', 'We start a VM with Kubernetes for you. You get root and a terminal in the browser.'], ['Run the checks.', 'Press Check. Each check tests one part of the task and says what is missing.']] as [t, d], i (t)}
 			<li class="border-t border-line pt-5">
@@ -127,19 +159,21 @@
 	</ol>
 </section>
 
-<section class="mx-auto grid max-w-page items-center gap-12 px-4 py-16 md:grid-cols-12 md:px-8">
+<section
+	class="mx-auto grid max-w-page items-center gap-12 px-4 py-16 md:grid-cols-12 md:px-8 md:py-24"
+>
 	<div class="md:col-span-5">
-		<h2 class="text-3xl font-semibold md:text-4xl">Checks that say what is wrong</h2>
+		<h2 class="text-3xl font-semibold md:text-4xl">Checks that point at the broken part</h2>
 		<p class="mt-4 text-lg text-fg-2">
-			Every exercise has named checks. A failing check tells you which part is missing, so you fix
-			the task instead of guessing.
+			Each exercise has named checks. A failing one shows the cluster's own output, so you fix the
+			task instead of guessing.
 		</p>
 	</div>
 	<div class="space-y-2 card p-5 md:col-span-7" aria-hidden="true">
 		<p class="flex justify-between text-sm font-semibold">
 			Checks <span class="font-normal text-muted">1 of 2</span>
 		</p>
-		<p class="flex items-center gap-3 rounded-lg border border-line px-3.5 py-3 text-sm">
+		<p class="flex items-center gap-3 rounded-lg bg-surface px-3.5 py-3 text-sm">
 			<CircleCheck class="size-4 text-success-600" /> Deployment web has 3 ready replicas
 		</p>
 		<div class="rounded-lg border border-danger-200 bg-danger-50 px-3.5 py-3 text-sm">
@@ -153,7 +187,9 @@
 	</div>
 </section>
 
-<section class="mx-auto grid max-w-page items-center gap-12 px-4 py-16 md:grid-cols-12 md:px-8">
+<section
+	class="mx-auto grid max-w-page items-center gap-12 px-4 py-16 md:grid-cols-12 md:px-8 md:py-24"
+>
 	<div class="space-y-3 card p-5 md:order-1 md:col-span-7" aria-hidden="true">
 		<div class="rounded-lg border border-warning-200 bg-warning-50 px-4 py-3 text-sm">
 			<p class="font-medium text-warning-700">Hint 1</p>
@@ -164,7 +200,7 @@
 		<div class="rounded-lg border border-warning-200 bg-warning-50 px-4 py-3 text-sm">
 			<p class="font-medium text-warning-700">Hint 2</p>
 			<p class="mt-1 text-fg-2">
-				<code class="rounded-xs bg-white/70 px-1 font-mono text-xs">
+				<code class="rounded-xs bg-surface/70 px-1 font-mono text-xs">
 					kubectl get pods --show-labels
 				</code> lists them next to each other.
 			</p>
@@ -174,16 +210,18 @@
 		</p>
 	</div>
 	<div class="md:order-2 md:col-span-5">
-		<h2 class="text-3xl font-semibold md:text-4xl">Stuck? Take one hint at a time.</h2>
+		<h2 class="text-3xl font-semibold md:text-4xl">Hints, one at a time</h2>
 		<p class="mt-4 text-lg text-fg-2">
-			Hints go from a nudge to the exact command. The solution explains why it works.
+			The first hint nudges. The last one is the command. The solution explains why it works.
 		</p>
 	</div>
 </section>
 
-<section class="mx-auto grid max-w-page items-center gap-12 px-4 py-16 md:grid-cols-12 md:px-8">
+<section
+	class="mx-auto grid max-w-page items-center gap-12 px-4 py-16 md:grid-cols-12 md:px-8 md:py-24"
+>
 	<div class="md:col-span-5">
-		<h2 class="text-3xl font-semibold md:text-4xl">A real cluster, not a simulator</h2>
+		<h2 class="text-3xl font-semibold md:text-4xl">k3s on your own VM</h2>
 		<p class="mt-4 text-lg text-fg-2">
 			Each learner gets a VM with k3s, kubectl, Helm, jq and yq. You are root. When you stop, we
 			save your cluster and home directory and restore them next time.
@@ -200,7 +238,7 @@
 	</div>
 </section>
 
-<section class="mx-auto max-w-page px-4 py-20 md:px-8 md:py-28">
+<section class="mx-auto max-w-page px-4 py-16 md:px-8 md:py-24">
 	<h2 class="text-3xl font-semibold md:text-4xl">
 		{f.courses.length} courses, {f.exercises} exercises
 	</h2>
@@ -210,11 +248,8 @@
 	</p>
 	<div class="mt-10 grid gap-5 md:grid-cols-3">
 		{#each f.courses as c (c.id)}
-			<a
-				href="/courses/{c.id}"
-				class="group flex flex-col card p-6 hover:border-line-strong hover:shadow-sm"
-			>
-				<span class="w-fit rounded-xs bg-subtle px-2 text-xs font-medium text-fg-2 capitalize">
+			<a href="/courses/{c.id}" class="group flex flex-col card p-6 hover:bg-accent-50">
+				<span class="badge w-fit capitalize">
 					{c.level}
 				</span>
 				<h3 class="mt-3 font-semibold group-hover:text-accent-600">{c.title}</h3>
@@ -236,9 +271,13 @@
 	</a>
 </section>
 
-<section class="mx-auto grid max-w-page items-center gap-12 px-4 py-16 md:grid-cols-12 md:px-8">
+<section
+	class="mx-auto grid max-w-page items-center gap-12 px-4 py-16 md:grid-cols-12 md:px-8 md:py-24"
+>
 	<div class="md:col-span-5">
-		<h2 class="text-3xl font-semibold md:text-4xl">See your progress. Earn a certificate.</h2>
+		<h2 class="text-3xl font-semibold md:text-4xl">
+			XP, streaks and a certificate you can link to
+		</h2>
 		<p class="mt-4 text-lg text-fg-2">
 			XP, levels and a daily streak show how far you got. Finish a course and get a completion
 			certificate with a public page anyone can check.
@@ -255,11 +294,11 @@
 	</div>
 </section>
 
-<section id="teams" class="mx-auto max-w-page scroll-mt-20 px-4 py-20 md:px-8 md:py-28">
-	<h2 class="text-3xl font-semibold md:text-4xl">Train your team on real clusters</h2>
+<section id="teams" class="mx-auto max-w-page scroll-mt-20 px-4 py-16 md:px-8 md:py-24">
+	<h2 class="text-3xl font-semibold md:text-4xl">Workshops on real clusters</h2>
 	<p class="mt-3 max-w-2xl text-lg text-fg-2">
-		Natron trainers run workshops, remote or on site. Participants join with a code and the trainer
-		sees every lab live.
+		A trainer runs the session, remote or on site. Everyone joins with a code. The trainer sees
+		every terminal live.
 	</p>
 	<div class="mt-10 grid gap-5 md:grid-cols-2">
 		<div class="card p-6">
@@ -297,7 +336,7 @@
 </section>
 
 <section class="mx-auto max-w-page px-4 py-16 md:px-8">
-	<h2 class="text-3xl font-semibold md:text-4xl">Start free. Pay when you need more lab time.</h2>
+	<h2 class="text-3xl font-semibold md:text-4xl">Free to start. Pay for more lab hours.</h2>
 	<div class="mt-10">
 		<PlanCards pricing={data.pricing} signedIn={Boolean(data.user)} compact />
 	</div>
@@ -342,26 +381,29 @@
 </section>
 
 <section class="mx-auto max-w-page px-4 md:px-8">
-	<div class="rounded-2xl px-6 py-16 text-center sky">
-		<h2 class="text-3xl font-semibold md:text-4xl">Open a terminal in your own cluster</h2>
-		<p class="mt-3 text-lg text-fg-2">
-			Free account, {f.freeHours} lab hours a month, no credit card.
-		</p>
-		<div class="mt-8 flex flex-wrap justify-center gap-3">
-			<a
-				href="/signup"
-				class="btn-primary px-6 py-3 text-base"
-				data-event="cta_clicked"
-				data-cta="final_start_free"
-			>
-				Start free
-			</a>
-			<a
-				href="mailto:hello@kubelab.ch?subject=KubeLab%20workshop"
-				class="btn-secondary px-6 py-3 text-base"
-			>
-				Book a team workshop
-			</a>
+	<div
+		class="on-dark relative overflow-hidden rounded-[2rem] bg-accent-600 px-6 py-20 text-center text-white"
+	>
+		<div class="relative">
+			<h2 class="text-4xl font-extrabold tracking-tight md:text-6xl">
+				Your cluster is 20 seconds away
+			</h2>
+			<p class="mt-3 text-lg text-accent-100">
+				Free account, {f.freeHours} lab hours a month, no credit card.
+			</p>
+			<div class="mt-8 flex flex-wrap justify-center gap-3">
+				<a
+					href="/signup"
+					class="btn btn-lg bg-white text-accent-700 hover:bg-accent-50"
+					data-event="cta_clicked"
+					data-cta="final_start_free"
+				>
+					Start free
+				</a>
+				<a href="mailto:hello@kubelab.ch?subject=KubeLab%20workshop" class="btn-secondary btn-lg">
+					Book a team workshop
+				</a>
+			</div>
 		</div>
 	</div>
 </section>

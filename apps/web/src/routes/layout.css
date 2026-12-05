@@ -1,70 +1,78 @@
-/* Design tokens. Source: kubelab-ops/design/brief.md, section 3. */
+/* Design tokens. Spec and reasoning: docs/design/system.md. */
 @import 'tailwindcss';
 @import '@fontsource-variable/inter';
 @import '@fontsource-variable/jetbrains-mono';
+@import '@fontsource-variable/bricolage-grotesque';
 @plugin '@tailwindcss/typography';
 
+/* Dark mode is opt-in per subtree with data-theme="dark" until every page uses
+   semantic tokens only. See the handoff note in docs/design/system.md. */
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
 @theme {
-	/* Colors: only these exist */
+	/* Colors: only these exist. Names stay stable; values follow the system. */
 	--color-*: initial;
 	--color-white: #ffffff;
 	--color-black: #000000;
 
-	/* Neutrals */
-	--color-canvas: #f7f9fc; /* page and app background */
-	--color-surface: #ffffff; /* cards, panels, inputs, popovers */
-	--color-subtle: #eef2f7; /* table header, hover row, inline code, progress track */
-	--color-line: #e3e8ef; /* dividers, card borders */
-	--color-line-strong: #c3ccd8; /* hover borders, decorative only */
-	--color-control: #808c9f; /* input, checkbox, radio borders (3.4:1 on white) */
-	--color-fg: #0f1726; /* primary text */
-	--color-fg-2: #334155; /* body copy, secondary text */
-	--color-muted: #5b6778; /* meta, captions, placeholders (5.7:1 on white) */
-	--color-faint: #8792a3; /* icons and pending dots only, never text */
+	/* Neutrals: white page, blue-tinted fills */
+	--color-canvas: #ffffff; /* page and app background */
+	--color-surface: #ffffff; /* panels, inputs, popovers */
+	--color-subtle: #f0f3fa; /* card fill, hover row, inline code, progress track */
+	--color-line: #e1e6f0; /* dividers, input borders */
+	--color-line-strong: #c9d1e2; /* hover borders, decorative only */
+	--color-control: #8a897f; /* input and checkbox borders (3.5:1 on white) */
+	--color-fg: #121211; /* primary text, primary button */
+	--color-fg-2: #3b3b37; /* body copy */
+	--color-muted: #66655e; /* meta, captions (5.6:1 on white, 5.2:1 on canvas) */
+	--color-faint: #a3a29a; /* icons and pending dots only, never text */
 
-	/* Sky: marketing backgrounds only */
-	--color-sky-50: #f3f8ff;
-	--color-sky-100: #e4f0ff;
-	--color-sky-200: #cfe3ff;
-
-	/* Accent: the one brand color */
+	/* Accent: the one brand color, KubeLab blue (unchanged from v2). */
 	--color-accent-50: #eef3ff;
 	--color-accent-100: #dce6ff;
 	--color-accent-200: #bacdff;
-	--color-accent-500: #3b6ff0; /* chart lines, fills; not for text on white */
-	--color-accent-600: #2557d6; /* primary button, links, focus ring, progress */
-	--color-accent-700: #1d46b0; /* hover and pressed, text on accent-50/100 */
+	--color-accent-500: #3b6ff0; /* fills, progress, XP; not for text on white */
+	--color-accent-600: #2557d6; /* links, focus ring, text on white (6.0:1) */
+	--color-accent-700: #1d46b0; /* hover and pressed, text on accent-50 */
 
-	/* Semantic */
+	/* Pop colors: tiles and stickers on the blue field only, never text on white */
+	--color-pop-yellow: #ffd23f;
+	--color-pop-coral: #ff6b4a;
+
+	/* Semantic. Green is reserved for success: a passing check. */
 	--color-success-50: #ebf8f0;
 	--color-success-200: #b5e3c6;
 	--color-success-600: #16803c;
-	--color-warning-50: #fff7e8;
-	--color-warning-200: #fbd9a5;
-	--color-warning-500: #d97706; /* icons only (3.2:1) */
-	--color-warning-700: #a04a06; /* warning text */
-	--color-danger-50: #fef1f0;
-	--color-danger-200: #f8c9c4;
-	--color-danger-600: #c8281d;
-	--color-danger-700: #b42318;
+	--color-warning-50: #fdf5e7;
+	--color-warning-200: #f3d6a2;
+	--color-warning-500: #e08a0b; /* streak flame, icons only */
+	--color-warning-700: #8f4c05; /* warning text */
+	--color-danger-50: #fdf0ee;
+	--color-danger-200: #f2c4bd;
+	--color-danger-600: #c2301f;
+	--color-danger-700: #a3261a;
 
-	/* Terminal and dark window */
-	--color-term-bg: #0b1020;
-	--color-term-chrome: #141b2d;
-	--color-term-line: #232c42;
-	--color-term-fg: #e6eaf2;
-	--color-term-muted: #8b97ad;
-	--color-term-accent: #7aa2ff; /* cursor, focus ring on dark */
+	/* Terminal and dark surfaces */
+	--color-term-bg: #0d0e0d;
+	--color-term-chrome: #161816;
+	--color-term-line: #272a27;
+	--color-term-fg: #e9e9e4;
+	--color-term-muted: #8e918a;
+	--color-term-accent: #7aa2ff; /* cursor, prompt, focus ring on dark */
 	--color-term-success: #5bd68a;
-	--color-term-danger: #ff7a85;
+	--color-term-danger: #ff8070;
 	--color-term-selection: #24365e;
 
 	/* Fonts */
 	--font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
-	--font-sans--font-feature-settings: 'cv11';
+	--font-sans--font-feature-settings: 'cv11', 'ss01', 'ss03';
+	--font-display: 'Bricolage Grotesque Variable', 'Inter Variable', ui-sans-serif, sans-serif;
 	--font-mono: 'JetBrains Mono Variable', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
 
-	/* Type scale: size, line height, tracking */
+	/* Type scale: 12 / 13 / 14 / 16 / 18 / 20 / 24 / 32 / 44 / 60 */
+	--text-2xs: 0.6875rem; /* mono labels */
+	--text-2xs--line-height: 1rem;
+	--text-2xs--letter-spacing: 0.04em;
 	--text-xs: 0.75rem;
 	--text-xs--line-height: 1rem;
 	--text-sm: 0.875rem;
@@ -72,75 +80,132 @@
 	--text-base: 1rem;
 	--text-base--line-height: 1.5rem;
 	--text-lg: 1.125rem;
-	--text-lg--line-height: 1.75rem;
+	--text-lg--line-height: 1.625rem;
 	--text-xl: 1.25rem;
 	--text-xl--line-height: 1.75rem;
-	--text-xl--letter-spacing: -0.01em;
+	--text-xl--letter-spacing: -0.012em;
 	--text-2xl: 1.5rem;
-	--text-2xl--line-height: 2rem;
-	--text-2xl--letter-spacing: -0.015em;
-	--text-3xl: 1.875rem;
-	--text-3xl--line-height: 2.25rem;
-	--text-3xl--letter-spacing: -0.02em;
-	--text-4xl: 2.25rem;
-	--text-4xl--line-height: 2.5rem;
-	--text-4xl--letter-spacing: -0.025em;
-	--text-5xl: 3rem;
-	--text-5xl--line-height: 3.25rem;
-	--text-5xl--letter-spacing: -0.03em;
+	--text-2xl--line-height: 1.875rem;
+	--text-2xl--letter-spacing: -0.018em;
+	--text-3xl: 2rem;
+	--text-3xl--line-height: 2.375rem;
+	--text-3xl--letter-spacing: -0.024em;
+	--text-4xl: 2.75rem;
+	--text-4xl--line-height: 3rem;
+	--text-4xl--letter-spacing: -0.032em;
+	--text-5xl: 3.25rem;
+	--text-5xl--line-height: 3.375rem;
+	--text-5xl--letter-spacing: -0.036em;
 	--text-6xl: 3.75rem;
-	--text-6xl--line-height: 4rem;
-	--text-6xl--letter-spacing: -0.035em;
+	--text-6xl--line-height: 3.875rem;
+	--text-6xl--letter-spacing: -0.04em;
+	--text-7xl: 4.5rem;
+	--text-7xl--line-height: 4.5rem;
+	--text-7xl--letter-spacing: -0.045em;
 
-	/* Radii */
-	--radius-xs: 4px; /* badges, kbd */
-	--radius-sm: 6px; /* chips, small buttons */
-	--radius-md: 8px; /* buttons, inputs */
-	--radius-lg: 12px; /* cards, panels, dialogs */
-	--radius-xl: 16px; /* app window, pricing cards */
-	--radius-2xl: 24px; /* marketing bands */
+	/* Radii: small and consistent. Pills only for status. */
+	--radius-xs: 3px; /* kbd, inline code */
+	--radius-sm: 5px; /* badges, chips */
+	--radius-md: 7px; /* buttons, inputs */
+	--radius-lg: 10px; /* cards, panels */
+	--radius-xl: 14px; /* app window, dialogs */
+	--radius-2xl: 20px; /* marketing bands */
 
-	/* Shadows: cool, low */
-	--shadow-xs: 0 1px 2px rgb(15 23 38 / 0.06);
-	--shadow-sm: 0 1px 3px rgb(15 23 38 / 0.08), 0 1px 2px rgb(15 23 38 / 0.04);
-	--shadow-md: 0 6px 16px -4px rgb(15 23 38 / 0.1), 0 2px 4px -2px rgb(15 23 38 / 0.06);
-	--shadow-lg: 0 16px 40px -12px rgb(15 23 38 / 0.18), 0 4px 8px -4px rgb(15 23 38 / 0.06);
-	--shadow-window: 0 40px 80px -24px rgb(29 70 176 / 0.3), 0 18px 36px -18px rgb(15 23 38 / 0.35);
+	/* Shadows: borders do the work; shadows only lift floating things */
+	--shadow-xs: 0 1px 0 rgb(18 18 17 / 0.04);
+	--shadow-sm: 0 1px 2px rgb(18 18 17 / 0.06), 0 0 0 1px rgb(18 18 17 / 0.02);
+	--shadow-md: 0 8px 20px -8px rgb(18 18 17 / 0.14), 0 2px 4px -2px rgb(18 18 17 / 0.06);
+	--shadow-lg: 0 20px 44px -16px rgb(18 18 17 / 0.22), 0 4px 10px -4px rgb(18 18 17 / 0.08);
+	--shadow-window: 0 48px 96px -32px rgb(18 18 17 / 0.42), 0 0 0 1px rgb(18 18 17 / 0.9);
+	--shadow-glow: 0 0 0 1px rgb(122 162 255 / 0.4), 0 0 24px -4px rgb(122 162 255 / 0.4);
 
 	/* Layout */
-	--container-page: 72rem; /* max-w-page: marketing and app content */
-	--container-prose: 42rem; /* max-w-prose: docs, legal, certificate text */
-	--spacing-topbar: 3.5rem; /* h-topbar: app and marketing top bar */
-	--spacing-playerbar: 3rem; /* h-playerbar: player top bar */
-	--spacing-taskpane: 26rem; /* w-taskpane: default task pane width */
+	--container-page: 72rem;
+	--container-prose: 42rem;
+	--spacing-topbar: 3.5rem;
+	--spacing-playerbar: 3rem;
+	--spacing-taskpane: 26rem;
 
 	/* Motion */
 	--ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-	--animate-pop: pop 240ms var(--ease-out);
-	--animate-fade-up: fade-up 200ms var(--ease-out);
+	--ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+	--ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+	--animate-pop: pop 240ms var(--ease-spring);
+	--animate-fade-up: fade-up 220ms var(--ease-out);
+	--animate-pass: pass 520ms var(--ease-out);
+	--animate-flame: flame 2.4s var(--ease-in-out) infinite;
+	--animate-blink: blink 1.1s steps(1) infinite;
+	--animate-burst: burst 560ms var(--ease-out) both;
+	@keyframes burst {
+		from {
+			transform: scale(0.3);
+			opacity: 1;
+		}
+		to {
+			transform: scale(1.5);
+			opacity: 0;
+		}
+	}
 	@keyframes pop {
 		0% {
 			transform: scale(0.6);
 			opacity: 0;
 		}
-		70% {
-			transform: scale(1.12);
-			opacity: 1;
-		}
 		100% {
 			transform: scale(1);
+			opacity: 1;
 		}
 	}
 	@keyframes fade-up {
 		from {
 			opacity: 0;
-			transform: translateY(4px);
+			transform: translateY(6px);
 		}
 		to {
 			opacity: 1;
 			transform: none;
 		}
 	}
+	@keyframes pass {
+		0% {
+			box-shadow: 0 0 0 0 rgb(22 128 60 / 0.3);
+			background-color: var(--color-success-50);
+		}
+		100% {
+			box-shadow: 0 0 0 8px rgb(22 128 60 / 0);
+		}
+	}
+	@keyframes flame {
+		0%,
+		100% {
+			transform: rotate(-3deg) scale(1);
+		}
+		50% {
+			transform: rotate(3deg) scale(1.08);
+		}
+	}
+	@keyframes blink {
+		50% {
+			opacity: 0;
+		}
+	}
+	--duration-fast: 120ms;
+	--duration-base: 200ms;
+	--duration-slow: 320ms;
+}
+
+/* XP count-up without JS: animate an integer custom property, print it with counter(). */
+@property --xp {
+	syntax: '<integer>';
+	inherits: false;
+	initial-value: 0;
+}
+
+/* Page transitions: SvelteKit onNavigate calls document.startViewTransition. */
+::view-transition-old(root),
+::view-transition-new(root) {
+	animation-duration: var(--duration-base);
+	animation-timing-function: var(--ease-out);
 }
 
 @layer base {
@@ -148,9 +213,43 @@
 		background: var(--color-canvas);
 		color: var(--color-fg);
 		-webkit-font-smoothing: antialiased;
-	}
-	html {
+		text-rendering: optimizeLegibility;
 		scroll-padding-top: calc(var(--spacing-topbar) + 1rem);
+	}
+	/* Dark tokens. Same names, new values. */
+	[data-theme='dark'] {
+		--color-canvas: #0b0c0b;
+		--color-surface: #131413;
+		--color-subtle: #1c1e1c;
+		--color-line: #262826;
+		--color-line-strong: #383b38;
+		--color-control: #6c6f69;
+		--color-fg: #edede8;
+		--color-fg-2: #c4c5bf;
+		--color-muted: #9a9c95;
+		--color-faint: #5d605a;
+		--color-accent-50: #111a33;
+		--color-accent-100: #172347;
+		--color-accent-200: #22346b;
+		--color-accent-500: #5b8cff;
+		--color-accent-600: #7aa2ff;
+		--color-accent-700: #a3bfff;
+		--color-success-50: #0f2418;
+		--color-success-200: #1d4a2f;
+		--color-success-600: #5bd68a;
+		--color-warning-50: #2a1d08;
+		--color-warning-200: #4d3510;
+		--color-warning-700: #f5b54a;
+		--color-danger-50: #2c120e;
+		--color-danger-200: #4f1f18;
+		--color-danger-600: #ff8070;
+		--color-danger-700: #ffa597;
+		color-scheme: dark;
+	}
+	h1,
+	h2,
+	h3 {
+		font-family: var(--font-display);
 	}
 	:focus-visible {
 		outline: 2px solid var(--color-accent-600);
@@ -167,6 +266,7 @@
 		::before,
 		::after {
 			animation-duration: 0.01ms !important;
+			animation-iteration-count: 1 !important;
 			transition-duration: 0.01ms !important;
 		}
 	}
@@ -188,32 +288,41 @@
 	}
 	& :where(code):not(:where(pre code)) {
 		background: var(--color-subtle);
+		border: 1px solid var(--color-line);
 		border-radius: var(--radius-xs);
-		padding: 0.1em 0.35em;
+		padding: 0.05em 0.3em;
 		font-weight: 500;
+		font-size: 0.86em;
 	}
 }
 
+/* Components */
 @utility card {
-	@apply rounded-lg border border-line bg-surface shadow-xs;
+	@apply rounded-2xl bg-subtle;
 }
 @utility btn {
-	@apply inline-flex items-center justify-center gap-2 rounded-md px-4 py-2.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+	@apply inline-flex h-9 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold whitespace-nowrap transition-[background-color,border-color,color,transform] duration-(--duration-fast) select-none active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50;
 }
 @utility btn-primary {
 	@apply btn bg-accent-600 text-white hover:bg-accent-700;
 }
+@utility btn-accent {
+	@apply btn bg-accent-600 text-white hover:bg-accent-700;
+}
 @utility btn-secondary {
-	@apply btn border border-line bg-surface text-fg hover:border-line-strong hover:bg-subtle;
+	@apply btn bg-subtle text-fg hover:bg-accent-100;
 }
 @utility btn-ghost {
 	@apply btn text-fg-2 hover:bg-subtle hover:text-fg;
 }
 @utility btn-sm {
-	@apply px-3 py-1.5 text-sm;
+	@apply h-8 px-2.5 text-sm;
+}
+@utility btn-lg {
+	@apply h-11 px-5 text-base;
 }
 @utility field {
-	@apply block w-full rounded-md border border-control bg-surface px-3 py-2.5 text-sm text-fg placeholder:text-muted focus:border-accent-600 focus:ring-2 focus:ring-accent-100 focus:outline-none;
+	@apply block h-9 w-full rounded-md border border-control/60 bg-surface px-3 text-sm text-fg transition-[border-color,box-shadow] duration-(--duration-fast) placeholder:text-muted hover:border-control focus:border-accent-600 focus:ring-3 focus:ring-accent-100 focus:outline-none;
 }
 @utility label {
 	@apply mb-1.5 block text-sm font-medium text-fg;
@@ -221,8 +330,55 @@
 @utility kbd {
 	@apply rounded-xs border border-current/25 px-1 font-mono text-[11px] font-normal;
 }
-@utility sky {
-	background:
-		radial-gradient(60rem 30rem at 50% -10%, var(--color-sky-200), transparent 70%),
-		linear-gradient(var(--color-sky-50), var(--color-canvas));
+/* Section label: plain sentence case, blue */
+@utility eyebrow {
+	@apply text-sm font-semibold text-accent-600;
+}
+@utility badge {
+	@apply inline-flex h-6 items-center gap-1 rounded-full bg-accent-50 px-2.5 text-xs font-semibold text-accent-700;
+}
+@utility xp-count {
+	animation: xp-count 900ms var(--ease-out) both;
+	counter-reset: xp var(--xp);
+	&::after {
+		content: counter(xp);
+	}
+}
+@keyframes xp-count {
+	from {
+		--xp: 0;
+	}
+}
+@utility btn-danger {
+	@apply btn bg-danger-600 text-white hover:bg-danger-700;
+}
+
+/* Tilted tile with a hard drop shadow: the signature object on the blue field */
+@utility tile {
+	@apply grid place-items-center rounded-[28px] font-display font-extrabold;
+	box-shadow: 0 14px 0 rgb(0 0 0 / 0.22);
+}
+/* Check pass burst: eight dots fly out of the icon once */
+@utility burst {
+	&::after {
+		content: '';
+		position: absolute;
+		inset: 50%;
+		width: 3px;
+		height: 3px;
+		margin: -1.5px;
+		border-radius: 9999px;
+		color: var(--burst-color, var(--color-success-600));
+		box-shadow:
+			0 -12px,
+			8.5px -8.5px,
+			12px 0,
+			8.5px 8.5px,
+			0 12px,
+			-8.5px 8.5px,
+			-12px 0,
+			-8.5px -8.5px;
+		animation: var(--animate-burst);
+		pointer-events: none;
+	}
 }

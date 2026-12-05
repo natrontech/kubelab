@@ -34,8 +34,8 @@
 		error = unverified
 			? 'Confirm your email first. We can send the link again.'
 			: err.status === 429
-				? 'Too many attempts. Wait 10 seconds and try again.'
-				: 'Email or password is wrong.';
+				? 'Too many attempts. Try again in 10 seconds.'
+				: 'That email and password do not match.';
 	}
 
 	async function resend() {
@@ -47,7 +47,7 @@
 
 <svelte:head><title>Sign in · KubeLab</title></svelte:head>
 
-<AuthShell title="Welcome back" subtitle="Sign in to continue where you left off.">
+<AuthShell title="Sign in" subtitle="Your lab is where you left it.">
 	<SocialButtons providers={data.providers} {next} />
 	<form class="space-y-4" method="POST" onsubmit={submit}>
 		<div>
@@ -99,7 +99,7 @@
 			class="btn-ghost w-full"
 			onclick={() => (mode = mode === 'link' ? 'password' : 'link')}
 		>
-			{mode === 'link' ? 'Use my password instead' : 'Sign in with an email link instead'}
+			{mode === 'link' ? 'Use my password instead' : 'Use an email link instead'}
 		</button>
 	</form>
 	<p class="mt-6 text-center text-sm text-muted">

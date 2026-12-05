@@ -20,10 +20,7 @@
 	</p>
 	<div class="mt-10 grid gap-5 md:grid-cols-3">
 		{#each data.facts.courses as c (c.id)}
-			<a
-				href="/courses/{c.id}"
-				class="group flex flex-col card p-6 hover:border-line-strong hover:shadow-sm"
-			>
+			<a href="/courses/{c.id}" class="group flex flex-col card p-6 hover:border-line-strong">
 				<span class="w-fit rounded-xs bg-subtle px-2 text-xs font-medium text-fg-2 capitalize">
 					{c.level}
 				</span>

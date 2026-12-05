@@ -12,7 +12,7 @@
 	]);
 </script>
 
-<h1 class="text-2xl font-semibold tracking-tight">Settings</h1>
+<h1 class="text-2xl font-semibold">Settings</h1>
 
 <div class="mt-6 flex flex-col gap-6 md:flex-row md:gap-10">
 	<nav aria-label="Settings" class="md:w-[200px] md:shrink-0">

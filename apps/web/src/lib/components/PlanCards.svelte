@@ -37,7 +37,8 @@
 		const j = await r.json().catch(() => ({}));
 		busy = '';
 		if (r.ok && j.url) location.href = j.url;
-		else error = 'Checkout did not open. Try again or write to support@kubelab.ch.';
+		else
+			error = 'Checkout did not open. Try again. If it fails twice, write to support@kubelab.ch.';
 	}
 </script>
 

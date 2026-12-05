@@ -115,7 +115,7 @@
 						</span>{/if}
 				</p>
 				<div
-					class="mt-2 h-2 rounded-full bg-subtle"
+					class="mt-2 h-1.5 overflow-hidden rounded-full bg-subtle"
 					role="progressbar"
 					aria-label="Seats used"
 					aria-valuenow={used}
@@ -123,7 +123,7 @@
 					aria-valuemax={data.sub.seats}
 				>
 					<div
-						class="h-full rounded-full {full ? 'bg-warning-500' : 'bg-accent-600'}"
+						class="h-full rounded-full {full ? 'bg-warning-500' : 'bg-accent-500'}"
 						style="width: {Math.min(100, Math.round((used / data.sub.seats) * 100))}%"
 					></div>
 				</div>

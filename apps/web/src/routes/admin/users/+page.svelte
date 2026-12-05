@@ -31,7 +31,7 @@
 
 <svelte:head><title>Users · Admin · KubeLab</title></svelte:head>
 
-<h1 class="text-2xl font-semibold tracking-tight">Users</h1>
+<h1 class="text-2xl font-semibold">Users</h1>
 
 <dl class="mt-6 grid grid-cols-2 gap-4 md:grid-cols-4">
 	{#each counts as c (c.label)}
@@ -166,7 +166,7 @@
 										>
 											<input type="hidden" name="id" value={u.id} />
 											<button
-												class="btn border border-danger-200 bg-surface btn-sm text-danger-700 hover:bg-danger-50"
+												class="btn btn-sm border border-danger-200 bg-surface text-danger-700 hover:bg-danger-50"
 												disabled={busy === u.id}
 											>
 												Suspend

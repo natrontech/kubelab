@@ -16,7 +16,7 @@
 
 <svelte:head><title>Support · Admin · KubeLab</title></svelte:head>
 
-<h1 class="text-2xl font-semibold tracking-tight">Support</h1>
+<h1 class="text-2xl font-semibold">Support</h1>
 <p class="mt-1 text-sm text-muted">Inbound mail and notes from the feedback button.</p>
 
 <div aria-live="polite">

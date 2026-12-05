@@ -233,7 +233,7 @@
 			<span class="text-muted">this month</span>
 		</p>
 		<div
-			class="mt-2 h-2 rounded-full bg-subtle"
+			class="mt-2 h-1.5 overflow-hidden rounded-full bg-subtle"
 			role="progressbar"
 			aria-label="Lab hours used"
 			aria-valuenow={usedH}
@@ -246,7 +246,7 @@
 					? 'bg-danger-600'
 					: pct >= 90
 						? 'bg-warning-500'
-						: 'bg-accent-600'}"
+						: 'bg-accent-500'}"
 				style="width: {pct}%"
 			></div>
 		</div>
