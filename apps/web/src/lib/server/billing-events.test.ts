@@ -99,6 +99,7 @@ describe('changeFromEvent', () => {
 			expect(changeFromEvent(signed(type, object))).toEqual({
 				kind: 'revoke',
 				paymentIntent: 'pi_h',
+				dispute: type === 'charge.dispute.created',
 				at
 			});
 		expect(
@@ -195,11 +196,33 @@ describe('changeFromEvent', () => {
 					id: 'cs_t',
 					mode: 'subscription',
 					payment_status,
+					customer: 'cus_1',
 					metadata: { plan: 'team', user_id: 'u1', replaces: 'sub_pro' }
 				})
 			);
-		expect(team('paid')).toEqual({ kind: 'cancel', id: 'sub_pro' });
+		expect(team('paid')).toEqual({ kind: 'cancel', id: 'sub_pro', customer: 'cus_1' });
 		expect(team('unpaid')).toBeNull();
+	});
+
+	it('skips a Team price without an organization, as a portal switch from Pro makes it', () => {
+		const c = changeFromEvent(
+			signed('customer.subscription.updated', {
+				id: 'sub_pro',
+				customer: 'cus_1',
+				status: 'active',
+				metadata: { plan: 'pro', user_id: 'u1' },
+				items: {
+					data: [
+						{
+							quantity: 1,
+							current_period_end: 1,
+							price: { lookup_key: 'team_seat_yearly' }
+						}
+					]
+				}
+			})
+		);
+		expect(c).toBeNull();
 	});
 
 	it('skips subscriptions without a known user or plan', () => {

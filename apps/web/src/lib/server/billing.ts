@@ -230,8 +230,9 @@ export async function checkout(u: Buyer, plan: Paid, interval: Interval = 'year'
 		customer,
 		client_reference_id: u.id,
 		line_items: [{ price: await priceId(key), quantity }],
-		// Codes are created in the Stripe dashboard (workshops, launch offers).
-		allow_promotion_codes: true,
+		// Codes are created in the Stripe dashboard (workshops, launch offers), for
+		// subscriptions only: a 100% code made for another product must not buy a free pass.
+		allow_promotion_codes: plan !== 'pass',
 		metadata,
 		saved_payment_method_options: reuseCards,
 		...(plan === 'pass'
@@ -273,7 +274,12 @@ export async function portal(userId: string, subscriptionId?: string) {
 				return_url: `${ORIGIN}/app/settings/team`,
 				flow_data: {
 					type: 'subscription_update',
-					subscription_update: { subscription: subscriptionId }
+					subscription_update: { subscription: subscriptionId },
+					// Without it Stripe lands on the configuration's home, which allows plan updates.
+					after_completion: {
+						type: 'redirect',
+						redirect: { return_url: `${ORIGIN}/app/settings/team` }
+					}
 				}
 			});
 			return s.url;
@@ -381,6 +387,26 @@ export async function cancelForDeletion(userId: string) {
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
+/**
+ * A disputed Pro or Team payment ends its subscription at once. Stripe then sends
+ * customer.subscription.deleted, which stops the plan here.
+ */
+async function endDisputedSubscription(paymentIntent: string) {
+	const [p] = (
+		await stripe().invoicePayments.list({
+			payment: { type: 'payment_intent', payment_intent: paymentIntent },
+			limit: 1,
+			expand: ['data.invoice']
+		})
+	).data;
+	const invoice = p && typeof p.invoice === 'object' && 'parent' in p.invoice ? p.invoice : null;
+	const sub = invoice?.parent?.subscription_details?.subscription;
+	const id = typeof sub === 'string' ? sub : sub?.id;
+	if (!id) return;
+	const s = await stripe().subscriptions.retrieve(id);
+	if (s.status !== 'canceled') await stripe().subscriptions.cancel(id);
+}
+
 async function apply(tx: Tx, c: Change) {
 	if (!c) return;
 	if (c.kind === 'hours') {
@@ -414,13 +440,32 @@ async function apply(tx: Tx, c: Change) {
 			.where(and(eq(labPack.paymentIntent, c.paymentIntent), gt(labPack.expiresAt, c.at)))
 			.returning({ id: labPack.id });
 		if (packs.length) return;
-		// An Exam Pass row is keyed by its checkout session, so ask Stripe which one it was.
+		// Hour packs and Exam Passes are keyed by their checkout session, so ask Stripe which one it was.
 		const [s] = (
 			await stripe().checkout.sessions.list({ payment_intent: c.paymentIntent, limit: 1 })
 		).data;
 		const userId = s?.metadata?.user_id;
 		const customer = typeof s?.customer === 'string' ? s.customer : s?.customer?.id;
-		if (s?.metadata?.plan !== 'pass' || !userId || !customer) return;
+		if (!s) return c.dispute ? endDisputedSubscription(c.paymentIntent) : undefined;
+		if (s.metadata?.plan === 'hours' && userId) {
+			if (!(await tx.select({ id: user.id }).from(user).where(eq(user.id, userId))).length)
+				return;
+			// The refund came before the checkout event: store the pack already ended, so the
+			// checkout event (onConflictDoNothing) cannot add a full one.
+			await tx
+				.insert(labPack)
+				.values({
+					id: s.id,
+					userId,
+					minutes: hourPack.hours * 60,
+					boughtAt: new Date(s.created * 1000),
+					expiresAt: c.at,
+					paymentIntent: c.paymentIntent
+				})
+				.onConflictDoNothing();
+			return;
+		}
+		if (s.metadata?.plan !== 'pass' || !userId || !customer) return;
 		if (!(await tx.select({ id: user.id }).from(user).where(eq(user.id, userId))).length)
 			return;
 		// The row may not exist yet: a dispute can arrive before the checkout event.
@@ -447,6 +492,9 @@ async function apply(tx: Tx, c: Change) {
 	if (c.kind === 'cancel') {
 		// A Stripe error rolls back and Stripe retries; an ended Pro needs nothing.
 		const s = await stripe().subscriptions.retrieve(c.id);
+		// replaces= is ours, but only ever stop a subscription of the customer who paid.
+		const owner = typeof s.customer === 'string' ? s.customer : s.customer.id;
+		if (owner !== c.customer) return;
 		if (s.status !== 'canceled' && !s.cancel_at_period_end)
 			await stripe().subscriptions.update(c.id, { cancel_at_period_end: true });
 		return;

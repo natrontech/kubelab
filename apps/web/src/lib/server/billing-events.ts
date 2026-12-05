@@ -32,10 +32,13 @@ export type Change =
 			paymentIntent: string | null;
 			at: Date;
 	  }
-	/** A fully refunded or disputed payment: the hour pack or Exam Pass it bought ends. */
-	| { kind: 'revoke'; paymentIntent: string; at: Date }
+	/**
+	 * A fully refunded or disputed payment: the hour pack or Exam Pass it bought ends.
+	 * A dispute on a subscription payment also ends that subscription.
+	 */
+	| { kind: 'revoke'; paymentIntent: string; dispute: boolean; at: Date }
 	/** A paid Team checkout replaces the buyer's own Pro: it stops renewing. */
-	| { kind: 'cancel'; id: string }
+	| { kind: 'cancel'; id: string; customer: string | null }
 	| null;
 
 // A 100% promotion code completes a checkout without a payment.
@@ -55,7 +58,9 @@ export function changeFromEvent(e: Stripe.Event): Change {
 			const s = e.data.object;
 			if (!settled(s)) return null;
 			if (s.mode === 'subscription')
-				return s.metadata?.replaces ? { kind: 'cancel', id: s.metadata.replaces } : null;
+				return s.metadata?.replaces
+					? { kind: 'cancel', id: s.metadata.replaces, customer: idOf(s.customer) }
+					: null;
 			if (s.mode !== 'payment') return null;
 			const userId = s.metadata?.user_id || s.client_reference_id;
 			// The pack size comes from plans.ts, never from metadata.
@@ -100,11 +105,13 @@ export function changeFromEvent(e: Stripe.Event): Change {
 			const organizationId = s.metadata.organization_id || null;
 			const customer = idOf(s.customer);
 			// ponytail: subscriptions made outside our checkout carry no user_id; we skip them.
+			// A Team price without an organization is a Pro switched in a portal: no seats to grant.
 			if (
 				!item ||
 				!customer ||
 				(plan !== 'pro' && plan !== 'team') ||
-				(!userId && !organizationId)
+				(!userId && !organizationId) ||
+				(plan === 'team' && !organizationId)
 			)
 				return null;
 			return {
@@ -127,7 +134,14 @@ export function changeFromEvent(e: Stripe.Event): Change {
 			// A partial refund is a goodwill gesture: the purchase stays.
 			if (e.type === 'charge.refunded' && !e.data.object.refunded) return null;
 			const pi = idOf(e.data.object.payment_intent);
-			return pi ? { kind: 'revoke', paymentIntent: pi, at } : null;
+			return pi
+				? {
+						kind: 'revoke',
+						paymentIntent: pi,
+						dispute: e.type === 'charge.dispute.created',
+						at
+					}
+				: null;
 		}
 		case 'invoice.payment_failed': {
 			// Only a failed renewal makes the plan past due. A failed seat upgrade
