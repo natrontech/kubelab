@@ -52,7 +52,9 @@ describe('task format v3', () => {
 
 	it('cleanup spares the namespaces its own setup labels', () => {
 		const id = 'kubernetes-basics/jobs/create-job';
-		const own = setupScript(task, id, { ns: 'alpha' }, () => '').match(/kubelab\.ch\/task=(\S+)/)?.[1];
+		const own = setupScript(task, id, { ns: 'alpha' }, () => '').match(
+			/kubelab\.ch\/task=(\S+)/
+		)?.[1];
 		expect(own).toBeTruthy();
 		expect(cleanupOthers(id)).toContain(`'kubelab.ch/task,kubelab.ch/task!=${own}'`);
 	});

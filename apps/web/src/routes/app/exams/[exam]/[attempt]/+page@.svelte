@@ -372,8 +372,10 @@
 						href="https://kubernetes.io/docs/"
 						target="_blank"
 						rel="noopener noreferrer"
-						class="underline underline-offset-2">Kubernetes docs</a
-					> are allowed.
+						class="underline underline-offset-2"
+					>
+						Kubernetes docs
+					</a> are allowed.
 				</p>
 			</div>
 
