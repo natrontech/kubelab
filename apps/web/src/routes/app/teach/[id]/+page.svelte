@@ -13,6 +13,7 @@
 		Megaphone,
 		Search,
 		Square,
+		SquareTerminal,
 		Users
 	} from '@lucide/svelte';
 	import { ago, span } from '#lib/workshop.ts';
@@ -150,6 +151,11 @@
 		<button class="btn-secondary btn-sm" onclick={openCast} disabled={ended}>
 			<Megaphone class="size-4" aria-hidden="true" /> Broadcast
 		</button>
+		{#if live.exercises.length}
+			<a class="btn-secondary btn-sm" href="/app/learn/{live.exercises[0].id}">
+				<SquareTerminal class="size-4" aria-hidden="true" /> Demo lab
+			</a>
+		{/if}
 		<a class="btn-secondary btn-sm" href="/app/teach/{w.id}/export" download>
 			<Download class="size-4" aria-hidden="true" /> Export CSV
 		</a>
