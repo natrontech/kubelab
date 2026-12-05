@@ -43,7 +43,7 @@ The same overlay on a throwaway node, with real learner VMs, all in the `kubelab
 Checks the script does not cover:
 
 - The web app's logs show real client addresses, not `10.42.x.x`.
-- `./deploy/platform.sh ssh prod ss -ltnp` shows no listener on `[<prefix>::2]`: the egress Service owns that address.
+- `CONFIRM=prod ./deploy/platform.sh ssh prod ss -ltnp` shows no listener on `[<prefix>::2]`: the egress Service owns that address.
 - `kubectl -n kubelab get cluster,backup` shows a healthy cluster and, after 03:00 UTC, a completed backup.
 
 ## Secrets
@@ -57,7 +57,7 @@ The overlay expects these Secrets and never contains them:
 | kubelab | kubelab-orchestrator | LAB_INTERNAL_TOKEN, HCLOUD_TOKEN (the `kubelab-labs` project) |
 | kubelab | kubelab-backup-s3 | ACCESS_KEY_ID, ACCESS_SECRET_KEY |
 
-They live as sops files encrypted with age. The owner holds the age key. Apply them over SSH: `sops -d <file> | ./deploy/platform.sh ssh prod k3s kubectl apply --server-side -f -`. Server-side apply keeps no plaintext copy in an annotation.
+They live as sops files encrypted with age. The owner holds the age key. Apply them over SSH: `sops -d <file> | CONFIRM=prod ./deploy/platform.sh ssh prod k3s kubectl apply --server-side -f -`. Server-side apply keeps no plaintext copy in an annotation.
 
 Use separate Object Storage credentials for archives (gateway) and backups (Postgres), each limited to its bucket.
 
