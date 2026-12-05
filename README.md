@@ -98,9 +98,9 @@ Learners are root in their VM, so the VM is treated as hostile. Nothing secret g
 
 ## License
 
-The code is under the [Functional Source License 1.1](LICENSE.md) (FSL-1.1-ALv2). You may use, change and self-host it for any purpose except a competing product or service. Each release becomes Apache 2.0 two years after it ships. Code released before this change stays Apache 2.0.
+The code is under the [Functional Source License 1.1](LICENSE.md) (FSL-1.1-ALv2). You may use, change and self-host it for any purpose except a competing product or service. Each release becomes Apache 2.0 two years after it ships. Code up to the tag `apache-final` stays Apache 2.0 ([NOTICE](NOTICE)).
 
-The exercises in `content/` are under [CC BY-NC-SA 4.0](content/LICENSE): share and adapt them for non-commercial use, with credit, under the same license.
+The exercises in `content/` are under [CC BY-NC-SA 4.0](content/LICENSE): share and adapt them for non-commercial use, with credit, under the same license. Paid training needs a license from us: see [content/LICENSING.md](content/LICENSING.md).
 
 Built and run by [Natron Tech AG](https://natron.ch) in Bern, Switzerland.
 
