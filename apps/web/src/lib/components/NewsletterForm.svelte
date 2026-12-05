@@ -13,7 +13,7 @@
 </script>
 
 <div aria-live="polite">
-	{#if sent}<p class="text-sm text-fg-2">
+	{#if sent}<p class="text-sm text-fg-2" tabindex="-1" {@attach (el) => el.focus()}>
 			Check your inbox and confirm with the link. Nothing arrives until you do.
 		</p>{/if}
 </div>
@@ -56,5 +56,9 @@
 		</div>
 		{#if armed}<div class="mt-2"><Captcha enabled={captcha} /></div>{/if}
 		{#if error}<p class="mt-2 text-sm text-danger-600" role="alert">{error}</p>{/if}
+		<p class="mt-2 text-xs text-muted">
+			We keep your address, when you asked and when you confirmed. Unsubscribe any time. See the
+			<a class="underline" href="/legal/privacy">privacy policy</a>.
+		</p>
 	</form>
 {/if}

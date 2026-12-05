@@ -28,8 +28,4 @@
 		<NewsletterForm id="page" captcha={data.captcha} />
 		{#if form?.error}<p class="mt-2 text-sm text-danger-600" role="alert">{form.error}</p>{/if}
 	{/if}
-	<p class="mt-8 text-sm text-muted">
-		We keep your address and when you confirmed it, nothing else. See the
-		<a class="underline" href="/legal/privacy">privacy policy</a>.
-	</p>
 </section>
