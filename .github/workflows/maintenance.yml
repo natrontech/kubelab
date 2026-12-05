@@ -1,41 +1,31 @@
 name: Maintenance
-# Upkeep run by an agent (ADR 0008, playbook docs/runbooks/maintenance.md).
-# Plain scripts find what is stale, vulnerable or about to break. A Claude
-# agent reads and edits a checkout. A job without a model turns its output
-# into a pull request, an issue or comments. The owner merges.
+# Weekly upkeep checks (ADR 0008, 0014, playbook docs/runbooks/maintenance.md).
+# Plain scripts find what is stale, vulnerable or about to break, and file
+# their findings as the issue "Maintenance report". No model runs here: a
+# Claude Code session of the owner reads the issue and opens pull requests.
 #
-# GitHub runs schedule, workflow_run, issues and workflow_dispatch triggers
-# only for workflows on the default branch. Nothing here runs until v2 is
-# the default branch.
+# GitHub runs schedule and workflow_dispatch triggers only for workflows on
+# the default branch. Nothing here runs until v2 is the default branch.
 on:
   schedule:
     - cron: '0 5 * * 2' # Tuesday: Dependabot's Monday pull requests have had CI
   workflow_dispatch:
-    inputs:
-      task:
-        description: Extra instruction for the agent (optional)
-        required: false
-  workflow_run:
-    workflows: [CI, Release]
-    types: [completed]
-  issues:
-    types: [labeled]
 
 permissions:
   contents: read
 
 concurrency:
-  group: maintenance-${{ github.event.workflow_run.head_branch || github.event.issue.number || github.ref }}
+  group: maintenance
   cancel-in-progress: false
 
 jobs:
   detect:
     name: Detect
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
     timeout-minutes: 20
-    outputs:
-      found: ${{ steps.report.outputs.found }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -70,296 +60,14 @@ jobs:
         run: |
           touch maintenance/report.md && cat maintenance/report.md
           if [ -s maintenance/report.md ]; then echo found=true; else echo found=false; fi >>"$GITHUB_OUTPUT"
+      # A Claude Code session picks the report up from the issue (ADR 0014).
       - if: steps.report.outputs.found == 'true'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: maintenance-report
-          path: maintenance/report.md
-          retention-days: 14
-
-  agent:
-    name: Agent
-    needs: [detect]
-    # Only trusted starts: the schedule, the owner's dispatch, an issue a
-    # writer opened and labeled, and failed CI on v2, release tags and the
-    # bot branches of this repository. Never forks or feature branches.
-    if: >-
-      always() && (
-        needs.detect.outputs.found == 'true' ||
-        (github.event_name == 'workflow_dispatch' && inputs.task != '') ||
-        (github.event_name == 'issues' && github.event.label.name == 'agent' && github.event.sender.type == 'User' &&
-          contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association)) ||
-        (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'failure' &&
-          github.event.workflow_run.head_repository.full_name == github.repository &&
-          (github.event.workflow_run.head_branch == 'v2' || github.event.workflow_run.name == 'Release' ||
-            startsWith(github.event.workflow_run.head_branch, 'dependabot/') ||
-            startsWith(github.event.workflow_run.head_branch, 'maintenance/')))
-      )
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    # The agent cannot push, comment or open anything. Its only token is this
-    # job's read-only workflow token, which expires with the job. It edits
-    # the checkout and writes maintenance/out/; the publish job does the rest.
-    permissions:
-      contents: read
-      actions: read
-      issues: read
-      pull-requests: read
-    env:
-      # Claude Code strips the API key and Actions secrets from the
-      # environment of the commands it runs.
-      CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1'
-      # pnpm and go ignore a registry, proxy, toolchain or flags written into
-      # the checkout or a config file: the environment wins.
-      npm_config_registry: https://registry.npmjs.org/
-      npm_config_manage_package_manager_versions: 'false'
-      GOTOOLCHAIN: local
-      GOFLAGS: -modcacherw
-      GOPROXY: https://proxy.golang.org
-      GOSUMDB: sum.golang.org
-    outputs:
-      run: ${{ steps.ctx.outputs.run }}
-      base: ${{ steps.ctx.outputs.base }}
-      branch: ${{ steps.ctx.outputs.branch }}
-      handover: ${{ steps.ctx.outputs.handover }}
-      pr: ${{ steps.ctx.outputs.pr }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: services/lab/go.mod
-          cache: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - if: needs.detect.outputs.found == 'true'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: maintenance-report
-          path: maintenance
-      # The prompt gets ids and sanitized names only. Logs, commits and the
-      # issue go into files that Claude reads as data.
-      - id: ctx
-        name: Context
+        name: File the report
         env:
           GH_TOKEN: ${{ github.token }}
-          EVENT: ${{ github.event_name }}
-          TASK: ${{ inputs.task }}
-          RUN_ID: ${{ github.event.workflow_run.id }}
-          RUN_NAME: ${{ github.event.workflow_run.name }}
-          RUN_EVENT: ${{ github.event.workflow_run.event }}
-          HEAD: ${{ github.event.workflow_run.head_branch }}
-          SHA: ${{ github.event.workflow_run.head_sha }}
-          PR: ${{ github.event.workflow_run.pull_requests[0].number }}
-          ISSUE: ${{ github.event.issue.number }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          mkdir -p maintenance/out
-          head=$(printf '%s' "$HEAD" | tr -cd 'A-Za-z0-9/._-')
-          base=$(git rev-parse origin/v2)
-          branch=maintenance/$GITHUB_RUN_ID
-          run=true
-          # At most 12 agent runs a day. Runs whose jobs all skipped conclude
-          # "skipped"; running and queued ones count. ponytail: also counts
-          # runs the cap itself stopped, so it holds while failures go on.
-          since=$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ)
-          n=$(gh run list -R "$GITHUB_REPOSITORY" -w Maintenance --created ">=$since" --limit 1000 --json databaseId,conclusion \
-            --jq "[.[] | select(.databaseId != $GITHUB_RUN_ID and .conclusion != \"skipped\")] | length")
-          [ "$n" -lt 12 ] || { echo '::warning::12 maintenance runs in 24 hours: skipped'; run=false; }
-          case $EVENT in
-          schedule | workflow_dispatch)
-            section=Weekly
-            [ -z "$TASK" ] || printf '%s\n' "$TASK" >maintenance/task.md
-            facts='Findings: maintenance/report.md. Extra task from the owner: maintenance/task.md. A missing file means none.'
-            ;;
-          workflow_run)
-            section='Failed run'
-            range=$SHA
-            case $head in
-            v2)
-              green=$(gh run list -R "$GITHUB_REPOSITORY" --workflow CI --branch v2 --status success --limit 1 --json headSha --jq '.[0].headSha // empty')
-              range=${green:+$green..}$SHA
-              ;;
-            dependabot/* | maintenance/*)
-              # The fix goes on top of the branch: a new maintenance/ branch
-              # from Dependabot's, or the same maintenance/ branch.
-              base=$(git rev-parse "origin/$head")
-              range=origin/v2..$base
-              case $head in maintenance/*) branch=$head ;; esac
-              # Dependabot branches wait while v2 is red; the agent's own fix
-              # for v2 must not. Four red CI runs hand the pull request to a person.
-              v2=$(gh run list -R "$GITHUB_REPOSITORY" --workflow CI --branch v2 --limit 1 --json conclusion --jq '.[0].conclusion')
-              case $head:$v2 in dependabot/*:failure) run=false ;; esac
-              fails=$(gh run list -R "$GITHUB_REPOSITORY" --workflow CI --branch "$head" --status failure --limit 20 --json databaseId --jq length)
-              [ "$fails" -lt 4 ] || run=false
-              [ "$fails" -ne 4 ] || echo handover=true >>"$GITHUB_OUTPUT"
-              ;;
-            esac
-            pr=${PR:-$(gh pr list -R "$GITHUB_REPOSITORY" --head "$head" --json number,isCrossRepository --jq '[.[] | select(.isCrossRepository | not)][0].number // empty')}
-            gh run view "$RUN_ID" -R "$GITHUB_REPOSITORY" --log-failed 2>&1 | tail -c 300000 >maintenance/failed.log
-            git log -n 30 --stat -p "$range" | head -c 300000 >maintenance/commits.md
-            facts="Workflow $RUN_NAME, run id $RUN_ID, event $RUN_EVENT, branch $head, commit $SHA, pull request ${pr:-none}. Failed jobs' log: maintenance/failed.log. Commits: maintenance/commits.md."
-            echo "pr=$pr" >>"$GITHUB_OUTPUT"
-            ;;
-          issues)
-            section=Issue
-            # Only the issue and the comments of writers reach the agent.
-            gh issue view "$ISSUE" -R "$GITHUB_REPOSITORY" --json title,body,comments --jq '"# \(.title)\n\n\(.body)",
-              (.comments[] | select(.authorAssociation | IN("OWNER", "MEMBER", "COLLABORATOR")) | "\n## Comment by \(.author.login)\n\n\(.body)")' >maintenance/issue.md
-            facts="Issue number $ISSUE: maintenance/issue.md."
-            ;;
-          esac
-          git checkout -q --detach "$base"
-          # The Output step reads the agent's changes through this copy, so
-          # nothing the agent writes into .git or a git config file runs.
-          cp -a .git "$RUNNER_TEMP/git"
-          { echo "section=$section"; echo "facts=$facts"; echo "base=$base"; echo "branch=$branch"; echo "run=$run"; } >>"$GITHUB_OUTPUT"
-      # Claude Code runs the agent's commands in a PID namespace through
-      # bubblewrap, so they cannot read its environment. The action installs
-      # bubblewrap only for allowed_non_write_users. Fail if it cannot isolate.
-      - name: Sandbox
-        if: steps.ctx.outputs.run == 'true'
-        run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends bubblewrap socat >/dev/null
-          [ ! -f /proc/sys/kernel/apparmor_restrict_unprivileged_userns ] || sudo sysctl -qw kernel.apparmor_restrict_unprivileged_userns=0
-          bwrap --ro-bind / / --unshare-pid true
-      - if: steps.ctx.outputs.run == 'true'
-        uses: anthropics/claude-code-action@55f40d5a5f8e26ab89392273c9ba4aa91db07a19 # v1.0.295
-        with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
-          # This job's read-only token. No Claude GitHub App token.
-          github_token: ${{ github.token }}
-          # CI on Dependabot's branches runs as dependabot[bot], on maintenance/ branches as github-actions[bot].
-          allowed_bots: dependabot[bot],github-actions[bot]
-          additional_permissions: |
-            actions: read
-          settings: '{"permissions": {"blockWritesOutsideWorkingDirectories": true, "blockReadsOutsideWorkingDirectories": true}}'
-          prompt: |
-            You are KubeLab's maintenance agent, running unattended in GitHub Actions.
-            Read CLAUDE.md, then docs/runbooks/maintenance.md, and follow its section "${{ steps.ctx.outputs.section }}".
-            ${{ steps.ctx.outputs.facts }}
-          # --setting-sources user: the project's hooks would run repository
-          # code and its permissions would widen the tool list. No git, no
-          # command that posts, and exact commands where flags could run code
-          # (-toolexec, a pnpmfile). Anything that would ask for permission is
-          # denied. CI runs the tests, without secrets.
-          claude_args: >-
-            --setting-sources user
-            --model claude-opus-5-5
-            --max-turns 80
-            --permission-mode acceptEdits
-            --permission-prompts none
-            --allowedTools "Read(./**),Edit(./**),Write(./**),Glob,Grep,TodoWrite,mcp__github_ci__get_ci_status,mcp__github_ci__get_workflow_run_details,mcp__github_ci__download_job_log,Bash(gh pr list:*),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr checks:*),Bash(gh issue list:*),Bash(gh issue view:*),Bash(gh run view:*),Bash(gh run list:*),Bash(gh release view:*),Bash(gh release list:*),Bash(gh api repos/cncf/curriculum/contents),Bash(gofmt -l:*),Bash(gofmt -w:*),Bash(go build ./...),Bash(go vet ./...),Bash(go mod tidy),Bash(go get:*),Bash(pnpm install --lockfile-only --ignore-pnpmfile)"
-            --disallowedTools "Read(//proc/**),Edit(./.git/**),Write(./.git/**)"
-      - name: Output
-        if: steps.ctx.outputs.run == 'true'
-        env:
-          GIT_CONFIG_GLOBAL: /dev/null
-          GIT_CONFIG_NOSYSTEM: '1'
-        run: |
-          # A nested repository's own config would run inside git add.
-          if find . -mindepth 2 -name .git | grep .; then echo 'refused: nested git repository' >&2; exit 1; fi
-          export GIT_DIR=$RUNNER_TEMP/git GIT_WORK_TREE=$PWD
-          git add -A -- . ':!maintenance'
-          git diff --cached --binary --no-ext-diff --no-textconv >maintenance/out/patch.diff
-          git diff --cached --stat
-          ls -l maintenance/out
-      - if: steps.ctx.outputs.run == 'true'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: maintenance-out
-          path: maintenance/out
-          retention-days: 14
-
-  # No model and no repository code run here. This job pushes only
-  # maintenance/ branches and never with force, turns auto-merge off on their
-  # pull requests, and refuses files that run on a reviewer's machine or that
-  # the runbook keeps for the owner. The owner merges.
-  publish:
-    name: Publish
-    needs: [agent]
-    if: always() && needs.agent.result == 'success' && needs.agent.outputs.run == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: write
-      pull-requests: write
-      issues: write
-      actions: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: maintenance-out
-          path: ${{ runner.temp }}/out
-      - name: Publish
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BASE: ${{ needs.agent.outputs.base }}
-          BRANCH: ${{ needs.agent.outputs.branch }}
-          OUT: ${{ runner.temp }}/out
-        run: |
-          set -euo pipefail
-          [[ $BASE =~ ^[0-9a-f]{40}$ && $BRANCH =~ ^maintenance/[A-Za-z0-9._-]+$ ]] || { echo "bad base or branch" >&2; exit 1; }
-          # A token in a diff, a title or a body would be public.
-          if grep -rlE 'sk-ant-[A-Za-z0-9_-]{8}|gh[opsur]_[A-Za-z0-9]{30}|github_pat_[A-Za-z0-9_]{30}|eyJ[A-Za-z0-9_-]{10,}\.eyJ' "$OUT"; then
-            echo 'token-like string in the output: nothing published' >&2
-            exit 1
-          fi
-          title() { head -n 1 "$1" | cut -c 1-200; }
-          if [ -s "$OUT/patch.diff" ]; then
-            git config core.hooksPath /dev/null
-            git config user.name 'github-actions[bot]'
-            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-            git checkout -q --detach "$BASE"
-            git apply --index "$OUT/patch.diff"
-            # Quoted names (control or odd bytes) cannot be matched, so they are refused too.
-            bad=$(git -c core.quotePath=false diff --cached --name-only --no-renames | grep -iE \
-              '^"|(^|/)(\.claude|\.vscode|\.idea|\.husky|\.githooks|\.devcontainer)/|(^|/)((CLAUDE|AGENTS)[^/]*\.md|\.mcp\.json|\.envrc|\.npmrc|\.pnpmfile\.cjs|\.gitmodules|\.gitattributes|\.lfsconfig)$|^(\.github|docs/decisions|maintenance)/|^(docs/runbooks/maintenance\.md|deploy/egress/allowlist\.txt)$' || true)
-            [ -z "$bad" ] || { printf 'refused, the owner changes these:\n%s\n' "$bad" >&2; exit 1; }
-            if git diff --cached --raw --no-renames | grep -E '^:[0-7]+ (120000|160000) '; then echo 'refused: symlinks and submodules' >&2; exit 1; fi
-            # --head matches fork pull requests too.
-            pr=$(gh pr list --head "$BRANCH" --state open --json number,isCrossRepository --jq '[.[] | select(.isCrossRepository | not)][0].number // empty')
-            [ -n "$pr" ] || [ -s "$OUT/pr.md" ] || { echo 'changes without maintenance/out/pr.md' >&2; exit 1; }
-            if [ -n "$pr" ]; then
-              gh pr merge "$pr" --disable-auto 2>/dev/null || true
-              [ "$(gh pr view "$pr" --json autoMergeRequest --jq .autoMergeRequest)" = null ] || { echo "auto-merge is still on for #$pr" >&2; exit 1; }
-            fi
-            msg="fix: maintenance run $GITHUB_RUN_ID"
-            [ ! -s "$OUT/pr.md" ] || msg=$(title "$OUT/pr.md")
-            git commit -q -m "$msg"
-            git push origin "HEAD:refs/heads/$BRANCH"
-            [ -n "$pr" ] || gh pr create --base v2 --head "$BRANCH" --title="$(title "$OUT/pr.md")" --body="$(tail -n +2 "$OUT/pr.md")"
-            # Pushes with the workflow token start no workflows.
-            gh workflow run CI --ref "$BRANCH"
-          fi
-          if [ -s "$OUT/issue.md" ]; then
-            gh issue create --title="$(title "$OUT/issue.md")" --body="$(tail -n +2 "$OUT/issue.md")" --label maintenance
-          fi
-          n=0
-          for f in "$OUT"/comment-*.md; do
-            [[ $f =~ /comment-([0-9]+)\.md$ ]] && [ $((n += 1)) -le 3 ] || continue
-            i=${BASH_REMATCH[1]}
-            # Only on maintenance or agent issues and maintenance/ pull requests, never the owner's.
-            ok=$(gh api "repos/$GITHUB_REPOSITORY/issues/$i" --jq 'any(.labels[].name; . == "maintenance" or . == "agent")' 2>/dev/null || echo false)
-            [ "$ok" = true ] || ok=$(gh pr view "$i" --json headRefName,isCrossRepository \
-              --jq '(.isCrossRepository | not) and (.headRefName | startswith("maintenance/"))' 2>/dev/null || echo false)
-            [ "$ok" = true ] || { echo "skipped the comment on #$i" >&2; continue; }
-            gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$i/comments" -F "body=@$f" >/dev/null
-          done
-
-  handover:
-    name: Hand over
-    needs: [agent]
-    if: always() && needs.agent.outputs.handover == 'true' && needs.agent.outputs.pr != ''
-    runs-on: ubuntu-latest
-    permissions:
-      pull-requests: write
-    steps:
-      - env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ needs.agent.outputs.pr }}
-        run: |
-          gh pr comment "$PR" -R "$GITHUB_REPOSITORY" --body 'CI failed four times on this branch. The maintenance agent stops here; over to a person.'
+          body=$(head -c 60000 maintenance/report.md)
+          n=$(gh issue list --label maintenance --state open --search 'Maintenance report in:title' --json number --jq '.[0].number // empty')
+          if [ -n "$n" ]; then gh issue comment "$n" --body "$body"
+          else gh issue create --title 'Maintenance report' --label maintenance --body "$body"; fi
