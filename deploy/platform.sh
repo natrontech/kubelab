@@ -19,6 +19,9 @@
 # Secrets never reach the repo or the output: dev generates its own on the
 # node; prod expects the sops-managed Secrets (docs/runbooks/platform.md).
 set -euo pipefail
+# hcloud prefers HCLOUD_TOKEN over the context's token: an exported prod token
+# would send "up dev" to the prod project. Contexts alone pick the project here.
+unset HCLOUD_TOKEN
 cd "$(dirname "$0")/.."
 cmd=${1:-} env=${2:-}
 case $env in
