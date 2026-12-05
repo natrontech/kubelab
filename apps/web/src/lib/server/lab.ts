@@ -32,13 +32,12 @@ export async function planFor(userId: string): Promise<{ plan: Plan; source: str
 				gt(subscription.currentPeriodEnd, now),
 				or(
 					eq(subscription.userId, userId),
-					inArray(
-						subscription.organizationId,
-						db
-							.select({ id: member.organizationId })
-							.from(member)
-							.where(eq(member.userId, userId))
-					)
+					// A team plan covers as many members as it has seats, earliest first:
+					// fewer seats after renewal must not leave every member on Team.
+					sql`${subscription.organizationId} in (
+						select m.organization_id from ${member} m where m.user_id = ${userId}
+						and (select count(*) from ${member} o where o.organization_id = m.organization_id
+							and (o.created_at, o.id) <= (m.created_at, m.id)) <= ${subscription.seats})`
 				)
 			)
 		);

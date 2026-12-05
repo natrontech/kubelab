@@ -58,3 +58,37 @@ test('inactive accounts get a warning, then are deleted after 30 days', async ({
 	await sql`DELETE FROM "user" WHERE id LIKE ${`e2e-ret-%-${t}`}`;
 	await sql.end();
 });
+
+test('a team plan covers as many members as it has seats, earliest first', async ({ page }) => {
+	const t = Date.now();
+	const email = `e2e-seat-${t}@example.test`;
+	await signUp(page, email, `${PASSWORD}-${t}`);
+	const sql = postgres(process.env.DATABASE_URL!);
+	const [me] = await sql`SELECT id FROM "user" WHERE email = ${email}`;
+	const org = `e2e-seat-${t}`;
+	await sql`INSERT INTO "user" (id, name, email, email_verified, created_at, updated_at)
+		VALUES (${org}, 'E2E owner', ${org + '-owner@example.test'}, true, now(), now())`;
+	await sql`INSERT INTO organization (id, name, slug, created_at) VALUES (${org}, 'E2E seats', ${org}, now())`;
+	await sql`INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES
+		(${org + '-a'}, ${org}, ${org}, 'owner', now() - interval '1 day'),
+		(${org + '-b'}, ${org}, ${me.id}, 'member', now())`;
+	await sql`INSERT INTO subscription (id, organization_id, stripe_customer_id, plan, status, seats, current_period_end)
+		VALUES (${'sub_' + org}, ${org}, 'cus_e2e', 'team', 'active', 1, now() + interval '30 days')`;
+	const plan = async () => {
+		await open(page, '/app');
+		await page.getByRole('button', { name: 'Account menu' }).click();
+		return page
+			.getByRole('menu')
+			.getByText(/ plan$/)
+			.textContent();
+	};
+
+	// One seat: the owner joined first and has it.
+	expect(await plan()).toBe('Free plan');
+	await sql`UPDATE subscription SET seats = 2 WHERE id = ${'sub_' + org}`;
+	expect(await plan()).toBe('Team plan');
+
+	await sql`DELETE FROM organization WHERE id = ${org}`;
+	await sql`DELETE FROM "user" WHERE id = ${org}`;
+	await sql.end();
+});
