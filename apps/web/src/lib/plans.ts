@@ -147,11 +147,11 @@ export function packBalance<P extends Pack>(packs: P[], draws: { at: Date; minut
 	return left;
 }
 
-/** "2 lab hours" or "60 lab hours a month". */
 /** Milliseconds a refunded Exam Pass loses at `at`: the rest of it, or all of it if it had not started. */
 export const passLoss = (end: Date, at: Date) =>
 	Math.max(0, Math.min(end.getTime() - at.getTime(), (plans.pass.passDays ?? 0) * 86_400_000));
 
+/** "2 lab hours" or "60 lab hours a month". */
 export const hoursLabel = (p: Plan) => `${p.hours} lab hours${p.once ? '' : ' a month'}`;
 
 const rank: PlanId[] = ['free', 'workshop', 'pass', 'pro', 'team'];

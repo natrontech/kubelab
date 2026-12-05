@@ -72,4 +72,4 @@ jobs:
           if [ -n "$n" ]; then gh issue comment "$n" --body "$body"
           else n=$(gh issue create --title 'Maintenance report' --label maintenance --body "$body"); fi
           # Locked: only collaborators can comment, so nobody can post a fake report.
-          [ "$(gh issue view "$n" --json locked --jq .locked)" = true ] || gh issue lock "$n"
+          [ "$(gh api "repos/$GH_REPO/issues/${n##*/}" --jq .locked)" = true ] || gh issue lock "$n"

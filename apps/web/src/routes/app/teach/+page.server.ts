@@ -205,8 +205,8 @@ export const actions = {
 			return bad(
 				'seats',
 				used < limit
-					? `Other workshops of your team at that time use ${used} of its ${limit} seats. This one can have up to ${limit - used}.`
-					: `Other workshops of your team at that time use all ${limit} seats. Pick another time, or add seats under Settings, Team.`
+					? `Other workshops of your team use ${used} of its ${limit} seats at that time. Seats count from 10 minutes before each start. This one can have up to ${limit - used}.`
+					: `Other workshops of your team use all ${limit} seats at that time. Seats count from 10 minutes before each start. Pick another time, or add seats under Settings, Team.`
 			);
 		if (!id) return bad('title', 'Could not create the workshop. Try again.');
 		await track('workshop_create', u.id, { workshop: id, seats });

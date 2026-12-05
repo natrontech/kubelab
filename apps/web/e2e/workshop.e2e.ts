@@ -81,7 +81,7 @@ test('workshops at the same time share the seats of the team', async ({ page }) 
 		await page.getByRole('button', { name: 'Create workshop' }).click();
 		await expect(
 			page.getByText(
-				'Other workshops of your team at that time use 8 of its 12 seats. This one can have up to 4.'
+				'Other workshops of your team use 8 of its 12 seats at that time. Seats count from 10 minutes before each start. This one can have up to 4.'
 			)
 		).toBeVisible();
 		await expect(page).toHaveURL(/\/app\/teach$/);
