@@ -44,6 +44,8 @@ export type Course = {
 	level: string;
 	certificate: boolean;
 	track?: string;
+	/** Learning path: the courses this one follows, from `after` in course.yaml. See path.ts. */
+	after: string[];
 	/** The course's own look, from course.yaml: see course-look.ts. */
 	icon: CourseIcon;
 	color: CourseColor;
@@ -126,6 +128,7 @@ export function loadContent(root: string): Course[] {
 				level: meta.level ?? 'beginner',
 				certificate: meta.certificate ?? false,
 				track: meta.track,
+				after: [meta.after ?? []].flat().map(String),
 				...courseLook(meta.icon, meta.color),
 				// Optional: a pack without a look gets the neutral one. A typo is an error.
 				lookError:
@@ -224,6 +227,10 @@ export function lint(courses: Course[]): string[] {
 		if (!c.title) errs.push(`${c.id}: course.yaml has no title`);
 		if (courseIds.has(c.id)) errs.push(`${c.id}: duplicate course id`);
 		if (c.lookError) errs.push(`${c.id}: ${c.lookError}`);
+		// Only earlier courses: no typos, no cycles.
+		for (const a of c.after)
+			if (!courseIds.has(a))
+				errs.push(`${c.id}: after names ${a}, which is not a course before it`);
 		courseIds.add(c.id);
 		if (!/^(public|org:[A-Za-z0-9_-]+)$/.test(c.visibility))
 			errs.push(`${c.id}: pack.yaml needs visibility public or org:<organization id>`);

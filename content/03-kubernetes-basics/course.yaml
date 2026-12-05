@@ -5,3 +5,4 @@ certificate: true
 track: ckad
 icon: helm
 color: indigo
+after: [containers]

@@ -7,9 +7,11 @@
 		CircleDashed,
 		CircleDot,
 		Lock,
-		Award
+		Award,
+		Timer
 	} from '@lucide/svelte';
 	import CourseGlyph from '#lib/components/CourseGlyph.svelte';
+	import CourseMark from '#lib/components/CourseMark.svelte';
 	import Certificate from '#lib/components/Certificate.svelte';
 	import CourseProgress from '#lib/components/CourseProgress.svelte';
 	import { hue } from '#lib/course-look.ts';
@@ -148,7 +150,11 @@
 			{#if data.locked}
 				<a href="/pricing" class="mt-5 btn-primary w-full">Unlock with Pro</a>
 			{:else if c.next}
-				<a href="/app/learn/{c.next}" class="mt-5 btn-primary w-full">
+				<!-- A finished course hands the primary button to the next course on the path. -->
+				<a
+					href="/app/learn/{c.next}"
+					class="mt-5 w-full {finished && data.following.length ? 'btn-secondary' : 'btn-primary'}"
+				>
 					{finished ? 'Review from the start' : c.completed ? 'Continue' : 'Start course'}
 					<ArrowRight class="size-4" />
 				</a>
@@ -157,6 +163,33 @@
 					</p>{/if}
 			{/if}
 		</div>
+		{#if finished && (data.following.length || data.practice)}
+			<section class="mt-4 card p-5 text-sm" aria-labelledby="path-h">
+				<h2 id="path-h" class="eyebrow">Next in your path</h2>
+				<ul class="mt-3 space-y-2">
+					{#each data.following as n, i (n.id)}
+						<li>
+							<a
+								href="/app/courses/{n.id}"
+								class="w-full justify-start {i === 0 ? 'btn-primary' : 'btn-secondary'}"
+							>
+								<CourseMark icon={n.icon} color={n.color} size="sm" />
+								{n.title}
+								<ArrowRight class="ml-auto size-4" aria-hidden="true" />
+							</a>
+						</li>
+					{/each}
+					{#if data.practice}
+						<li>
+							<a href="/app/exams/{data.practice.id}" class="btn-secondary w-full justify-start">
+								<Timer class="size-4" aria-hidden="true" />
+								{data.practice.title}
+							</a>
+						</li>
+					{/if}
+				</ul>
+			</section>
+		{/if}
 		{#if data.hasCertificate}
 			<section class="mt-4 card p-5 text-sm" aria-labelledby="cert-h">
 				<h2 id="cert-h" class="flex items-center gap-2 font-semibold">

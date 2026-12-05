@@ -66,6 +66,12 @@ export const openCourses = async (userId: string) => [
 	...(await privateCourses(userId))
 ];
 
+/** The courses that follow this one on a learning path (`after` in course.yaml). */
+export const following = async (userId: string, courseId: string) =>
+	(await openCourses(userId))
+		.filter((c) => c.after.includes(courseId))
+		.map((c) => ({ id: c.id, title: c.title, icon: c.icon, color: c.color }));
+
 export async function mayOpen(userId: string, courseId: string) {
 	const c = courseById(courseId);
 	if (!c) return false;
@@ -114,6 +120,7 @@ export function summarize(c: Course, done: Done) {
 		summary: c.summary,
 		level: c.level,
 		track: c.track ?? null,
+		after: c.after,
 		icon: c.icon,
 		color: c.color,
 		modules: c.modules.length,

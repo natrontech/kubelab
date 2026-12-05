@@ -1,6 +1,7 @@
 import { exerciseById, openCourses, summarize } from '#lib/server/catalog.ts';
 import { recentActivity, stats } from '#lib/server/progress.ts';
 import { quota } from '#lib/server/lab.ts';
+import { nextCourse } from '#lib/path.ts';
 
 export const load = async ({ locals }) => {
 	const u = locals.user!;
@@ -15,17 +16,21 @@ export const load = async ({ locals }) => {
 		locked: !plan.allCourses && c.level !== 'beginner'
 	}));
 	// Continue with the last started, unfinished exercise; else the next one in the
-	// course the learner touched last; else the very first Kubernetes exercise.
+	// course the learner touched last; else the next course on the learning path; else
+	// the very first Kubernetes exercise.
+	const path = nextCourse(courses);
 	const open = recent.find((r) => !r.completedAt && exerciseById(r.exerciseId));
 	const lastCourse = recent.map((r) => exerciseById(r.exerciseId)?.courseId).find(Boolean);
 	const nextId =
 		open?.exerciseId ??
 		courses.find((c) => c.id === lastCourse && c.completed < c.total)?.next ??
+		path?.next ??
 		courses.find((c) => c.track === 'ckad')?.next ??
 		courses[0]?.next;
 	const next = nextId ? exerciseById(nextId) : undefined;
 	return {
 		courses,
+		path: path?.id ?? null,
 		next: next
 			? {
 					id: next.id,

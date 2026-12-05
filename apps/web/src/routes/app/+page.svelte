@@ -138,6 +138,11 @@
 </div>
 <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
 	{#each data.courses as c (c.id)}
-		<CourseCard course={c} href="/app/courses/{c.id}" locked={c.locked} />
+		<CourseCard
+			course={c}
+			href="/app/courses/{c.id}"
+			locked={c.locked}
+			recommended={c.id === data.path}
+		/>
 	{/each}
 </div>

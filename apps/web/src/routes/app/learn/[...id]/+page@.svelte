@@ -483,6 +483,15 @@
 								<a bind:this={nextBtn} class="btn-primary btn-sm" href="/app/learn/{data.nav.next}">
 									Next exercise <ArrowRight class="size-4" />
 								</a>
+							{:else if data.nextCourse}
+								<a
+									bind:this={nextBtn}
+									class="btn-primary btn-sm"
+									href="/app/courses/{data.nextCourse.id}"
+								>
+									Next course: {data.nextCourse.title}
+									<ArrowRight class="size-4" />
+								</a>
 							{/if}
 							<a
 								class="text-sm font-medium text-fg-2 hover:text-fg"
