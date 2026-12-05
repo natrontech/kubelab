@@ -20,6 +20,9 @@ export default defineConfig({
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
 			adapter: adapter(),
+			// hooks.server.ts runs SvelteKit's origin check itself, so that RFC 8058 one-click
+			// unsubscribe can skip it (src/lib/server/csrf.ts). Remote functions keep theirs.
+			csrf: { trustedOrigins: ['*'] },
 			// Lessons and the changelog are Markdown rendered with {@html}. Only the
 			// app's own scripts and Plausible run, whatever that Markdown holds.
 			csp: {
