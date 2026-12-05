@@ -8,7 +8,7 @@
 # deploy/platform.sh. Nothing here is secret: Hetzner keeps user data.
 # ponytail: not run on Hetzner yet; check every step on the first bootstrap.
 # unattended-upgrades installs security patches daily (ADR 0008).
-packages: [nftables, bind9-dnsutils, unattended-upgrades]
+packages: [nftables, bind9-dnsutils, unattended-upgrades, cron]
 write_files:
   - path: /usr/local/sbin/kubelab-egress-sync
     permissions: '0755'
@@ -50,6 +50,33 @@ write_files:
       RestartSec=5
       [Install]
       WantedBy=multi-user.target kubelab-egress-address.service
+  # Logs with user data live at most 30 days (privacy policy).
+  - path: /etc/systemd/journald.conf.d/kubelab.conf
+    content: |
+      [Journal]
+      MaxRetentionSec=30day
+      MaxFileSec=1day
+  - path: /etc/cron.daily/kubelab-log-retention
+    permissions: '0755'
+    content: |
+      #!/bin/sh
+      # Pod logs live at most 30 days (privacy policy); journald drops its own.
+      # Pod logs rotate by size, so drop a rotated file and trim a live one once
+      # its first line is older than that. CRI timestamps are UTC on this node.
+      cut=$(date -u -d '30 days ago' +%s)
+      c=$(date -u -d "@$cut" +%FT%T)
+      find /var/log/pods -mindepth 3 -maxdepth 3 -type f | while read -r f; do
+        t=$(zcat -f "$f" 2>/dev/null | head -n1 | cut -d' ' -f1)
+        s=$(date -u -d "$t" +%s 2>/dev/null) || continue
+        [ "$s" -lt "$cut" ] || continue
+        case $f in
+        *.log)
+          n="$f.$(date -u +%Y%m%d-%H%M%S)"
+          awk -v c="$c" '$1 >= c' "$f" >"$n" && : >"$f"
+          [ -s "$n" ] || rm -f "$n" ;;
+        *) rm -f "$f" ;;
+        esac
+      done
   - path: /usr/local/sbin/kubelab-platform-init
     permissions: '0755'
     content: |
@@ -153,4 +180,5 @@ write_files:
       systemctl enable --now kubelab-egress-sync.service
       printf 'IPV4=%s\nGATEWAY6=%s\nEGRESS6=%s\n' "$v4" "$gw6" "$eg6" >/root/kubelab-addresses
 runcmd:
+  - [systemctl, restart, systemd-journald]
   - [/usr/local/sbin/kubelab-platform-init]

@@ -54,7 +54,7 @@ We host KubeLab in Germany. Our providers process data in the EU, and Stripe, Re
 - Lab VMs: rebuilt from a clean image before anyone else uses them.
 - Support and workshop requests: 12 months, or until you delete your account if that comes first.
 - Lab assignment log: 90 days, also after you delete your account.
-- Server logs: deleted by automatic log rotation on our server.
+- Logs of the web app, the lab gateway and the egress proxy: 30 days.
 - Product events: when you delete your account, they lose the link to you and only count towards statistics.
 - Database backups: 30 days. Data you delete disappears from them when they expire.
 - Payment records: 10 years, as Swiss accounting law requires (Art. 958f of the Code of Obligations).

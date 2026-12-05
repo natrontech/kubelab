@@ -55,6 +55,10 @@ A certificate confirms that you completed the exercises of a course. The checks 
 
 Labs can lose data. Keep copies of anything you need. Our liability is limited to the amount you paid us in the last twelve months. This limit does not apply to damage we cause intentionally or through gross negligence, to injury to life or health, or where mandatory law does not allow a limit.
 
+## Changes to these terms
+
+We may change these terms and our prices. We email you at least 30 days before a change takes effect. A new price applies to a running plan only from its next renewal. If you do not agree, cancel before the change takes effect.
+
 ## Law
 
 Swiss law applies. Place of jurisdiction is Bern. If you are a consumer, you can also sue at your place of residence, and we can sue you only there. If you live outside Switzerland, you keep the protection that the mandatory consumer law of your country gives you.
