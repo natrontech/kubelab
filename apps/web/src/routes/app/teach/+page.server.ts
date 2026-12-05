@@ -5,7 +5,7 @@ import { poolReservation, workshop, workshopMember } from '#lib/server/db/schema
 import { allCourses } from '#lib/server/catalog.ts';
 import { requireUser } from '#lib/server/api.ts';
 import { track } from '#lib/server/events.ts';
-import { newCode, teachable, teachScope } from '#lib/server/workshop.ts';
+import { MAX_SEATS, newCode, teachable, teachScope, workshopSeats } from '#lib/server/workshop.ts';
 
 const NOT_TEACHER =
 	'Workshops are for site admins and for owners or admins of a team on the Team plan.';
@@ -46,7 +46,8 @@ export const load = async ({ locals }) => {
 			endsAt: w.endsAt.getTime(),
 			endedAt: w.endedAt?.getTime() ?? null
 		})),
-		courses: teachable(scope).map((c) => ({ id: c.id, title: c.title }))
+		courses: teachable(scope).map((c) => ({ id: c.id, title: c.title })),
+		maxSeats: await workshopSeats(scope, scope.orgIds[0] ?? null)
 	};
 };
 
@@ -91,8 +92,18 @@ export const actions = {
 		if (!title) return bad('title', 'Give the workshop a title.');
 		const course = teachable(scope).find((c) => c.id === courseId);
 		if (!course) return bad('course', 'Pick a course.');
-		if (!Number.isInteger(seats) || seats < 1 || seats > 30)
-			return bad('seats', 'Seats must be a number from 1 to 30.');
+		// A private course belongs to its organization. Otherwise
+		// ponytail: the first organization the trainer administers; add a picker when someone has two.
+		const orgId = /^org:(.+)$/.exec(course.visibility)?.[1] ?? scope.orgIds[0] ?? null;
+		// One Team plan must not reserve more VMs than it pays seats for (STATUS decision, 2026-12-05).
+		const limit = await workshopSeats(scope, orgId);
+		if (!Number.isInteger(seats) || seats < 1 || seats > limit)
+			return bad(
+				'seats',
+				limit < MAX_SEATS
+					? `Your team has ${limit} seats, so a workshop has up to ${limit}. Add seats under Billing.`
+					: `Seats must be a number from 1 to ${MAX_SEATS}.`
+			);
 		if (!startsAt) return bad('starts', 'Enter a start date and time.');
 		if (!endsAt) return bad('ends', 'Enter an end date and time.');
 		if (endsAt <= startsAt) return bad('ends', 'The end must be after the start.');
@@ -131,12 +142,7 @@ export const actions = {
 						.insert(workshop)
 						.values({
 							ownerId: u.id,
-							// A private course belongs to its organization. Otherwise
-							// ponytail: the first organization the trainer administers; add a picker when someone has two.
-							organizationId:
-								/^org:(.+)$/.exec(course.visibility)?.[1] ??
-								scope.orgIds[0] ??
-								null,
+							organizationId: orgId,
 							title,
 							code: newCode(),
 							courseId,

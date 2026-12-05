@@ -24,6 +24,7 @@ import { auth } from '#lib/server/auth.ts';
 import { hourPack, plans } from '#lib/plans.ts';
 import { changeFromEvent, type Change } from '#lib/server/billing-events.ts';
 import { packsBoughtThisMonth, planFor } from '#lib/server/lab.ts';
+import { clampWorkshops } from '#lib/server/workshop.ts';
 
 export class BillingError extends Error {}
 
@@ -381,6 +382,7 @@ async function apply(tx: Tx, c: Change) {
 		return;
 	}
 	if (c.kind === 'status') {
+		// No clamp here: past_due keeps the plan (clampWorkshops).
 		await tx
 			.update(subscription)
 			.set({ status: c.status, updatedAt: c.at })
@@ -441,6 +443,8 @@ async function apply(tx: Tx, c: Change) {
 		})
 		// xmax = 0: this statement inserted the row, so the plan is new.
 		.returning({ fresh: sql<boolean>`xmax = 0` });
+	// Fewer seats or no plan: workshops already created shrink with it.
+	if (row.organizationId) await clampWorkshops(row.organizationId, tx);
 	if (saved?.fresh && ['active', 'trialing', 'paid'].includes(row.status))
 		await tx.insert(event).values({
 			name: 'upgrade',

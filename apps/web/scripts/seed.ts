@@ -94,15 +94,15 @@ await sql`DELETE FROM member WHERE organization_id = ${org.id}`;
 await sql`INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES
 	(${randomUUID()}, ${org.id}, ${teacher}, 'owner', now())`;
 await sql`INSERT INTO subscription (id, organization_id, user_id, stripe_customer_id, plan, status, seats, current_period_end)
-	VALUES ('sub_demo_team', ${org.id}, ${teacher}, 'cus_demo_team', 'team', 'active', 5, now() + interval '300 days')
-	ON CONFLICT (id) DO UPDATE SET status = 'active', current_period_end = EXCLUDED.current_period_end`;
+	VALUES ('sub_demo_team', ${org.id}, ${teacher}, 'cus_demo_team', 'team', 'active', 12, now() + interval '300 days')
+	ON CONFLICT (id) DO UPDATE SET status = 'active', seats = EXCLUDED.seats, current_period_end = EXCLUDED.current_period_end`;
 
 // A workshop running now, so the teacher console and the learner banner have data.
 const [ws] = await sql<{ id: string }[]>`
 	INSERT INTO workshop (organization_id, owner_id, title, code, course_id, seats, starts_at, ends_at)
 	VALUES (${org.id}, ${teacher}, 'Kubernetes basics, half day', 'DEMO-2026', 'kubernetes-basics', 12,
 		now() - interval '30 minutes', now() + interval '4 hours')
-	ON CONFLICT (code) DO UPDATE SET starts_at = EXCLUDED.starts_at, ends_at = EXCLUDED.ends_at,
+	ON CONFLICT (code) DO UPDATE SET seats = EXCLUDED.seats, starts_at = EXCLUDED.starts_at, ends_at = EXCLUDED.ends_at,
 		ended_at = NULL, broadcast = NULL, organization_id = EXCLUDED.organization_id
 	RETURNING id`;
 await sql`INSERT INTO workshop_member (workshop_id, user_id, role) VALUES

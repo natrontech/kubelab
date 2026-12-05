@@ -9,7 +9,7 @@ In a workshop, a trainer runs one course with a group. You join with a code from
 3. Enter the code. It has 8 letters and digits, like `ABCD-EFGH`.
 4. Check the title, the trainer and the time, then join.
 
-Joining takes a seat. If the workshop is full, ask your trainer to add one. If the workshop has started, you go straight to the first exercise. Otherwise you wait on the workshop page, and it moves you to the first exercise when the workshop starts.
+Joining takes a seat. If the workshop is full, tell your trainer. If the workshop has started, you go straight to the first exercise. Otherwise you wait on the workshop page, and it moves you to the first exercise when the workshop starts.
 
 ## During the workshop
 

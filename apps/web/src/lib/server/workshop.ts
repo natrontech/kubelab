@@ -11,6 +11,7 @@ import {
 	exerciseProgress,
 	helpRequest,
 	member,
+	poolReservation,
 	subscription,
 	user,
 	workshop,
@@ -21,6 +22,7 @@ import { ACTIVE } from '#lib/server/lab.ts';
 import { CODE_ALPHABET } from '#lib/workshop.ts';
 
 type Who = { id: string; role?: string | null; twoFactorEnabled?: boolean | null };
+export const MAX_SEATS = 30;
 export type Workshop = typeof workshop.$inferSelect;
 
 /**
@@ -42,7 +44,9 @@ export async function teachScope(u: Who) {
 					and ${subscription.plan} = 'team' and ${subscription.status} in ('active', 'trialing', 'past_due')
 					and ${subscription.currentPeriodEnd} > now())`
 			)
-		);
+		)
+		// The create form and its action pick orgIds[0]: the same one both times.
+		.orderBy(member.createdAt, member.organizationId);
 	// Site-admin power needs two-factor, like /admin.
 	const admin = u.role === 'admin' && !needsTwoFactorSetup(u);
 	const orgIds = orgs.map((o) => o.id);
@@ -50,6 +54,73 @@ export async function teachScope(u: Who) {
 }
 
 export const mayTeach = async (u: Who) => (await teachScope(u)).allowed;
+
+type Ex = Pick<typeof db, 'select' | 'update'>;
+
+/**
+ * Most seats a workshop may have: the seats of the team's live Team plan, 30 at
+ * most. Site admins get 30. `now` null skips the period end, which lags behind a
+ * renewal until Stripe's update arrives.
+ */
+export async function workshopSeats(
+	s: { admin: boolean },
+	orgId: string | null,
+	ex: Ex = db,
+	now: Date | null = new Date()
+) {
+	if (s.admin) return MAX_SEATS;
+	if (!orgId) return 0;
+	const [r] = await ex
+		.select({ n: max(subscription.seats) })
+		.from(subscription)
+		.where(
+			and(
+				eq(subscription.organizationId, orgId),
+				eq(subscription.plan, 'team'),
+				inArray(subscription.status, ['active', 'trialing', 'past_due']),
+				now ? gt(subscription.currentPeriodEnd, now) : undefined
+			)
+		);
+	return Math.min(MAX_SEATS, r?.n ?? 0);
+}
+
+/**
+ * After a Stripe update of the organization's Team plan: its open workshops keep at
+ * most the new seats and reserve no more warm VMs. A canceled or unpaid plan leaves
+ * 0. Only the status counts: a stale period end must never cut a paying team, since
+ * nothing raises seats again. People who joined stay. Workshops of site admins
+ * (teachScope's rule) keep their seats.
+ */
+export async function clampWorkshops(orgId: string, ex: Ex = db) {
+	const limit = await workshopSeats({ admin: false }, orgId, ex, null);
+	const clamped = await ex
+		.update(workshop)
+		.set({ seats: limit })
+		.where(
+			and(
+				eq(workshop.organizationId, orgId),
+				isNull(workshop.endedAt),
+				gt(workshop.endsAt, new Date()),
+				gt(workshop.seats, limit),
+				sql`not exists (select 1 from ${user} u where u.id = ${workshop.ownerId}
+					and u.role = 'admin' and u.two_factor_enabled)`
+			)
+		)
+		.returning({ id: workshop.id });
+	if (clamped.length)
+		await ex
+			.update(poolReservation)
+			.set({ count: limit })
+			.where(
+				and(
+					inArray(
+						poolReservation.workshopId,
+						clamped.map((w) => w.id)
+					),
+					gt(poolReservation.count, limit)
+				)
+			);
+}
 
 /** Public courses, plus the private packs of the trainer's organizations. Site admins get all. */
 export const teachable = (s: { admin: boolean; orgIds: string[] }) =>
