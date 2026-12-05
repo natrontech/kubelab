@@ -51,13 +51,13 @@
 	<section aria-labelledby="mine">
 		<h2 id="mine" class="text-base font-semibold">Your workshops</h2>
 		{#if data.workshops.length}
-			<ul class="mt-3 divide-y divide-line card">
+			<ul class="mt-3 card-list">
 				{#each data.workshops as w (w.id)}
 					{@const s = status(w)}
 					<li>
 						<a
 							href="/app/teach/{w.id}"
-							class="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-4 hover:bg-subtle"
+							class="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-4 transition-colors hover:bg-accent-50"
 						>
 							<div class="min-w-0 flex-1">
 								<p class="truncate font-medium">{w.title}</p>

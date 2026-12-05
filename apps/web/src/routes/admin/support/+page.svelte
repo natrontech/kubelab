@@ -32,7 +32,7 @@
 <section class="mt-6" aria-labelledby="mail-title">
 	<h2 id="mail-title" class="text-base font-semibold">Mail</h2>
 	{#if data.messages.length}
-		<ul class="mt-3 divide-y divide-line card">
+		<ul class="mt-3 card-list">
 			{#each data.messages as m (m.id)}
 				<li class="px-5 py-4">
 					<div class="flex flex-wrap items-start gap-x-4 gap-y-2">

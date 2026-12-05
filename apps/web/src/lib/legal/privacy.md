@@ -13,7 +13,7 @@ KubeLab is run by Natron Tech AG, Weissenbühlweg 40a, 3007 Bern, Switzerland ("
 - **Payments:** handled by Stripe. We store your Stripe customer ID, your plan, seats and hour packs, never your card number. For a Team plan, Stripe also collects the billing address and VAT number.
 - **Support and workshop requests:** emails you send to support, and what you enter in the workshop request form.
 - **Invites:** your invite code, and which account invited you. A cookie (`kl_ref`) keeps the code from an invite link for 30 days, until you sign up.
-- **Newsletter:** if you subscribe, your email address, when you asked and when you confirmed. We do not track opens or clicks.
+- **Newsletter:** if you subscribe, your email address, when you asked and when you confirmed, and which issues we sent you and when. We do not track opens or clicks.
 - **Analytics:** page views without cookies through Plausible, and product events (for example "check passed") in our own database.
 - **Server logs:** technical data such as IP addresses and requested pages. Our egress proxy logs which allowed internet hosts a lab VM connects to.
 - **Bot protection:** some forms use ALTCHA, a proof-of-work check that runs in your browser and on our server. It sets no cookie and uses no third party.
@@ -58,7 +58,7 @@ We host KubeLab in Germany. Our providers process data in the EU, and Stripe, Re
 - Product events: when you delete your account, they lose the link to you and only count towards statistics.
 - Database backups: 30 days. Data you delete disappears from them when they expire.
 - Payment records: 10 years, as Swiss accounting law requires (Art. 958f of the Code of Obligations).
-- Newsletter: until you unsubscribe, which deletes your address. An address that is not confirmed within 7 days is deleted.
+- Newsletter: until you unsubscribe, which deletes your address and the list of issues we sent you. An address that is not confirmed within 7 days is deleted.
 
 ## Your rights
 

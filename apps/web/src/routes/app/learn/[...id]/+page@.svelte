@@ -29,6 +29,7 @@
 	import { Popover } from 'bits-ui';
 	import { Env } from '#lib/env.svelte.ts';
 	import { net, request } from '#lib/net.svelte.ts';
+	import { ask } from '#lib/confirm.svelte.ts';
 	import type { RequestKind } from '#lib/workshop.ts';
 	import { badgeLabel, hourPack, xpForLevel, level } from '#lib/plans.ts';
 
@@ -117,7 +118,11 @@
 		if (
 			force &&
 			prepared === k &&
-			!confirm('Reset this exercise? The setup runs again. Your other work in the cluster stays.')
+			!(await ask({
+				title: 'Reset this exercise?',
+				body: 'The setup runs again. Your other work in the cluster stays.',
+				ok: 'Reset'
+			}))
 		)
 			return;
 		preparing = true;
@@ -181,7 +186,11 @@
 	async function showSolution() {
 		if (
 			!completed &&
-			!confirm(`Show the solution? You will earn 0 XP instead of ${ex.xp} XP for this exercise.`)
+			!(await ask({
+				title: 'Show the solution?',
+				body: `You earn 0 XP instead of ${ex.xp} XP for this exercise.`,
+				ok: 'Show solution'
+			}))
 		)
 			return;
 		const r = await post('solution');
@@ -200,11 +209,14 @@
 		localStorage.setItem('kl_size', size);
 		env.start(sizes.includes(size) ? size : 'small', fresh);
 	};
-	const startFresh = () => {
+	const startFresh = async () => {
 		if (
-			confirm(
-				'Start with a fresh cluster? Everything you built in your saved lab is deleted. Your progress and XP stay.'
-			)
+			await ask({
+				title: 'Start with a fresh cluster?',
+				body: 'Everything you built in your saved lab is deleted. Your progress and XP stay.',
+				ok: 'Start fresh',
+				danger: true
+			})
 		)
 			startLab(true);
 	};

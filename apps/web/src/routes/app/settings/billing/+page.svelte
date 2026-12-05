@@ -164,7 +164,7 @@
 			</p>
 		{/if}
 		<div
-			class="mt-2 h-1.5 overflow-hidden rounded-full bg-subtle"
+			class="mt-2 meter"
 			role="progressbar"
 			aria-label="Lab hours used"
 			aria-valuenow={usedH}
@@ -173,11 +173,7 @@
 			aria-valuetext="{usedH} of {totalH} hours"
 		>
 			<div
-				class="h-full rounded-full {pct >= 100
-					? 'bg-danger-600'
-					: pct >= 90
-						? 'bg-warning-500'
-						: 'bg-accent-500'}"
+				class={pct >= 100 ? 'bg-danger-600' : pct >= 90 ? 'bg-warning-500' : 'bg-accent-500'}
 				style="width: {pct}%"
 			></div>
 		</div>
