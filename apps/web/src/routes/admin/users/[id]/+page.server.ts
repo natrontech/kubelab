@@ -1,6 +1,6 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { APIError } from 'better-auth/api';
-import { asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { member, organization, setting, user } from '#lib/server/db/schema.ts';
 import { auth } from '#lib/server/auth.ts';
@@ -124,6 +124,21 @@ export const actions = {
 		});
 		await track('admin_add_hours', me.id, { user: u.id, hours });
 		return { done: `Added ${hours} h for this month.` };
+	},
+
+	// Our own action, not Better Auth's set-role: that one knows only admin and user.
+	trainer: async ({ locals, params, request }) => {
+		const { me, u } = await target(locals, params);
+		const on = Boolean((await request.formData()).get('on'));
+		if (u.role === 'admin') return fail(400, { error: 'Admins run every workshop already.' });
+		await db
+			.update(user)
+			.set({ role: on ? 'trainer' : 'user' })
+			.where(and(eq(user.id, u.id), sql`coalesce(${user.role}, 'user') <> 'admin'`));
+		await track(on ? 'admin_make_trainer' : 'admin_remove_trainer', me.id, { user: u.id });
+		return {
+			done: on ? 'This account is a trainer now.' : 'This account is no longer a trainer.'
+		};
 	},
 
 	impersonate: async ({ locals, params, request }) => {

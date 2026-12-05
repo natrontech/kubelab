@@ -47,6 +47,10 @@
 				class="rounded-xs bg-accent-50 px-2 py-0.5 text-xs font-medium text-accent-700"
 			>
 				Admin
+			</span>{:else if u.role === 'trainer'}<span
+				class="rounded-xs bg-accent-50 px-2 py-0.5 text-xs font-medium text-accent-700"
+			>
+				Trainer
 			</span>{/if}
 		{#if u.banned}<span
 				class="rounded-xs bg-danger-50 px-2 py-0.5 text-xs font-medium text-danger-700"
@@ -232,6 +236,27 @@
 		{/if}
 	</form>
 
+	<div class="flex flex-wrap items-center justify-between gap-4 border-t border-line p-5">
+		<div>
+			<h3 class="text-sm font-medium">Trainer</h3>
+			<p class="mt-1 max-w-xl text-sm text-muted">
+				A trainer runs the workshops an admin assigns to them under Teach. No admin pages, no
+				workshop creation.
+			</p>
+		</div>
+		{#if u.role === 'admin'}
+			<p class="text-sm text-muted">Admins run every workshop already.</p>
+		{:else}
+			{@const on = u.role === 'trainer'}
+			<form method="POST" action="?/trainer" use:enhance={act('trainer')}>
+				<input type="hidden" name="on" value={on ? '' : '1'} />
+				<button class="btn-secondary" disabled={busy === 'trainer'} aria-busy={busy === 'trainer'}>
+					{#if busy === 'trainer'}<Loader class="size-4 animate-spin" aria-hidden="true" />{/if}
+					{on ? 'Remove trainer' : 'Make trainer'}
+				</button>
+			</form>
+		{/if}
+	</div>
 	<div class="flex flex-wrap items-center justify-between gap-4 border-t border-line p-5">
 		<div>
 			<h3 class="text-sm font-medium">Impersonate</h3>
