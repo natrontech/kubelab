@@ -27,5 +27,6 @@ mikefarah/yq           v                    images/env/install.sh            YQ_
 cert-manager/cert-manager v                 deploy/platform/system.yaml      version: v([0-9.]+)
 cloudnative-pg/charts  cloudnative-pg-v     deploy/platform/system.yaml      chart: cloudnative-pg[[:space:]]+version: ([0-9.]+)
 cloudnative-pg/charts  plugin-barman-cloud-v deploy/platform/system.yaml     chart: plugin-barman-cloud[[:space:]]+version: ([0-9.]+)
+grafana/k6             v                    Makefile                         k6:([0-9.]+)
 EOF
 exit $drift

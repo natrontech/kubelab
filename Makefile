@@ -95,6 +95,18 @@ e2e: up ## Playwright golden paths against the local stack (one file: make e2e E
 	pnpm --filter web exec node scripts/seed.ts
 	pnpm --filter web exec playwright test $(E2E)
 
+.PHONY: load-test
+VUS ?= 20
+LAB_VUS ?= 0
+DURATION ?= 2m
+K6_IMAGE ?= grafana/k6:2.3.0
+load-test: ## k6 against the running stack at ORIGIN, local only (VUS=20 DURATION=2m LAB_VUS=0; docs/runbooks/platform.md)
+	SEED_LEARNERS=$$(($(VUS) + $(LAB_VUS))) pnpm --filter web exec node scripts/seed.ts
+	@opts="-e VUS=$(VUS) -e LAB_VUS=$(LAB_VUS) -e DURATION=$(DURATION) -e ORIGIN=$(ORIGIN)"; \
+	if command -v k6 >/dev/null; then k6 run $$opts -e BASE_URL=$(ORIGIN) loadtest/k6.js; \
+	else docker run --rm -e DEMO_PASSWORD -v "$(CURDIR)/loadtest:/loadtest:ro" $(K6_IMAGE) run $$opts \
+		-e BASE_URL=$(subst 127.0.0.1,host.docker.internal,$(subst localhost,host.docker.internal,$(ORIGIN))) /loadtest/k6.js; fi
+
 .PHONY: demo
 demo: up ## Seed data and start everything with the feedback button on
 	@docker image inspect kubelab-env:dev >/dev/null 2>&1 || $(MAKE) env-image
