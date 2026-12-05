@@ -1,0 +1,76 @@
+import { createHmac } from 'node:crypto';
+import type { Page } from '@playwright/test';
+
+export const MAILPIT = process.env.MAILPIT_URL ?? 'http://127.0.0.1:58025';
+export const PASSWORD = process.env.DEMO_PASSWORD ?? 'kubelab-demo-pass'; // scripts/seed.ts
+
+/** Dev pages hydrate late; a click before that submits the form natively. */
+export async function open(page: Page, path: string) {
+	await page.goto(path);
+	await page.waitForLoadState('networkidle');
+}
+
+/** Password sign-in, retried while rate limited. Waits for `landing`. */
+export async function login(page: Page, email: string, password = PASSWORD, landing = '**/app') {
+	await open(page, '/login');
+	await page.getByLabel('Email').fill(email);
+	await page.getByLabel('Password').fill(password);
+	const submit = page.getByRole('button', { name: 'Sign in', exact: true });
+	const limited = page.getByText('Too many attempts');
+	// Sign-in allows 3 tries per 10 s per address; the suite logs in more often.
+	for (let i = 0; i < 4; i++) {
+		await submit.click();
+		const done = await Promise.race([
+			page.waitForURL(landing).then(() => true),
+			limited.waitFor().then(() => false)
+		]);
+		if (done) return;
+		await page.waitForTimeout(10_000);
+	}
+	throw new Error('sign-in stayed rate limited');
+}
+
+/** The first match of `re` in the newest mail to `to` sent after `since`, polled from Mailpit. */
+export async function fromMail(to: string, re: RegExp, since = 0) {
+	for (let i = 0; i < 30; i++) {
+		const r = await fetch(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:"${to}"`)}`);
+		const { messages } = await r.json();
+		const fresh = messages?.filter((m: { Created: string }) => Date.parse(m.Created) >= since);
+		if (fresh?.length) {
+			const m = await (await fetch(`${MAILPIT}/api/v1/message/${fresh[0].ID}`)).json();
+			const hit = re.exec(m.Text)?.[1];
+			if (hit) return hit;
+		}
+		await new Promise((r) => setTimeout(r, 500));
+	}
+	throw new Error(`no matching mail for ${to}`);
+}
+
+export const verifyLink = (to: string) => fromMail(to, /(https?:\/\/\S+verify-email\S+)/);
+
+/** Signs up through the form and confirms the email. Ends on /app. */
+export async function signUp(page: Page, email: string, password: string) {
+	await open(page, '/signup');
+	await page.getByLabel('Name').fill('E2E Learner');
+	await page.getByLabel('Work or personal email').fill(email);
+	await page.getByLabel('Password').fill(password);
+	await page.getByRole('checkbox').check();
+	await page.getByRole('button', { name: 'Create account', exact: true }).click();
+	await page.waitForURL('**/check-email');
+	await page.goto(await verifyLink(email));
+	await page.waitForURL('**/app**');
+}
+
+/** RFC 6238 code (SHA-1, 30 s, 6 digits) for a base32 secret. */
+export function totp(secret: string, at = Date.now()) {
+	const abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+	const bits = [...secret.replace(/=+$/, '').toUpperCase()]
+		.map((c) => abc.indexOf(c).toString(2).padStart(5, '0'))
+		.join('');
+	const key = Buffer.from(bits.match(/.{8}/g)!.map((b) => parseInt(b, 2)));
+	const counter = Buffer.alloc(8);
+	counter.writeBigUInt64BE(BigInt(Math.floor(at / 30_000)));
+	const h = createHmac('sha1', key).update(counter).digest();
+	const code = h.readUInt32BE(h[19] & 15) & 0x7fffffff;
+	return String(code % 1_000_000).padStart(6, '0');
+}

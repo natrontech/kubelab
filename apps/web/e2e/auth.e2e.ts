@@ -1,0 +1,109 @@
+import { expect, test, type Page } from '@playwright/test';
+import postgres from 'postgres';
+import { PASSWORD, fromMail, login, open, signUp, totp } from './helpers.ts';
+
+const unique = (tag: string) => `e2e-${tag}-${Date.now()}@example.test`;
+const window = () => Math.floor(Date.now() / 30_000);
+
+async function emailCode(page: Page, email: string) {
+	await open(page, '/login');
+	await page.getByRole('button', { name: 'Email me a code' }).click();
+	await page.getByLabel('Email').fill(email);
+	const since = Date.now() - 1_000;
+	await page.getByRole('button', { name: 'Email me a code' }).click();
+	const code = await fromMail(email, /sign-in code: (\d{6})/, since);
+	await page.getByLabel('Code from the email').fill(code);
+	await page.getByRole('button', { name: 'Sign in with the code' }).click();
+}
+
+test('an email code signs in', async ({ page }) => {
+	await emailCode(page, 'new@example.test');
+	await page.waitForURL('**/app');
+});
+
+test('an admin turns on two-factor, then needs a code to sign in', async ({ page }) => {
+	const email = unique('admin');
+	const password = `${PASSWORD}-${Date.now()}`;
+	await signUp(page, email, password);
+	const sql = postgres(process.env.DATABASE_URL!);
+	await sql`UPDATE "user" SET role = 'admin' WHERE email = ${email}`;
+	await sql.end();
+
+	await page.goto('/admin');
+	await page.waitForURL('**/app/settings/security?required=admin');
+	await page.waitForLoadState('networkidle');
+	await page.getByRole('button', { name: 'Turn on two-factor sign-in' }).click();
+	await page.getByLabel('Your password').fill(password);
+	await page.getByRole('button', { name: 'Continue' }).click();
+	const secret = (await page.getByTestId('totp-secret').textContent())!.trim();
+	const used = window();
+	await page.getByLabel(/6-digit code/).fill(totp(secret));
+	await page.getByRole('button', { name: 'Turn on', exact: true }).click();
+	const backup = (await page.getByTestId('backup-codes').locator('li').first().textContent())!;
+	await page.getByRole('button', { name: 'I saved them' }).click();
+	await page.waitForURL(/\/admin$/);
+
+	// Password sign-in now asks for the code. Wait for a fresh code window.
+	await page.context().clearCookies();
+	while (window() === used) await page.waitForTimeout(1_000);
+	await login(page, email, password, '**/two-factor**');
+	await page.getByLabel('Authentication code').fill(totp(secret));
+	await page.getByRole('button', { name: 'Continue' }).click();
+	await page.waitForURL('**/app');
+	await page.goto('/admin');
+	await expect(page).toHaveURL(/\/admin$/);
+	await page.waitForLoadState('networkidle');
+
+	// A backup code works once in place of the app.
+	await page.context().clearCookies();
+	await login(page, email, password, '**/two-factor**');
+	await page.getByRole('button', { name: 'Use a backup code' }).click();
+	await page.getByLabel('Backup code').fill(backup);
+	await page.getByRole('button', { name: 'Continue' }).click();
+	await page.waitForURL('**/app');
+
+	// One-factor email sign-in no longer works for this account.
+	await page.context().clearCookies();
+	await emailCode(page, email);
+	await expect(page.getByRole('alert')).toContainText('uses two-factor sign-in');
+});
+
+test('a passkey signs in on its own', async ({ page }) => {
+	const cdp = await page.context().newCDPSession(page);
+	await cdp.send('WebAuthn.enable');
+	await cdp.send('WebAuthn.addVirtualAuthenticator', {
+		options: {
+			protocol: 'ctap2',
+			transport: 'internal',
+			hasResidentKey: true,
+			hasUserVerification: true,
+			isUserVerified: true,
+			automaticPresenceSimulation: true
+		}
+	});
+
+	await signUp(page, unique('passkey'), `${PASSWORD}-${Date.now()}`);
+	await open(page, '/app/settings/security');
+	await expect(page.getByText('No passkeys yet.')).toBeVisible();
+	await page.getByLabel(/Name for the new passkey/).fill('Test key');
+	await page.getByRole('button', { name: 'Add a passkey' }).click();
+	await expect(page.getByText('Passkey added')).toBeVisible();
+	await expect(page.getByText('Test key')).toBeVisible();
+
+	await page.getByRole('button', { name: 'Rename' }).click();
+	await page.getByLabel('Passkey name').fill('Work laptop');
+	await page.getByRole('button', { name: 'Save' }).click();
+	await expect(page.getByText('Work laptop')).toBeVisible();
+
+	await page.context().clearCookies();
+	await open(page, '/login');
+	// Conditional UI may sign in from autofill before the button is needed.
+	if (!page.url().endsWith('/app'))
+		await page.getByRole('button', { name: 'Sign in with a passkey' }).click();
+	await page.waitForURL('**/app');
+
+	await open(page, '/app/settings/security');
+	await page.getByRole('button', { name: 'Remove', exact: true }).click();
+	await page.getByRole('button', { name: 'Remove Work laptop' }).click();
+	await expect(page.getByText('No passkeys yet.')).toBeVisible();
+});
