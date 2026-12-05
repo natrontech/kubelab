@@ -190,6 +190,11 @@ export const auth = betterAuth({
 							message: 'This account uses two-factor sign-in.'
 						});
 					return false;
+				},
+				// Sign-ins count as activity for the retention job (account.ts); sign-out deletes the session row.
+				after: async (s) => {
+					if (!(s as { impersonatedBy?: string | null }).impersonatedBy)
+						await track('sign_in', s.userId);
 				}
 			}
 		}

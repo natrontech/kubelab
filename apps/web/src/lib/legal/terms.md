@@ -16,7 +16,7 @@ Your lab is for learning. Do not use it to attack other systems, send spam, mine
 
 ## Payments
 
-Paid plans renew until you cancel. You can cancel any time in Settings; the plan stays active until the end of the paid period. Refunds: policy to be set before launch.
+Paid plans renew until you cancel. You can cancel any time in Settings; the plan stays active until the end of the paid period. We do not refund payments, also not for unused time. The Exam Pass ends after 90 days and does not renew.
 
 ## Certificates
 

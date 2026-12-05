@@ -1,8 +1,11 @@
 # Imprint
 
 Natron Tech AG
-Bern, Switzerland
+Weissenbühlweg 40a
+3007 Bern
+Switzerland
 
 Email: hello@kubelab.ch
 
-Postal address, commercial register number and UID: to be added before launch.
+Commercial register: Canton of Bern
+UID: CHE-269.493.518

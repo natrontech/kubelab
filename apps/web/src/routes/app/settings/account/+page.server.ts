@@ -1,11 +1,12 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { APIError } from 'better-auth/api';
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { auth, socialProviders } from '#lib/server/auth.ts';
+import { purgeAccount } from '#lib/server/account.ts';
 import { BillingError, cancelForDeletion } from '#lib/server/billing.ts';
 import { db } from '#lib/server/db/index.ts';
-import { account, environment, event, setting, supportMessage } from '#lib/server/db/schema.ts';
-import { activeEnv, bonusPrefix } from '#lib/server/lab.ts';
+import { account, environment } from '#lib/server/db/schema.ts';
+import { activeEnv } from '#lib/server/lab.ts';
 
 export const load = async ({ locals }) => {
 	const linked = await db
@@ -94,14 +95,7 @@ export const actions = {
 		}
 
 		await auth.api.signOut({ headers: request.headers });
-		// Events have no foreign key: keep the counts, drop the link to the person.
-		await db.update(event).set({ userId: null }).where(eq(event.userId, u.id));
-		await db.delete(supportMessage).where(eq(supportMessage.userId, u.id));
-		// Better Auth's own delete endpoint is off; the internal adapter deletes the
-		// user, sessions and accounts. Our tables cascade on user_id.
-		await (await auth.$context).internalAdapter.deleteUser(u.id);
-		// Lab hours an admin added are keyed by user id, without a foreign key.
-		await db.delete(setting).where(sql`starts_with(${setting.key}, ${bonusPrefix(u.id)})`);
+		await purgeAccount(u.id);
 		redirect(303, '/');
 	}
 };

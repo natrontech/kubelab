@@ -25,6 +25,8 @@ Forgot your password? [Reset it](/forgot-password) with a link to your email.
 
 A subscription ends right away, without a refund. We keep invoices for our accounting and the log of which lab VM you used for 90 days, to answer abuse reports. This cannot be undone.
 
+We also delete an account nobody used for 24 months. You get an email 30 days before; signing in keeps the account. Accounts with a running plan are never deleted.
+
 ## What we track
 
 Page views go to Plausible, without cookies. Product events, such as "check passed", stay in our own database. When you delete your account, those events lose the link to you.

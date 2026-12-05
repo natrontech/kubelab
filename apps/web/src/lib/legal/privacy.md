@@ -20,7 +20,8 @@ To run the service you signed up for (contract), to prevent abuse of free labs (
 ## How long
 
 - Account and progress: until you delete your account.
-- Saved lab archives: deleted when you delete your account. Retention for inactive accounts: to be set before launch.
+- Saved lab archives: deleted when you delete your account.
+- Inactive accounts: deleted after 24 months without a sign-in or other use, together with progress, certificates and saved labs. We email you 30 days before. We never delete an account while a paid plan runs. Suspended accounts are kept as long as we need them to handle abuse.
 - Lab VMs: rebuilt from a clean image before anyone else uses them.
 - Lab assignment log: 90 days, also after you delete your account.
 - Payment records: as long as Swiss law requires.

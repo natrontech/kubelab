@@ -6,6 +6,7 @@ import { auth } from '#lib/server/auth.ts';
 import { svelteKitHandler } from 'better-auth/svelte-kit';
 import { needsTwoFactorSetup } from '#lib/mfa.ts';
 import { startMailJobs } from '#lib/server/mail-jobs.ts';
+import { startRetentionJob } from '#lib/server/account.ts';
 
 // Webhooks authenticate with signatures, not cookies.
 const WEBHOOKS = ['/api/stripe/webhook', '/api/inbound'];
@@ -13,7 +14,9 @@ const IMPERSONATION_MS = 60 * 60_000;
 const IMPERSONATION_WRITES = ['/app/stop-impersonating', '/api/auth/sign-out'];
 
 export const init: ServerInit = () => {
-	if (!building) startMailJobs();
+	if (building) return;
+	startMailJobs();
+	startRetentionJob();
 };
 
 export const handle: Handle = async ({ event, resolve }) => {
