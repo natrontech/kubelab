@@ -10,6 +10,7 @@
 
 	const links = $derived([
 		{ href: '/app', label: 'Home' },
+		{ href: '/app/exams', label: 'Exams' },
 		data.teach
 			? { href: '/app/teach', label: 'Teach' }
 			: { href: '/join', label: 'Join a workshop' }

@@ -36,6 +36,13 @@
       "when": 1796438332779,
       "tag": "0004_passkeys_two_factor",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796442553535,
+      "tag": "0005_exam_simulator",
+      "breakpoints": true
     }
   ]
 }

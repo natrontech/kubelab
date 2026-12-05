@@ -13,6 +13,8 @@ export type Plan = {
 	idleMinutes: number;
 	persist: boolean;
 	certificates: boolean;
+	/** Timed practice exams (ADR 0012). */
+	exams: boolean;
 	/** false: beginner courses only. */
 	allCourses: boolean;
 	features: string[];
@@ -32,6 +34,7 @@ export const plans: Record<PlanId, Plan> = {
 		idleMinutes: 15,
 		persist: true,
 		certificates: false,
+		exams: false,
 		allCourses: false,
 		features: [
 			'10 lab hours per month',
@@ -51,12 +54,14 @@ export const plans: Record<PlanId, Plan> = {
 		idleMinutes: 30,
 		persist: true,
 		certificates: true,
+		exams: true,
 		allCourses: true,
 		features: [
 			'60 lab hours per month',
 			'Every course, advanced included',
 			'Larger lab VMs',
 			'Sessions up to 4 hours',
+			'Timed practice exams',
 			'Completion certificates'
 		],
 		stripe: { monthly: 'pro_monthly', yearly: 'pro_yearly' }
@@ -71,10 +76,12 @@ export const plans: Record<PlanId, Plan> = {
 		idleMinutes: 30,
 		persist: true,
 		certificates: true,
+		exams: true,
 		allCourses: true,
 		features: [
 			'Everything in Pro for 90 days',
 			'No subscription to cancel',
+			'Timed practice exams',
 			'Every course, advanced included',
 			'Completion certificates'
 		],
@@ -91,6 +98,7 @@ export const plans: Record<PlanId, Plan> = {
 		idleMinutes: 30,
 		persist: true,
 		certificates: true,
+		exams: true,
 		allCourses: true,
 		features: [
 			'Everything in Pro, per seat',
@@ -111,6 +119,7 @@ export const plans: Record<PlanId, Plan> = {
 		idleMinutes: 60,
 		persist: true,
 		certificates: true,
+		exams: false,
 		allCourses: true,
 		features: []
 	}

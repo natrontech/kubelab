@@ -1,13 +1,17 @@
-import { error } from '@sveltejs/kit';
+import { error, redirect } from '@sveltejs/kit';
 import { and, eq, isNotNull } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { exerciseProgress } from '#lib/server/db/schema.ts';
 import { courseById, exerciseById, md, neighbours, publicExercise } from '#lib/server/catalog.ts';
 import { playerWorkshop } from '#lib/server/workshop.ts';
+import { runningAttempt } from '#lib/server/exam.ts';
 
 export const load = async ({ params, locals }) => {
 	const ex = exerciseById(params.id);
 	if (!ex) error(404, 'This exercise does not exist.');
+	// No exercises, hints or solutions while an exam runs.
+	const exam = await runningAttempt(locals.user!.id);
+	if (exam) redirect(303, `/app/exams/${exam.examId}/${exam.id}`);
 	const [progress] = await db
 		.select()
 		.from(exerciseProgress)

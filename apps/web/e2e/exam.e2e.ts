@@ -1,0 +1,159 @@
+import { expect, test, type Page, type WebSocketRoute } from '@playwright/test';
+import { login, open } from './helpers.ts';
+
+// Practice exams (ADR 0012). The lab is faked like in resilience.e2e.ts: /api/env, the two
+// exam calls that run scripts in the VM (setup and check) and the terminal socket. Start,
+// flags, the clock, finish and the result are the real server.
+const USER = 'exam@example.test'; // Exam Pass, scripts/seed.ts
+
+async function fakeLab(page: Page) {
+	const lab = {
+		setups: [] as number[],
+		checks: [] as number[],
+		typed: '',
+		sockets: [] as WebSocketRoute[]
+	};
+	await page.route('**/api/env', (r) => {
+		const now = Date.now();
+		return r.fulfill({
+			json: {
+				env: {
+					id: 'e2e-env',
+					state: 'ready',
+					size: 'small',
+					expiresAt: new Date(now + 2 * 3600_000).toISOString(),
+					requestedAt: new Date(now - 5000).toISOString(),
+					readyAt: new Date(now).toISOString(),
+					idleMinutes: 30,
+					queue: 0
+				},
+				lastError: null,
+				terminal: { url: 'ws://localhost/e2e-term', token: 't' },
+				plan: {
+					id: 'pass',
+					name: 'Exam Pass',
+					minutesTotal: 3600,
+					minutesUsed: 0,
+					sizes: ['small']
+				}
+			}
+		});
+	});
+	for (const action of ['setup', 'check'] as const)
+		await page.route(`**/api/exam/${action}`, (r) => {
+			const { position } = r.request().postDataJSON();
+			(action === 'setup' ? lab.setups : lab.checks).push(position);
+			return r.fulfill({ json: { ok: true } });
+		});
+	await page.routeWebSocket(/e2e-term/, (ws) => {
+		lab.sockets.push(ws);
+		ws.onMessage((m) => {
+			if (typeof m !== 'string') lab.typed += Buffer.from(m).toString();
+		});
+		ws.send('kubelab:~# ');
+	});
+	return lab;
+}
+
+/** A failed earlier run may have left an exam running: finish it first. */
+async function finishLeftover(page: Page) {
+	await open(page, '/app/exams');
+	const resume = page.getByRole('link', { name: /^Continue/ });
+	if (!(await resume.isVisible())) return;
+	await resume.click();
+	page.once('dialog', (d) => d.accept());
+	await page.getByRole('banner').getByRole('button', { name: 'Finish exam' }).click();
+	await page.waitForURL('**/result');
+}
+
+test('start an exam, work and flag tasks, finish, read the result', async ({ page }) => {
+	const lab = await fakeLab(page);
+	await login(page, USER);
+	await finishLeftover(page);
+
+	// Start
+	await open(page, '/app/exams');
+	await expect(page.getByRole('heading', { name: 'Practice exams' })).toBeVisible();
+	await page.getByRole('link', { name: /^Start/ }).click();
+	await expect(page.getByRole('heading', { name: 'Kubernetes practice exam' })).toBeVisible();
+	await page.getByRole('button', { name: 'Start exam' }).click();
+	await page.waitForURL(/\/app\/exams\/kubernetes\/[0-9a-f-]{36}$/);
+	const runner = page.url();
+
+	await expect(page.getByRole('timer', { name: 'Time left' })).toHaveText(/^(60:00|59:\d\d)$/);
+	const tasks = page.getByRole('navigation', { name: 'Tasks' }).getByRole('button');
+	await expect(tasks).toHaveCount(10);
+	await expect.poll(() => lab.setups.length).toBe(10);
+	expect(lab.setups[0]).toBe(1);
+	await expect(page.getByText('10 of 10 ready')).toBeVisible();
+	await expect(page.getByRole('button', { name: /hint|solution/i })).toHaveCount(0);
+
+	// Answer: type in the terminal, flag task 1, move on.
+	await expect.poll(() => lab.sockets.length).toBe(1);
+	await page.getByRole('application').click();
+	await page.keyboard.type('kubectl get pods -A\n');
+	await expect.poll(() => lab.typed).toContain('kubectl get pods -A');
+
+	await page.getByRole('button', { name: 'Flag for review' }).click();
+	await expect(page.getByRole('button', { name: 'Flagged', exact: true })).toHaveAttribute(
+		'aria-pressed',
+		'true'
+	);
+	await page.getByRole('button', { name: 'Next' }).click();
+	await expect(page.getByText('Task 2 of 10').first()).toBeVisible();
+	// Leaving a task stores its checks.
+	await expect.poll(() => lab.checks).toContain(1);
+
+	// The flag and the clock live on the server.
+	await page.reload();
+	await expect(page.getByRole('button', { name: 'Task 1, flagged' })).toBeVisible();
+	await expect(page.getByRole('timer', { name: 'Time left' })).toHaveText(/^(60:00|59:\d\d)$/);
+
+	// Exercises, hints and solutions are locked while the exam runs.
+	await page.goto('/app/learn/kubernetes-basics/introduction/get-kubectl-version');
+	await page.waitForURL(runner);
+
+	// Finish. The fake setups left the server's tasks unprepared, so the page sets them up again.
+	await expect(page.getByText('10 of 10 ready')).toBeVisible();
+	lab.checks = [];
+	page.once('dialog', (d) => {
+		expect(d.message()).toContain('1 task is still flagged');
+		return d.accept();
+	});
+	await page.getByRole('banner').getByRole('button', { name: 'Finish exam' }).click();
+	await page.waitForURL(`${runner}/result`);
+	expect(lab.checks.sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+
+	// Result: the fake lab ran no checks on the server, so every task scores 0.
+	await expect(page.getByRole('heading', { name: 'Not passed' })).toBeVisible();
+	await expect(page.getByText('0 %', { exact: true })).toBeVisible();
+	await expect(page.getByText('0 of 10 tasks completed.')).toBeVisible();
+	await expect(page.getByText('Not checked')).toHaveCount(10);
+	await expect(page.getByRole('link', { name: /Review the exercise/ })).toHaveCount(10);
+	await expect(page.getByText(/certificate/)).toContainText('does not issue a certificate');
+
+	// The attempt is listed, and the exercises are open again.
+	await open(page, '/app/exams');
+	await expect(
+		page.getByRole('link', { name: /Kubernetes practice exam.*0 %.*Not passed/ }).first()
+	).toBeVisible();
+	await page.goto('/app/learn/kubernetes-basics/introduction/get-kubectl-version');
+	await expect(page).toHaveURL(/\/app\/learn\//);
+});
+
+test('a free account sees the exam with an upgrade prompt and cannot start it', async ({
+	page
+}) => {
+	await login(page, 'new@example.test');
+	await open(page, '/app/exams/kubernetes');
+	await expect(page.getByText('Practice exams come with Pro and Exam Pass')).toBeVisible();
+	await expect(page.getByRole('link', { name: 'See plans' })).toHaveAttribute('href', '/pricing');
+	await expect(page.getByRole('button', { name: 'Start exam' })).toHaveCount(0);
+
+	const r = await page.request.post('/api/exam/start', {
+		data: { exam: 'kubernetes' },
+		headers: { origin: new URL(page.url()).origin }
+	});
+	expect(r.status()).toBe(409);
+	expect((await r.json()).message).toContain('Pro and Exam Pass');
+});

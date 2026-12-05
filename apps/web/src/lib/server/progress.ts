@@ -10,6 +10,7 @@ import {
 	xpEvent
 } from '#lib/server/db/schema.ts';
 import { catalog, courseById, exerciseById } from '#lib/server/catalog.ts';
+import type { Exercise } from '#lib/server/content.ts';
 import { activeEnv, exec, LabError, planFor } from '#lib/server/lab.ts';
 import { track } from '#lib/server/events.ts';
 import { level } from '#lib/plans.ts';
@@ -73,14 +74,11 @@ export async function startExercise(userId: string, exerciseId: string) {
 	await track('exercise_start', userId, { exercise: exerciseId });
 }
 
-export async function runChecks(userId: string, exerciseId: string) {
-	const ex = exerciseById(exerciseId);
-	if (!ex) throw new LabError('Unknown exercise.');
-	const env = await activeEnv(userId);
-	if (!env || env.state !== 'ready') throw new LabError('Your environment is not ready.');
+/** Runs an exercise's checks in the environment, one after the other. Exams use it too. */
+export async function execChecks(envId: string, ex: Exercise) {
 	const results: CheckResult[] = [];
 	for (const c of ex.checks) {
-		const r = await exec(env.id, c.script, 30);
+		const r = await exec(envId, c.script, 30);
 		results.push({
 			id: c.id,
 			title: c.title,
@@ -88,6 +86,15 @@ export async function runChecks(userId: string, exerciseId: string) {
 			output: (r.stdout + r.stderr).trim().slice(-500)
 		});
 	}
+	return results;
+}
+
+export async function runChecks(userId: string, exerciseId: string) {
+	const ex = exerciseById(exerciseId);
+	if (!ex) throw new LabError('Unknown exercise.');
+	const env = await activeEnv(userId);
+	if (!env || env.state !== 'ready') throw new LabError('Your environment is not ready.');
+	const results = await execChecks(env.id, ex);
 	const passed = results.filter((r) => r.passed).length;
 	await db
 		.insert(checkRun)
