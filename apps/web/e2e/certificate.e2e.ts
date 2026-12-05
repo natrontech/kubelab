@@ -1,7 +1,8 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import postgres from 'postgres';
-import { login, open } from './helpers.ts';
+import { loadContent } from '../src/lib/server/content.ts';
+import { PASSWORD, login, open, signUp } from './helpers.ts';
 
 // scripts/seed.ts: the learner holds a Linux basics certificate for "Grace Hopper".
 async function certId() {
@@ -65,4 +66,33 @@ test('anyone gets the badge, without a name, and a visitor gets no share buttons
 	await expect(page.getByRole('heading', { name: 'Linux basics' })).toBeVisible();
 	await expect(page.getByRole('link', { name: 'Post on LinkedIn' })).toHaveCount(0);
 	await expect(page.getByLabel('Markdown')).toHaveCount(0);
+});
+
+test('a learner who finished on Free gets the certificate once they upgrade', async ({ page }) => {
+	const email = `e2e-cert-${Date.now()}@example.test`;
+	await signUp(page, email, `${PASSWORD}-${Date.now()}`);
+	const sql = postgres(process.env.DATABASE_URL!);
+	const [u] = await sql`SELECT id FROM "user" WHERE email = ${email}`;
+	const certs = () =>
+		sql`SELECT id FROM certificate WHERE user_id = ${u.id} AND course_id = 'linux-basics'`;
+
+	// Linux basics finished on Free: no certificate.
+	const linux = loadContent('../../content').find((c) => c.id === 'linux-basics')!;
+	for (const e of linux.exercises)
+		await sql`INSERT INTO exercise_progress (user_id, exercise_id, checks_passed, checks_total, completed_at)
+			VALUES (${u.id}, ${e.id}, 1, 1, now())`;
+	await open(page, '/app');
+	expect(await certs()).toHaveLength(0);
+
+	// The upgrade lands; the next visit issues it, and only once.
+	await sql`INSERT INTO subscription (id, user_id, stripe_customer_id, plan, status, seats, current_period_end)
+		VALUES (${'sub_' + u.id}, ${u.id}, 'cus_e2e', 'pro', 'active', 1, now() + interval '30 days')`;
+	await open(page, '/app');
+	expect(await certs()).toHaveLength(1);
+	await open(page, '/app/courses/linux-basics');
+	await expect(page.getByRole('link', { name: 'View certificate' })).toBeVisible();
+	expect(await certs()).toHaveLength(1);
+
+	await sql`DELETE FROM "user" WHERE id = ${u.id}`; // cascades
+	await sql.end();
 });
