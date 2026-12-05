@@ -12,7 +12,13 @@ export const load = async ({ locals }) => {
 	]);
 	const recurring = sub && !sub.id.startsWith('pass_') ? sub.id : undefined;
 	return {
-		plan: { id: plan.id, name: plan.name, hours: plan.hours, once: !!plan.once, label: hoursLabel(plan) },
+		plan: {
+			id: plan.id,
+			name: plan.name,
+			hours: plan.hours,
+			once: !!plan.once,
+			label: hoursLabel(plan)
+		},
 		extraHours: bonus / 60,
 		source,
 		sub: sub && {

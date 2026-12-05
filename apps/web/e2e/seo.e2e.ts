@@ -119,9 +119,7 @@ test('help pages render with plan numbers filled in', async ({ page }) => {
 	await expect(
 		page.getByRole('heading', { level: 1, name: 'Lab hours and plans' })
 	).toBeVisible();
-	await expect(page.locator('article')).toContainText(
-		`${plans.free.hours} lab hours to try`
-	);
+	await expect(page.locator('article')).toContainText(`${plans.free.hours} lab hours to try`);
 	await expect(page.locator('article')).not.toContainText('{{');
 });
 

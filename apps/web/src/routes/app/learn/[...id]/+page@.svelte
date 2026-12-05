@@ -688,9 +688,7 @@
 									</p>
 									<p class="mt-2 font-mono text-xs">{env.status.lastError}</p>
 								{:else if env.minutesLeft <= 0}
-									<p class="text-lg font-semibold text-term-fg">
-										You used all your lab hours
-									</p>
+									<p class="text-lg font-semibold text-term-fg">You used all your lab hours</p>
 									<p class="mt-2 text-sm">
 										{env.status?.plan.once
 											? 'Your progress stays. Upgrade to keep going.'
