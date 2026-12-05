@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { goto, invalidateAll } from '$app/navigation';
+	import { goto, refreshAll } from '$app/navigation';
 	import { encode } from 'uqr';
 	import { authClient } from '#lib/auth-client.ts';
 	import { CODE_HEADER, codeOf } from '#lib/mfa.ts';
@@ -52,7 +52,7 @@
 		}
 		newName = keyCode = '';
 		keyStatus = 'Passkey added';
-		await invalidateAll();
+		await refreshAll();
 	}
 
 	async function rename(e: SubmitEvent, id: string) {
@@ -64,7 +64,7 @@
 		if (error) return (keyError = 'We could not rename the passkey. Try again.');
 		editing = '';
 		keyStatus = 'Passkey renamed';
-		await invalidateAll();
+		await refreshAll();
 	}
 
 	async function remove(id: string) {
@@ -74,7 +74,7 @@
 		busy = removing = '';
 		if (error) return (keyError = 'We could not remove the passkey. Try again.');
 		keyStatus = 'Passkey removed';
-		await invalidateAll();
+		await refreshAll();
 	}
 
 	// Two-factor
@@ -132,9 +132,9 @@
 	}
 
 	async function finish() {
-		if (data.adminRequired) return goto('/admin', { invalidateAll: true });
+		if (data.adminRequired) return goto('/admin', { refreshAll: true });
 		// Reload first, so the section never shows the old state.
-		await invalidateAll();
+		await refreshAll();
 		step = '';
 		backupCodes = [];
 		tfStatus = 'Two-factor sign-in is on';
@@ -157,7 +157,7 @@
 					? locked
 					: wrongPassword(error.status, codeOf(error)));
 		password = code = '';
-		await invalidateAll();
+		await refreshAll();
 		step = '';
 		tfStatus = 'Two-factor sign-in is off';
 	}

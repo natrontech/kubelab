@@ -22,7 +22,7 @@
 			? await authClient.twoFactor.verifyBackupCode({ code: code.trim(), trustDevice })
 			: await authClient.twoFactor.verifyTotp({ code: code.trim(), trustDevice });
 		busy = false;
-		if (!err) return goto(next, { invalidateAll: true });
+		if (!err) return goto(next, { refreshAll: true });
 		expired = codeOf(err) === 'INVALID_TWO_FACTOR_COOKIE';
 		error =
 			noAnswerError(err) ??

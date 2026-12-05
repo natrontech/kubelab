@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { invalidateAll } from '$app/navigation';
+	import { refreshAll } from '$app/navigation';
 	import { CircleAlert, CircleCheck, ExternalLink, Receipt } from '@lucide/svelte';
 	import { money } from '#lib/money.ts';
 	import { plans } from '#lib/plans.ts';
@@ -33,7 +33,7 @@
 	$effect(() => {
 		// The webhook usually lands a few seconds after Stripe sends the buyer back.
 		if (checkout === 'done') {
-			const t = setTimeout(invalidateAll, 3000);
+			const t = setTimeout(refreshAll, 3000);
 			return () => clearTimeout(t);
 		}
 	});

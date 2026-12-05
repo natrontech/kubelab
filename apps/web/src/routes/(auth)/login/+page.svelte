@@ -27,7 +27,7 @@
 		code: 'Email me a code'
 	} as const;
 
-	const done = () => goto(next, { invalidateAll: true });
+	const done = () => goto(next, { refreshAll: true });
 
 	onMount(() => {
 		if (typeof PublicKeyCredential === 'undefined') return;
