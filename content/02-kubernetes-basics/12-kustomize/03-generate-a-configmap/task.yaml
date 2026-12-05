@@ -1,0 +1,142 @@
+version: 1
+title: Generate a ConfigMap with Kustomize
+difficulty: intermediate
+minutes: 10
+xp: 40
+topology: k3s
+objectives:
+  - Generate a ConfigMap from a file with configMapGenerator
+  - Roll out new pods through the hashed name of a generated ConfigMap
+concepts:
+  - kustomize.configmap-generator
+params:
+  app: { pick: [promo, landing, newsletter] }
+  msg: { pick: [spring-sale, summer-menu, autumn-news] }
+namespaces: ['kustomize-{{app}}']
+setup:
+  script: |
+    rm -rf ~/exercise/kustomize-{{app}}
+    mkdir -p ~/exercise/kustomize-{{app}}
+    cd ~/exercise/kustomize-{{app}}
+    cat > kustomization.yaml <<'YAML'
+    apiVersion: kustomize.config.k8s.io/v1beta1
+    kind: Kustomization
+    namespace: kustomize-{{app}}
+    resources:
+      - deployment.yaml
+      - service.yaml
+      - configmap.yaml
+    YAML
+    cat > deployment.yaml <<'YAML'
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: {{app}}
+    spec:
+      replicas: 2
+      selector:
+        matchLabels:
+          app: {{app}}
+      template:
+        metadata:
+          labels:
+            app: {{app}}
+        spec:
+          containers:
+            - name: web
+              image: nginx:1.29-alpine
+              ports:
+                - containerPort: 80
+              volumeMounts:
+                - name: page
+                  mountPath: /usr/share/nginx/html
+          volumes:
+            - name: page
+              configMap:
+                name: {{app}}-page
+    YAML
+    cat > service.yaml <<'YAML'
+    apiVersion: v1
+    kind: Service
+    metadata:
+      name: {{app}}
+    spec:
+      selector:
+        app: {{app}}
+      ports:
+        - port: 80
+          targetPort: 80
+    YAML
+    cat > configmap.yaml <<'YAML'
+    apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: {{app}}-page
+    data:
+      index.html: |
+        coming-soon
+    YAML
+    printf '%s\n' '{{msg}}' > index.html
+    kubectl apply -k . >/dev/null
+checks:
+  - id: generated
+    title: The Deployment {{app}} mounts a generated ConfigMap {{app}}-page-<hash>
+    k8s: { kind: deployment, name: '{{app}}', namespace: 'kustomize-{{app}}' }
+    expect: >-
+      exists &&
+      object.spec.template.spec.?volumes.orValue([]).exists(v,
+        v.?configMap.?name.orValue('').startsWith(params.app + '-page-'))
+    fail: 'The Deployment {{app}} mounts the ConfigMap {{object.spec.template.spec.volumes.0.configMap.name}}. A generated ConfigMap has a hash suffix, like {{app}}-page-7h2c4k9t5m.'
+  - id: rolled-out
+    title: The rollout of {{app}} has finished
+    k8s: { kind: deployment, name: '{{app}}', namespace: 'kustomize-{{app}}' }
+    expect: >-
+      exists &&
+      object.status.?observedGeneration.orValue(0) >= object.metadata.generation &&
+      object.status.?updatedReplicas.orValue(0) == object.spec.replicas &&
+      object.status.?replicas.orValue(0) == object.spec.replicas &&
+      object.status.?availableReplicas.orValue(0) == object.spec.replicas
+    fail: '{{object.status.updatedReplicas}} of {{object.spec.replicas}} pods of {{app}} run the current template and {{object.status.availableReplicas}} are available. Wait for the rollout with kubectl rollout status.'
+  - id: served
+    title: The Service {{app}} serves the new page {{msg}}
+    http: { service: '{{app}}', namespace: 'kustomize-{{app}}', port: 80, path: / }
+    expect: status == 200 && body.trim() == params.msg
+    fail: 'The Service {{app}} answers with status {{status}} and the page "{{body}}". Expected the content of index.html: {{msg}}.'
+hints:
+  - '`configMapGenerator` in `kustomization.yaml` builds a ConfigMap from files or literals. Kustomize adds a hash of the content to its name and rewrites every reference to it.'
+  - 'Remove `configmap.yaml` from `resources`, because the generator now creates the ConfigMap `{{app}}-page`. Add a generator with `name: {{app}}-page` and `files: [index.html]`. `kubectl kustomize .` shows the hashed name in the ConfigMap and in the Deployment.'
+  - |
+    ```bash
+    cd ~/exercise/kustomize-{{app}}
+    cat > kustomization.yaml <<'EOF'
+    apiVersion: kustomize.config.k8s.io/v1beta1
+    kind: Kustomization
+    namespace: kustomize-{{app}}
+    resources:
+      - deployment.yaml
+      - service.yaml
+    configMapGenerator:
+      - name: {{app}}-page
+        files:
+          - index.html
+    EOF
+    kubectl apply -k .
+    ```
+solution:
+  run: |
+    cd ~/exercise/kustomize-{{app}}
+    cat > kustomization.yaml <<'EOF'
+    apiVersion: kustomize.config.k8s.io/v1beta1
+    kind: Kustomization
+    namespace: kustomize-{{app}}
+    resources:
+      - deployment.yaml
+      - service.yaml
+    configMapGenerator:
+      - name: {{app}}-page
+        files:
+          - index.html
+    EOF
+    kubectl kustomize .
+    kubectl apply -k .
+    kubectl rollout status deployment/{{app}} -n kustomize-{{app}} --timeout=90s

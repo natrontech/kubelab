@@ -1,0 +1,109 @@
+version: 1
+title: Fix an HPA that shows unknown
+difficulty: intermediate
+minutes: 10
+xp: 50
+topology: k3s
+objectives:
+  - Find out from the HPA status why it cannot compute the CPU utilization
+  - Give a Deployment the CPU request a Utilization target needs
+concepts:
+  - k8s.hpa
+  - k8s.pod.resources.requests
+params:
+  ns: { pick: [hpa-repair-orders, hpa-repair-billing, hpa-repair-search] }
+  app: { pick: [orders-api, billing-api, search-api] }
+  cpu: { pick: ['50', '60', '70'] }
+namespaces: ['{{ns}}']
+setup:
+  manifests: |
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: {{app}}
+      namespace: {{ns}}
+    spec:
+      replicas: 2
+      selector:
+        matchLabels:
+          app: {{app}}
+      template:
+        metadata:
+          labels:
+            app: {{app}}
+        spec:
+          containers:
+            - name: api
+              image: nginx:1.29-alpine
+              ports:
+                - containerPort: 80
+              resources:
+                requests:
+                  memory: 32Mi
+                limits:
+                  memory: 64Mi
+    ---
+    apiVersion: autoscaling/v2
+    kind: HorizontalPodAutoscaler
+    metadata:
+      name: {{app}}
+      namespace: {{ns}}
+    spec:
+      scaleTargetRef:
+        apiVersion: apps/v1
+        kind: Deployment
+        name: {{app}}
+      minReplicas: 2
+      maxReplicas: 6
+      metrics:
+        - type: Resource
+          resource:
+            name: cpu
+            target:
+              type: Utilization
+              averageUtilization: {{cpu}}
+checks:
+  - id: requests
+    title: Every container of {{app}} has a CPU request, and the rollout is done
+    k8s: { kind: deployment, name: '{{app}}', namespace: '{{ns}}' }
+    expect: >-
+      exists &&
+      object.spec.template.spec.containers.all(c,
+        c.?resources.?requests.?cpu.orValue('') != '' || c.?resources.?limits.?cpu.orValue('') != '') &&
+      object.status.?observedGeneration.orValue(0) >= object.metadata.generation &&
+      object.status.?updatedReplicas.orValue(0) == object.spec.replicas &&
+      object.status.?readyReplicas.orValue(0) == object.spec.replicas &&
+      object.status.?replicas.orValue(0) == object.spec.replicas
+    fail: 'The container {{object.spec.template.spec.containers.0.name}} requests {{object.spec.template.spec.containers.0.resources.requests}}, and {{object.status.updatedReplicas}} of {{object.spec.replicas}} pods run the new template. The HPA needs a CPU request in every container.'
+    within: 90s
+  - id: target-kept
+    title: The HPA {{app}} still targets {{cpu}}% CPU utilization
+    k8s: { kind: horizontalpodautoscalers.v2.autoscaling, name: '{{app}}', namespace: '{{ns}}' }
+    expect: >-
+      exists && object.spec.scaleTargetRef.name == params.app &&
+      object.spec.?metrics.orValue([]).exists(m, m.type == 'Resource' &&
+        m.resource.name == 'cpu' && m.resource.target.type == 'Utilization' &&
+        m.resource.target.?averageUtilization.orValue(0) == int(params.cpu))
+    fail: 'The HPA {{app}} is missing or has the metrics {{object.spec.metrics}}. Keep the Utilization target of {{cpu}}% and fix the Deployment instead.'
+  - id: active
+    title: The HPA {{app}} reads the CPU utilization of the pods
+    k8s: { kind: horizontalpodautoscalers.v2.autoscaling, name: '{{app}}', namespace: '{{ns}}' }
+    expect: >-
+      exists &&
+      object.status.?conditions.orValue([]).exists(c, c.type == 'ScalingActive' && c.status == 'True') &&
+      object.status.?currentMetrics.orValue([]).exists(m, m.type == 'Resource' &&
+        m.resource.name == 'cpu' && has(m.resource.current.averageUtilization))
+    fail: 'The HPA {{app}} cannot compute the CPU utilization yet: {{object.status.conditions.1.message}}'
+    within: 180s
+hints:
+  - '`kubectl get hpa -n {{ns}}` shows `<unknown>` in the `TARGETS` column. `kubectl describe hpa {{app}} -n {{ns}}` shows the conditions and events with the reason.'
+  - 'A `Utilization` target is a percentage of the CPU request. The container `api` requests memory, but no CPU. `kubectl set resources` adds a request without editing YAML.'
+  - |
+    ```bash
+    kubectl set resources deployment {{app}} -n {{ns}} --containers=api --requests=cpu=100m
+    ```
+solution:
+  run: |
+    kubectl describe hpa {{app}} -n {{ns}}
+    kubectl set resources deployment {{app}} -n {{ns}} --containers=api --requests=cpu=100m
+    kubectl rollout status deployment {{app}} -n {{ns}} --timeout=90s

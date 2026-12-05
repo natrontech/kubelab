@@ -1,0 +1,139 @@
+version: 1
+title: Build a Kustomize overlay
+difficulty: intermediate
+minutes: 12
+xp: 40
+topology: k3s
+objectives:
+  - Write a Kustomize overlay that sets the namespace, a name prefix, a label and the replica count over a base
+  - Apply an overlay with kubectl apply -k
+concepts:
+  - kustomize.overlay
+params:
+  env: { pick: [staging, qa, preview] }
+  app: { pick: [portal, storefront, catalog] }
+  replicas: { int: [2, 4] }
+namespaces: ['kustomize-{{env}}']
+setup:
+  script: |
+    rm -rf ~/exercise/kustomize-{{app}}
+    mkdir -p ~/exercise/kustomize-{{app}}/base
+    cd ~/exercise/kustomize-{{app}}/base
+    cat > kustomization.yaml <<'YAML'
+    apiVersion: kustomize.config.k8s.io/v1beta1
+    kind: Kustomization
+    resources:
+      - deployment.yaml
+      - service.yaml
+    YAML
+    cat > deployment.yaml <<'YAML'
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: {{app}}
+      labels:
+        app: {{app}}
+    spec:
+      replicas: 1
+      selector:
+        matchLabels:
+          app: {{app}}
+      template:
+        metadata:
+          labels:
+            app: {{app}}
+        spec:
+          containers:
+            - name: nginx
+              image: nginx:1.29-alpine
+              ports:
+                - containerPort: 80
+    YAML
+    cat > service.yaml <<'YAML'
+    apiVersion: v1
+    kind: Service
+    metadata:
+      name: {{app}}
+      labels:
+        app: {{app}}
+    spec:
+      selector:
+        app: {{app}}
+      ports:
+        - port: 80
+          targetPort: 80
+    YAML
+checks:
+  - id: overlay
+    title: The overlay overlays/{{env}} renders the Deployment {{env}}-{{app}} in kustomize-{{env}}
+    command:
+      run: >-
+        kubectl kustomize /root/exercise/kustomize-{{app}}/overlays/{{env}} |
+        yq -N 'select(.kind == "Deployment") | [.metadata.namespace // "none", .metadata.name // "none", .spec.replicas // "none", .metadata.labels.env // "none"] | join(" ")'
+    expect: >-
+      stdout.trim() == 'kustomize-' + params.env + ' ' + params.env + '-' + params.app + ' ' +
+      string(params.replicas) + ' ' + params.env
+    fail: 'The overlay renders the Deployment with namespace, name, replicas and env label "{{stdout}}". Expected "kustomize-{{env}} {{env}}-{{app}} {{replicas}} {{env}}". {{stderr}}'
+  - id: deployment
+    title: The Deployment {{env}}-{{app}} runs {{replicas}} ready replicas with the label env={{env}}
+    k8s: { kind: deployment, name: '{{env}}-{{app}}', namespace: 'kustomize-{{env}}' }
+    expect: >-
+      exists &&
+      object.metadata.?labels.?env.orValue('') == params.env &&
+      object.spec.replicas == params.replicas &&
+      object.status.?readyReplicas.orValue(0) == params.replicas
+    fail: 'The Deployment {{env}}-{{app}} in kustomize-{{env}} has the env label {{object.metadata.labels.env}} and {{object.status.readyReplicas}} of {{object.spec.replicas}} replicas ready. Expected env={{env}} and {{replicas}} ready replicas. Apply the overlay with kubectl apply -k.'
+  - id: service
+    title: The Service {{env}}-{{app}} exists with the label env={{env}}
+    k8s: { kind: service, name: '{{env}}-{{app}}', namespace: 'kustomize-{{env}}' }
+    expect: exists && object.metadata.?labels.?env.orValue('') == params.env
+    fail: 'The Service {{env}}-{{app}} in kustomize-{{env}} is missing or has the env label {{object.metadata.labels.env}}. Expected env={{env}}.'
+  - id: base
+    title: The base still renders the Deployment {{app}} with 1 replica and no namespace
+    command:
+      run: >-
+        kubectl kustomize /root/exercise/kustomize-{{app}}/base |
+        yq -N 'select(.kind == "Deployment") | [.metadata.namespace // "none", .metadata.name // "none", .spec.replicas // "none"] | join(" ")'
+    expect: stdout.trim() == 'none ' + params.app + ' 1'
+    fail: 'The base renders the Deployment with namespace, name and replicas "{{stdout}}". Expected "none {{app}} 1". Put every change into the overlay and leave the base as it was. {{stderr}}'
+hints:
+  - 'An overlay is a directory with its own `kustomization.yaml`. It lists the base under `resources` and adds its changes with fields such as `namespace`, `namePrefix`, `labels` and `replicas`. `kubectl kustomize <dir>` prints the result without applying it.'
+  - 'Create `~/exercise/kustomize-{{app}}/overlays/{{env}}/kustomization.yaml`. The base is two levels up: `resources: [../../base]`. The `replicas` field takes the name of the Deployment in the base and a `count`. Apply the directory with `kubectl apply -k`.'
+  - |
+    ```bash
+    mkdir -p ~/exercise/kustomize-{{app}}/overlays/{{env}}
+    cat > ~/exercise/kustomize-{{app}}/overlays/{{env}}/kustomization.yaml <<'EOF'
+    apiVersion: kustomize.config.k8s.io/v1beta1
+    kind: Kustomization
+    resources:
+      - ../../base
+    namespace: kustomize-{{env}}
+    namePrefix: {{env}}-
+    labels:
+      - pairs:
+          env: {{env}}
+    replicas:
+      - name: {{app}}
+        count: {{replicas}}
+    EOF
+    kubectl apply -k ~/exercise/kustomize-{{app}}/overlays/{{env}}
+    ```
+solution:
+  run: |
+    mkdir -p ~/exercise/kustomize-{{app}}/overlays/{{env}}
+    cat > ~/exercise/kustomize-{{app}}/overlays/{{env}}/kustomization.yaml <<'EOF'
+    apiVersion: kustomize.config.k8s.io/v1beta1
+    kind: Kustomization
+    resources:
+      - ../../base
+    namespace: kustomize-{{env}}
+    namePrefix: {{env}}-
+    labels:
+      - pairs:
+          env: {{env}}
+    replicas:
+      - name: {{app}}
+        count: {{replicas}}
+    EOF
+    kubectl kustomize ~/exercise/kustomize-{{app}}/overlays/{{env}}
+    kubectl apply -k ~/exercise/kustomize-{{app}}/overlays/{{env}}

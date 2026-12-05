@@ -1,0 +1,151 @@
+version: 1
+title: Update manifests that use removed API versions
+difficulty: intermediate
+minutes: 15
+xp: 50
+topology: k3s
+objectives:
+  - Recognise the error for an API version the cluster no longer serves
+  - Move a PodDisruptionBudget, a HorizontalPodAutoscaler and a CronJob to their current API versions, fields included
+concepts:
+  - k8s.api.deprecation.migrate
+params:
+  app: { pick: [reports, ledger, archive] }
+  cpu: { int: [50, 80] }
+  max: { int: [4, 8] }
+namespaces: ['legacy-{{app}}']
+setup:
+  script: |
+    mkdir -p ~/exercise
+    cat > ~/exercise/legacy-{{app}}.yaml <<'YAML'
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: {{app}}
+      namespace: legacy-{{app}}
+    spec:
+      replicas: 2
+      selector:
+        matchLabels:
+          app: {{app}}
+      template:
+        metadata:
+          labels:
+            app: {{app}}
+        spec:
+          containers:
+            - name: web
+              image: nginx:1.29-alpine
+              resources:
+                requests:
+                  cpu: 50m
+    ---
+    apiVersion: policy/v1beta1
+    kind: PodDisruptionBudget
+    metadata:
+      name: {{app}}
+      namespace: legacy-{{app}}
+    spec:
+      minAvailable: 1
+      selector:
+        matchLabels:
+          app: {{app}}
+    ---
+    apiVersion: autoscaling/v2beta1
+    kind: HorizontalPodAutoscaler
+    metadata:
+      name: {{app}}
+      namespace: legacy-{{app}}
+    spec:
+      scaleTargetRef:
+        apiVersion: apps/v1
+        kind: Deployment
+        name: {{app}}
+      minReplicas: 2
+      maxReplicas: {{max}}
+      metrics:
+        - type: Resource
+          resource:
+            name: cpu
+            targetAverageUtilization: {{cpu}}
+    ---
+    apiVersion: batch/v1beta1
+    kind: CronJob
+    metadata:
+      name: {{app}}-cleanup
+      namespace: legacy-{{app}}
+    spec:
+      schedule: "0 3 * * *"
+      jobTemplate:
+        spec:
+          template:
+            spec:
+              restartPolicy: OnFailure
+              containers:
+                - name: cleanup
+                  image: busybox:1.37
+                  command: ["sh", "-c", "echo cleaning up"]
+    YAML
+checks:
+  - id: file
+    title: legacy-{{app}}.yaml uses served API versions and applies without errors
+    command:
+      run: |
+        f=/root/exercise/legacy-{{app}}.yaml
+        yq ea -N '[.kind + " " + .apiVersion] | join(", ")' "$f" && kubectl apply --dry-run=server -f "$f" >/dev/null
+    expect: >-
+      exit == 0 &&
+      ['Deployment apps/v1', 'PodDisruptionBudget policy/v1', 'CronJob batch/v1'].all(l, l in stdout.trim().split(', ')) &&
+      ['HorizontalPodAutoscaler autoscaling/v2', 'HorizontalPodAutoscaler autoscaling/v1'].exists(l, l in stdout.trim().split(', '))
+    fail: 'legacy-{{app}}.yaml holds: {{stdout}}. Every object needs an API version the cluster serves and the fields of that version. {{stderr}}'
+  - id: pdb
+    title: The PodDisruptionBudget {{app}} keeps at least 1 pod available
+    k8s: { kind: poddisruptionbudget, name: '{{app}}', namespace: 'legacy-{{app}}' }
+    expect: >-
+      exists && object.spec.?minAvailable.orValue(0) == 1 &&
+      object.spec.?selector.?matchLabels.?app.orValue('') == params.app
+    fail: 'The PodDisruptionBudget {{app}} in legacy-{{app}} is missing or has minAvailable {{object.spec.minAvailable}}. Expected 1 for the pods with app={{app}}.'
+  - id: hpa
+    title: The HorizontalPodAutoscaler {{app}} scales from 2 to {{max}} replicas at {{cpu}}% CPU
+    k8s: { kind: horizontalpodautoscaler, name: '{{app}}', namespace: 'legacy-{{app}}' }
+    expect: >-
+      exists &&
+      object.spec.?minReplicas.orValue(1) == 2 && object.spec.maxReplicas == params.max &&
+      object.spec.?metrics.orValue([]).exists(m, m.type == 'Resource' &&
+        m.?resource.?name.orValue('') == 'cpu' &&
+        m.?resource.?target.?averageUtilization.orValue(0) == params.cpu)
+    fail: 'The HorizontalPodAutoscaler {{app}} in legacy-{{app}} is missing or differs: replicas {{object.spec.minReplicas}} to {{object.spec.maxReplicas}}, metrics {{object.spec.metrics}}. Expected 2 to {{max}} and a CPU target of {{cpu}}% average utilization.'
+  - id: cronjob
+    title: The CronJob {{app}}-cleanup runs on the schedule 0 3 * * *
+    k8s: { kind: cronjob, name: '{{app}}-cleanup', namespace: 'legacy-{{app}}' }
+    expect: exists && object.spec.schedule == '0 3 * * *'
+    fail: 'The CronJob {{app}}-cleanup in legacy-{{app}} is missing or has the schedule {{object.spec.schedule}}. Expected 0 3 * * *.'
+hints:
+  - 'Apply the file and read the errors. "no matches for kind ... in version ..." means the cluster no longer serves that API version. `kubectl api-resources` shows the version it serves for each kind.'
+  - 'The PodDisruptionBudget and the CronJob only need a new `apiVersion`. The HorizontalPodAutoscaler moved its CPU target into a `target` object. `kubectl explain hpa.spec.metrics.resource.target` shows its fields.'
+  - |
+    Change the three apiVersions to `policy/v1`, `autoscaling/v2` and `batch/v1`. The metric of the HorizontalPodAutoscaler becomes:
+
+    ```yaml
+    metrics:
+      - type: Resource
+        resource:
+          name: cpu
+          target:
+            type: Utilization
+            averageUtilization: {{cpu}}
+    ```
+
+    Then run `kubectl apply -f ~/exercise/legacy-{{app}}.yaml`.
+solution:
+  run: |
+    f=~/exercise/legacy-{{app}}.yaml
+    kubectl apply -f "$f" || true
+    yq -i '
+      (select(.kind == "PodDisruptionBudget") | .apiVersion) = "policy/v1" |
+      (select(.kind == "CronJob") | .apiVersion) = "batch/v1" |
+      (select(.kind == "HorizontalPodAutoscaler") | .apiVersion) = "autoscaling/v2" |
+      (select(.kind == "HorizontalPodAutoscaler") | .spec.metrics[0].resource) = {"name": "cpu", "target": {"type": "Utilization", "averageUtilization": {{cpu}}}}
+    ' "$f"
+    cat "$f"
+    kubectl apply -f "$f"

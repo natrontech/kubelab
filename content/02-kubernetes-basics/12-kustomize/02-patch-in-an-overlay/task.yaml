@@ -1,0 +1,146 @@
+version: 1
+title: Patch a Deployment in a Kustomize overlay
+difficulty: intermediate
+minutes: 12
+xp: 40
+topology: k3s
+objectives:
+  - Change a Deployment from an overlay with a patch and leave the base unchanged
+concepts:
+  - kustomize.patch
+params:
+  app: { pick: [orders, billing, payments] }
+  cpu: { pick: [100m, 150m, 200m] }
+  mem: { pick: [64Mi, 128Mi, 192Mi] }
+namespaces: ['kustomize-{{app}}']
+setup:
+  script: |
+    rm -rf ~/exercise/kustomize-{{app}}
+    mkdir -p ~/exercise/kustomize-{{app}}/base ~/exercise/kustomize-{{app}}/overlays/prod
+    cd ~/exercise/kustomize-{{app}}
+    cat > base/kustomization.yaml <<'YAML'
+    apiVersion: kustomize.config.k8s.io/v1beta1
+    kind: Kustomization
+    resources:
+      - deployment.yaml
+    YAML
+    cat > base/deployment.yaml <<'YAML'
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: {{app}}
+      labels:
+        app: {{app}}
+    spec:
+      replicas: 2
+      selector:
+        matchLabels:
+          app: {{app}}
+      template:
+        metadata:
+          labels:
+            app: {{app}}
+        spec:
+          containers:
+            - name: web
+              image: nginx:1.29-alpine
+              ports:
+                - containerPort: 80
+    YAML
+    cat > overlays/prod/kustomization.yaml <<'YAML'
+    apiVersion: kustomize.config.k8s.io/v1beta1
+    kind: Kustomization
+    resources:
+      - ../../base
+    namespace: kustomize-{{app}}
+    YAML
+    kubectl apply -k overlays/prod >/dev/null
+checks:
+  - id: overlay
+    title: The prod overlay renders a CPU request of {{cpu}} and a memory limit of {{mem}}
+    command:
+      run: >-
+        kubectl kustomize /root/exercise/kustomize-{{app}}/overlays/prod |
+        yq -N 'select(.kind == "Deployment") | .spec.template.spec.containers[0].resources | [.requests.cpu // "none", .limits.memory // "none"] | join(" ")'
+    expect: stdout.trim() == params.cpu + ' ' + params.mem
+    fail: 'The prod overlay renders the CPU request and memory limit "{{stdout}}". Expected "{{cpu}} {{mem}}". {{stderr}}'
+  - id: resources
+    title: The Deployment {{app}} requests {{cpu}} CPU and limits memory to {{mem}}
+    k8s: { kind: deployment, name: '{{app}}', namespace: 'kustomize-{{app}}' }
+    expect: >-
+      exists &&
+      object.spec.template.spec.containers[0].?resources.?requests.?cpu.orValue('') == params.cpu &&
+      object.spec.template.spec.containers[0].?resources.?limits.?memory.orValue('') == params.mem
+    fail: 'The container of {{app}} requests {{object.spec.template.spec.containers.0.resources.requests.cpu}} CPU and limits memory to {{object.spec.template.spec.containers.0.resources.limits.memory}}. Expected {{cpu}} and {{mem}}. Apply the overlay with kubectl apply -k.'
+  - id: rolled-out
+    title: The rollout of {{app}} has finished
+    k8s: { kind: deployment, name: '{{app}}', namespace: 'kustomize-{{app}}' }
+    expect: >-
+      exists &&
+      object.status.?observedGeneration.orValue(0) >= object.metadata.generation &&
+      object.status.?updatedReplicas.orValue(0) == object.spec.replicas &&
+      object.status.?replicas.orValue(0) == object.spec.replicas &&
+      object.status.?availableReplicas.orValue(0) == object.spec.replicas
+    fail: '{{object.status.updatedReplicas}} of {{object.spec.replicas}} pods of {{app}} run the current template and {{object.status.availableReplicas}} are available. Wait for the rollout with kubectl rollout status.'
+  - id: base
+    title: The base still renders the container without resources
+    command:
+      run: >-
+        kubectl kustomize /root/exercise/kustomize-{{app}}/base |
+        yq -N -o=json -I=0 'select(.kind == "Deployment") | .spec.template.spec.containers[0].resources // "none"'
+    expect: stdout.trim() == '"none"'
+    fail: 'The base renders the resources {{stdout}}. Put the change into the prod overlay and leave the base as it was. {{stderr}}'
+hints:
+  - 'An overlay changes fields that its `kustomization.yaml` has no shortcut for with a patch. List the patch under `patches`. A strategic merge patch looks like a small Deployment that holds only the fields you want to change.'
+  - 'A strategic merge patch needs `apiVersion`, `kind` and `metadata.name` to find the Deployment, and the container `name` to find the container in the list. Save it as a file next to the overlay `kustomization.yaml` and add `patches: [{path: <file>}]`. `kubectl kustomize ~/exercise/kustomize-{{app}}/overlays/prod` shows the result.'
+  - |
+    ```bash
+    cd ~/exercise/kustomize-{{app}}/overlays/prod
+    cat > resources.yaml <<'EOF'
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: {{app}}
+    spec:
+      template:
+        spec:
+          containers:
+            - name: web
+              resources:
+                requests:
+                  cpu: {{cpu}}
+                limits:
+                  memory: {{mem}}
+    EOF
+    cat >> kustomization.yaml <<'EOF'
+    patches:
+      - path: resources.yaml
+    EOF
+    kubectl apply -k .
+    ```
+solution:
+  run: |
+    cd ~/exercise/kustomize-{{app}}/overlays/prod
+    cat > resources.yaml <<'EOF'
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: {{app}}
+    spec:
+      template:
+        spec:
+          containers:
+            - name: web
+              resources:
+                requests:
+                  cpu: {{cpu}}
+                limits:
+                  memory: {{mem}}
+    EOF
+    cat >> kustomization.yaml <<'EOF'
+    patches:
+      - path: resources.yaml
+    EOF
+    kubectl kustomize .
+    kubectl apply -k .
+    kubectl rollout status deployment/{{app}} -n kustomize-{{app}} --timeout=90s

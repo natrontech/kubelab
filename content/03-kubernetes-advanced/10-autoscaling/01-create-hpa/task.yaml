@@ -1,0 +1,99 @@
+version: 1
+title: Autoscale a deployment with an HPA
+difficulty: intermediate
+minutes: 10
+xp: 40
+topology: k3s
+objectives:
+  - Create an autoscaling/v2 HorizontalPodAutoscaler with a replica range and a CPU utilization target
+concepts:
+  - k8s.hpa
+params:
+  ns: { pick: [autoscale-shop, autoscale-news, autoscale-maps] }
+  app: { pick: [checkout-web, newsfeed, tileserver] }
+  min: { int: [1, 2] }
+  max: { int: [5, 8] }
+  cpu: { pick: ['50', '60', '70', '80'] }
+namespaces: ['{{ns}}']
+setup:
+  manifests: |
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: {{app}}
+      namespace: {{ns}}
+    spec:
+      replicas: 1
+      selector:
+        matchLabels:
+          app: {{app}}
+      template:
+        metadata:
+          labels:
+            app: {{app}}
+        spec:
+          containers:
+            - name: web
+              image: nginx:1.29-alpine
+              ports:
+                - containerPort: 80
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 32Mi
+                limits:
+                  memory: 64Mi
+checks:
+  - id: target
+    title: The HPA {{app}} scales the Deployment {{app}}
+    k8s: { kind: horizontalpodautoscalers.v2.autoscaling, name: '{{app}}', namespace: '{{ns}}' }
+    expect: >-
+      exists && object.spec.scaleTargetRef.kind == 'Deployment' &&
+      object.spec.scaleTargetRef.name == params.app
+    fail: 'The HPA {{app}} is missing or scales the {{object.spec.scaleTargetRef.kind}} {{object.spec.scaleTargetRef.name}}. Expected the Deployment {{app}}.'
+  - id: range
+    title: The HPA keeps between {{min}} and {{max}} replicas
+    k8s: { kind: horizontalpodautoscalers.v2.autoscaling, name: '{{app}}', namespace: '{{ns}}' }
+    expect: >-
+      exists && object.spec.?minReplicas.orValue(1) == params.min &&
+      object.spec.maxReplicas == params.max
+    fail: 'The HPA allows {{object.spec.minReplicas}} to {{object.spec.maxReplicas}} replicas. Expected {{min}} to {{max}}.'
+  - id: cpu
+    title: The HPA targets an average CPU utilization of {{cpu}}%
+    k8s: { kind: horizontalpodautoscalers.v2.autoscaling, name: '{{app}}', namespace: '{{ns}}' }
+    expect: >-
+      exists && object.spec.?metrics.orValue([]).exists(m, m.type == 'Resource' &&
+        m.resource.name == 'cpu' && m.resource.target.type == 'Utilization' &&
+        m.resource.target.?averageUtilization.orValue(0) == int(params.cpu))
+    fail: 'The HPA has the metrics {{object.spec.metrics}}. Expected a Resource metric for cpu with the target type Utilization and averageUtilization {{cpu}}.'
+hints:
+  - 'An HPA names the workload it scales, a replica range and a metric with a target. `kubectl autoscale` creates one from the command line. `kubectl explain hpa.spec` lists the fields of a manifest.'
+  - '`kubectl autoscale deployment` takes `--min`, `--max` and `--cpu`. A percentage such as `--cpu={{cpu}}%` sets a `Utilization` target, a quantity such as `--cpu=200m` an `AverageValue` target.'
+  - |
+    ```bash
+    kubectl autoscale deployment {{app}} -n {{ns}} --min={{min}} --max={{max}} --cpu={{cpu}}%
+    ```
+solution:
+  run: |
+    kubectl apply -f - <<'YAML'
+    apiVersion: autoscaling/v2
+    kind: HorizontalPodAutoscaler
+    metadata:
+      name: {{app}}
+      namespace: {{ns}}
+    spec:
+      scaleTargetRef:
+        apiVersion: apps/v1
+        kind: Deployment
+        name: {{app}}
+      minReplicas: {{min}}
+      maxReplicas: {{max}}
+      metrics:
+        - type: Resource
+          resource:
+            name: cpu
+            target:
+              type: Utilization
+              averageUtilization: {{cpu}}
+    YAML
+    kubectl get hpa {{app}} -n {{ns}}

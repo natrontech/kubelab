@@ -1,0 +1,85 @@
+version: 1
+title: Change the default storage class
+difficulty: intermediate
+minutes: 10
+xp: 40
+topology: k3s
+objectives:
+  - Mark a StorageClass as the cluster default with its annotation
+  - Keep exactly one default StorageClass
+concepts:
+  - k8s.storageclass.default
+params:
+  ns: { pick: [sc-default-reports, sc-default-logs, sc-default-cache] }
+  sc: { pick: [standard-local, fast-local, shared-local] }
+  pvc: { pick: [reports-data, logs-data, cache-data] }
+namespaces: ['{{ns}}']
+setup:
+  script: |
+    # Reset: this task's class is new, and local-path is the only default class.
+    kubectl delete storageclass standard-local fast-local shared-local --ignore-not-found >/dev/null
+    for sc in $(kubectl get storageclass -o name); do
+      kubectl annotate "$sc" storageclass.kubernetes.io/is-default-class- storageclass.beta.kubernetes.io/is-default-class- >/dev/null
+    done
+    kubectl annotate storageclass local-path storageclass.kubernetes.io/is-default-class=true --overwrite >/dev/null
+    kubectl create -f - >/dev/null <<'YAML'
+    apiVersion: storage.k8s.io/v1
+    kind: StorageClass
+    metadata:
+      name: {{sc}}
+    provisioner: rancher.io/local-path
+    reclaimPolicy: Delete
+    volumeBindingMode: WaitForFirstConsumer
+    YAML
+checks:
+  - id: new-default
+    title: The StorageClass {{sc}} is marked as default
+    k8s: { kind: storageclass, name: '{{sc}}' }
+    expect: >-
+      exists && object.metadata.?annotations.orValue({}).exists(k,
+        k in ['storageclass.kubernetes.io/is-default-class', 'storageclass.beta.kubernetes.io/is-default-class'] &&
+        object.metadata.annotations[k] == 'true')
+    fail: 'The StorageClass {{sc}} has the annotations {{object.metadata.annotations}}. A default class has the annotation storageclass.kubernetes.io/is-default-class set to "true".'
+  - id: one-default
+    title: '{{sc}} is the only default StorageClass'
+    command:
+      run: |
+        kubectl get storageclass -o json | jq -j '[.items[] | select(
+          .metadata.annotations["storageclass.kubernetes.io/is-default-class"] == "true" or
+          .metadata.annotations["storageclass.beta.kubernetes.io/is-default-class"] == "true")
+          | .metadata.name] | join(", ")'
+    expect: exit == 0 && stdout.trim() == params.sc
+    fail: 'The default StorageClasses are [{{stdout}}]. Only {{sc}} should be the default.'
+  - id: pvc
+    title: The PVC {{pvc}} without a class got {{sc}}
+    k8s: { kind: persistentvolumeclaim, name: '{{pvc}}', namespace: '{{ns}}' }
+    expect: exists && object.spec.?storageClassName.orValue('') == params.sc
+    fail: 'The PVC {{pvc}} is missing or has the class {{object.spec.storageClassName}}. Expected {{sc}}. The class of a claim never changes: delete it and create it again once {{sc}} is the default.'
+hints:
+  - '`kubectl get storageclass` marks the default class with `(default)`. The mark comes from an annotation: look at `kubectl get storageclass local-path -o yaml`.'
+  - 'Set the annotation `storageclass.kubernetes.io/is-default-class` to `"true"` on {{sc}} and to `"false"` on local-path. `kubectl annotate` with `--overwrite` changes an existing annotation. Then create the claim without `storageClassName`.'
+  - |
+    ```bash
+    kubectl annotate storageclass local-path storageclass.kubernetes.io/is-default-class=false --overwrite
+    kubectl annotate storageclass {{sc}} storageclass.kubernetes.io/is-default-class=true --overwrite
+    ```
+    Then apply a PersistentVolumeClaim named `{{pvc}}` in `{{ns}}` with no `storageClassName`.
+solution:
+  run: |
+    kubectl annotate storageclass local-path storageclass.kubernetes.io/is-default-class=false --overwrite
+    kubectl annotate storageclass {{sc}} storageclass.kubernetes.io/is-default-class=true --overwrite
+    kubectl get storageclass
+    kubectl apply -f - <<'YAML'
+    apiVersion: v1
+    kind: PersistentVolumeClaim
+    metadata:
+      name: {{pvc}}
+      namespace: {{ns}}
+    spec:
+      accessModes:
+        - ReadWriteOnce
+      resources:
+        requests:
+          storage: 1Gi
+    YAML
+    kubectl get pvc {{pvc}} -n {{ns}}

@@ -1,0 +1,71 @@
+version: 1
+title: Find the API version of a kind
+difficulty: beginner
+minutes: 6
+xp: 20
+topology: k3s
+objectives:
+  - Find the API group and version a kind lives in with kubectl api-resources or kubectl explain
+concepts:
+  - k8s.api.deprecation.find-version
+params:
+  kindA: { pick: [CronJob, HorizontalPodAutoscaler, PodDisruptionBudget] }
+  kindB: { pick: [Ingress, NetworkPolicy, IngressClass] }
+  kindC: { pick: [PriorityClass, Lease, EndpointSlice] }
+setup:
+  script: |
+    mkdir -p ~/exercise
+    cat > ~/exercise/api-versions.yaml <<'YAML'
+    # The apiVersion of each kind, as you write it in a manifest.
+    # Example: "Deployment: apps/v1"
+    {{kindA}}: ""
+    {{kindB}}: ""
+    {{kindC}}: ""
+    YAML
+checks:
+  - id: kind-a
+    title: api-versions.yaml has the apiVersion of {{kindA}}
+    command:
+      run: |
+        want=$(kubectl api-resources --no-headers 2>/dev/null | awk '$NF == "{{kindA}}" { print $(NF-2) }')
+        got=$(yq '.{{kindA}} // ""' /root/exercise/api-versions.yaml 2>/dev/null)
+        printf '%s' "${got:-nothing}"
+        [ -n "$want" ] && [ "$got" = "$want" ]
+    fail: 'api-versions.yaml gives "{{stdout}}" for {{kindA}}. That is not the apiVersion the cluster serves for {{kindA}}.'
+  - id: kind-b
+    title: api-versions.yaml has the apiVersion of {{kindB}}
+    command:
+      run: |
+        want=$(kubectl api-resources --no-headers 2>/dev/null | awk '$NF == "{{kindB}}" { print $(NF-2) }')
+        got=$(yq '.{{kindB}} // ""' /root/exercise/api-versions.yaml 2>/dev/null)
+        printf '%s' "${got:-nothing}"
+        [ -n "$want" ] && [ "$got" = "$want" ]
+    fail: 'api-versions.yaml gives "{{stdout}}" for {{kindB}}. That is not the apiVersion the cluster serves for {{kindB}}.'
+  - id: kind-c
+    title: api-versions.yaml has the apiVersion of {{kindC}}
+    command:
+      run: |
+        want=$(kubectl api-resources --no-headers 2>/dev/null | awk '$NF == "{{kindC}}" { print $(NF-2) }')
+        got=$(yq '.{{kindC}} // ""' /root/exercise/api-versions.yaml 2>/dev/null)
+        printf '%s' "${got:-nothing}"
+        [ -n "$want" ] && [ "$got" = "$want" ]
+    fail: 'api-versions.yaml gives "{{stdout}}" for {{kindC}}. That is not the apiVersion the cluster serves for {{kindC}}.'
+hints:
+  - 'The API server knows every kind it serves. `kubectl` can list them with their API group and version, or explain a single kind.'
+  - '`kubectl api-resources` prints one line per resource, with the columns NAME, SHORTNAMES, APIVERSION, NAMESPACED and KIND. `kubectl explain <kind>` prints GROUP and VERSION at the top. The apiVersion is `<group>/<version>`.'
+  - |
+    ```bash
+    kubectl api-resources | grep -E '{{kindA}}|{{kindB}}|{{kindC}}'
+    kubectl explain {{kindA}} | head -3
+    ```
+
+    Write the APIVERSION column into `~/exercise/api-versions.yaml`, for example with `vim` or `nano`.
+solution:
+  run: |
+    cd ~/exercise
+    kubectl api-resources | grep -E '{{kindA}}|{{kindB}}|{{kindC}}'
+    for k in {{kindA}} {{kindB}} {{kindC}}; do
+      v=$(kubectl api-resources --no-headers | awk -v k="$k" '$NF == k { print $(NF-2) }')
+      yq -i ".$k = \"$v\"" api-versions.yaml
+    done
+    cat api-versions.yaml

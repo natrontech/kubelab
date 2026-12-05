@@ -1,0 +1,132 @@
+version: 1
+title: Create a storage class
+difficulty: intermediate
+minutes: 15
+xp: 50
+topology: k3s
+objectives:
+  - Create a StorageClass with a provisioner, a reclaim policy and a volume binding mode
+  - Provision a volume from it with a PersistentVolumeClaim and a pod
+concepts:
+  - k8s.storageclass
+  - k8s.pv.reclaim-policy
+params:
+  ns: { pick: [storageclass-archive, storageclass-backup, storageclass-media] }
+  sc: { pick: [retain-local, retain-disk, retain-node] }
+  pvc: { pick: [archive-data, backup-data, media-data] }
+  pod: { pick: [writer, uploader, recorder] }
+  size: { int: [1, 3] }
+namespaces: ['{{ns}}']
+setup:
+  script: |
+    # Reset the classes this task may create, and the volumes they kept.
+    for sc in retain-local retain-disk retain-node; do
+      for pv in $(kubectl get pv -o json | jq -r --arg sc "$sc" '.items[] | select(.spec.storageClassName == $sc) | .metadata.name'); do
+        dir=$(kubectl get pv "$pv" -o jsonpath='{.spec.hostPath.path}{.spec.local.path}')
+        kubectl delete pv "$pv" --wait=false >/dev/null
+        case "$dir" in /var/lib/rancher/k3s/storage/pvc-*) rm -rf "$dir" ;; esac
+      done
+      kubectl delete storageclass "$sc" --ignore-not-found >/dev/null
+    done
+checks:
+  - id: class
+    title: The StorageClass {{sc}} uses rancher.io/local-path, Retain and WaitForFirstConsumer
+    k8s: { kind: storageclass, name: '{{sc}}' }
+    expect: >-
+      exists && object.provisioner == 'rancher.io/local-path' &&
+      object.?reclaimPolicy.orValue('') == 'Retain' &&
+      object.?volumeBindingMode.orValue('') == 'WaitForFirstConsumer'
+    fail: 'The StorageClass {{sc}} is missing or has the provisioner {{object.provisioner}}, reclaimPolicy {{object.reclaimPolicy}} and volumeBindingMode {{object.volumeBindingMode}}. Expected rancher.io/local-path, Retain and WaitForFirstConsumer.'
+  - id: pvc
+    title: The PVC {{pvc}} requests {{size}}Gi from {{sc}} and is bound
+    k8s: { kind: persistentvolumeclaim, name: '{{pvc}}', namespace: '{{ns}}' }
+    expect: >-
+      exists &&
+      object.spec.?storageClassName.orValue('') == params.sc &&
+      object.spec.?resources.?requests.?storage.orValue('') == string(params.size) + 'Gi' &&
+      object.status.?phase.orValue('') == 'Bound'
+    fail: 'The PVC {{pvc}} requests {{object.spec.resources.requests.storage}} from the class {{object.spec.storageClassName}} and is {{object.status.phase}}. Expected {{size}}Gi from {{sc}}, and Bound. With WaitForFirstConsumer the claim binds once a pod uses it.'
+    within: 90s
+  - id: pod
+    title: The pod {{pod}} runs with the claim mounted at /data
+    k8s: { kind: pod, name: '{{pod}}', namespace: '{{ns}}' }
+    expect: >-
+      exists &&
+      object.spec.?volumes.orValue([]).exists(v,
+        v.?persistentVolumeClaim.?claimName.orValue('') == params.pvc &&
+        object.spec.containers.exists(c, c.?volumeMounts.orValue([]).exists(m,
+          m.name == v.name && m.mountPath in ['/data', '/data/']))) &&
+      object.status.?containerStatuses.orValue([]).size() > 0 &&
+      object.status.containerStatuses.all(s, s.ready)
+    fail: 'The pod {{pod}} is missing, does not mount the claim {{pvc}} at /data, or is not running. It is {{object.status.phase}}. busybox exits at once unless it gets a long-running command such as sleep.'
+    within: 90s
+hints:
+  - 'You need three objects: a StorageClass, a PersistentVolumeClaim and a pod. `kubectl get storageclass local-path -o yaml` shows a working class to start from. A StorageClass is cluster-scoped, so it has no namespace.'
+  - 'A StorageClass sets `provisioner`, `reclaimPolicy` and `volumeBindingMode` at the top level, not under `spec`. The claim names the class in `spec.storageClassName`. It stays `Pending` until a pod that uses it is scheduled.'
+  - |
+    ```yaml
+    apiVersion: storage.k8s.io/v1
+    kind: StorageClass
+    metadata:
+      name: {{sc}}
+    provisioner: rancher.io/local-path
+    reclaimPolicy: Retain
+    volumeBindingMode: WaitForFirstConsumer
+    ---
+    apiVersion: v1
+    kind: PersistentVolumeClaim
+    metadata:
+      name: {{pvc}}
+      namespace: {{ns}}
+    spec:
+      storageClassName: {{sc}}
+      accessModes: [ReadWriteOnce]
+      resources:
+        requests:
+          storage: {{size}}Gi
+    ```
+    The pod mounts the claim like any other volume.
+solution:
+  run: |
+    kubectl apply -f - <<'YAML'
+    apiVersion: storage.k8s.io/v1
+    kind: StorageClass
+    metadata:
+      name: {{sc}}
+    provisioner: rancher.io/local-path
+    reclaimPolicy: Retain
+    volumeBindingMode: WaitForFirstConsumer
+    ---
+    apiVersion: v1
+    kind: PersistentVolumeClaim
+    metadata:
+      name: {{pvc}}
+      namespace: {{ns}}
+    spec:
+      storageClassName: {{sc}}
+      accessModes:
+        - ReadWriteOnce
+      resources:
+        requests:
+          storage: {{size}}Gi
+    ---
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: {{pod}}
+      namespace: {{ns}}
+    spec:
+      containers:
+        - name: busybox
+          image: busybox:1.37
+          command: ["sleep", "86400"]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{pvc}}
+    YAML
+    kubectl wait --for=condition=Ready pod/{{pod}} -n {{ns}} --timeout=90s
+    kubectl get pvc {{pvc}} -n {{ns}}

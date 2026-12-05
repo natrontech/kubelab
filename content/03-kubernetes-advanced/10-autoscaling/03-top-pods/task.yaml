@@ -1,0 +1,86 @@
+version: 1
+title: Find the busiest pods with kubectl top
+difficulty: intermediate
+minutes: 5
+xp: 30
+topology: k3s
+objectives:
+  - Read the CPU and memory usage of pods with kubectl top
+  - Sort pods by CPU and by memory usage
+concepts:
+  - k8s.metrics
+params:
+  ns: { pick: [metrics-batch, metrics-workers, metrics-queue] }
+  cpuPod: { pick: [invoicer, indexer, reporter] }
+  memPod: { pick: [mailer, thumbnailer, archiver] }
+namespaces: ['{{ns}}']
+setup:
+  script: |
+    mkdir -p ~/exercise
+    rm -f ~/exercise/top-cpu.txt ~/exercise/top-memory.txt
+    for p in invoicer mailer indexer thumbnailer reporter archiver; do
+      work='sleep 86400'
+      if [ "$p" = "{{cpuPod}}" ]; then work='while :; do :; done'; fi
+      if [ "$p" = "{{memPod}}" ]; then work='dd if=/dev/zero of=/cache/blob bs=1M count=64 2>/dev/null; sleep 86400'; fi
+      kubectl apply -f - >/dev/null <<EOF
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: $p
+      namespace: {{ns}}
+      labels:
+        app: batch
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+        - name: worker
+          image: busybox:1.37
+          command: ["sh", "-c", "$work"]
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { cpu: 200m, memory: 128Mi }
+          volumeMounts:
+            - { name: cache, mountPath: /cache }
+      volumes:
+        - name: cache
+          emptyDir: { medium: Memory, sizeLimit: 96Mi }
+    EOF
+    done
+    kubectl wait --for=condition=Ready pod --all -n {{ns}} --timeout=90s >/dev/null
+    # metrics-server needs about a minute after boot and two scrapes of a new pod.
+    # Wait until kubectl top reports every pod and the ranking the task asks for.
+    for _ in $(seq 45); do
+      n=$(kubectl top pod -n {{ns}} --no-headers 2>/dev/null | grep -c . || true)
+      cpu=$(kubectl top pod -n {{ns}} --no-headers --sort-by=cpu 2>/dev/null | awk 'NR == 1 { print $1 }' || true)
+      mem=$(kubectl top pod -n {{ns}} --no-headers --sort-by=memory 2>/dev/null | awk 'NR == 1 { print $1 }' || true)
+      if [ "$n" = 6 ] && [ "$cpu" = "{{cpuPod}}" ] && [ "$mem" = "{{memPod}}" ]; then exit 0; fi
+      sleep 2
+    done
+    echo "kubectl top does not report the pods in {{ns}} yet. Wait a minute and reset the task." >&2
+    exit 1
+checks:
+  - id: cpu
+    title: '~/exercise/top-cpu.txt names the pod with the highest CPU usage'
+    file: { path: /root/exercise/top-cpu.txt }
+    expect: exists && content.trim() in [params.cpuPod, 'pod/' + params.cpuPod]
+    fail: '~/exercise/top-cpu.txt holds {{content}}. That is not the pod in {{ns}} that uses the most CPU.'
+  - id: memory
+    title: '~/exercise/top-memory.txt names the pod with the highest memory usage'
+    file: { path: /root/exercise/top-memory.txt }
+    expect: exists && content.trim() in [params.memPod, 'pod/' + params.memPod]
+    fail: '~/exercise/top-memory.txt holds {{content}}. That is not the pod in {{ns}} that uses the most memory.'
+hints:
+  - '`kubectl top` reads the usage that metrics-server collects from every node. It works for nodes and for pods. Remember the namespace.'
+  - '`kubectl top pod -n {{ns}}` lists CPU in millicores and memory in MiB. `--sort-by=cpu` or `--sort-by=memory` puts the busiest pod first.'
+  - |
+    ```bash
+    kubectl top pod -n {{ns}} --sort-by=cpu
+    kubectl top pod -n {{ns}} --sort-by=memory
+    echo <name of the first pod> > ~/exercise/top-cpu.txt
+    ```
+solution:
+  run: |
+    kubectl top pod -n {{ns}}
+    kubectl top pod -n {{ns}} --no-headers --sort-by=cpu | awk 'NR == 1 { print $1 }' > ~/exercise/top-cpu.txt
+    kubectl top pod -n {{ns}} --no-headers --sort-by=memory | awk 'NR == 1 { print $1 }' > ~/exercise/top-memory.txt
+    cat ~/exercise/top-cpu.txt ~/exercise/top-memory.txt
