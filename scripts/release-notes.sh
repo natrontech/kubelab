@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Release notes from conventional commits since the previous tag.
 # Usage: scripts/release-notes.sh <tag>   (the tag may not exist yet: then HEAD)
+# Before tagging, add this output on top of CHANGELOG.md under "## <tag>" (served at /changelog).
 set -euo pipefail
 tag=${1:?usage: release-notes.sh <tag>}
 to=$tag

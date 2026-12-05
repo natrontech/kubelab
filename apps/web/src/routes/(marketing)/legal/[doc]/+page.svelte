@@ -1,8 +1,13 @@
 <script lang="ts">
+	import Seo from '#lib/components/Seo.svelte';
 	let { data } = $props();
 </script>
 
-<svelte:head><title>{data.title} · KubeLab</title></svelte:head>
+<Seo
+	title="{data.title} · KubeLab"
+	description="{data.title} for KubeLab by Natron Tech AG."
+	type="article"
+/>
 
 <section class="mx-auto max-w-prose px-4 pt-16 md:px-8">
 	<p class="mb-8 rounded-md border border-warning-200 bg-warning-50 p-3 text-sm text-warning-700">

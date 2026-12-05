@@ -3,6 +3,7 @@
 !package.json
 !pnpm-lock.yaml
 !pnpm-workspace.yaml
+!CHANGELOG.md
 !apps/web/
 !services/lab/
 !images/env/

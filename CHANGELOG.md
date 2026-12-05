@@ -1,0 +1,44 @@
+# Changelog
+
+What changed in KubeLab, newest first. Each release adds its notes from `scripts/release-notes.sh` on top.
+
+## Unreleased
+
+The first release of KubeLab 2.0, rebuilt from scratch.
+
+### Labs
+
+- Every learner gets their own VM with k3s, kubectl, Helm, jq, yq, vim and nano. You are root.
+- Your shell survives a page reload and a dropped connection.
+- Stopping a lab saves your cluster and your home directory. The next start restores them.
+- Lab VMs run at Hetzner in Germany. Each one is rebuilt from a clean image before the next learner uses it.
+- Outgoing traffic from a lab goes through an allowlist and a bandwidth cap.
+
+### Learning
+
+- 66 exercises in three courses: Linux basics, Kubernetes basics and Kubernetes advanced. CI runs every exercise's setup, checks and solution.
+- Named checks that show the cluster's own output when they fail.
+- Hints one at a time, and a solution that explains why it works.
+- XP, levels, daily streaks, badges and completion certificates with a public page.
+
+### Accounts and plans
+
+- Sign in with a password, an emailed link or code, a passkey, or GitHub and Google. Two-factor sign-in.
+- Free, Pro, Exam Pass and Team plans, paid through Stripe.
+- Download all your data, or delete your account, in Settings.
+
+### Workshops
+
+- Trainers run a course for a group. Participants join with a code.
+- A live progress board, a help queue and broadcast messages for the trainer.
+
+### Website
+
+- Landing page, pricing, a public course catalog and legal pages.
+- Help pages, this changelog, a sitemap and link previews.
+- A new design: the blue field, the flask logo and form controls that look the same in every browser.
+
+### Running it
+
+- Kustomize manifests, a kind setup for local tests and a platform node on Hetzner.
+- Weekly checks find outdated pins, vulnerable dependencies and retired server types. An agent answers each finding with a pull request or an issue.

@@ -17,6 +17,7 @@
 	import PlanCards from '#lib/components/PlanCards.svelte';
 	import HeroPlayer from '#lib/components/HeroPlayer.svelte';
 	import { duration } from '#lib/format.ts';
+	import Seo from '#lib/components/Seo.svelte';
 
 	let { data } = $props();
 	const vmFacts: [typeof Server, string, string][] = [
@@ -61,13 +62,10 @@
 	]);
 </script>
 
-<svelte:head>
-	<title>KubeLab: learn Kubernetes on a cluster of your own</title>
-	<meta
-		name="description"
-		content="Hands-on Kubernetes and Linux labs in the browser. Your own VM with root, a terminal and checks that tell you what went wrong. {f.freeHours} free lab hours a month."
-	/>
-</svelte:head>
+<Seo
+	title="KubeLab: learn Kubernetes on a cluster of your own"
+	description="Hands-on Kubernetes and Linux labs in the browser. Your own VM with root, a terminal and checks that tell you what went wrong. {f.freeHours} free lab hours a month."
+/>
 
 <section class="on-dark relative -mt-topbar overflow-hidden bg-accent-600 pt-topbar text-white">
 	<div
