@@ -7,6 +7,11 @@ export const variables = defineEnvVars({
 	ORIGIN: { description: 'Public base URL, e.g. http://localhost:5173.' },
 	BETTER_AUTH_SECRET: { description: '32+ random characters. Signs sessions.' },
 	NEWSLETTER_SECRET: {
+		schema: (v) => {
+			// A blank or short value would sign links with a key anyone can guess.
+			if (!v || v.length < 32) throw new Error('needs at least 32 characters');
+			return v;
+		},
 		description:
 			'32+ random characters. Signs newsletter confirm and unsubscribe links. Rotating it breaks the unsubscribe links in mails already sent.'
 	},

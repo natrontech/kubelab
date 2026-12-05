@@ -12,7 +12,7 @@ COPY apps/web apps/web
 COPY CHANGELOG.md ./
 # The build runs the server once to analyse routes. It needs values that
 # parse; none of them end up in the output.
-RUN cd apps/web && DATABASE_URL=postgres://build/build ORIGIN=http://build BETTER_AUTH_SECRET=build NEWSLETTER_SECRET=build \
+RUN cd apps/web && DATABASE_URL=postgres://build/build ORIGIN=http://build BETTER_AUTH_SECRET=build NEWSLETTER_SECRET=build-placeholder-not-a-secret-000 \
     LAB_INTERNAL_TOKEN=build LAB_TERMINAL_SECRET=build pnpm build
 
 FROM base AS deps
