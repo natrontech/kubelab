@@ -12,7 +12,7 @@
 		"build": "vite build",
 		"preview": "vite preview",
 		"prepare": "svelte-kit sync || echo ''",
-		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+		"check": "paraglide-js compile --project ./project.inlang --outdir ./src/lib/paraglide && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
 		"lint": "prettier --check .",
 		"format": "prettier --write .",
@@ -28,6 +28,8 @@
 	"devDependencies": {
 		"@axe-core/playwright": "4.14.1",
 		"@better-auth/passkey": "1.7.29",
+		"@inlang/paraglide-js": "3.2.2",
+		"@inlang/plugin-message-format": "4.5.0",
 		"@playwright/test": "^1.65.1",
 		"@sveltejs/adapter-node": "^6.0.2",
 		"@sveltejs/kit": "^3.2.0",

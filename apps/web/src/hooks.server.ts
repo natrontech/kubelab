@@ -1,4 +1,5 @@
-import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
+import { sequence, type Handle, type ServerInit } from '@sveltejs/kit/hooks';
+import { paraglideMiddleware } from '#lib/paraglide/server.js';
 import { redirect } from '@sveltejs/kit';
 import { building } from '$app/env';
 import { ORIGIN } from '$app/env/private';
@@ -19,7 +20,13 @@ export const init: ServerInit = () => {
 	startRetentionJob();
 };
 
-export const handle: Handle = async ({ event, resolve }) => {
+// Sets the language for the request from the URL and writes it into <html lang>.
+const language: Handle = ({ event, resolve }) =>
+	paraglideMiddleware(event.request, ({ locale }) =>
+		resolve(event, { transformPageChunk: ({ html }) => html.replace('%lang%', locale) })
+	);
+
+const app: Handle = async ({ event, resolve }) => {
 	const path = event.url.pathname;
 
 	// JSON endpoints: browsers send text/plain cross-site without a preflight,
@@ -81,3 +88,5 @@ export const handle: Handle = async ({ event, resolve }) => {
 	if (!path.startsWith('/c/')) response.headers.set('X-Frame-Options', 'DENY');
 	return response;
 };
+
+export const handle = sequence(language, app);

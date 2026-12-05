@@ -1,0 +1,9 @@
+{
+	"$schema": "https://inlang.com/schema/inlang-message-format",
+	"courses_seo_title": "Kubernetes- und Linux-Kurse mit praktischen Labs · KubeLab",
+	"courses_seo_description": "{courses} Kurse mit {exercises} praktischen Übungen, von den Shell-Grundlagen bis zur Fehlersuche im Cluster. Jede Übung läuft in deinem eigenen Cluster.",
+	"courses_title": "Kurse",
+	"courses_intro": "{exercises} praktische Übungen in {courses} Kursen. Jede Übung läuft in deinem eigenen Cluster und wird automatisch geprüft.",
+	"courses_count": "{exercises} Übungen",
+	"courses_track": "Auf das {track}-Curriculum ausgerichtet"
+}
