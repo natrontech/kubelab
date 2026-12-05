@@ -14,7 +14,10 @@
 
 <svelte:head><title>Workshops · Admin · KubeLab</title></svelte:head>
 
-<h1 class="text-2xl font-semibold">Workshops</h1>
+<div class="flex items-center justify-between gap-4">
+	<h1 class="text-2xl font-semibold">Workshops</h1>
+	<a class="btn-primary btn-sm" href="/admin/workshops/new">New workshop</a>
+</div>
 <p class="mt-1 text-sm text-muted">The latest 200. Open one to see its console.</p>
 
 {#if data.workshops.length}
@@ -58,6 +61,8 @@
 			<Presentation class="size-5 text-faint" aria-hidden="true" />
 		</span>
 		<p class="mt-3 text-sm font-semibold">No workshops yet</p>
-		<p class="mt-1 text-sm text-muted">Trainers create them under Teach.</p>
+		<p class="mt-1 text-sm text-muted">
+			Create one for a customer, or Team owners create them under Teach.
+		</p>
 	</div>
 {/if}

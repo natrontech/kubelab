@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { awards, ranking, shortName, type Standing } from './workshop.ts';
+import { awards, mayManage, ranking, shortName, type Standing } from './workshop.ts';
 
 const row = (name: string, s: Partial<Standing>): Standing => ({
 	id: name,
@@ -43,5 +43,29 @@ describe('shortName', () => {
 	it('keeps the first name and the last initial', () => {
 		expect(shortName('Grace Brewster Hopper')).toBe('Grace H.');
 		expect(shortName('  Ada ')).toBe('Ada');
+	});
+});
+
+const none = { admin: false, orgIds: [], trainer: false };
+const trainer = { ...none, trainer: true };
+const adminMade = { ownerId: 'admin1', organizationId: null };
+
+describe('mayManage', () => {
+	it('lets an assigned trainer run the workshop', () => {
+		expect(mayManage(trainer, 't1', adminMade, 'instructor')).toBe(true);
+	});
+	it('refuses a trainer who is not assigned', () => {
+		expect(mayManage(trainer, 't1', adminMade, null)).toBe(false);
+		expect(mayManage(trainer, 't1', adminMade, 'learner')).toBe(false);
+	});
+	it('refuses an instructor member whose trainer role was removed', () => {
+		expect(mayManage(none, 't1', adminMade, 'instructor')).toBe(false);
+	});
+	it('keeps owners, site admins and team admins', () => {
+		expect(mayManage(none, 'admin1', adminMade, null)).toBe(true);
+		expect(mayManage({ ...none, admin: true }, 'x', adminMade, null)).toBe(true);
+		const teamWs = { ownerId: 'o', organizationId: 'org1' };
+		expect(mayManage({ ...none, orgIds: ['org1'] }, 'x', teamWs, null)).toBe(true);
+		expect(mayManage({ ...none, orgIds: ['org2'] }, 'x', teamWs, null)).toBe(false);
 	});
 });

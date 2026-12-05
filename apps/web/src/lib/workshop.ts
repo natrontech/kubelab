@@ -12,6 +12,18 @@ export function formatCode(s: string) {
 	return c.length > 4 ? `${c.slice(0, 4)}-${c.slice(4)}` : c;
 }
 
+/** Who may run a workshop's console. The caller loads memberRole only for trainers. */
+export function mayManage(
+	s: { admin: boolean; orgIds: string[]; trainer: boolean },
+	userId: string,
+	w: { ownerId: string; organizationId: string | null },
+	memberRole: string | null
+) {
+	if (w.ownerId === userId || s.admin) return true;
+	if (w.organizationId != null && s.orgIds.includes(w.organizationId)) return true;
+	return s.trainer && memberRole === 'instructor';
+}
+
 export const isCode = (s: string) => /^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(s);
 
 /** What a participant can send the trainer from the player. */

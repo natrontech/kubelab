@@ -189,4 +189,62 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 		await other.waitForURL('**/login**');
 		await other.close();
 	});
+	await test.step('a trainer runs only the workshop an admin assigned', async () => {
+		const email = `e2e-trainer-${Date.now()}@example.test`;
+		const trainer = await browser.newPage();
+		await signUp(trainer, email, `${PASSWORD}-${Date.now()}`);
+		const sql = postgres(process.env.DATABASE_URL!);
+		const [{ id }] = await sql`SELECT id FROM "user" WHERE email = ${email}`;
+
+		await open(page, `/admin/users/${id}`);
+		await page.getByRole('button', { name: 'Make trainer' }).click();
+		await expect(page.getByText('This account is a trainer now.')).toBeVisible();
+
+		const title = `Customer workshop ${Date.now()}`;
+		await open(page, '/admin/workshops/new');
+		await page.getByLabel('Title').fill(title);
+		await page.getByRole('checkbox', { name: new RegExp(email) }).check();
+		await page.getByRole('button', { name: 'Create workshop' }).click();
+		await page.waitForURL(/\/app\/teach\/[0-9a-f-]{36}$/);
+		const wid = page.url().split('/').at(-1)!;
+		const [w] = await sql`SELECT organization_id, seats,
+			(SELECT count(*)::int FROM pool_reservation WHERE workshop_id = ${wid}) AS pools,
+			(SELECT role FROM workshop_member WHERE workshop_id = ${wid} AND user_id = ${id}) AS role
+			FROM workshop WHERE id = ${wid}`;
+		expect(w).toMatchObject({ organization_id: null, seats: 12, pools: 1, role: 'instructor' });
+
+		await open(trainer, '/app/teach');
+		await expect(trainer.getByRole('heading', { name: 'New workshop' })).toHaveCount(0);
+		await trainer.getByRole('link', { name: title }).click();
+		await expect(trainer.getByRole('heading', { name: title, level: 1 })).toBeVisible();
+		await trainer.getByRole('button', { name: 'Broadcast' }).click();
+		await trainer.getByLabel('Message').fill('Break until 10:30');
+		await trainer.getByRole('button', { name: 'Send', exact: true }).click();
+		await expect(trainer.getByText('Break until 10:30')).toBeVisible();
+
+		// No admin pages, no creating, and nothing once the role is gone.
+		await trainer.goto('/admin/workshops/new');
+		await trainer.waitForURL('**/app');
+		const create = await trainer.evaluate(async () => {
+			const r = await fetch('/app/teach?/create', {
+				method: 'POST',
+				body: new FormData(),
+				headers: { 'x-sveltekit-action': 'true' }
+			});
+			return r.status;
+		});
+		expect(create).toBe(403);
+		await open(page, `/admin/users/${id}`);
+		await page.getByRole('button', { name: 'Remove trainer' }).click();
+		await expect(page.getByText('This account is no longer a trainer.')).toBeVisible();
+		const gone = await trainer.goto(`/app/teach/${wid}`);
+		expect(gone?.status()).toBe(404);
+		const rows =
+			await sql`SELECT 1 FROM workshop_member WHERE workshop_id = ${wid} AND user_id = ${id}`;
+		expect(rows).toHaveLength(0);
+
+		await sql`DELETE FROM workshop WHERE id = ${wid}`;
+		await sql.end();
+		await trainer.close();
+	});
 });

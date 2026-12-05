@@ -2,7 +2,7 @@
 // player's view of the workshop a learner attends.
 import { needsTwoFactorSetup } from '#lib/mfa.ts';
 import { randomInt } from 'node:crypto';
-import { error } from '@sveltejs/kit';
+import { error, fail } from '@sveltejs/kit';
 import { and, asc, count, desc, eq, gt, inArray, isNull, max, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import {
@@ -19,7 +19,7 @@ import {
 } from '#lib/server/db/schema.ts';
 import { allCourses, courseById, exerciseById } from '#lib/server/catalog.ts';
 import { ACTIVE } from '#lib/server/lab.ts';
-import { CODE_ALPHABET } from '#lib/workshop.ts';
+import { CODE_ALPHABET, mayManage } from '#lib/workshop.ts';
 
 type Who = { id: string; role?: string | null; twoFactorEnabled?: boolean | null };
 export const MAX_SEATS = 30;
@@ -50,10 +50,18 @@ export async function teachScope(u: Who) {
 	// Site-admin power needs two-factor, like /admin.
 	const admin = u.role === 'admin' && !needsTwoFactorSetup(u);
 	const orgIds = orgs.map((o) => o.id);
-	return { admin, orgIds, allowed: admin || orgIds.length > 0 };
+	const create = admin || orgIds.length > 0;
+	// A trainer (set by a site admin) runs only the workshops assigned to them.
+	const trainer = u.role === 'trainer';
+	return { admin, orgIds, trainer, create, allowed: create || trainer };
 }
 
 export const mayTeach = async (u: Who) => (await teachScope(u)).allowed;
+
+/** Assigned trainers are instructor members of the workshop. */
+export const assigned = (userId: string) =>
+	sql`exists (select 1 from ${workshopMember} wm where wm.workshop_id = ${workshop.id}
+		and wm.user_id = ${userId} and wm.role = 'instructor')`;
 
 type Ex = Pick<typeof db, 'select' | 'update'>;
 
@@ -133,11 +141,20 @@ export const teachable = (s: { admin: boolean; orgIds: string[] }) =>
 			s.orgIds.some((o) => c.visibility === `org:${o}`)
 	);
 
-/** The owner, an admin of the workshop's organization, or a site admin. */
-export async function canManage(u: Who, w: Pick<Workshop, 'ownerId' | 'organizationId'>) {
+/**
+ * The owner, an admin of the workshop's organization, a site admin, or a trainer
+ * assigned to it. Removing the trainer role ends the assignment's power too.
+ */
+export async function canManage(u: Who, w: Pick<Workshop, 'id' | 'ownerId' | 'organizationId'>) {
 	if (w.ownerId === u.id) return true;
 	const s = await teachScope(u);
-	return s.admin || (w.organizationId != null && s.orgIds.includes(w.organizationId));
+	const [m] = s.trainer
+		? await db
+				.select({ role: workshopMember.role })
+				.from(workshopMember)
+				.where(and(eq(workshopMember.workshopId, w.id), eq(workshopMember.userId, u.id)))
+		: [];
+	return mayManage(s, u.id, w, m?.role ?? null);
 }
 
 /** A workshop for someone who may manage it. Everyone else gets a 404. */
@@ -431,3 +448,115 @@ export async function consoleData(w: Workshop) {
 	};
 }
 export type ConsoleData = Awaited<ReturnType<typeof consoleData>>;
+
+/** The browser sends ISO times from its own time zone. */
+function when(iso: FormDataEntryValue | null, local: FormDataEntryValue | null) {
+	const s = String(iso ?? '');
+	// ponytail: without JavaScript there is no ISO field; read the local time as UTC.
+	const d = s
+		? new Date(s)
+		: /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(String(local))
+			? new Date(`${local}Z`)
+			: null;
+	return d && !Number.isNaN(d.getTime()) ? d : null;
+}
+
+const MAX_HOURS = 12;
+
+/** The create form of /app/teach and /admin/workshops. `limit` is the most seats allowed. */
+export function readWorkshopForm(f: FormData, courses: { id: string }[], limit: number) {
+	const title = String(f.get('title') ?? '')
+		.trim()
+		.slice(0, 100);
+	const courseId = String(f.get('course') ?? '');
+	const seats = Number(f.get('seats'));
+	const startsAt = when(f.get('startsIso'), f.get('starts'));
+	const endsAt = when(f.get('endsIso'), f.get('ends'));
+	const values = {
+		title,
+		course: courseId,
+		seats: String(f.get('seats') ?? ''),
+		starts: String(f.get('starts') ?? ''),
+		ends: String(f.get('ends') ?? '')
+	};
+	const bad = (field: string, error: string) => ({
+		error: fail(400, { ...values, field, error })
+	});
+	if (!title) return bad('title', 'Give the workshop a title.');
+	if (!courses.some((c) => c.id === courseId)) return bad('course', 'Pick a course.');
+	if (!Number.isInteger(seats) || seats < 1 || seats > limit)
+		return bad(
+			'seats',
+			limit < MAX_SEATS
+				? `Your team has ${limit} seats, so a workshop has up to ${limit}. Add seats under Settings, Team.`
+				: `Seats must be a number from 1 to ${MAX_SEATS}.`
+		);
+	if (!startsAt) return bad('starts', 'Enter a start date and time.');
+	if (!endsAt) return bad('ends', 'Enter an end date and time.');
+	if (endsAt <= startsAt) return bad('ends', 'The end must be after the start.');
+	if (endsAt <= new Date()) return bad('ends', 'The end is in the past.');
+	// A join code opens the course a day before the start: keep that close.
+	if (startsAt.getTime() > Date.now() + 90 * 86400_000)
+		return bad('starts', 'Create the workshop at most 90 days before it starts.');
+	// Warm VMs run for the whole reservation: keep it to one working day.
+	if (endsAt.getTime() - startsAt.getTime() > MAX_HOURS * 3600_000)
+		return bad(
+			'ends',
+			`A workshop lasts up to ${MAX_HOURS} hours. For longer events, create one per day.`
+		);
+	return { title, courseId, seats, startsAt, endsAt, values };
+}
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/**
+ * A workshop, its instructors and its warm-VM reservation. Instructors get the
+ * participants' plan in the workshop window (planFor); the role keeps them off the
+ * seat count, the progress grid and the requests.
+ */
+export async function insertWorkshop(
+	tx: Tx,
+	v: {
+		ownerId: string;
+		organizationId: string | null;
+		title: string;
+		courseId: string;
+		seats: number;
+		startsAt: Date;
+		endsAt: Date;
+		instructors: string[];
+	}
+) {
+	const [w] = await tx
+		.insert(workshop)
+		.values({ ...v, code: newCode(), size: 'small' })
+		.returning({ id: workshop.id });
+	if (v.instructors.length)
+		await tx
+			.insert(workshopMember)
+			.values(
+				v.instructors.map((userId) => ({ workshopId: w.id, userId, role: 'instructor' }))
+			);
+	// The orchestrator warms these VMs from 10 minutes before startsAt.
+	await tx.insert(poolReservation).values({
+		workshopId: w.id,
+		size: 'small',
+		count: v.seats,
+		startsAt: v.startsAt,
+		endsAt: v.endsAt
+	});
+	return w.id;
+}
+
+/** Runs `create` again on a join-code collision. Returns '' after five tries. */
+export async function withCode(create: () => Promise<string>) {
+	for (let i = 0; i < 5; i++) {
+		try {
+			return await create();
+		} catch (e) {
+			const x = e as { code?: string; cause?: { code?: string } };
+			if (x?.code !== '23505' && x?.cause?.code !== '23505') throw e;
+		}
+	}
+	return '';
+}
