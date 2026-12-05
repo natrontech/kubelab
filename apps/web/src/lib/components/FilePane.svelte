@@ -284,7 +284,11 @@
 
 <div class="flex h-full min-h-0 bg-surface text-fg" bind:clientWidth={paneW}>
 	{#if treeOpen}
-		<nav class="flex shrink-0 flex-col" style="width: {treeW}px" aria-label="Files">
+		<nav
+			class="flex shrink-0 flex-col"
+			style="width: {paneW ? Math.min(treeW, Math.max(140, paneW - 200)) : treeW}px"
+			aria-label="Files"
+		>
 			<div class="flex h-9 shrink-0 items-center gap-1 border-b border-line px-2">
 				<span class="truncate eyebrow" title={home}>{home || '~'}</span>
 				<button
