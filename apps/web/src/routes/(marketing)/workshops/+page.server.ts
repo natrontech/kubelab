@@ -3,8 +3,8 @@ import { fail } from '@sveltejs/kit';
 import { captchaEnabled, captchaPassed } from '#lib/server/altcha.ts';
 import { db } from '#lib/server/db/index.ts';
 import { supportMessage } from '#lib/server/db/schema.ts';
-import { isAddress, layout, send } from '#lib/server/email.ts';
-import { client, DAY, wait } from '#lib/server/limit.ts';
+import { isAddress } from '#lib/server/email.ts';
+import { client, wait } from '#lib/server/limit.ts';
 import { pricing } from '#lib/server/marketing.ts';
 import { plans } from '#lib/plans.ts';
 import { formats, places, sizes } from './options.ts';
@@ -28,8 +28,8 @@ const pick = (f: FormData, k: string, allowed: readonly string[]) => {
 };
 
 // A public form: the text is untrusted. It is stored as plain text and only ever
-// rendered as text (admin/support). The confirmation mail repeats none of it, so
-// the form cannot send someone else's words to an address of the sender's choice.
+// rendered as text (admin/support). It sends no mail, so nobody can use it to mail
+// an address of their choice.
 export const actions = {
 	default: async (event) => {
 		const f = await event.request.formData();
@@ -52,12 +52,7 @@ export const actions = {
 				...values,
 				error: 'The spam check did not pass. Wait a second and try again.'
 			});
-		// Per network, per recipient and in all: the confirmation goes to a typed address.
-		const minutes = dev
-			? 0
-			: wait(`workshop:${client(event)}`, 3) ||
-				wait(`workshop-to:${values.email}`, 2, DAY) ||
-				wait('workshop', 30);
+		const minutes = dev ? 0 : wait(`workshop:${client(event)}`, 3);
 		if (minutes)
 			return fail(429, {
 				...values,
@@ -80,16 +75,6 @@ export const actions = {
 			].join('\n'),
 			userId: event.locals.user?.id ?? null
 		});
-		// The request is stored: a failed confirmation mail must not ask the sender to repeat it.
-		await send({
-			to: values.email,
-			subject: 'We got your KubeLab workshop request',
-			text: 'Thanks for your workshop request. We reply by email with dates and an offer.\n\nIf you did not send this request, ignore this mail.',
-			html: layout(
-				'We got your workshop request',
-				'Thanks for your request. We reply by email with dates and an offer. If you did not send this request, ignore this mail.'
-			)
-		}).catch((e) => console.error('workshop confirmation mail failed', e));
 		return { sent: true };
 	}
 };

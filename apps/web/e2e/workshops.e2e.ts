@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
 import postgres from 'postgres';
-import { captchaSolved, fromMail, open } from './helpers.ts';
+import { captchaSolved, MAILPIT, open } from './helpers.ts';
 
-test('a workshop request lands in support and confirms by mail', async ({ page }) => {
+test('a workshop request lands in support and mails nobody', async ({ page }) => {
 	const since = Date.now();
 	const email = `team-${since}@example.test`;
 	const company = `Acme ${since}`;
@@ -17,7 +17,7 @@ test('a workshop request lands in support and confirms by mail', async ({ page }
 	await page.getByLabel('What should your team learn?').fill('<b>Helm</b> and RBAC');
 	await captchaSolved(page);
 	await page.getByRole('button', { name: 'Send request' }).click();
-	await expect(page.getByText('We sent you a confirmation')).toBeVisible();
+	await expect(page.getByText('We reply by email with dates and an offer.')).toBeFocused();
 
 	const sql = postgres(process.env.DATABASE_URL!);
 	const rows = await sql`SELECT id, from_address, text FROM support_message
@@ -29,10 +29,11 @@ test('a workshop request lands in support and confirms by mail', async ({ page }
 	expect(rows[0].text).toContain('Team size: 7 to 12 people');
 	expect(rows[0].text).toContain('<b>Helm</b> and RBAC');
 
-	// The confirmation repeats nothing the sender typed.
-	const text = await fromMail(email, /([\s\S]*workshop request[\s\S]*)/, since);
-	expect(text).not.toContain('Helm');
-	expect(text).not.toContain(company);
+	// The form mails nobody: it cannot send mail to an address of the sender's choice.
+	const mails = await fetch(
+		`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:${email}`)}`
+	);
+	expect((await mails.json()).messages_count).toBe(0);
 });
 
 test('a workshop request with an unknown option or a second address is refused', async ({

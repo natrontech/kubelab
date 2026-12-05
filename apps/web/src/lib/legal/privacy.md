@@ -15,7 +15,7 @@ KubeLab is run by Natron Tech AG, Bern, Switzerland ("we"). This page says which
 
 ## Why
 
-To run the service you signed up for (contract), to prevent abuse of free labs (legitimate interest), and to send the emails you need to use your account. We do not sell data and we do not show ads.
+To run the service you signed up for (contract), to answer your support and workshop requests (legitimate interest), to prevent abuse of free labs (legitimate interest), and to send the emails you need to use your account. We do not sell data and we do not show ads.
 
 ## How long
 
@@ -23,6 +23,7 @@ To run the service you signed up for (contract), to prevent abuse of free labs (
 - Saved lab archives: deleted when you delete your account.
 - Inactive accounts: deleted after 24 months without a sign-in or other use, together with progress, certificates and saved labs. We email you 30 days before. We never delete an account while a paid plan runs. Suspended accounts are kept as long as we need them to handle abuse.
 - Lab VMs: rebuilt from a clean image before anyone else uses them.
+- Support and workshop requests: 12 months, or until you delete your account if that comes first.
 - Lab assignment log: 90 days, also after you delete your account.
 - Payment records: as long as Swiss law requires.
 
