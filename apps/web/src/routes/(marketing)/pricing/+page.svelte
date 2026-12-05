@@ -78,12 +78,41 @@
 		]
 	];
 	const cols = [plans.free, plans.pro, plans.pass, plans.team];
+
+	// One Offer per price in PRICING. Without it the page shows no numbers, and neither does this.
+	const terms = { monthly: 'monthly', yearly: 'yearly', once: '' } as const;
+	const offers = $derived(
+		Object.entries(data.pricing).flatMap(([id, p]) =>
+			id in plans
+				? (Object.keys(terms) as (keyof typeof terms)[])
+						.filter((k) => p[k] != null)
+						.map((k) => ({
+							'@type': 'Offer',
+							name: `${plans[id as keyof typeof plans].name}${id === 'team' ? ' seat' : ''} ${terms[k]}`.trim(),
+							price: p[k],
+							priceCurrency: p.currency,
+							url: `${data.origin}/pricing`
+						}))
+				: []
+		)
+	);
 </script>
 
 <Seo
 	title="Pricing · KubeLab"
 	description="Start free with {plans.free
 		.hoursPerMonth} lab hours a month. Pro, Exam Pass and Team plans when you need more."
+	ld={offers.length
+		? [
+				{
+					'@type': 'Product',
+					name: 'KubeLab',
+					description: 'Hands-on Kubernetes and Linux labs in the browser.',
+					brand: { '@type': 'Brand', name: 'KubeLab' },
+					offers
+				}
+			]
+		: []}
 />
 
 <section class="relative -mt-topbar overflow-hidden pt-topbar">
@@ -99,6 +128,7 @@
 </section>
 
 <section class="mx-auto max-w-page px-4 md:px-8">
+	<h2 class="sr-only">Plans</h2>
 	<PlanCards pricing={data.pricing} current={data.current} signedIn={Boolean(data.user)} />
 
 	<div id="team" class="mt-5 grid scroll-mt-24 gap-5 md:grid-cols-2">

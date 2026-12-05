@@ -13,7 +13,9 @@ export const load = ({ params }) => {
 			track: c.track ?? null,
 			minutes: c.minutes,
 			total: c.exercises.length,
-			first: c.exercises[0]?.id ?? null
+			first: c.exercises[0]?.id ?? null,
+			// The Free plan opens beginner courses only (plans.ts, allCourses).
+			free: c.level === 'beginner'
 		},
 		modules: c.modules.map((m) => ({
 			id: m.id,

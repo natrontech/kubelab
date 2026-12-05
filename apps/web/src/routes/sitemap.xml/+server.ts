@@ -9,7 +9,10 @@ export const GET = () => {
 		'/',
 		'/pricing',
 		'/courses',
-		...catalog().map((c) => `/courses/${c.id}`),
+		...catalog().flatMap((c) => [
+			`/courses/${c.id}`,
+			...c.exercises.map((e) => `/courses/${e.id}`)
+		]),
 		'/help',
 		...help.map((d) => `/help/${d.slug}`),
 		'/changelog',

@@ -18,6 +18,7 @@
 	import HeroPlayer from '#lib/components/HeroPlayer.svelte';
 	import { duration } from '#lib/format.ts';
 	import Seo from '#lib/components/Seo.svelte';
+	import { faqPage, org } from '#lib/seo.ts';
 
 	let { data } = $props();
 	const vmFacts: [typeof Server, string, string][] = [
@@ -37,7 +38,7 @@
 	];
 
 	const f = $derived(data.facts);
-	const faq = $derived([
+	const faq: [string, string][] = $derived([
 		[
 			'Is this the official CKA, CKAD or CKS exam?',
 			'No. Exercises follow the public curricula. KubeLab is not affiliated with The Linux Foundation. Certificates confirm that you completed a course.'
@@ -65,6 +66,16 @@
 <Seo
 	title="KubeLab: learn Kubernetes on a cluster of your own"
 	description="Hands-on Kubernetes and Linux labs in the browser. Your own VM with root, a terminal and checks that tell you what went wrong. {f.freeHours} free lab hours a month."
+	ld={[
+		org(data.origin),
+		{
+			'@type': 'WebSite',
+			name: 'KubeLab',
+			url: data.origin,
+			publisher: { '@id': `${data.origin}/#org` }
+		},
+		faqPage(faq)
+	]}
 />
 
 <section class="on-dark relative -mt-topbar overflow-hidden bg-accent-600 pt-topbar text-white">

@@ -1,0 +1,111 @@
+<script lang="ts">
+	import { ArrowLeft } from '@lucide/svelte';
+	import Seo from '#lib/components/Seo.svelte';
+	import { breadcrumbs, org } from '#lib/seo.ts';
+	let { data } = $props();
+	const c = $derived(data.course);
+	const e = $derived(data.exercise);
+	const learn = $derived(`/app/learn/${e.id}`);
+	const start = $derived(data.user ? learn : `/signup?next=${encodeURIComponent(learn)}`);
+</script>
+
+<Seo
+	title="{e.title} · {c.title} · KubeLab"
+	description="{e.summary} Solve it in your own cluster with automatic checks."
+	type="article"
+	ld={[
+		{
+			'@type': 'LearningResource',
+			name: e.title,
+			description: e.summary,
+			url: `${data.origin}/courses/${e.id}`,
+			learningResourceType: 'Exercise',
+			educationalLevel: e.difficulty,
+			timeRequired: `PT${e.minutes}M`,
+			inLanguage: 'en',
+			isAccessibleForFree: c.free,
+			provider: org(data.origin),
+			isPartOf: { '@type': 'Course', name: c.title, url: `${data.origin}/courses/${c.id}` }
+		},
+		breadcrumbs(data.origin, [
+			['Courses', '/courses'],
+			[c.title, `/courses/${c.id}`],
+			[e.title, `/courses/${e.id}`]
+		])
+	]}
+/>
+
+<section class="mx-auto grid max-w-page gap-10 px-4 pt-12 md:px-8 lg:grid-cols-[1fr_20rem]">
+	<div class="min-w-0">
+		<a
+			href="/courses/{c.id}"
+			class="inline-flex items-center gap-1 text-sm text-muted hover:text-fg"
+		>
+			<ArrowLeft class="size-4" />
+			{c.title}
+		</a>
+		<p class="mt-4 text-sm text-muted">
+			{data.module} · Exercise {data.index} of {data.total}
+		</p>
+		<h1 class="mt-2 text-4xl font-semibold text-balance">{e.title}</h1>
+		<p class="mt-3 text-sm text-muted">
+			<span class="capitalize">{e.difficulty}</span> · {e.minutes} min
+		</p>
+		<!-- Trusted repo content. -->
+		<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+		<article class="prose mt-8 max-w-none prose-kubelab">{@html e.html}</article>
+		{#if e.objectives.length}
+			<h2 class="mt-10 text-lg font-semibold">What you practise</h2>
+			<ul class="mt-3 list-disc space-y-1 pl-5 text-fg-2">
+				{#each e.objectives as o (o)}<li>{o}</li>{/each}
+			</ul>
+		{/if}
+		{#if data.prev || data.next}
+			<nav class="mt-12 grid gap-3 border-t border-line pt-6 sm:grid-cols-2" aria-label="Exercises">
+				{#if data.prev}
+					<a href="/courses/{data.prev.id}" class="card p-4 text-sm hover:bg-subtle">
+						<span class="text-muted">Previous</span>
+						<span class="mt-1 block font-medium">{data.prev.title}</span>
+					</a>
+				{/if}
+				{#if data.next}
+					<a
+						href="/courses/{data.next.id}"
+						class="card p-4 text-sm hover:bg-subtle sm:col-start-2 sm:text-right"
+					>
+						<span class="text-muted">Next</span>
+						<span class="mt-1 block font-medium">{data.next.title}</span>
+					</a>
+				{/if}
+			</nav>
+		{/if}
+	</div>
+	<aside class="lg:sticky lg:top-20 lg:self-start">
+		<div class="card p-5">
+			<p class="font-semibold">Solve it in your own cluster</p>
+			<p class="mt-1 text-sm text-fg-2">
+				A VM with {e.linux ? 'Linux' : 'Kubernetes'} and root opens next to this task. Checks tell you
+				when you are done. Hints help when you are stuck.
+			</p>
+			<a
+				href={start}
+				class="mt-5 btn-primary w-full {data.user
+					? ''
+					: 'plausible-event-name=Start+free plausible-event-position=exercise'}"
+			>
+				{data.user ? 'Open in your lab' : 'Start free'}
+			</a>
+			<p class="mt-3 text-xs text-muted">
+				{c.free ? 'Included in the Free plan.' : 'Included in Pro, Exam Pass and Team.'} Your lab uses
+				its own names and values.
+			</p>
+		</div>
+		{#if c.track}
+			<p class="mt-4 card p-5 text-sm text-fg-2">
+				Part of <a class="font-medium text-accent-600 hover:underline" href="/courses/{c.id}">
+					{c.title}
+				</a>, aligned with the {c.track.toUpperCase()} curriculum.
+			</p>
+		{/if}
+	</aside>
+</section>
