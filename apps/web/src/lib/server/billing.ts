@@ -155,10 +155,15 @@ async function hoursCheckout(u: Buyer) {
 		);
 	const now = new Date();
 	const until = new Date(now.getTime() + hourPack.days * 86_400_000);
+	const customer = await customerFor(u);
+	// One open pack checkout at a time: the cap above holds even with several tabs.
+	const open = await stripe().checkout.sessions.list({ customer, status: 'open', limit: 20 });
+	for (const s of open.data)
+		if (s.metadata?.plan === 'hours') await stripe().checkout.sessions.expire(s.id);
 	const back = `${ORIGIN}/app/settings/billing`;
 	const session = await stripe().checkout.sessions.create({
 		mode: 'payment',
-		customer: await customerFor(u),
+		customer,
 		client_reference_id: u.id,
 		line_items: [{ price: await priceId(hourPack.stripe), quantity: 1 }],
 		// No promotion codes: a workshop or launch code must not make packs cheaper.
@@ -354,7 +359,8 @@ async function apply(tx: Tx, c: Change) {
 				userId: c.userId,
 				minutes: c.minutes,
 				boughtAt: c.at,
-				expiresAt: new Date(c.at.getTime() + hourPack.days * 86_400_000)
+				expiresAt: new Date(c.at.getTime() + hourPack.days * 86_400_000),
+				paymentIntent: c.paymentIntent
 			})
 			.onConflictDoNothing()
 			.returning({ id: labPack.id });
@@ -364,6 +370,14 @@ async function apply(tx: Tx, c: Change) {
 				userId: c.userId,
 				props: { hours: c.minutes / 60 }
 			});
+		return;
+	}
+	if (c.kind === 'revoke') {
+		// ponytail: packs only. A refunded Exam Pass keeps running, as before.
+		await tx
+			.update(labPack)
+			.set({ expiresAt: c.at })
+			.where(and(eq(labPack.paymentIntent, c.paymentIntent), gt(labPack.expiresAt, c.at)));
 		return;
 	}
 	if (c.kind === 'status') {

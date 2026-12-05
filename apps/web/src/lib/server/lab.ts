@@ -1,5 +1,5 @@
 // Web side of the lab plane: plans, environments, terminal tokens, scripts.
-import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { LAB_GATEWAY_API, LAB_INTERNAL_TOKEN, LAB_TERMINAL_SECRET } from '$app/env/private';
 import { db } from '#lib/server/db/index.ts';
 import {
@@ -74,7 +74,7 @@ export async function planFor(userId: string): Promise<{ plan: Plan; source: str
 
 /** Lab minutes used since the start of the month (UTC), or ever with `once`. */
 export async function minutesUsed(userId: string, once = false) {
-	const since = once ? sql`'-infinity'::timestamptz` : sql`date_trunc('month', now())`;
+	const since = once ? sql`'-infinity'::timestamptz` : sql`date_trunc('month', now(), 'UTC')`;
 	const [r] = await db
 		.select({
 			m: sql<number>`coalesce(sum(extract(epoch from (coalesce(${environment.stoppedAt}, now()) - greatest(${environment.readyAt}, ${since}))) / 60), 0)::int`
@@ -109,32 +109,30 @@ export async function bonusMinutes(userId: string) {
 export async function packsOf(userId: string, now = new Date()) {
 	// A draw counts against the packs valid when it happened: read one validity further back.
 	const since = new Date(now.getTime() - 2 * hourPack.days * 86_400_000);
-	const [packs, draws] = await Promise.all([
-		db
-			.select({
-				minutes: labPack.minutes,
-				boughtAt: labPack.boughtAt,
-				expiresAt: labPack.expiresAt
-			})
-			.from(labPack)
-			.where(and(eq(labPack.userId, userId), gt(labPack.expiresAt, since))),
-		db
-			.select({
-				at: environment.readyAt,
-				minutes: sql<number>`greatest(0, extract(epoch from (least(coalesce(${environment.stoppedAt}, now()), coalesce(${environment.planUntil}, 'infinity'::timestamptz)) - ${environment.readyAt})) / 60 - ${environment.planLeft})::int`
-			})
-			.from(environment)
-			.where(
-				and(
-					eq(environment.userId, userId),
-					isNotNull(environment.planLeft),
-					gt(environment.readyAt, since)
-				)
+	const packs = await db
+		.select({
+			minutes: labPack.minutes,
+			boughtAt: labPack.boughtAt,
+			expiresAt: labPack.expiresAt
+		})
+		.from(labPack)
+		.where(and(eq(labPack.userId, userId), gt(labPack.expiresAt, since)));
+	// Most learners hold no pack: skip the labs query (GET /api/env polls this).
+	if (!packs.some((p) => p.expiresAt > now)) return [];
+	const first = new Date(Math.min(...packs.map((p) => +p.boughtAt)));
+	const draw = sql<number>`greatest(0, extract(epoch from (least(coalesce(${environment.stoppedAt}, now()), coalesce(${environment.planUntil}, 'infinity'::timestamptz)) - ${environment.readyAt})) / 60 - ${environment.planLeft})::int`;
+	const draws = await db
+		.select({ at: environment.readyAt, minutes: draw })
+		.from(environment)
+		.where(
+			and(
+				eq(environment.userId, userId),
+				isNotNull(environment.planLeft),
+				gte(environment.readyAt, first),
+				sql`${draw} > 0`
 			)
-	]);
-	const used = draws.flatMap((d) =>
-		d.at && d.minutes > 0 ? [{ at: d.at, minutes: d.minutes }] : []
-	);
+		);
+	const used = draws.flatMap((d) => (d.at ? [{ at: d.at, minutes: d.minutes }] : []));
 	return packBalance(packs, used).filter((p) => p.expiresAt > now);
 }
 
@@ -144,7 +142,10 @@ export async function packsBoughtThisMonth(userId: string) {
 		.select({ n: sql<number>`count(*)::int` })
 		.from(labPack)
 		.where(
-			and(eq(labPack.userId, userId), sql`${labPack.boughtAt} >= date_trunc('month', now())`)
+			and(
+				eq(labPack.userId, userId),
+				sql`${labPack.boughtAt} >= date_trunc('month', now(), 'UTC')`
+			)
 		);
 	return r?.n ?? 0;
 }

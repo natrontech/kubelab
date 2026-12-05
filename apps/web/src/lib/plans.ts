@@ -136,7 +136,7 @@ export const hourPack = {
 	hours: 20,
 	stripe: 'hours_20',
 	plans: ['pro', 'pass', 'team'] as string[],
-	/** Packs per account and calendar month. Caps how long one account can keep a VM busy. */
+	/** Packs bought per account and calendar month. Packs pile up across months, so this caps purchases, not use. */
 	perMonth: 3,
 	/** Days a pack stays valid from purchase. Stored per pack, so a change applies to new packs only. */
 	days: 365

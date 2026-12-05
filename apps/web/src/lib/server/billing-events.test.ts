@@ -66,6 +66,7 @@ describe('changeFromEvent', () => {
 				mode: 'payment',
 				payment_status: 'paid',
 				customer: 'cus_1',
+				payment_intent: 'pi_h',
 				metadata: { plan: 'hours', user_id: 'u1', minutes: '99999' }
 			})
 		);
@@ -74,6 +75,7 @@ describe('changeFromEvent', () => {
 			session: 'cs_h',
 			userId: 'u1',
 			minutes: 20 * 60,
+			paymentIntent: 'pi_h',
 			at: new Date(1_800_000_000 * 1000)
 		});
 		const unpaid = signed('checkout.session.completed', {
@@ -83,6 +85,22 @@ describe('changeFromEvent', () => {
 			metadata: { plan: 'hours', user_id: 'u1' }
 		});
 		expect(changeFromEvent(unpaid)).toBeNull();
+	});
+
+	it('ends the hour pack of a refunded or disputed payment', () => {
+		const at = new Date(1_800_000_000 * 1000);
+		for (const [type, object] of [
+			['charge.refunded', { id: 'ch_1', object: 'charge', payment_intent: 'pi_h' }],
+			['charge.dispute.created', { id: 'dp_1', object: 'dispute', payment_intent: 'pi_h' }]
+		] as const)
+			expect(changeFromEvent(signed(type, object))).toEqual({
+				kind: 'revoke',
+				paymentIntent: 'pi_h',
+				at
+			});
+		expect(
+			changeFromEvent(signed('charge.refunded', { id: 'ch_2', payment_intent: null }))
+		).toBeNull();
 	});
 
 	it('ignores subscription checkouts and unpaid sessions', () => {

@@ -71,6 +71,13 @@
       "when": 1796491533302,
       "tag": "0009_lab_pack",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796492601869,
+      "tag": "0010_lab_pack_payment",
+      "breakpoints": true
     }
   ]
 }

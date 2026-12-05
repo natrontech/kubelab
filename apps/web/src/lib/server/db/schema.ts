@@ -373,7 +373,9 @@ export const labPack = pgTable(
 			.references(() => user.id, { onDelete: 'cascade' }),
 		minutes: integer('minutes').notNull(),
 		boughtAt: ts('bought_at').notNull(),
-		expiresAt: ts('expires_at').notNull()
+		expiresAt: ts('expires_at').notNull(),
+		// A refund or a dispute of this payment ends the pack.
+		paymentIntent: text('payment_intent')
 	},
 	(t) => [index('lab_pack_user').on(t.userId, t.boughtAt)]
 );
