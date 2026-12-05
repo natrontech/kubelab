@@ -16,13 +16,19 @@ import { layout, mailError, send } from '#lib/server/email.ts';
 const DAY = 86_400_000;
 
 /**
- * The 14 days start the day after the purchase. Counted from the UTC date with one day
- * extra, so a buyer in any EU time zone gets the full 14 days of their own calendar.
+ * The 14 days start the day after the purchase. The last day counts from the UTC date with
+ * one day extra, so a buyer east of UTC keeps their own last day. A last day on a weekend
+ * moves to Monday (Reg. 1182/71 Art. 3(4)). The result is the midnight UTC after it.
  */
-export const withdrawUntil = (boughtAt: Date) =>
-	new Date(
-		Date.UTC(boughtAt.getUTCFullYear(), boughtAt.getUTCMonth(), boughtAt.getUTCDate() + 16)
+// ponytail: public holidays do not extend it; add a list if a lawyer asks.
+export function withdrawUntil(boughtAt: Date) {
+	const last = new Date(
+		Date.UTC(boughtAt.getUTCFullYear(), boughtAt.getUTCMonth(), boughtAt.getUTCDate() + 15)
 	);
+	const wd = last.getUTCDay();
+	last.setUTCDate(last.getUTCDate() + (wd === 6 ? 2 : wd === 0 ? 1 : 0) + 1);
+	return last;
+}
 
 /** Cents to refund: the unused share of what was paid, never more than is still refundable. */
 export function refundFor(paid: number, refunded: number, used: number) {
@@ -142,7 +148,7 @@ async function pass(
 
 /** The learner's own purchases that can still be withdrawn, from the database and Stripe. */
 export async function withdrawable(userId: string, now = new Date()) {
-	const since = new Date(now.getTime() - 15 * DAY);
+	const since = new Date(now.getTime() - 19 * DAY); // withdrawUntil is at most 18 days on
 	const [subs, packs] = await Promise.all([
 		db
 			.select({
@@ -283,6 +289,7 @@ export async function withdraw(u: { id: string; name: string; email: string }, i
 				.returning({ end: subscription.currentPeriodEnd });
 			// A partial refund skips billing.ts revoke, so passes bought ahead move back here.
 			if (w.kind === 'pass' && was?.end) await pullLaterPasses(tx, u.id, was.end, now);
+			await takeBackCertificates(u.id, w.id, tx);
 		}
 		await tx.insert(event).values({
 			name: 'withdraw',
@@ -293,9 +300,6 @@ export async function withdraw(u: { id: string; name: string; email: string }, i
 	});
 	// A running lab was sized by the hours before the withdrawal and would run on to its end.
 	await stopEnv(u.id);
-	// Issuing a certificate costs no lab time, so the refund would leave it nearly free.
-	// Hour packs give no certificates: one issued since came from another plan.
-	if (w.kind !== 'hours') await takeBackCertificates(u.id, w.boughtAt);
 	const amount = money(refund / 100, w.currency.toUpperCase());
 	if (first) {
 		const ended =

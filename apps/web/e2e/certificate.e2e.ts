@@ -74,7 +74,7 @@ test('a learner who finished on Free gets the certificate once they upgrade', as
 	const sql = postgres(process.env.DATABASE_URL!);
 	const [u] = await sql`SELECT id FROM "user" WHERE email = ${email}`;
 	const certs = () =>
-		sql`SELECT id FROM certificate WHERE user_id = ${u.id} AND course_id = 'linux-basics'`;
+		sql`SELECT id, purchase FROM certificate WHERE user_id = ${u.id} AND course_id = 'linux-basics'`;
 
 	// Linux basics finished on Free: no certificate.
 	const linux = loadContent('../../content').find((c) => c.id === 'linux-basics')!;
@@ -88,7 +88,8 @@ test('a learner who finished on Free gets the certificate once they upgrade', as
 	await sql`INSERT INTO subscription (id, user_id, stripe_customer_id, plan, status, seats, current_period_end)
 		VALUES (${'sub_' + u.id}, ${u.id}, 'cus_e2e', 'pro', 'active', 1, now() + interval '30 days')`;
 	await open(page, '/app');
-	expect(await certs()).toHaveLength(1);
+	// The purchase is recorded, so withdrawing it takes the certificate back.
+	expect((await certs()).map((c) => c.purchase)).toEqual(['sub_' + u.id]);
 	await open(page, '/app/courses/linux-basics');
 	await expect(page.getByRole('link', { name: 'View certificate' })).toBeVisible();
 	expect(await certs()).toHaveLength(1);

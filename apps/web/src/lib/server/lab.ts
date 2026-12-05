@@ -46,12 +46,12 @@ export const terminalToken = (env: string, user: string) =>
 export async function planFor(
 	userId: string,
 	q: Pick<typeof db, 'select'> = db
-): Promise<{ plan: Plan; source: string }> {
+): Promise<{ plan: Plan; source: string; purchase?: string }> {
 	const now = new Date();
 	let id: PlanId = 'free';
 	let source = 'free';
 	const subs = await q
-		.select({ plan: subscription.plan, org: subscription.organizationId })
+		.select({ id: subscription.id, plan: subscription.plan, org: subscription.organizationId })
 		.from(subscription)
 		.where(
 			and(
@@ -79,9 +79,13 @@ export async function planFor(
 				)
 			)
 		);
+	let purchase: string | undefined;
 	for (const s of subs) {
 		const next = better(s.plan as PlanId, id);
-		if (next !== id) [id, source] = [next, s.org ? 'team' : 'subscription'];
+		if (next !== id) {
+			[id, source] = [next, s.org ? 'team' : 'subscription'];
+			purchase = s.org ? undefined : s.id;
+		}
 	}
 	const [ws] = await q
 		.select({ id: workshop.id })
@@ -96,8 +100,9 @@ export async function planFor(
 			)
 		)
 		.limit(1);
-	if (ws && better('workshop', id) === 'workshop') [id, source] = ['workshop', 'workshop'];
-	return { plan: plans[id], source };
+	if (ws && better('workshop', id) === 'workshop')
+		[id, source, purchase] = ['workshop', 'workshop', undefined];
+	return { plan: plans[id], source, purchase };
 }
 
 /** Lab minutes used since the start of the month (UTC), ever with `once`, or since `from`. */

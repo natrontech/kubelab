@@ -1,5 +1,5 @@
 // Checks, XP, streaks, badges and certificates.
-import { and, desc, eq, gte, isNotNull, sql } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import {
 	badge,
@@ -207,11 +207,13 @@ async function issueCertificates(
 	doneIds: Set<string>
 ) {
 	const courses = finished(doneIds).filter((c) => c.certificate);
-	if (!courses.length || !(await planFor(userId)).plan.certificates) return [];
+	if (!courses.length) return [];
+	const { plan, purchase } = await planFor(userId, q);
+	if (!plan.certificates) return [];
 	const [u] = await q.select({ name: user.name }).from(user).where(eq(user.id, userId));
 	return q
 		.insert(certificate)
-		.values(courses.map((c) => ({ userId, courseId: c.id, name: u?.name ?? '' })))
+		.values(courses.map((c) => ({ userId, courseId: c.id, name: u?.name ?? '', purchase })))
 		.onConflictDoNothing()
 		.returning({ id: certificate.id });
 }
@@ -221,15 +223,18 @@ async function issueCertificates(
  * them (Free) and the learner upgraded later. The dashboard and the course page call this,
  * so the certificate is there on the first visit after the upgrade.
  */
-export async function issueMissingCertificates(userId: string) {
+export async function issueMissingCertificates(
+	userId: string,
+	q: Pick<typeof db, 'select' | 'insert'> = db
+) {
 	const [done, have] = await Promise.all([
-		db
+		q
 			.select({ id: exerciseProgress.exerciseId })
 			.from(exerciseProgress)
 			.where(
 				and(eq(exerciseProgress.userId, userId), isNotNull(exerciseProgress.completedAt))
 			),
-		db
+		q
 			.select({ courseId: certificate.courseId })
 			.from(certificate)
 			.where(eq(certificate.userId, userId))
@@ -238,7 +243,7 @@ export async function issueMissingCertificates(userId: string) {
 	const held = new Set(have.map((h) => h.courseId));
 	// ponytail: two indexed reads per load; the plan lookup runs only when a certificate is owed.
 	if (finished(doneIds).every((c) => !c.certificate || held.has(c.id))) return [];
-	return issueCertificates(db, userId, doneIds);
+	return issueCertificates(q, userId, doneIds);
 }
 
 export async function useHint(userId: string, exerciseId: string, index: number) {
@@ -280,17 +285,18 @@ export async function recentActivity(userId: string, limit = 5) {
 }
 
 /**
- * Takes back the certificates issued since a purchase that was withdrawn or refunded,
- * unless the learner's plan still gives certificates. Deleted, not revoked: buying
- * again issues them anew (issueMissingCertificates).
+ * Takes back the certificates a withdrawn or refunded purchase issued. Issuing costs no lab
+ * time, so a refund would leave them nearly free. A plan that still runs issues them again
+ * (with a new id); certificates from other plans stay.
  */
 export async function takeBackCertificates(
 	userId: string,
-	since: Date,
-	q: Pick<typeof db, 'select' | 'delete'> = db
+	purchase: string,
+	q: Pick<typeof db, 'select' | 'insert' | 'delete'> = db
 ) {
-	if ((await planFor(userId, q)).plan.certificates) return;
-	await q
+	const gone = await q
 		.delete(certificate)
-		.where(and(eq(certificate.userId, userId), gte(certificate.issuedAt, since)));
+		.where(and(eq(certificate.userId, userId), eq(certificate.purchase, purchase)))
+		.returning({ id: certificate.id });
+	if (gone.length) await issueMissingCertificates(userId, q);
 }

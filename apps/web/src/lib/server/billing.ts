@@ -2,7 +2,7 @@
 // Entitlements come only from webhooks (billing-events.ts maps them).
 import Stripe from 'stripe';
 import { json } from '@sveltejs/kit';
-import { and, desc, eq, gt, inArray, lte, max, ne, notLike, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, gte, inArray, lte, max, ne, notLike, sql } from 'drizzle-orm';
 import {
 	ORIGIN,
 	STRIPE_API_BASE,
@@ -449,7 +449,12 @@ export async function pullLaterPasses(tx: Pick<Tx, 'update'>, userId: string, en
 					eq(subscription.userId, userId),
 					eq(subscription.plan, 'pass'),
 					eq(subscription.status, 'paid'),
-					gt(subscription.currentPeriodEnd, end)
+					// Only passes queued behind this one. Two checkouts applied at once can both
+					// start now; the other one then keeps its own days.
+					gte(
+						subscription.currentPeriodEnd,
+						new Date(end.getTime() + (plans.pass.passDays ?? 90) * 86_400_000)
+					)
 				)
 			);
 }
@@ -543,7 +548,7 @@ async function apply(tx: Tx, c: Change) {
 				set: { status: 'refunded', updatedAt: c.at }
 			});
 		if (was?.status === 'paid' && was.end) await pullLaterPasses(tx, userId, was.end, c.at);
-		await takeBackCertificates(userId, new Date(s.created * 1000), tx);
+		await takeBackCertificates(userId, `pass_${s.id}`, tx);
 		return;
 	}
 	if (c.kind === 'cancel') {
