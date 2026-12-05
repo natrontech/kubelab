@@ -65,6 +65,8 @@ check "mirror refuses pushes" "40" "curl -s -o /dev/null -w '%{http_code}' --cac
 # Docker Hub images come from Google's cache first, so no Docker Hub account is needed.
 jq -e '.extensions.sync.registries[] | select(.content[0].destination == "/docker.io") | .urls | index("https://mirror.gcr.io") == 1' "$work/conf/zot.json" >/dev/null &&
 	echo "ok   Docker Hub images come from mirror.gcr.io first" || { echo "FAIL zot has no mirror.gcr.io for docker.io"; fail=1; }
+jq -e 'all(.extensions.sync.registries[]; .manifestCheckInterval == "1h")' "$work/conf/zot.json" >/dev/null &&
+	echo "ok   known tags are served locally for an hour" || { echo "FAIL a registry has no manifestCheckInterval"; fail=1; }
 # Without the Docker Hub Secret zot pulls anonymously; with it, zot.json names the file.
 hub=$(grep -c credentialsFile "$work/conf/zot.json" || true)
 mkdir -p "$work/hub" && echo '{}' >"$work/hub/credentials.json"

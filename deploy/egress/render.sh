@@ -172,7 +172,10 @@ creds=''
 echo "render.sh: Docker Hub login $([ -n "$creds" ] && echo on || echo off)" >&2
 # The first URL is the registry; zot's client (regclient) tries the others first
 # and falls back to the registry on a 404 or an error.
-reg() { printf '{"urls": [%s], "onDemand": true, "tlsVerify": true, "maxRetries": 2, "retryDelay": "5s", "content": [{"prefix": "**", "destination": "/%s"}]}' "$1" "$2"; }
+# manifestCheckInterval: a tag the mirror already has is served locally for an hour
+# without asking upstream, so a 429 from mirror.gcr.io (and the backoff it starts)
+# does not slow down every pull, k3s's own images at boot included.
+reg() { printf '{"urls": [%s], "onDemand": true, "tlsVerify": true, "maxRetries": 2, "retryDelay": "2s", "manifestCheckInterval": "1h", "content": [{"prefix": "**", "destination": "/%s"}]}' "$1" "$2"; }
 cat >"$out/zot.json" <<EOF
 {
 	"distSpecVersion": "1.1.1",

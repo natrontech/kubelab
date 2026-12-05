@@ -47,7 +47,8 @@ func handler(version, message string, readyAt time.Time, unready string) http.Ha
 		fmt.Fprintln(w, "ready")
 	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		log.Printf("%s %s %s", r.RemoteAddr, r.Method, r.URL.Path)
+		// %q and the escaped path: a request cannot forge a log line.
+		log.Printf("%s %s %q", r.RemoteAddr, r.Method, r.URL.EscapedPath())
 		mux.ServeHTTP(w, r)
 	})
 }
@@ -72,6 +73,9 @@ func main() {
 		Addr:              ":" + port,
 		Handler:           handler(version, env("MESSAGE", "Hello from KubeLab"), time.Now().Add(time.Duration(delay)*time.Second), "/tmp/unready"),
 		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      10 * time.Second,
+		IdleTimeout:       60 * time.Second,
 	}
 	// As PID 1 in a container, a signal without a handler does nothing: stop on TERM and INT.
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
