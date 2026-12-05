@@ -8,7 +8,7 @@ import { db } from '#lib/server/db/index.ts';
 import { event, labPack, subscription } from '#lib/server/db/schema.ts';
 import { hourPack, plans } from '#lib/plans.ts';
 import { money } from '#lib/money.ts';
-import { packsOf } from '#lib/server/lab.ts';
+import { minutesUsed, packsOf } from '#lib/server/lab.ts';
 import { BillingError, stripe } from '#lib/server/billing.ts';
 import { layout, mailError, send } from '#lib/server/email.ts';
 
@@ -24,6 +24,16 @@ export const withdrawUntil = (boughtAt: Date) =>
 export function refundFor(paid: number, refunded: number, used: number) {
 	const share = Math.min(1, Math.max(0, Number.isFinite(used) ? used : 1));
 	return Math.max(0, Math.min(paid - refunded, Math.floor(paid * (1 - share))));
+}
+
+/**
+ * Share of Pro or a pass used: the time passed or the lab hours used, whichever is larger.
+ * The plan gives `hours` a month over the paid period. Without the hours, a learner could
+ * use a whole month in two days and get most of the price back.
+ */
+export function planShare(elapsed: number, period: number, minutes: number, hours: number) {
+	const months = Math.max(1, Math.round(period / (30 * DAY)));
+	return Math.max(elapsed / period, minutes / (hours * 60 * months));
 }
 
 export type Withdrawable = {
@@ -74,7 +84,7 @@ async function pro(id: string, userId: string, now: Date): Promise<Withdrawable 
 	).data;
 	const pi =
 		payment?.payment.type === 'payment_intent' ? idOf(payment.payment.payment_intent) : null;
-	const m = await paidBy(pi);
+	const [m, minutes] = await Promise.all([paidBy(pi), minutesUsed(userId, false, boughtAt)]);
 	const period = (item.current_period_end - item.current_period_start) * 1000;
 	return {
 		id,
@@ -82,7 +92,11 @@ async function pro(id: string, userId: string, now: Date): Promise<Withdrawable 
 		name: item.price.recurring?.interval === 'year' ? 'Pro, yearly' : 'Pro, monthly',
 		boughtAt,
 		until,
-		refund: refundFor(m.paid, m.refunded, (now.getTime() - boughtAt.getTime()) / period),
+		refund: refundFor(
+			m.paid,
+			m.refunded,
+			planShare(now.getTime() - boughtAt.getTime(), period, minutes, plans.pro.hours)
+		),
 		currency: m.currency,
 		paymentIntent: pi
 	};
@@ -99,17 +113,24 @@ async function pass(
 	const s = await stripe().checkout.sessions.retrieve(row.id.slice('pass_'.length));
 	if ((s.metadata?.user_id || s.client_reference_id) !== userId) return null;
 	const pi = idOf(s.payment_intent);
-	const m = await paidBy(pi);
 	const days = (plans.pass.passDays ?? 90) * DAY;
 	// A second pass starts when the first ends, so its own start counts, not the purchase.
 	const start = row.currentPeriodEnd.getTime() - days;
+	const [m, minutes] = await Promise.all([
+		paidBy(pi),
+		minutesUsed(userId, false, new Date(start))
+	]);
 	return {
 		id: row.id,
 		kind: 'pass',
 		name: 'Exam Pass',
 		boughtAt: row.updatedAt,
 		until,
-		refund: refundFor(m.paid, m.refunded, (now.getTime() - start) / days),
+		refund: refundFor(
+			m.paid,
+			m.refunded,
+			planShare(now.getTime() - start, days, minutes, plans.pass.hours)
+		),
 		currency: m.currency,
 		paymentIntent: pi
 	};

@@ -86,9 +86,13 @@ export async function planFor(userId: string): Promise<{ plan: Plan; source: str
 	return { plan: plans[id], source };
 }
 
-/** Lab minutes used since the start of the month (UTC), or ever with `once`. */
-export async function minutesUsed(userId: string, once = false) {
-	const since = once ? sql`'-infinity'::timestamptz` : sql`date_trunc('month', now(), 'UTC')`;
+/** Lab minutes used since the start of the month (UTC), ever with `once`, or since `from`. */
+export async function minutesUsed(userId: string, once = false, from?: Date) {
+	const since = from
+		? sql`${from.toISOString()}::timestamptz`
+		: once
+			? sql`'-infinity'::timestamptz`
+			: sql`date_trunc('month', now(), 'UTC')`;
 	const [r] = await db
 		.select({
 			m: sql<number>`coalesce(sum(extract(epoch from (coalesce(${environment.stoppedAt}, now()) - greatest(${environment.readyAt}, ${since}))) / 60), 0)::int`

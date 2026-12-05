@@ -46,7 +46,7 @@ If you live in the EU and buy as a consumer, you can withdraw from the contract 
 
 To withdraw, use "Withdraw from contract here" in Settings, Billing, or tell us clearly, for example by email to support@kubelab.ch. You can use the form below, but you do not have to. Sending your notice before the period ends is enough. We confirm your withdrawal by email.
 
-If you withdraw, we refund all payments for this contract within 14 days, with the payment method you used. If you asked us to start the service during the withdrawal period, you pay an amount in proportion to what we provided until you told us that you withdraw: for Pro and the Exam Pass the share of the paid period that has passed, for an hour pack the share of its hours you used. The plan or pack ends when you withdraw.
+If you withdraw, we refund all payments for this contract within 14 days, with the payment method you used. If you asked us to start the service during the withdrawal period, you pay an amount in proportion to what we provided until you told us that you withdraw: for Pro and the Exam Pass the share of the paid period that has passed or the share of its lab hours you used, whichever is larger, and for an hour pack the share of its hours you used. The plan or pack ends when you withdraw.
 
 Model form: "To Natron Tech AG, Weissenbühlweg 40a, 3007 Bern, Switzerland, support@kubelab.ch. I withdraw from my contract for the following service: (plan or hour pack), ordered on (date). Name, address, date."
 

@@ -194,7 +194,7 @@
 									</span>
 								</p>
 								<button
-									class="btn-secondary btn-sm"
+									class="btn btn-sm bg-surface text-fg hover:bg-accent-100"
 									disabled={!!busy}
 									aria-expanded={asking === w.id}
 									aria-controls="wd-{w.id}"
