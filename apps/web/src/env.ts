@@ -6,6 +6,10 @@ export const variables = defineEnvVars({
 	DATABASE_URL: { description: 'Postgres connection string.' },
 	ORIGIN: { description: 'Public base URL, e.g. http://localhost:5173.' },
 	BETTER_AUTH_SECRET: { description: '32+ random characters. Signs sessions.' },
+	NEWSLETTER_SECRET: {
+		description:
+			'32+ random characters. Signs newsletter confirm and unsubscribe links. Rotating it breaks the unsubscribe links in mails already sent.'
+	},
 
 	SMTP_URL: {
 		schema: (v) => v || 'smtp://127.0.0.1:51025',
