@@ -1,0 +1,189 @@
+<script lang="ts">
+	import { CircleCheck, CircleDashed, GraduationCap, Timer } from '@lucide/svelte';
+	import Seo from '#lib/components/Seo.svelte';
+	import { money } from '#lib/money.ts';
+	import { ogImage } from '#lib/og.ts';
+	import { breadcrumbs, faqPage } from '#lib/seo.ts';
+	let { data } = $props();
+	const x = $derived(data.exam);
+	const missing = $derived(
+		x.domains.flatMap((d) => d.competencies.filter((c) => !c.exercises.length).map((c) => c.name))
+	);
+	const first = $derived(data.courses.find((c) => c.free) ?? data.courses[0]);
+	const start = $derived(
+		first ? `/signup?next=${encodeURIComponent(`/app/courses/${first.id}`)}` : '/signup'
+	);
+	const cost = $derived.by(() => {
+		const free = data.courses
+			.filter((c) => c.free)
+			.map((c) => `${c.title} is in the Free plan, with ${data.freeHours} lab hours to try.`);
+		const paid = [
+			...data.courses.filter((c) => !c.free).map((c) => c.title),
+			...(data.practice.length ? ['the practice exam'] : [])
+		];
+		const rest = paid.join(' and ').replace(/^./, (s) => s.toUpperCase());
+		return [
+			...free,
+			paid.length ? `${rest} ${paid.length === 1 ? 'needs' : 'need'} Pro, Exam Pass or Team.` : ''
+		]
+			.join(' ')
+			.trim();
+	});
+	const faq = $derived<[string, string][]>([
+		[
+			`Is this the official ${x.short} exam?`,
+			`No. The Linux Foundation runs the ${x.short}. KubeLab gives you practice: exercises on a real cluster, mapped to the same curriculum.`
+		],
+		[
+			`Does a KubeLab certificate count as the ${x.short}?`,
+			'No. A KubeLab certificate says that you completed the exercises of a course. Checks run in your own VM, so it does not prove how you solved them.'
+		],
+		[
+			'How is the lab different from the exam?',
+			'In the exam you switch between several clusters. Your lab is one k3s cluster with a single node. kubectl, YAML and the Kubernetes API work the same.'
+		],
+		['What does it cost?', cost]
+	]);
+</script>
+
+<Seo
+	title="{x.short} practice: hands-on exercises on a real cluster · KubeLab"
+	description="Practise for the {x.name} ({x.short}) on a Kubernetes cluster of your own. Exercises for {x.covered} of {x.total} competencies of the {x.short} {x.version} curriculum, with automatic checks."
+	image={ogImage(x.id)}
+	imageAlt="{x.short} practice on KubeLab"
+	ld={[faqPage(faq), breadcrumbs(data.origin, [[`${x.short} practice`, `/${x.id}`]])]}
+/>
+
+<section class="mx-auto max-w-page px-4 pt-12 md:px-8 md:pt-20">
+	<p class="eyebrow">{x.short} preparation</p>
+	<h1 class="mt-3 max-w-3xl text-4xl font-semibold text-balance md:text-5xl">
+		Practise for the {x.short} on a real cluster
+	</h1>
+	<p class="mt-4 max-w-2xl text-lg text-fg-2">
+		Hands-on exercises for the {x.name} curriculum {x.version}. Each one runs on a VM of your own
+		with a k3s cluster, and checks tell you when the task is done.
+	</p>
+	<p class="mt-6 text-lg">
+		<span class="font-semibold">Exercises for {x.covered} of {x.total} competencies</span>
+		<span class="text-muted">in the {x.short} curriculum</span>
+	</p>
+	<div class="mt-8 flex flex-wrap gap-3">
+		<a href={start} class="btn-primary btn-lg">Start free</a>
+		<a href="#curriculum" class="btn-secondary btn-lg">See the curriculum</a>
+	</div>
+</section>
+
+<section class="mx-auto max-w-page px-4 pt-16 md:px-8" aria-labelledby="courses">
+	<h2 id="courses" class="text-2xl font-semibold">Courses on the {x.short} track</h2>
+	<div class="mt-6 grid gap-5 md:grid-cols-2">
+		{#each data.courses as c (c.id)}
+			<a href="/courses/{c.id}" class="group flex flex-col card p-6 hover:border-line-strong">
+				<h3 class="text-lg font-semibold group-hover:text-accent-600">{c.title}</h3>
+				<p class="mt-1 text-sm text-fg-2">{c.summary}</p>
+				<p class="mt-auto pt-5 text-sm text-muted">
+					{c.exercises} exercises · {c.free ? 'Free plan' : 'Pro, Exam Pass and Team'}
+				</p>
+			</a>
+		{/each}
+		{#each data.practice as p (p.id)}
+			<div class="flex flex-col card p-6">
+				<Timer class="size-5 text-accent-600" aria-hidden="true" />
+				<h3 class="mt-3 text-lg font-semibold">{p.title}</h3>
+				<p class="mt-1 text-sm text-fg-2">
+					{p.tasks} tasks in {p.minutes} minutes on your own cluster, scored by the checks.
+				</p>
+				<p class="mt-auto pt-5 text-sm text-muted">Pro, Exam Pass and Team</p>
+			</div>
+		{/each}
+	</div>
+</section>
+
+<section
+	id="curriculum"
+	class="mx-auto max-w-page scroll-mt-20 px-4 pt-16 md:px-8"
+	aria-labelledby="curriculum-h"
+>
+	<h2 id="curriculum-h" class="text-2xl font-semibold">
+		The {x.short} curriculum, competency by competency
+	</h2>
+	<p class="mt-2 max-w-2xl text-fg-2">
+		The percentage is the domain's share of the exam. Open a competency to see the exercises that
+		practise it.
+	</p>
+	<div class="mt-6 grid gap-5 lg:grid-cols-2">
+		{#each x.domains as d (d.name)}
+			<div class="card p-5">
+				<h3 class="flex items-baseline justify-between gap-4 font-semibold">
+					{d.name}<span class="shrink-0 text-sm font-medium text-muted">{d.weight}%</span>
+				</h3>
+				<ul class="mt-3 space-y-2 text-sm">
+					{#each d.competencies as c (c.name)}
+						<li>
+							{#if c.exercises.length}
+								<details>
+									<summary class="flex cursor-pointer gap-2">
+										<CircleCheck
+											class="mt-0.5 size-4 shrink-0 text-success-600"
+											aria-hidden="true"
+										/>
+										<span class="flex-1">{c.name}</span>
+										<span class="text-muted">
+											{c.exercises.length} exercise{c.exercises.length === 1 ? '' : 's'}
+										</span>
+									</summary>
+									<ul class="mt-1 mb-2 ml-6 space-y-1">
+										{#each c.exercises as e (e.id)}
+											<li>
+												<a class="text-accent-600 hover:underline" href="/courses/{e.id}">
+													{e.title}
+												</a>
+											</li>
+										{/each}
+									</ul>
+								</details>
+							{:else}
+								<p class="flex gap-2">
+									<CircleDashed class="mt-0.5 size-4 shrink-0 text-faint" aria-hidden="true" />
+									<span class="flex-1">{c.name}</span>
+									<span class="text-muted">Not in the courses yet</span>
+								</p>
+							{/if}
+						</li>
+					{/each}
+				</ul>
+			</div>
+		{/each}
+	</div>
+	{#if missing.length}
+		<p class="mt-5 max-w-2xl text-sm text-fg-2">
+			Not in the courses yet: {missing.join('; ')}. Practise these on a cluster you build yourself,
+			for example with kubeadm.
+		</p>
+	{/if}
+</section>
+
+<section class="mx-auto max-w-page px-4 pt-16 md:px-8">
+	<div class="flex flex-col gap-4 card p-6 md:flex-row md:items-center md:p-8">
+		<GraduationCap class="size-8 shrink-0 text-accent-600" aria-hidden="true" />
+		<div class="flex-1">
+			<h2 class="text-xl font-semibold">Exam date coming up?</h2>
+			<p class="mt-1 text-fg-2">
+				The Exam Pass gives you everything in Pro for {data.pass.days} days, paid once{#if data.pass.price}:
+					{money(data.pass.price.amount, data.pass.price.currency)}{/if}. No subscription to cancel.
+			</p>
+		</div>
+		<a href="/pricing" class="btn-secondary">See pricing</a>
+	</div>
+</section>
+
+<section class="mx-auto max-w-page px-4 py-16 md:px-8" aria-labelledby="faq">
+	<h2 id="faq" class="text-2xl font-semibold">Questions</h2>
+	<dl class="mt-6 grid max-w-3xl gap-6">
+		{#each faq as [q, a] (q)}
+			<div>
+				<dt class="font-semibold">{q}</dt>
+				<dd class="mt-1 text-fg-2">{a}</dd>
+			</div>
+		{/each}
+	</dl>
+</section>

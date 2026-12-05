@@ -1,6 +1,7 @@
 // Link preview images: one card per public page and per course. `make og` renders
 // them to static/og/<name>.png (og/render.ts). Pages point at them with ogImage().
 import type { Course } from '#lib/server/content.ts';
+import { EXAM_PAGES } from '#lib/curriculum.ts';
 import { plans } from '#lib/plans.ts';
 
 export type Card = {
@@ -49,6 +50,21 @@ export function cards(courses: Course[]): Record<string, Card> {
 			sub: 'A trainer, a cluster for every participant, remote or on site.',
 			rows: ['Half day', 'One day', 'Two days']
 		},
+		...Object.fromEntries(
+			EXAM_PAGES.map((id) => [
+				id,
+				{
+					eyebrow: `${id.toUpperCase()} preparation`,
+					title: `Practise for the ${id.toUpperCase()} on a real cluster`,
+					sub: `Hands-on exercises mapped to the ${id.toUpperCase()} curriculum, each on a cluster of your own.`,
+					rows: [
+						...courses.filter((c) => c.track === id).map((c) => c.title),
+						'Automatic checks',
+						'Your own k3s cluster'
+					]
+				}
+			])
+		),
 		help: {
 			eyebrow: 'Help',
 			title: 'How KubeLab works',

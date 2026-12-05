@@ -1,0 +1,50 @@
+import { expect, test } from '@playwright/test';
+import { open } from './helpers.ts';
+
+test('/ckad maps the curriculum to exercises and links them', async ({ page }) => {
+	await open(page, '/ckad');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+		'Practise for the CKAD on a real cluster'
+	);
+	await expect(page.getByText(/Exercises for \d+ of \d+ competencies/)).toBeVisible();
+	await expect(page.getByRole('link', { name: /Kubernetes basics/ }).first()).toHaveAttribute(
+		'href',
+		'/courses/kubernetes-basics'
+	);
+	// A competency opens to the exercises that practise it.
+	const rbac = page.locator('details', {
+		hasText: 'Authentication, authorization and admission control'
+	});
+	await rbac.locator('summary').click();
+	await expect(rbac.locator('a[href^="/courses/"]').first()).toBeVisible();
+	await expect(page.getByText('The Linux Foundation runs the CKAD.')).toBeVisible();
+	await expect(
+		page
+			.getByRole('contentinfo')
+			.getByText(/not affiliated with The\s+Linux Foundation/)
+	).toBeVisible();
+	await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
+		'content',
+		/\/og\/ckad\.png$/
+	);
+});
+
+test('/cka names what the courses do not cover, and /cks has no page', async ({
+	page,
+	request
+}) => {
+	await open(page, '/cka');
+	await expect(page.getByText('Not in the courses yet').first()).toBeVisible();
+	await expect(page.getByText(/Install and upgrade clusters with kubeadm/).first()).toBeVisible();
+	await expect(page.getByText('Kubernetes advanced needs Pro, Exam Pass or Team.')).toBeVisible();
+	expect((await request.get('/cks')).status()).toBe(404);
+	const xml = await (await request.get('/sitemap.xml')).text();
+	expect(xml).toContain('/ckad</loc>');
+	expect(xml).toContain('/cka</loc>');
+});
+
+test('a course on a track links to its exam page', async ({ page }) => {
+	await open(page, '/courses/kubernetes-basics');
+	await page.getByRole('link', { name: 'Aligned with the CKAD curriculum' }).click();
+	await expect(page).toHaveURL(/\/ckad$/);
+});
