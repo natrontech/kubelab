@@ -8,6 +8,7 @@ After=network-online.target
 Type=notify
 ExecStartPre=-/sbin/modprobe br_netfilter
 ExecStartPre=-/sbin/modprobe overlay
+ExecStartPre=/usr/local/bin/kubelab-k3s net
 ExecStart=/usr/local/bin/k3s server
 KillMode=process
 Delegate=yes

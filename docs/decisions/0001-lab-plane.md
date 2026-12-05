@@ -13,6 +13,7 @@ Anyone can sign up and gets root. The legacy system ran privileged vClusters on 
 
 **Network.**
 - Learner VMs are IPv6-only. A Primary IPv6 costs nothing, and the account's 100 Primary IPs then cover 100 concurrent VMs instead of 50 (an IPv4 and an IPv6 each count).
+- The cluster inside a VM is dual-stack with IPv4 first, like the docker driver, because many images listen on IPv4 only. The node's IPv4 address sits on a host-local dummy interface (`kubelab-k3s net`). Pods reach over IPv4 only what the host reaches: the Hetzner metadata service and DHCP routes, no internet. Pod IPv6 traffic leaves masqueraded to the VM's own /64.
 - The Hetzner Firewall denies all inbound traffic. Outbound it allows only the platform node's IPv6: gateway 443, DNS resolver 53, SNI proxy 80 and 443, registry mirror 443 (0004). No direct public DNS, so no DNS tunnelling.
 - The platform node is dual-stack. Its proxy reaches IPv4-only destinations for the VM, so the VM never needs an IPv4.
 - No private networks: Hetzner Cloud Firewalls do not filter traffic inside them.

@@ -1,5 +1,6 @@
 #!/bin/sh
 # start | stop | wait: manage k3s under systemd (VM) or without it (container).
+# net: before k3s starts on a VM (k3s.service).
 set -u
 systemd() { [ -d /run/systemd/system ]; }
 case "${1:-}" in
@@ -20,5 +21,28 @@ case "${1:-}" in
       sleep 1
     done
     echo "k3s not ready after 170s" >&2; exit 1 ;;
-  *) echo "usage: kubelab-k3s start|stop|wait" >&2; exit 2 ;;
+  net)
+    # Learner VMs have IPv6 only, so k3s would build an IPv6-only cluster. Most
+    # images listen on IPv4 only, and learners expect IPv4 Services. A host-local
+    # interface gives the node addresses for a dual-stack cluster, IPv4 first.
+    # Pods still leave the VM over IPv6 only (masqueraded to the VM's address).
+    # Only VMs call this (k3s.service), so the cluster always has this shape there.
+    set -e
+    ip link show kl0 >/dev/null 2>&1 || ip link add kl0 type dummy
+    ip addr replace 10.255.255.1/32 dev kl0
+    ip addr replace fd00:255::1/128 dev kl0 nodad
+    ip link set kl0 up
+    # No IPv4 default route: without this, the host's own requests to a
+    # Service IP never reach kube-proxy's NAT (checks run on the host).
+    ip route replace 10.43.0.0/16 dev kl0 src 10.255.255.1
+    mkdir -p /etc/rancher/k3s/config.yaml.d
+    cat >/etc/rancher/k3s/config.yaml.d/10-dual-stack.yaml <<'CFG'
+node-ip: 10.255.255.1,fd00:255::1
+cluster-cidr: 10.42.0.0/16,fd00:42::/56
+service-cidr: 10.43.0.0/16,fd00:43::/112
+flannel-ipv6-masq: true
+flannel-iface: kl0
+CFG
+    ;;
+  *) echo "usage: kubelab-k3s start|stop|wait|net" >&2; exit 2 ;;
 esac

@@ -613,5 +613,7 @@ func (o *O) gateway(ctx context.Context, path string, body any) (int, error) {
 const (
 	waitScript    = `kubelab-k3s wait`
 	archiveScript = `kubelab-k3s stop >&2 && tar -C / -czf - --ignore-failed-read var/lib/rancher/k3s/server/db var/lib/rancher/k3s/server/tls var/lib/rancher/k3s/server/cred var/lib/rancher/k3s/server/token var/lib/rancher/k3s/storage root 2>/dev/null; rc=$?; [ $rc -le 1 ]`
-	restoreScript = `set -e; kubelab-k3s stop >&2; rm -rf /var/lib/rancher/k3s/server/db /var/lib/rancher/k3s/server/tls /var/lib/rancher/k3s/server/cred /var/lib/rancher/k3s/storage; tar -C / -xzf - --no-same-owner --no-overwrite-dir; kubelab-k3s start >&2`
+	// A broken archive leaves a fresh cluster, never half a restored one; the
+	// exit code still reports the failed restore.
+	restoreScript = `set -e; d="/var/lib/rancher/k3s/server/db /var/lib/rancher/k3s/server/tls /var/lib/rancher/k3s/server/cred /var/lib/rancher/k3s/storage"; kubelab-k3s stop >&2; rm -rf $d; if ! tar -C / -xzf - --no-same-owner --no-overwrite-dir; then rm -rf $d; kubelab-k3s start >&2; exit 1; fi; kubelab-k3s start >&2`
 )

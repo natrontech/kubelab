@@ -53,6 +53,40 @@ addresses() {
 	esac
 }
 
+# Let's Encrypt issues 5 certificates per week for the same names, and Hetzner
+# often hands the dev node the same IPv4 again. So dev keeps its certificates
+# here across down and up, per host (sslip.io names, private keys of no value
+# elsewhere).
+certs() { echo "${XDG_CACHE_HOME:-$HOME/.cache}/kubelab/dev-tls-$host.json"; }
+# Only the two TLS Secrets with their cert-manager annotations: the dev node
+# runs unreviewed builds, so nothing else of its output comes back. Restore
+# filters again, so a cache from an older version passes the same check.
+tls_only() {
+	jq -s '{apiVersion: "v1", kind: "List", items: [.[] | if .kind == "List" then .items[] else . end |
+		select(.type == "kubernetes.io/tls" and (.data["tls.crt"] // "" | length > 0) and (.data["tls.key"] // "" | length > 0)) |
+		select([.metadata.namespace, .metadata.name] | IN(["kubelab", "kubelab-tls"], ["kubelab-egress", "kubelab-mirror-tls"])) |
+		{apiVersion: "v1", kind: "Secret", type, data: {"tls.crt": .data["tls.crt"], "tls.key": .data["tls.key"]},
+		 metadata: {name: .metadata.name, namespace: .metadata.namespace,
+		   annotations: (.metadata.annotations // {} | with_entries(select(.key | startswith("cert-manager.io/"))))}}]}'
+}
+save_certs() {
+	local f n
+	f=$(certs)
+	mkdir -p "$(dirname "$f")"
+	{ k -n kubelab get secret kubelab-tls -o json || true; k -n kubelab-egress get secret kubelab-mirror-tls -o json || true; } 2>/dev/null |
+		tls_only | (umask 077 && cat >"$f.tmp")
+	n=$(jq '.items | length' "$f.tmp" 2>/dev/null)
+	# Never replace a good cache with nothing (a down after a failed deploy).
+	if [ "${n:-0}" -gt 0 ]; then mv "$f.tmp" "$f" && echo "saved $n certificates for $host"; else rm -f "$f.tmp"; fi
+}
+restore_certs() {
+	[ -f "$(certs)" ] || return 0
+	echo "== certificates for $host from $(certs)"
+	r 'for n in kubelab kubelab-egress; do k3s kubectl get ns $n >/dev/null 2>&1 || k3s kubectl create ns $n >/dev/null; done'
+	# create, not apply: a newer certificate on the node wins.
+	tls_only <"$(certs)" | r k3s kubectl create -f - >/dev/null 2>&1 || true
+}
+
 # The token of an hcloud context, for the orchestrator's Secret. Read from
 # the CLI's config, never printed.
 token() {
@@ -68,7 +102,7 @@ up() {
 	quiet lab firewall describe "$name-labs" || lab firewall create --name "$name-labs" --label "kubelab/lab-firewall=$owner" >/dev/null
 	quiet hc server describe "$name" ||
 		hc server create --name "$name" --type "${TYPE:-cpx32}" --image ubuntu-24.04 --location "${LOCATION:-fsn1}" \
-			--ssh-key "$name" --firewall "$name" --user-data-from-file deploy/platform/cloud-init.yaml >/dev/null
+			--ssh-key "$name" --firewall "$name" ${PRIMARY_IPV4:+--primary-ipv4 "$PRIMARY_IPV4"} --user-data-from-file deploy/platform/cloud-init.yaml >/dev/null
 	for _ in $(seq 60); do quiet r true && break; sleep 5; done
 	r cloud-init status --wait >/dev/null || { r tail -40 /var/log/cloud-init-output.log; exit 1; }
 	addresses
@@ -114,6 +148,7 @@ deploy() {
 			docker save kubelab-web:$tag kubelab-lab:$tag | k3s ctr images import - >/dev/null"
 	fi
 
+	[ "$env" = dev ] && restore_certs
 	echo "== apply (CRD-backed objects retry until their add-ons are installed)"
 	local i
 	for i in $(seq 30); do
@@ -267,6 +302,8 @@ EOF
 down() {
 	[ "$env" = dev ] || { echo "down only deletes dev" >&2; exit 2; }
 	local ids
+	# A subshell: addresses exits when cloud-init never wrote them, and down must go on.
+	if quiet hc server describe "$name" && quiet r true; then (addresses && save_certs) || true; fi
 	ids=$(lab server list -l "kubelab/managed-by=$owner" -o noheader -o columns=id)
 	[ -z "$ids" ] || lab server delete $ids >/dev/null
 	quiet hc server describe "$name" && hc server delete "$name" >/dev/null
