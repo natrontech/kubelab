@@ -10,7 +10,7 @@ KubeLab is run by Natron Tech AG, Bern, Switzerland ("we"). This page says which
 - **Lab assignment log:** which lab VM and which IP address you used, from when to when. We need it to answer abuse reports about traffic from our lab VMs.
 - **Lab contents:** files and cluster state in your lab. When you stop a lab, we save an archive so you can continue later.
 - **Payments:** handled by Stripe. We store your Stripe customer ID and plan, never your card number.
-- **Support:** emails you send to support.
+- **Support and workshop requests:** emails you send to support, and what you enter in the workshop request form.
 - **Analytics:** page views without cookies through Plausible, and product events (for example "check passed") in our own database.
 
 ## Why
