@@ -4,9 +4,11 @@ import { captchaSolved, PASSWORD, fromMail, login, open, signUp, verifyLink } fr
 
 test('public pages render', async ({ page }) => {
 	await page.goto('/');
-	await expect(page.getByRole('heading', { level: 1 })).toContainText('Break a cluster');
+	await expect(page.getByRole('heading', { level: 1 })).toContainText(
+		'Your own Kubernetes cluster'
+	);
 	await page.goto('/pricing');
-	await expect(page.getByRole('heading', { level: 1 })).toContainText('lab hours');
+	await expect(page.getByRole('heading', { level: 1 })).toContainText('Start free');
 	await page.goto('/courses');
 	await expect(page.getByRole('heading', { name: 'Courses' })).toBeVisible();
 });
