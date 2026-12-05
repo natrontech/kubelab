@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
-	import { Check, Minus, Users, Presentation } from '@lucide/svelte';
+	import { Check, Minus } from '@lucide/svelte';
+	import { planIcon } from '#lib/plan-icons.ts';
 	import PlanCards from '#lib/components/PlanCards.svelte';
 	import { hourPack, plans } from '#lib/plans.ts';
 	import { money } from '#lib/money.ts';
@@ -14,6 +15,14 @@
 	let teamBusy = $state(false);
 	let error = $state('');
 	const team = $derived(data.pricing.team);
+	const TeamIcon = planIcon.team;
+	const WorkshopIcon = planIcon.workshop;
+	const teamFeatures = [
+		m.pricing_team_f_pro(),
+		m.pricing_team_f_seats(),
+		m.pricing_team_f_invoice(),
+		m.pricing_team_f_workshops()
+	];
 
 	async function checkout(body: object) {
 		error = '';
@@ -140,41 +149,76 @@
 	<h2 class="sr-only">{m.pricing_plans()}</h2>
 	<PlanCards pricing={data.pricing} current={data.current} signedIn={Boolean(data.user)} />
 
-	<div id="team" class="mt-5 grid scroll-mt-24 gap-5 md:grid-cols-2">
-		<div class="rounded-xl border border-line bg-surface p-6">
-			<Users class="size-5 text-accent-600" />
-			<h2 class="mt-3 font-semibold">Team</h2>
-			<p class="mt-1 text-sm text-fg-2">
+	<div id="team" class="mt-8 grid scroll-mt-24 gap-5 md:grid-cols-3">
+		<div
+			class="on-dark relative flex flex-col rounded-xl bg-term-bg p-6 text-term-fg shadow-lg motion-safe:animate-fade-up md:col-span-2 md:p-8"
+			style="animation-delay: 210ms; animation-fill-mode: both"
+		>
+			<div class="flex items-center gap-2.5">
+				<span class="flex size-8 items-center justify-center rounded-lg bg-white/10">
+					<TeamIcon class="size-4" aria-hidden="true" />
+				</span>
+				<h2 class="text-lg font-semibold">Team</h2>
+			</div>
+			<p class="mt-2 text-sm text-term-muted">
 				{m.pricing_team_text({ seats: plans.team.minSeats ?? 5 })}
 			</p>
-			<p class="mt-4 text-2xl font-semibold tabular-nums">
-				{#if team?.yearly}{money(team.yearly, team.currency)}
-					<span class="text-sm font-normal text-muted">
-						{m.pricing_per_seat_year()}
-					</span>{:else}{m.plan_price_at_launch()}{/if}
-			</p>
-			<div class="mt-5 flex flex-wrap gap-2">
-				<button
-					class="plausible-event-name=Choose+plan plausible-event-plan=team btn-primary"
-					onclick={buyTeam}
-					disabled={teamBusy || !team || data.current === 'team'}
-				>
-					{data.current === 'team'
-						? m.plan_current()
-						: teamBusy
-							? m.plan_opening_checkout()
-							: m.pricing_team_start()}
-				</button>
-				<a class="btn-secondary" href="mailto:hello@kubelab.ch?subject=KubeLab%20team">
-					{m.pricing_talk()}
-				</a>
+			<div class="mt-5 grid gap-6 sm:grid-cols-2">
+				<div>
+					<p class="flex flex-wrap items-baseline gap-x-1.5">
+						{#if team?.yearly}
+							<span class="text-4xl font-semibold tabular-nums">
+								{money(team.yearly, team.currency)}
+							</span>
+							<span class="text-sm whitespace-nowrap text-term-muted">
+								{m.pricing_per_seat_year()}
+							</span>
+						{:else}<span class="text-2xl font-semibold">{m.plan_price_at_launch()}</span>{/if}
+					</p>
+					<div class="mt-5 flex flex-wrap gap-2">
+						<button
+							class="plausible-event-name=Choose+plan plausible-event-plan=team btn bg-white text-fg hover:bg-accent-50"
+							onclick={buyTeam}
+							disabled={teamBusy || !team || data.current === 'team'}
+							aria-busy={teamBusy}
+						>
+							{data.current === 'team'
+								? m.plan_current()
+								: teamBusy
+									? m.plan_opening_checkout()
+									: m.pricing_team_start()}
+						</button>
+						<a
+							class="btn bg-white/10 text-white hover:bg-white/15"
+							href="mailto:hello@kubelab.ch?subject=KubeLab%20team"
+						>
+							{m.pricing_talk()}
+						</a>
+					</div>
+				</div>
+				<ul class="space-y-2.5 text-sm">
+					{#each teamFeatures as f (f)}<li class="flex gap-2">
+							<Check class="mt-0.5 size-4 shrink-0 text-term-accent" aria-hidden="true" />{f}
+						</li>{/each}
+				</ul>
 			</div>
 		</div>
-		<div class="rounded-xl border border-line bg-surface p-6">
-			<Presentation class="size-5 text-accent-600" />
-			<h2 class="mt-3 font-semibold">{m.nav_workshops()}</h2>
-			<p class="mt-1 text-sm text-fg-2">{m.pricing_workshops_text()}</p>
-			<a class="mt-5 btn-secondary" href={href('/workshops')}>{m.pricing_book_workshop()}</a>
+		<div
+			class="flex flex-col rounded-xl border border-line bg-surface p-6 motion-safe:animate-fade-up md:p-8"
+			style="animation-delay: 280ms; animation-fill-mode: both"
+		>
+			<div class="flex items-center gap-2.5">
+				<span
+					class="flex size-8 items-center justify-center rounded-lg bg-accent-50 text-accent-600"
+				>
+					<WorkshopIcon class="size-4" aria-hidden="true" />
+				</span>
+				<h2 class="text-lg font-semibold">{m.nav_workshops()}</h2>
+			</div>
+			<p class="mt-2 text-sm text-fg-2">{m.pricing_workshops_text()}</p>
+			<a class="mt-auto btn-secondary self-start" href={href('/workshops')}>
+				{m.pricing_book_workshop()}
+			</a>
 		</div>
 	</div>
 	{#if error}<p class="mt-4 text-center text-sm text-danger-600" role="alert">{error}</p>{/if}
@@ -189,9 +233,17 @@
 					<th class="px-4 py-3 font-medium text-muted" scope="col">
 						<span class="sr-only">{m.pricing_feature()}</span>
 					</th>
-					{#each cols as p (p.id)}<th class="px-4 py-3 font-semibold" scope="col">
-							{p.name}
-						</th>{/each}
+					{#each cols as p (p.id)}
+						{@const Icon = planIcon[p.id]}
+						<th
+							class="px-4 py-3 font-semibold {p.id === 'pro' ? 'bg-accent-50 text-accent-700' : ''}"
+							scope="col"
+						>
+							<span class="inline-flex items-center gap-1.5">
+								<Icon class="size-4" aria-hidden="true" />{p.name}
+							</span>
+						</th>
+					{/each}
 				</tr>
 			</thead>
 			{#each groups as [title, rows] (title)}
@@ -210,7 +262,7 @@
 							<th scope="row" class="px-4 py-3 text-left font-normal text-fg-2">{label}</th>
 							{#each cols as p (p.id)}
 								{@const v = fn(p)}
-								<td class="px-4 py-3 tabular-nums">
+								<td class="px-4 py-3 tabular-nums {p.id === 'pro' ? 'bg-accent-50/60' : ''}">
 									{#if v === true}<Check
 											class="size-4 text-accent-600"
 											aria-label={m.pricing_included()}
