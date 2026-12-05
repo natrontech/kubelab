@@ -169,14 +169,18 @@ Each one submits through a hidden input with `name`, so form actions need no cha
 
 **Check list.** Rows are `rounded-md` with a 1 px border, icon left, label right.
 
-| State   | Look                                                                             |
-| ------- | -------------------------------------------------------------------------------- |
-| Pending | `line` border, hollow circle in `faint`                                          |
-| Running | Spinner in `faint`                                                               |
-| Passed  | `success-200` border, green check, plays `animate-pass` once                     |
-| Failed  | `danger-200` border on `danger-50`, red cross, output below in mono `danger-700` |
+| State   | Look                                                                                               |
+| ------- | -------------------------------------------------------------------------------------------------- |
+| Pending | `line` border, hollow circle in `faint`                                                            |
+| Running | Spinner in `faint`, label in `muted`                                                               |
+| Passed  | `success-200` border, green check pops, plays `animate-pass` once                                  |
+| Failed  | `danger-200` border on `danger-50`, red cross pops, row shakes once, output fades in below in mono |
 
-The header shows the eyebrow "Checks" and a mono counter "2 of 2".
+The header shows the eyebrow "Checks" and a mono counter "2 of 2". Rows tick one after the other, 140 ms apart (`style="--delay"`, `[animation-delay:var(--delay)]`).
+
+**Verdict bar.** The player footer carries the result, once the last row has ticked. Pass: `success-50`, a bursting check, "All checks pass" over the XP count-up, and "Next exercise" (focused). Fail: `danger-50`, "Not yet" over "1 check left", a Hint button and Check again. While checks run, an indeterminate 2 px bar sits on its top edge. A reward card under the checks shows the level bar growing to the new total and the streak.
+
+**Hints and solution.** Each hint is a `warning-50` card with a bulb, labelled "Hint N", and reveals with `animate-reveal`. One full-width button asks for the next one and shows its XP cost until the exercise is done. Before a pass, "Show solution" first asks in place ("0 XP instead of 20 XP") and offers the next hint instead. No dialog.
 
 **Progress.** 6 px track in `subtle`, fill in `accent-500`. Lab time fills in `fg`, and turns `warning-500` under 60 minutes. Always `role="progressbar"` with `aria-valuenow`, `aria-valuemin`, `aria-valuemax`.
 
@@ -204,8 +208,14 @@ Micro-interactions, all CSS:
 7. **Hero playback.** `HeroWindow` types two real commands, runs the checks one by one with the burst, then shows "All checks pass +20 XP" and loops. Under reduced motion it renders the finished state once.
 8. **Course progress.** A 2 px blue bar with a soft glow under the player top bar shows the position in the course.
 9. **Page transitions.** A 200 ms cross-fade through `onNavigate` and the View Transitions API.
+10. **Check fails** (`animate-shake`). The row moves 4 px side to side twice in 420 ms, then the output fades up.
+11. **Reveal** (`animate-reveal`). Hints and the solution come in from a 6 px blur and 4 px below, in 420 ms.
+12. **Grow** (`animate-grow`). A bar grows from `--from` to its width in 900 ms, used for the level bar after a pass.
+13. **Working** (`animate-indeterminate`). A third-width bar slides across a track while the checks run.
 
-`prefers-reduced-motion: reduce` cuts every animation and transition to 0.01 ms and one iteration. Final states still show (the XP number, the passed border). `HeroWindow` already skips its typing demo.
+All of these keep their first frame during `animation-delay` (`both`), so staggered rows start neutral and do not flash.
+
+`prefers-reduced-motion: reduce` cuts every animation and transition to 0.01 ms and one iteration, with no delay. Final states still show (the XP number, the passed border). `HeroWindow` already skips its typing demo.
 
 No animation library. CSS and a few lines of Svelte cover every case above. No new dependency (the display font in ADR 0006 was rejected and removed).
 

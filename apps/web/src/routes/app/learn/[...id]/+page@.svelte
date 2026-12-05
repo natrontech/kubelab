@@ -15,8 +15,10 @@
 		CircleDot,
 		CircleX,
 		Eye,
+		Flame,
 		Hand,
 		Lightbulb,
+		Medal,
 		Megaphone,
 		Loader,
 		RotateCcw,
@@ -53,6 +55,16 @@
 	let hints = $state<string[]>([]);
 	let solution = $state('');
 	let award = $state<Award | null>(null);
+	let hintBusy = $state(false);
+	let hintError = $state('');
+	let newHint = $state(-1); // the hint revealed in this visit animates in
+	let askSolution = $state(false);
+	let solutionBusy = $state(false);
+	let solutionError = $state('');
+	let solutionFresh = $state(false);
+	let checksEl = $state<HTMLElement>();
+	let hintsEl = $state<HTMLElement>();
+	let solutionBtn = $state<HTMLButtonElement>();
 	let completed = $state(false);
 	let termState = $state<'connecting' | 'open' | 'closed'>('connecting');
 	let tab = $state<'task' | 'terminal'>('task');
@@ -73,6 +85,9 @@
 		checkError = '';
 		prepError = '';
 		award = null;
+		hintError = solutionError = '';
+		newHint = -1;
+		askSolution = solutionFresh = false;
 		taskPane?.scrollTo({ top: 0 });
 	});
 
@@ -99,6 +114,20 @@
 	const passing = $derived(
 		results ? results.filter((r) => r.passed).length : completed ? ex.checks.length : 0
 	);
+	// A check run's verdict. Rows tick one by one, STAGGER ms apart; the verdict lands after.
+	const verdict = $derived(results ? (results.every((r) => r.passed) ? 'pass' : 'fail') : null);
+	const STAGGER = 140;
+	const settle = $derived((results?.length ?? 0) * STAGGER + 160);
+	const lvl = $derived(award ? level(award.totalXp) : 0);
+	const lvlBar = $derived.by(() => {
+		if (!award) return { from: 0, to: 0, up: false };
+		const base = xpForLevel(lvl);
+		const pct = (x: number) =>
+			Math.max(0, Math.min(100, ((x - base) / (xpForLevel(lvl + 1) - base)) * 100));
+		const before = award.totalXp - award.xp;
+		return { from: pct(before), to: pct(award.totalXp), up: before < base };
+	});
+	const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 	const isMac = typeof navigator !== 'undefined' && /Mac/.test(navigator.platform);
 	// A check passed in this visit marks the current row done before the next load.
 	const outline = $derived(
@@ -147,6 +176,7 @@
 		if (checking || !ready) return;
 		checking = true;
 		checkError = '';
+		results = null;
 		announce = 'Running checks.';
 		const r = await post('check');
 		checking = false;
@@ -162,29 +192,51 @@
 			(failing.length ? ` Failing: ${failing.join(', ')}.` : ' Exercise complete.');
 		if (r.passed === r.total) {
 			completed = true;
+			askSolution = false; // its XP warning no longer holds
 			if (r.award) award = r.award;
 			// The badge comes with an account's first solved exercise only.
 			if (r.award?.badges.includes('first-steps')) goal('First check passed');
 			if (!fromKeyboard) tab = 'task';
-			await tick();
-			taskPane?.scrollTo({ top: 0, behavior: 'smooth' });
-			if (!fromKeyboard) nextBtn?.focus();
 		}
+		await tick();
+		// Show the rows as they tick; the footer carries the verdict and the next step.
+		checksEl?.scrollIntoView({ block: 'nearest', behavior: reduceMotion() ? 'auto' : 'smooth' });
+		if (r.passed === r.total && !fromKeyboard) nextBtn?.focus({ preventScroll: true });
 	}
 
 	async function hint() {
+		if (hintBusy) return;
+		hintBusy = true;
+		hintError = '';
+		askSolution = false;
 		const r = await post('hint', { index: hints.length });
-		if (r.ok) hints = [...hints, r.html];
+		hintBusy = false;
+		if (!r.ok) return (hintError = r.message);
+		newHint = hints.length;
+		hints = [...hints, r.html];
+		tab = 'task';
+		await tick();
+		hintsEl?.lastElementChild?.scrollIntoView({
+			block: 'nearest',
+			behavior: reduceMotion() ? 'auto' : 'smooth'
+		});
 	}
 
+	// Before the exercise is done, the solution costs all XP: ask in place, not in a dialog.
 	async function showSolution() {
-		if (
-			!completed &&
-			!confirm(`Show the solution? You will earn 0 XP instead of ${ex.xp} XP for this exercise.`)
-		)
-			return;
+		if (!completed && !askSolution) {
+			askSolution = true;
+			await tick();
+			return solutionBtn?.focus();
+		}
+		solutionBusy = true;
+		solutionError = '';
 		const r = await post('solution');
-		if (r.ok) solution = r.html;
+		solutionBusy = false;
+		if (!r.ok) return (solutionError = r.message);
+		askSolution = false;
+		solutionFresh = true;
+		solution = r.html;
 	}
 
 	// Paid plans pick a bigger machine; the choice sticks on this browser.
@@ -530,53 +582,6 @@
 			aria-label="Task"
 		>
 			<div bind:this={taskPane} class="min-h-0 flex-1 overflow-y-auto px-6 py-6">
-				{#if award || (completed && results)}
-					<div class="mb-6 animate-fade-up rounded-lg border border-success-200 bg-success-50 p-4">
-						<div class="flex items-center gap-2">
-							<CircleCheck class="size-5 text-success-600" />
-							<p class="font-semibold">All checks pass</p>
-							{#if award?.xp}<span
-									class="ml-auto animate-pop font-semibold text-success-600 tabular-nums"
-								>
-									+<span class="xp-count" style="--xp: {award.xp}" aria-hidden="true"></span><span
-										class="sr-only"
-									>
-										{award.xp}
-									</span> XP
-								</span>{/if}
-						</div>
-						{#if award}
-							<p class="mt-1 pl-7 text-sm text-fg-2">
-								Streak: {award.streak}
-								{award.streak === 1 ? 'day' : 'days'}. Level {level(award.totalXp)}: {award.totalXp} of
-								{nextLevelXp} XP.
-								{#if award.badges.length}New badge: {award.badges.map(badgeLabel).join(', ')}.{/if}
-							</p>
-							{#if award.certificate}<p class="mt-1 pl-7 text-sm">
-									You finished the course. <a
-										class="font-medium text-accent-600 underline"
-										href="/c/{award.certificate}"
-									>
-										View your certificate
-									</a>
-								</p>{/if}
-						{/if}
-						<div class="mt-3 flex flex-wrap items-center gap-3 pl-7">
-							{#if data.nav.next}
-								<a bind:this={nextBtn} class="btn-primary btn-sm" href="/app/learn/{data.nav.next}">
-									Next exercise <ArrowRight class="size-4" />
-								</a>
-							{/if}
-							<a
-								class="text-sm font-medium text-fg-2 hover:text-fg"
-								href="/app/courses/{data.course.id}"
-							>
-								Back to course
-							</a>
-						</div>
-					</div>
-				{/if}
-
 				<p class="eyebrow">Exercise {data.nav.index} of {data.nav.total}</p>
 				<h1 class="mt-2 text-2xl font-semibold text-balance">{ex.title}</h1>
 				<p class="mt-1 flex flex-wrap gap-x-2 text-sm text-muted">
@@ -609,44 +614,92 @@
 						{passing} of {ex.checks.length}
 					</span>
 				</div>
-				<ul class="mt-2 space-y-2">
-					{#each ex.checks as c (c.id)}
+				<ul bind:this={checksEl} class="mt-2 scroll-mb-4 space-y-2">
+					{#each ex.checks as c, i (c.id)}
 						{@const r = results?.find((x) => x.id === c.id)}
+						<!-- After a run the rows tick one by one: each starts gray and turns at --delay. -->
 						<li
-							class="flex gap-3 rounded-md border px-3.5 py-3 text-sm transition-colors duration-(--duration-base) {r &&
-							!r.passed
-								? 'border-danger-200 bg-danger-50'
+							class="flex gap-3 rounded-md border px-3.5 py-3 text-sm {r && !r.passed
+								? 'animate-shake border-danger-200 bg-danger-50 [animation-delay:var(--delay)]'
 								: r?.passed
-									? 'animate-pass border-success-200'
-									: 'border-line'}"
+									? 'animate-pass border-success-200 [animation-delay:var(--delay)]'
+									: 'border-line'} {checking ? 'text-muted' : ''}"
+							style="--delay: {i * STAGGER}ms"
 						>
 							{#if checking}<Loader class="mt-0.5 size-4 shrink-0 animate-spin text-faint" /><span
 									class="sr-only"
 								>
 									Running:
 								</span>
-							{:else if r?.passed || (!results && completed)}<span
-									class="relative mt-0.5 flex shrink-0 {r?.passed ? 'burst' : ''}"
+							{:else if r}<span
+									class="relative mt-0.5 flex size-4 shrink-0 {r.passed ? 'burst' : ''}"
 								>
-									<CircleCheck class="size-4 text-success-600 {r?.passed ? 'animate-pop' : ''}" />
-								</span><span class="sr-only">Passed:</span>
-							{:else if r}<CircleX class="mt-0.5 size-4 shrink-0 text-danger-600" /><span
-									class="sr-only"
-								>
-									Failed:
-								</span>
+									<Circle class="absolute size-4 text-faint" aria-hidden="true" />
+									{#if r.passed}<CircleCheck
+											class="relative size-4 animate-pop text-success-600 [animation-delay:var(--delay)]"
+										/>{:else}<CircleX
+											class="relative size-4 animate-pop text-danger-600 [animation-delay:var(--delay)]"
+										/>{/if}
+								</span><span class="sr-only">{r.passed ? 'Passed:' : 'Failed:'}</span>
+							{:else if completed}<CircleCheck
+									class="mt-0.5 size-4 shrink-0 text-success-600"
+								/><span class="sr-only">Passed:</span>
 							{:else}<Circle class="mt-0.5 size-4 shrink-0 text-faint" /><span class="sr-only">
 									Not run:
 								</span>{/if}
 							<div class="min-w-0">
 								<p>{c.title}</p>
 								{#if r && !r.passed && r.output}<pre
-										class="mt-1.5 overflow-x-auto font-mono text-xs whitespace-pre-wrap text-danger-700">{r.output}</pre>{/if}
+										class="mt-1.5 animate-fade-up overflow-x-auto font-mono text-xs whitespace-pre-wrap text-danger-700 [animation-delay:calc(var(--delay)+200ms)]">{r.output}</pre>{/if}
 							</div>
 						</li>
 					{/each}
 				</ul>
 				{#if checkError}<p class="mt-3 text-sm text-danger-600" role="alert">{checkError}</p>{/if}
+
+				{#if award}
+					<!-- The reward: XP fills the level bar from where it was. -->
+					<div
+						class="mt-4 animate-fade-up rounded-lg border border-line p-4 text-sm [animation-delay:var(--settle)]"
+						style="--settle: {settle}ms"
+					>
+						<div class="flex items-baseline gap-2">
+							<p class="font-semibold">Level {lvl}</p>
+							{#if lvlBar.up}<span
+									class="badge animate-pop [animation-delay:calc(var(--settle)+700ms)]"
+								>
+									Level up
+								</span>{/if}
+							<p class="ml-auto font-mono text-xs text-muted tabular-nums">
+								{award.totalXp} / {nextLevelXp} XP
+							</p>
+						</div>
+						<div class="mt-2 h-1.5 overflow-hidden rounded-full bg-subtle">
+							<div
+								class="h-full animate-grow rounded-full bg-accent-500 [animation-delay:var(--settle)]"
+								style="--from: {lvlBar.from}%; width: {lvlBar.to}%"
+							></div>
+						</div>
+						<p class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-fg-2">
+							<span class="inline-flex items-center gap-1">
+								<Flame class="size-4 text-warning-500" aria-hidden="true" />
+								{award.streak}
+								{award.streak === 1 ? 'day' : 'days'} streak
+							</span>
+							{#each award.badges as b (b)}<span class="badge">
+									<Medal class="size-3 text-warning-500" aria-hidden="true" />{badgeLabel(b)}
+								</span>{/each}
+						</p>
+						{#if award.certificate}<p class="mt-3">
+								You finished the course. <a
+									class="font-medium text-accent-600 underline"
+									href="/c/{award.certificate}"
+								>
+									View your certificate
+								</a>
+							</p>{/if}
+					</div>
+				{/if}
 
 				{#if ex.hintCount}
 					<div class="mt-8 flex items-baseline justify-between">
@@ -655,54 +708,191 @@
 							{hints.length} of {ex.hintCount}
 						</span>
 					</div>
-					{#each hints as h, i (i)}
-						<div class="mt-2 rounded-lg border border-warning-200 bg-warning-50 px-4 py-3 text-sm">
-							<p class="mb-1 font-medium text-warning-700">Hint {i + 1}</p>
-							<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-							<div class="prose prose-sm max-w-none prose-kubelab">{@html h}</div>
-						</div>
-					{/each}
+					<div bind:this={hintsEl}>
+						{#each hints as h, i (i)}
+							<div
+								class="mt-2 flex scroll-mb-4 gap-3 rounded-lg border border-warning-200 bg-warning-50 px-4 py-3 text-sm {i ===
+								newHint
+									? 'animate-reveal'
+									: ''}"
+							>
+								<Lightbulb class="mt-0.5 size-4 shrink-0 text-warning-700" aria-hidden="true" />
+								<div class="min-w-0">
+									<p class="mb-1 font-medium text-warning-700">Hint {i + 1}</p>
+									<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+									<div class="prose prose-sm max-w-none prose-kubelab">{@html h}</div>
+								</div>
+							</div>
+						{/each}
+					</div>
 					{#if hints.length < ex.hintCount && !solution}
 						<button
-							class="mt-2 btn-secondary btn-sm"
+							class="mt-2 btn-secondary w-full justify-start"
 							onclick={hint}
+							disabled={hintBusy}
 							title="Each hint lowers the XP for this exercise by 20 %"
 						>
-							<Lightbulb class="size-4" /> Show hint {hints.length + 1}
+							{#if hintBusy}<Loader class="size-4 animate-spin" />{:else}<Lightbulb
+									class="size-4"
+								/>{/if}
+							{hints.length ? `Show hint ${hints.length + 1}` : 'Stuck? Show a hint'}
+							{#if !completed}<span class="ml-auto text-xs font-normal text-muted">
+									−20 % XP
+								</span>{/if}
 						</button>
 					{/if}
+					{#if hintError}<p class="mt-2 text-sm text-danger-600" role="alert">{hintError}</p>{/if}
 				{/if}
 
 				<div class="mt-8 flex items-baseline justify-between">
 					<h2 class="eyebrow">Solution</h2>
-					{#if !solution}<button class="btn-ghost btn-sm" onclick={showSolution}>
+					{#if !solution && !askSolution}<button class="btn-ghost btn-sm" onclick={showSolution}>
 							<Eye class="size-4" /> Show solution
 						</button>{/if}
 				</div>
+				{#if askSolution && !solution}
+					<div class="mt-2 animate-fade-up rounded-lg border border-line p-4 text-sm">
+						<p>
+							The solution sets this exercise to <strong>0 XP</strong> instead of {ex.xp} XP.
+						</p>
+						<div class="mt-3 flex flex-wrap gap-2">
+							<button
+								bind:this={solutionBtn}
+								class="btn-secondary btn-sm"
+								onclick={showSolution}
+								disabled={solutionBusy}
+							>
+								{#if solutionBusy}<Loader class="size-4 animate-spin" />{:else}<Eye
+										class="size-4"
+									/>{/if}
+								Show solution
+							</button>
+							{#if hints.length < ex.hintCount}<button class="btn-ghost btn-sm" onclick={hint}>
+									<Lightbulb class="size-4" /> Try hint {hints.length + 1} first
+								</button>{:else}<button
+									class="btn-ghost btn-sm"
+									onclick={() => (askSolution = false)}
+								>
+									Keep trying
+								</button>{/if}
+						</div>
+					</div>
+				{/if}
+				{#if solutionError}<p class="mt-2 text-sm text-danger-600" role="alert">
+						{solutionError}
+					</p>{/if}
 				{#if solution}
-					<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-					<div class="prose prose-sm mt-2 max-w-none prose-kubelab">{@html solution}</div>
+					<div
+						class="prose prose-sm mt-2 max-w-none prose-kubelab {solutionFresh
+							? 'animate-reveal'
+							: ''}"
+					>
+						<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+						{@html solution}
+					</div>
 				{/if}
 			</div>
 
-			<footer class="flex shrink-0 items-center gap-2 border-t border-line bg-surface px-6 py-3">
-				<button
-					class="btn-primary"
-					onclick={() => check(false)}
-					disabled={checking || !ready}
-					title={ready ? '' : 'Available when your lab is running'}
-				>
-					{#if checking}<Loader class="size-4 animate-spin" /> Checking{:else}Check{/if}
-					<kbd class="hidden kbd sm:inline">{isMac ? '⌘ Enter' : 'Ctrl Enter'}</kbd>
-				</button>
-				<div class="ml-auto flex gap-1">
-					{#if data.nav.prev}<a class="btn-ghost btn-sm" href="/app/learn/{data.nav.prev}">
-							<ArrowLeft class="size-4" /> Prev
+			<!-- The action bar carries the verdict, as in Duolingo or Brilliant: green with the next
+			     step, red with a hint and Check again. It turns once the rows have ticked. -->
+			<footer
+				class="relative flex shrink-0 flex-wrap items-center gap-x-2.5 gap-y-2 border-t px-6 py-3 transition-colors [transition-delay:var(--settle)] duration-(--duration-slow) {verdict ===
+				'pass'
+					? 'border-success-200 bg-success-50'
+					: verdict === 'fail'
+						? 'border-danger-200 bg-danger-50'
+						: 'border-line bg-surface'}"
+				style="--settle: {settle}ms"
+			>
+				{#if checking}<div
+						class="absolute inset-x-0 -top-px h-0.5 overflow-hidden"
+						aria-hidden="true"
+					>
+						<div class="h-full w-1/3 animate-indeterminate rounded-full bg-accent-500"></div>
+					</div>{/if}
+				{#if verdict === 'pass'}
+					<span class="burst relative flex [--delay:var(--settle)]">
+						<CircleCheck
+							class="size-6 animate-pop text-success-600 [animation-delay:var(--settle)]"
+							aria-hidden="true"
+						/>
+					</span>
+					<p
+						class="text-success-700 animate-fade-up text-sm leading-tight [animation-delay:var(--settle)]"
+					>
+						<span class="block font-semibold">All checks pass</span>
+						{#if award?.xp}<span class="tabular-nums">
+								+<span
+									class="xp-count [animation-delay:var(--settle)]"
+									style="--xp: {award.xp}"
+									aria-hidden="true"
+								></span><span class="sr-only">{award.xp}</span> XP
+							</span>{/if}
+					</p>
+					{#if data.nav.next}<a
+							bind:this={nextBtn}
+							class="ml-auto btn-primary"
+							href="/app/learn/{data.nav.next}"
+						>
+							Next exercise <ArrowRight class="size-4" />
+						</a>{:else}<a
+							bind:this={nextBtn}
+							class="ml-auto btn-primary"
+							href="/app/courses/{data.course.id}"
+						>
+							Back to course <ArrowRight class="size-4" />
 						</a>{/if}
-					{#if data.nav.next}<a class="btn-ghost btn-sm" href="/app/learn/{data.nav.next}">
-							Next <ArrowRight class="size-4" />
-						</a>{/if}
-				</div>
+				{:else if verdict === 'fail'}
+					<CircleX
+						class="size-6 shrink-0 animate-pop text-danger-600 [animation-delay:var(--settle)]"
+						aria-hidden="true"
+					/>
+					<p
+						class="animate-fade-up text-sm leading-tight text-danger-700 [animation-delay:var(--settle)]"
+					>
+						<span class="block font-semibold">Not yet</span>
+						{ex.checks.length - passing}
+						{ex.checks.length - passing === 1 ? 'check' : 'checks'} left
+					</p>
+					<div class="ml-auto flex gap-2">
+						{#if hints.length < ex.hintCount && !solution}<button
+								class="btn-secondary"
+								onclick={hint}
+								disabled={hintBusy}
+							>
+								{#if hintBusy}<Loader class="size-4 animate-spin" />{:else}<Lightbulb
+										class="size-4"
+									/>{/if}
+								Hint
+							</button>{/if}
+						<button
+							class="btn-primary"
+							onclick={() => check(false)}
+							disabled={checking || !ready}
+							title={isMac ? '⌘ Enter' : 'Ctrl Enter'}
+						>
+							Check again
+						</button>
+					</div>
+				{:else}
+					<button
+						class="btn-primary"
+						onclick={() => check(false)}
+						disabled={checking || !ready}
+						title={ready ? '' : 'Available when your lab is running'}
+					>
+						{#if checking}<Loader class="size-4 animate-spin" /> Checking{:else}Check{/if}
+						<kbd class="hidden kbd sm:inline">{isMac ? '⌘ Enter' : 'Ctrl Enter'}</kbd>
+					</button>
+					<div class="ml-auto flex gap-1">
+						{#if data.nav.prev}<a class="btn-ghost btn-sm" href="/app/learn/{data.nav.prev}">
+								<ArrowLeft class="size-4" /> Prev
+							</a>{/if}
+						{#if data.nav.next}<a class="btn-ghost btn-sm" href="/app/learn/{data.nav.next}">
+								Next <ArrowRight class="size-4" />
+							</a>{/if}
+					</div>
+				{/if}
 			</footer>
 		</section>
 
