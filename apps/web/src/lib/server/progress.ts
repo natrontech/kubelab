@@ -11,7 +11,13 @@ import {
 } from '#lib/server/db/schema.ts';
 import { allCourses, courseById, exerciseById, mayOpen } from '#lib/server/catalog.ts';
 import { renderExercise, type Exercise } from '#lib/server/content.ts';
-import { checkScript, checkSpec, clean, parseCheckOutput } from '#lib/server/task.ts';
+import {
+	checkScript,
+	checkSpec,
+	clean,
+	cleanupOthers,
+	parseCheckOutput
+} from '#lib/server/task.ts';
 import { activeEnv, exec, LabError, planFor } from '#lib/server/lab.ts';
 import { track } from '#lib/server/events.ts';
 import { level } from '#lib/plans.ts';
@@ -53,12 +59,18 @@ export async function stats(userId: string) {
 	};
 }
 
-export async function startExercise(userId: string, exerciseId: string) {
+/** The exercise, if the learner may work on it: setup, checks, hints and the solution. */
+async function workable(userId: string, exerciseId: string) {
 	const ex = exerciseById(exerciseId);
 	if (!ex || !(await mayOpen(userId, ex.courseId))) throw new LabError('Unknown exercise.');
 	const { plan } = await planFor(userId);
 	if (!plan.allCourses && courseById(ex.courseId)?.level !== 'beginner')
 		throw new LabError('This course is part of the Pro plan.');
+	return ex;
+}
+
+export async function startExercise(userId: string, exerciseId: string) {
+	const ex = await workable(userId, exerciseId);
 	const env = await activeEnv(userId);
 	if (!env || env.state !== 'ready') throw new LabError('Your environment is not ready.');
 	await db
@@ -66,13 +78,11 @@ export async function startExercise(userId: string, exerciseId: string) {
 		.values({ userId, exerciseId, checksTotal: ex.checks.length })
 		.onConflictDoNothing();
 	const { setup } = renderExercise(ex, userId);
-	if (setup) {
-		const r = await exec(env.id, setup, 180, 'setup');
-		if (r.exit_code !== 0)
-			throw new LabError(
-				'The exercise could not be prepared. Reset your environment and try again.'
-			);
-	}
+	const r = await exec(env.id, cleanupOthers(ex.id) + setup, 180, 'setup');
+	if (r.exit_code !== 0)
+		throw new LabError(
+			'The exercise could not be prepared. Reset your environment and try again.'
+		);
 	await track('exercise_start', userId, { exercise: exerciseId });
 }
 
@@ -94,8 +104,7 @@ export async function execChecks(
 }
 
 export async function runChecks(userId: string, exerciseId: string) {
-	const ex = exerciseById(exerciseId);
-	if (!ex || !(await mayOpen(userId, ex.courseId))) throw new LabError('Unknown exercise.');
+	const ex = await workable(userId, exerciseId);
 	const env = await activeEnv(userId);
 	if (!env || env.state !== 'ready') throw new LabError('Your environment is not ready.');
 	const results = await execChecks(env.id, ex, userId);
@@ -206,9 +215,8 @@ async function complete(userId: string, exerciseId: string, baseXp: number) {
 }
 
 export async function useHint(userId: string, exerciseId: string, index: number) {
-	const ex = exerciseById(exerciseId);
-	if (!ex || index < 0 || index >= ex.hints.length || !(await mayOpen(userId, ex.courseId)))
-		throw new LabError('Unknown hint.');
+	const ex = await workable(userId, exerciseId);
+	if (index < 0 || index >= ex.hints.length) throw new LabError('Unknown hint.');
 	await db
 		.insert(exerciseProgress)
 		.values({ userId, exerciseId, checksTotal: ex.checks.length, hintsUsed: index + 1 })
@@ -220,8 +228,7 @@ export async function useHint(userId: string, exerciseId: string, index: number)
 }
 
 export async function viewSolution(userId: string, exerciseId: string) {
-	const ex = exerciseById(exerciseId);
-	if (!ex || !(await mayOpen(userId, ex.courseId))) throw new LabError('Unknown exercise.');
+	const ex = await workable(userId, exerciseId);
 	await db
 		.insert(exerciseProgress)
 		.values({ userId, exerciseId, checksTotal: ex.checks.length, solutionViewed: true })

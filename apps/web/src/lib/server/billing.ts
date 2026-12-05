@@ -13,6 +13,7 @@ import {
 import { db } from '#lib/server/db/index.ts';
 import {
 	event,
+	labPack,
 	member,
 	organization,
 	stripeEvent,
@@ -20,13 +21,14 @@ import {
 	user
 } from '#lib/server/db/schema.ts';
 import { auth } from '#lib/server/auth.ts';
-import { plans } from '#lib/plans.ts';
+import { hourPack, plans } from '#lib/plans.ts';
 import { changeFromEvent, type Change } from '#lib/server/billing-events.ts';
+import { packsBoughtThisMonth, planFor } from '#lib/server/lab.ts';
 
 export class BillingError extends Error {}
 
 type Buyer = { id: string; email: string; name: string };
-export type Paid = 'pro' | 'pass' | 'team';
+export type Paid = 'pro' | 'pass' | 'team' | 'hours';
 export type Interval = 'month' | 'year';
 
 /** Statuses that still bill or grant access. */
@@ -142,8 +144,48 @@ async function liveSub(plan: 'pro' | 'team', userId: string, orgId?: string) {
 	return s ?? null;
 }
 
+/** An hour pack, valid for hourPack.days, only on a plan that has one. */
+async function hoursCheckout(u: Buyer) {
+	const { plan } = await planFor(u.id);
+	if (!hourPack.plans.includes(plan.id))
+		throw new BillingError('Hour packs are for Pro, Exam Pass and Team. Upgrade first.');
+	if ((await packsBoughtThisMonth(u.id)) >= hourPack.perMonth)
+		throw new BillingError(
+			`You added ${hourPack.perMonth * hourPack.hours} hours this month, the most we sell. Write to ${SUPPORT_ADDRESS} if you need more.`
+		);
+	const now = new Date();
+	const until = new Date(now.getTime() + hourPack.days * 86_400_000);
+	const customer = await customerFor(u);
+	// One open pack checkout at a time: the cap above holds even with several tabs.
+	const open = await stripe().checkout.sessions.list({ customer, status: 'open', limit: 20 });
+	for (const s of open.data)
+		if (s.metadata?.plan === 'hours') await stripe().checkout.sessions.expire(s.id);
+	const back = `${ORIGIN}/app/settings/billing`;
+	const session = await stripe().checkout.sessions.create({
+		mode: 'payment',
+		customer,
+		client_reference_id: u.id,
+		line_items: [{ price: await priceId(hourPack.stripe), quantity: 1 }],
+		// No promotion codes: a workshop or launch code must not make packs cheaper.
+		metadata: { user_id: u.id, plan: 'hours' },
+		invoice_creation: { enabled: true },
+		// Stripe's shortest expiry. A session paid much later could land on another plan.
+		expires_at: Math.floor(now.getTime() / 1000) + 30 * 60,
+		custom_text: {
+			submit: {
+				message: `The ${hourPack.hours} lab hours are valid until ${until.toLocaleDateString('en-CH', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}. Your plan's monthly hours are used first.`
+			}
+		},
+		success_url: `${back}?checkout=done&plan=hours`,
+		cancel_url: `${back}?checkout=canceled`
+	});
+	if (!session.url) throw new BillingError('Checkout did not open.');
+	return session.url;
+}
+
 /** Stripe Checkout URL. Prices are looked up by key; the amount never comes from the client. */
 export async function checkout(u: Buyer, plan: Paid, interval: Interval = 'year', seats = 0) {
+	if (plan === 'hours') return hoursCheckout(u);
 	const p = plans[plan];
 	const key =
 		plan === 'pass'
@@ -306,6 +348,38 @@ type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 async function apply(tx: Tx, c: Change) {
 	if (!c) return;
+	if (c.kind === 'hours') {
+		if (!(await tx.select({ id: user.id }).from(user).where(eq(user.id, c.userId))).length)
+			return;
+		// One pack per checkout session: the session id is the key, so a retried event adds nothing.
+		const added = await tx
+			.insert(labPack)
+			.values({
+				id: c.session,
+				userId: c.userId,
+				minutes: c.minutes,
+				boughtAt: c.at,
+				expiresAt: new Date(c.at.getTime() + hourPack.days * 86_400_000),
+				paymentIntent: c.paymentIntent
+			})
+			.onConflictDoNothing()
+			.returning({ id: labPack.id });
+		if (added.length)
+			await tx.insert(event).values({
+				name: 'hours',
+				userId: c.userId,
+				props: { hours: c.minutes / 60 }
+			});
+		return;
+	}
+	if (c.kind === 'revoke') {
+		// ponytail: packs only. A refunded Exam Pass keeps running, as before.
+		await tx
+			.update(labPack)
+			.set({ expiresAt: c.at })
+			.where(and(eq(labPack.paymentIntent, c.paymentIntent), gt(labPack.expiresAt, c.at)));
+		return;
+	}
 	if (c.kind === 'status') {
 		await tx
 			.update(subscription)

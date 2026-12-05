@@ -23,7 +23,7 @@ The same overlay on a throwaway node, with real learner VMs, all in the `kubelab
 1. `make snapshot VERSION=dev-1` once (needs `HCLOUD_TOKEN` of the `kubelab` project).
 2. `make platform-up`: node, firewalls and SSH key (`~/.ssh/kubelab-dev`).
 3. `make deploy`: builds the images on the node from this tree, applies `deploy/dev`, waits and runs the smoke checks. On failure it rolls the apps back.
-4. `make platform-test`: one exercise in a real learner VM. `MIN_POOL=small=1 make deploy` keeps one warm VM, to test pooling; dev runs without a pool by default.
+4. `make platform-test`: one exercise in a real learner VM. `MIN_POOL=small=1 make deploy` keeps one warm VM, to test pooling; dev runs without a pool by default. `MAX_VMS=4 make deploy` raises the dev cap of 2 learner VMs for a parallel content run.
 5. `./deploy/platform.sh mail dev` opens Mailpit on localhost:8025. `./deploy/platform.sh ssh dev k3s kubectl get pods -A` runs kubectl on the node.
 6. `make platform-down` when done: the node costs money every started hour.
 
@@ -43,7 +43,7 @@ The same overlay on a throwaway node, with real learner VMs, all in the `kubelab
 Checks the script does not cover:
 
 - The web app's logs show real client addresses, not `10.42.x.x`.
-- `./deploy/platform.sh ssh prod ss -ltnp` shows no listener on `[<prefix>::2]`: the egress Service owns that address.
+- `CONFIRM=prod ./deploy/platform.sh ssh prod ss -ltnp` shows no listener on `[<prefix>::2]`: the egress Service owns that address.
 - `kubectl -n kubelab get cluster,backup` shows a healthy cluster and, after 03:00 UTC, a completed backup.
 
 ## Secrets
@@ -56,8 +56,9 @@ The overlay expects these Secrets and never contains them:
 | kubelab | kubelab-gateway | LAB_INTERNAL_TOKEN, LAB_TERMINAL_SECRET, S3_ACCESS_KEY, S3_SECRET_KEY |
 | kubelab | kubelab-orchestrator | LAB_INTERNAL_TOKEN, HCLOUD_TOKEN (the `kubelab-labs` project) |
 | kubelab | kubelab-backup-s3 | ACCESS_KEY_ID, ACCESS_SECRET_KEY |
+| kubelab-egress | kubelab-mirror-hub (optional) | credentials.json: `{"registry-1.docker.io": {"username": "<account>", "password": "<access token>"}, "mirror.gcr.io": {"username": "", "password": ""}}`. The empty `mirror.gcr.io` entry matters: zot otherwise sends the Docker Hub login to every mirror of the registry. Use a Docker Hub account of its own, in no organization, with a "Public Repo Read-only" token: the mirror serves whatever the token can pull to every learner, private repositories included. Without the Secret the mirror pulls anonymously, under Docker Hub's lower limit. Docker Hub images come from `mirror.gcr.io` first, so the account matters only for images Google's cache lacks. Restart `deploy/kubelab-egress` after a change; its `render` log says whether the login is on. |
 
-They live as sops files encrypted with age. The owner holds the age key. Apply them over SSH: `sops -d <file> | ./deploy/platform.sh ssh prod k3s kubectl apply --server-side -f -`. Server-side apply keeps no plaintext copy in an annotation.
+They live as sops files encrypted with age. The owner holds the age key. Apply them over SSH: `sops -d <file> | CONFIRM=prod ./deploy/platform.sh ssh prod k3s kubectl apply --server-side -f -`. Server-side apply keeps no plaintext copy in an annotation.
 
 Use separate Object Storage credentials for archives (gateway) and backups (Postgres), each limited to its bucket.
 

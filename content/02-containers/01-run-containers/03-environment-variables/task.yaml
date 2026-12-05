@@ -1,0 +1,67 @@
+version: 1
+title: Configure a container with environment variables
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: linux
+objectives:
+  - Set environment variables when you run a container
+  - Quote a value that contains spaces
+concepts:
+  - container.env
+  - container.port
+params:
+  name: { pick: [greeter, hello, welcome] }
+  city: { pick: [Bern, Zurich, Basel, Geneva, Lugano] }
+  version: { int: [2, 9] }
+  port: { int: [8181, 8189] }
+setup:
+  script: |
+    podman rm -f -i -t 0 {{name}} >/dev/null
+    # A container from an earlier attempt may still hold the port.
+    podman ps -a --format json | jq -r '.[] | select(any(.Ports[]?; .host_port == {{port}})) | .Id' | xargs -r podman rm -f -t 0 >/dev/null
+    # The app image: the static kubelab-demo binary in an empty image.
+    dir=$(mktemp -d)
+    cp /usr/local/bin/kubelab-demo "$dir/"
+    printf 'FROM scratch\nCOPY kubelab-demo /kubelab-demo\nENTRYPOINT ["/kubelab-demo"]\n' > "$dir/Containerfile"
+    podman build -q -t localhost/kubelab-demo:1 "$dir" >/dev/null
+    rm -rf "$dir"
+checks:
+  - id: running
+    title: A container named {{name}} runs localhost/kubelab-demo:1
+    command:
+      run: |
+        want=$(podman image inspect localhost/kubelab-demo:1 2>/dev/null | jq -r '.[0].Id')
+        podman container inspect {{name}} 2>/dev/null | jq -r --arg want "$want" '.[0] |
+          if . == null then "There is no container named {{name}}."
+          elif .State.Status != "running" then "{{name}} is \(.State.Status), not running."
+          elif .Image != $want then "{{name}} runs \(.ImageName), not localhost/kubelab-demo:1."
+          else "ok" end'
+    expect: stdout.trim() == 'ok'
+    fail: '{{stdout}}'
+  - id: env
+    title: '{{name}} sets VERSION and MESSAGE'
+    command:
+      run: podman container inspect {{name}} 2>/dev/null | jq -r '.[0].Config.Env[]?'
+    expect: >-
+      stdout.split('\n').exists(l, l == 'VERSION=' + string(params.version)) &&
+      stdout.split('\n').exists(l, l == 'MESSAGE=Hello from ' + params.city)
+    fail: 'Expected VERSION={{version}} and MESSAGE=Hello from {{city}} in the environment of {{name}}. Environment variables are set when the container is created.'
+  - id: answers
+    title: The app answers on localhost:{{port}} with version {{version}} and your message
+    http: { url: 'http://127.0.0.1:{{port}}/' }
+    expect: >-
+      status == 200 && body.startsWith('kubelab-demo ' + string(params.version) + ' on ') &&
+      body.contains('\nHello from ' + params.city + '\n')
+    fail: 'Port {{port}} answers: {{body}}'
+hints:
+  - '`podman run` has an option that sets one environment variable. Use it once per variable. A value with spaces needs quotes, or the shell splits it.'
+  - '`-e NAME=value` sets a variable. Combine it with `-d`, `--name` and `-p {{port}}:8080`.'
+  - |
+    ```bash
+    podman run -d --name {{name}} -e VERSION={{version}} -e MESSAGE="Hello from {{city}}" -p {{port}}:8080 localhost/kubelab-demo:1
+    ```
+solution:
+  run: |
+    podman run -d --name {{name}} -e VERSION={{version}} -e MESSAGE="Hello from {{city}}" -p {{port}}:8080 localhost/kubelab-demo:1
+    podman inspect {{name}} | jq '.[0].Config.Env'

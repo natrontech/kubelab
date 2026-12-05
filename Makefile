@@ -54,6 +54,7 @@ env-image: ## Build the learner environment image (docker driver)
 .PHONY: snapshot
 snapshot: ## Build the Hetzner snapshot (needs HCLOUD_TOKEN of the kubelab project; VERSION=x)
 	cd $(LAB) && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-X main.version=$(or $(VERSION),dev)" -o bin/lab-linux-amd64 .
+	cd $(LAB) && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o bin/kubelab-demo-linux-amd64 ./cmd/demo
 	cd images/env && packer init env.pkr.hcl && packer build -var version=$(or $(VERSION),dev) env.pkr.hcl
 
 .PHONY: build

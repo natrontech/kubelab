@@ -4,7 +4,7 @@ The terminal is a root shell on your own Debian VM with k3s. You edit files in i
 
 ## What is installed
 
-kubectl with completion and the alias `k`, Helm, jq, yq, git, curl, tmux, vim and nano. `KUBECONFIG` is already set, so `kubectl get nodes` works right away. Exercises keep their files in `~/exercise`.
+kubectl with completion and the alias `k`, Helm, Podman (also as `docker`), jq, yq, git, curl, tmux, vim and nano. The demo web app `kubelab-demo` is in the `PATH` for container exercises. `KUBECONFIG` is already set, so `kubectl get nodes` works right away. Exercises keep their files in `~/exercise`.
 
 ## Edit files
 
@@ -34,6 +34,8 @@ The shell ends when your lab stops. The next start opens a new shell.
 ## What is saved
 
 When your lab stops, we save your cluster and your home directory (`/root`). The next start restores both. Changes outside them, such as installed packages, start fresh.
+
+Opening an exercise removes the namespaces of other exercises, so old workloads do not slow your lab down. An exercise sets itself up again when you come back to it. Namespaces you create yourself stay.
 
 ## Start with a fresh cluster
 

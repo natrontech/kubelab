@@ -61,7 +61,7 @@ export const load = async ({ params, locals }) => {
 		solution: progress?.solutionViewed ? md(rendered.solution) : '',
 		firstLab: !anyDone,
 		verified: locals.user!.emailVerified,
-		// Broadcast banner and "Ask for help" for workshop participants.
+		// Broadcast banner and "Ask trainer" for workshop participants.
 		workshop: await playerWorkshop(locals.user!.id, ex.id)
 	};
 };

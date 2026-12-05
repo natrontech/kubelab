@@ -18,6 +18,10 @@ describe('urlGoals', () => {
 		expect(r.clean?.search).toBe('?checkout=done');
 		expect(urlGoals(r.clean!).goals).toEqual([]);
 	});
+	it('counts an hour pack as its own goal, not as an upgrade', () => {
+		const r = urlGoals(new URL('https://x.test/app/settings/billing?checkout=done&plan=hours'));
+		expect(r.goals).toEqual([['Buy hours', {}]]);
+	});
 	it('ignores a plan without a finished checkout', () => {
 		expect(urlGoals(new URL('https://x.test/signup?plan=team'))).toEqual({
 			goals: [],

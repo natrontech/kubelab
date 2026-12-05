@@ -5,6 +5,7 @@
 // Usage: node scripts/content-test.ts [filter]   filter matches exercise id prefixes
 import { loadPacks, renderExercise, type Exercise } from '../src/lib/server/content.ts';
 import { checks, dropEnv, newEnv, run, sql } from './lab.ts';
+import { cleanupOthers } from '../src/lib/server/task.ts';
 
 const filter = (process.argv[2] ?? '').replace(/^content\//, '').replace(/\/$/, '');
 const packs = [
@@ -23,6 +24,8 @@ const tail = (s: string, n = 300) => s.slice(-n);
 
 async function testOne(envId: string, e: Exercise): Promise<string | null> {
 	if (!e.task) return `task.yaml: ${e.taskError}`;
+	// Like the learn page: other exercises' namespaces go before this one starts.
+	await run(envId, cleanupOthers(e.id), 60);
 	let setup = '';
 	let solution = '';
 	let last = '';
@@ -46,13 +49,15 @@ async function testOne(envId: string, e: Exercise): Promise<string | null> {
 			return `${at}: checks fail after solution: ${failed.map((c) => `${c.id}: ${tail(c.message, 200)}`).join('; ')}`;
 	}
 	const again = await run(envId, setup, 180);
-	if (again.exit_code !== 0) return `setup is not idempotent: exited ${again.exit_code}`;
+	if (again.exit_code !== 0)
+		return `setup is not idempotent: exited ${again.exit_code}: ${tail(again.stderr || again.stdout)}`;
 	if ((await checks(envId, e, last)).every((c) => c.passed))
 		return 'all checks pass after setup ran again: setup does not reset the task';
 	// Leave the cluster working for the next exercise in this environment
 	// (some setups break CoreDNS or cordon the node).
 	const clean = await run(envId, solution, 240);
-	if (clean.exit_code !== 0) return `solution after the last setup exited ${clean.exit_code}`;
+	if (clean.exit_code !== 0)
+		return `solution after the last setup exited ${clean.exit_code}: ${tail(clean.stderr || clean.stdout)}`;
 	return null;
 }
 
@@ -63,8 +68,15 @@ const workers = Math.max(
 );
 const queue = [...exercises];
 let failures = 0;
+// A stopped run drops its environments; they would hold VMs for their 2 hour idle limit.
+const live = new Set<string>();
+for (const sig of ['SIGINT', 'SIGTERM'] as const)
+	process.once(sig, async () => {
+		await Promise.allSettled([...live].map(dropEnv));
+		process.exit(130);
+	});
 async function worker() {
-	const { envId, seconds } = await newEnv('ct');
+	const { envId, seconds } = await newEnv('ct', (id) => live.add(id));
 	console.log(`environment ready in ${seconds.toFixed(0)}s`);
 	try {
 		for (let e = queue.shift(); e; e = queue.shift()) {
@@ -81,6 +93,7 @@ async function worker() {
 		}
 	} finally {
 		await dropEnv(envId);
+		live.delete(envId);
 	}
 }
 console.log(`testing ${exercises.length} exercises in ${workers} environments`);

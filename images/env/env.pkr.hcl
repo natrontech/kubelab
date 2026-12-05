@@ -46,6 +46,10 @@ build {
     destination = "/tmp/lab"
   }
   provisioner "file" {
+    source      = "${path.root}/../../services/lab/bin/kubelab-demo-linux-amd64"
+    destination = "/tmp/kubelab-demo"
+  }
+  provisioner "file" {
     sources     = ["${path.root}/install.sh", "${path.root}/kubelab-k3s", "${path.root}/systemd/k3s.service", "${path.root}/systemd/kubelab-agent.service"]
     destination = "/tmp/"
   }
@@ -54,6 +58,7 @@ build {
       "set -eu",
       "sh /tmp/install.sh",
       "install -m 0755 /tmp/lab /usr/local/bin/lab",
+      "install -m 0755 /tmp/kubelab-demo /usr/local/bin/kubelab-demo",
       "install -m 0755 /tmp/kubelab-k3s /usr/local/bin/kubelab-k3s",
       "install -m 0644 /tmp/k3s.service /tmp/kubelab-agent.service /etc/systemd/system/",
       "systemctl daemon-reload && systemctl enable k3s.service",

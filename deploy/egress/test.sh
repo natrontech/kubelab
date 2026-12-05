@@ -25,7 +25,8 @@ openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 1 \
 	-subj "/CN=$mirror" -addext "subjectAltName=DNS:$mirror" \
 	-keyout "$work/tls/tls.key" -out "$work/tls/tls.crt" 2>/dev/null
 chmod 644 "$work/tls/tls.key"
-EGRESS_ADDR=$addr MIRROR_HOST=$mirror GATEWAY_HOST=gateway.kubelab.test GATEWAY_ADDR=192.0.2.80 ZOT_TLS_DIR=/tls sh "$here/render.sh" "$here/allowlist.txt" "$work/conf"
+EGRESS_ADDR=$addr MIRROR_HOST=$mirror GATEWAY_HOST=gateway.kubelab.test GATEWAY_ADDR=192.0.2.80 ZOT_TLS_DIR=/tls ZOT_HUB_CREDENTIALS=/nonexistent \
+	sh "$here/render.sh" "$here/allowlist.txt" "$work/conf"
 # The configs reference their own directory: mount it at the same path.
 docker network create --subnet 172.31.53.0/24 $net >/dev/null
 # Same hardening as the platform pod: read-only root, minimal capabilities.
@@ -61,5 +62,20 @@ check "mirror pulls on demand" "200" "curl -s -o /dev/null -w '%{http_code}' --c
 # k3s's own images on Docker Hub still use Docker media types.
 check "mirror pulls Docker media types" "200" "curl -s -o /dev/null -w '%{http_code}' --cacert /tls/tls.crt -H 'Accept: application/vnd.docker.distribution.manifest.list.v2+json' https://$mirror/v2/docker.io/rancher/mirrored-pause/manifests/3.10.2"
 check "mirror refuses pushes" "40" "curl -s -o /dev/null -w '%{http_code}' --cacert /tls/tls.crt -X POST https://$mirror/v2/docker.io/library/evil/blobs/uploads/"
+# Docker Hub images come from Google's cache first, so no Docker Hub account is needed.
+jq -e '.extensions.sync.registries[] | select(.content[0].destination == "/docker.io") | .urls | index("https://mirror.gcr.io") == 1' "$work/conf/zot.json" >/dev/null &&
+	echo "ok   Docker Hub images come from mirror.gcr.io first" || { echo "FAIL zot has no mirror.gcr.io for docker.io"; fail=1; }
+jq -e 'all(.extensions.sync.registries[]; .manifestCheckInterval == "1h")' "$work/conf/zot.json" >/dev/null &&
+	echo "ok   known tags are served locally for an hour" || { echo "FAIL a registry has no manifestCheckInterval"; fail=1; }
+# Without the Docker Hub Secret zot pulls anonymously; with it, zot.json names the file.
+hub=$(grep -c credentialsFile "$work/conf/zot.json" || true)
+mkdir -p "$work/hub" && echo '{}' >"$work/hub/credentials.json"
+EGRESS_ADDR=$addr MIRROR_HOST=$mirror GATEWAY_HOST=gateway.kubelab.test GATEWAY_ADDR=192.0.2.80 ZOT_HUB_CREDENTIALS="$work/hub/credentials.json" \
+	sh "$here/render.sh" "$here/allowlist.txt" "$work/hub/conf"
+jq -e .extensions.sync.credentialsFile "$work/hub/conf/zot.json" >/dev/null || fail=1
+case "$hub $(grep -c credentialsFile "$work/hub/conf/zot.json")" in
+"0 1") echo "ok   zot logs in to Docker Hub only with the credentials file" ;;
+*) echo "FAIL zot credentials: want '0 1', got '$hub $(grep -c credentialsFile "$work/hub/conf/zot.json")'"; fail=1 ;;
+esac
 [ $fail = 0 ] || { docker logs egress-mirror 2>&1 | tail -5; docker logs egress-proxy 2>&1 | tail -5; }
 exit $fail

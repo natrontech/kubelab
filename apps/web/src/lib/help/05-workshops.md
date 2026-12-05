@@ -15,11 +15,15 @@ Joining takes a seat. If the workshop is full, ask your trainer to add one. If t
 
 From one day before the start until the workshop ends, you get the {{workshop.name}} plan: {{workshop.hours}} lab hours a month, sessions up to {{workshop.session}}, every course and certificates. If your own plan is better, you keep yours.
 
-- **Ask for help** in the top bar of the exercise puts you in your trainer's help queue.
+- **Ask trainer** in the top bar of the exercise sends your trainer a request: you are stuck, you have a question, or something does not work. Your trainer sees it in the workshop console.
 - Messages from your trainer appear in a bar under the top bar of the exercise.
 - Your trainer sees which exercises you finished, whether your lab runs and when you were last active.
 
 Your account, your progress and your certificates stay after the workshop.
+
+## Demo lab for the trainer
+
+The trainer gets the same lab access as the participants, in the same window. **Demo lab** in the workshop console opens the first exercise, so you can show a step on the projector in a lab of your own. Your lab stops when you end the workshop.
 
 ## Book a workshop for your team
 

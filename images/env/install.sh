@@ -26,7 +26,17 @@ apt-get update
 apt-get install -y --no-install-recommends \
   ca-certificates curl wget bash-completion vim nano less jq git iproute2 iptables \
   procps psmisc dnsutils iputils-ping netcat-openbsd tree tmux dtach openssl gzip tar file man-db
+# Containers course: Podman with a docker command. netavark needs nft,
+# aardvark-dns resolves container names on a network, catatonit is --init.
+apt-get install -y --no-install-recommends podman podman-docker aardvark-dns catatonit nftables
 rm -rf /var/lib/apt/lists/*
+mkdir -p /etc/containers/registries.conf.d
+# Short names like nginx mean Docker Hub, as with docker. Each VM's user-data adds
+# the registry mirror (driver/hetzner.go). nodocker silences podman-docker's notice.
+cat > /etc/containers/registries.conf.d/10-kubelab.conf <<'CFG'
+unqualified-search-registries = ["docker.io"]
+CFG
+touch /etc/containers/nodocker
 
 suffix=""; [ "$arch" = arm64 ] && suffix="-arm64"
 curl -fsSL -o /usr/local/bin/k3s "https://github.com/k3s-io/k3s/releases/download/${K3S_VERSION}/k3s${suffix}"
@@ -58,6 +68,7 @@ RC
 cat > /etc/motd <<'MOTD'
 
   Welcome to KubeLab. This environment is yours: you are root.
-  kubectl, helm, k (alias), jq, yq, vim and nano are ready.
+  kubectl, helm, k (alias), podman (also as docker), jq, yq, vim and nano
+  are ready.
 
 MOTD
