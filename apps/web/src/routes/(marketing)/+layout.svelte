@@ -26,8 +26,8 @@
 
 <header
 	class="sticky top-0 z-40 transition-colors {scrolled || open
-		? 'border-b border-line bg-surface/80 backdrop-blur'
-		: 'border-b border-transparent'} {onBlue ? 'on-dark text-white' : ''}"
+		? 'bg-surface/80 shadow-[inset_0_-1px_0_var(--color-line)] backdrop-blur'
+		: ''} {onBlue ? 'on-dark text-white' : ''}"
 >
 	<div class="mx-auto flex h-topbar max-w-page items-center gap-8 px-4 md:px-8">
 		<Logo inverse={onBlue} />

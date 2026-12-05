@@ -75,10 +75,12 @@
 	>
 		<div>
 			<p class="text-sm font-semibold text-accent-100">
-				{f.exercises} exercises · CKAD and CKS tracks
+				{f.exercises} exercises · CKAD and CKA tracks
 			</p>
 			<h1 class="mt-5 text-6xl leading-[0.88] font-extrabold tracking-[-0.05em] md:text-[8.5rem]">
-				Break a cluster. Fix it.
+				<span class="block">Break a</span>
+				<span class="block">cluster.</span>
+				<span class="block">Fix it.</span>
 			</h1>
 			<p class="mt-8 max-w-md text-lg text-pretty text-accent-100 md:text-xl">
 				Every exercise boots your own VM with Kubernetes and root. Checks tell you what is still
@@ -111,32 +113,6 @@
 			<div class="absolute top-24 left-0"><HeroPlayer /></div>
 		</div>
 	</div>
-</section>
-
-<section class="mx-auto max-w-page px-4 py-12 md:px-8" aria-label="Facts">
-	<dl class="grid grid-cols-2 gap-8 md:grid-cols-4">
-		{#each [[`${f.exercises}`, 'exercises, from shell basics to troubleshooting'], ['1 VM', 'per learner, with root and no shared cluster'], ['k3s', 'the full Kubernetes API, not a simulator'], ['Open source', 'every line on GitHub']] as [v, l] (v)}
-			<div>
-				<dt class="sr-only">{l}</dt>
-				<dd class="text-2xl font-semibold tabular-nums">{v}</dd>
-				<dd class="mt-1 text-sm text-muted">{l}</dd>
-			</div>
-		{/each}
-	</dl>
-</section>
-
-<section class="mx-auto max-w-page px-4 py-16 md:px-8 md:py-24">
-	<h2 class="text-3xl font-semibold md:text-4xl">From zero to a passing check in five minutes</h2>
-	<p class="mt-3 text-lg text-fg-2">Nothing to install. Open a tab, get a shell.</p>
-	<ol class="mt-12 grid gap-8 md:grid-cols-3">
-		{#each [['Pick an exercise.', 'Start with Linux basics or go straight to Kubernetes. Most exercises take about 5 minutes.'], ['Work in your own cluster.', 'We start a VM with Kubernetes for you. You get root and a terminal in the browser.'], ['Run the checks.', 'Press Check. Each check tests one part of the task and says what is missing.']] as [t, d], i (t)}
-			<li class="border-t border-line pt-5">
-				<p class="font-mono text-sm text-accent-600">0{i + 1}</p>
-				<p class="mt-2 font-semibold">{t}</p>
-				<p class="mt-1 text-fg-2">{d}</p>
-			</li>
-		{/each}
-	</ol>
 </section>
 
 <section
@@ -202,10 +178,7 @@
 >
 	<div class="md:col-span-5">
 		<h2 class="text-3xl font-semibold md:text-4xl">k3s on your own VM</h2>
-		<p class="mt-4 text-lg text-fg-2">
-			Each learner gets a VM with k3s, kubectl, Helm, jq and yq. You are root. When you stop, we
-			save your cluster and home directory and restore them next time.
-		</p>
+		<p class="mt-4 text-lg text-fg-2">Each learner gets a VM with k3s, kubectl, Helm, jq and yq.</p>
 	</div>
 	<div class="grid gap-3 sm:grid-cols-3 md:col-span-7">
 		{#each vmFacts as [Icon, t, d] (t)}
@@ -285,8 +258,7 @@
 			<Presentation class="size-5 text-accent-600" />
 			<h3 class="mt-3 font-semibold">Workshops</h3>
 			<p class="mt-1 text-fg-2">
-				Half day, one day or two days. Join with a code. A live progress board and a help queue for
-				the trainer.
+				Half day, one day or two days. A live progress board and a help queue for the trainer.
 			</p>
 			<a
 				href="mailto:hello@kubelab.ch?subject=KubeLab%20workshop"
@@ -330,9 +302,6 @@
 
 <section class="mx-auto max-w-page px-4 py-16 md:px-8">
 	<h2 class="text-3xl font-semibold md:text-4xl">Made in Switzerland. Labs in Germany.</h2>
-	<p class="mt-3 max-w-2xl text-lg text-fg-2">
-		Natron Tech AG in Bern builds and runs KubeLab. Each lab is a VM at Hetzner in Germany.
-	</p>
 	<ul class="mt-8 grid gap-5 md:grid-cols-3">
 		{#each whereFacts as [Icon, t, d] (t)}
 			<li class="flex gap-3">

@@ -214,6 +214,8 @@
 		-webkit-font-smoothing: antialiased;
 		text-rendering: optimizeLegibility;
 		scroll-padding-top: calc(var(--spacing-topbar) + 1rem);
+		/* No rubber band: it showed the canvas above the blue hero and around the app. */
+		overscroll-behavior: none;
 	}
 	/* Dark tokens. Same names, new values. */
 	[data-theme='dark'] {

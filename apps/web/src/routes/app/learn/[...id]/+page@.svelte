@@ -200,8 +200,10 @@
 	const pill = $derived.by(() => {
 		if (env.status?.lastError && env.state === 'none')
 			return { dot: 'bg-danger-600', text: 'Lab failed' };
-		if (ready) return { dot: 'bg-success-600', text: `Running · ${sessionLeft} min left` };
-		if (starting) return { dot: 'bg-warning-500 animate-pulse', text: `Booting · ${elapsed} s` };
+		// detail hides on phones, where the bar has no room for it
+		if (ready) return { dot: 'bg-success-600', text: 'Running', detail: `${sessionLeft} min left` };
+		if (starting)
+			return { dot: 'bg-warning-500 animate-pulse', text: 'Booting', detail: `${elapsed} s` };
 		if (env.state === 'stopping') return { dot: 'bg-warning-500 animate-pulse', text: 'Saving' };
 		return { dot: 'bg-faint', text: 'Stopped' };
 	});
@@ -316,7 +318,11 @@
 				class="inline-flex h-7 items-center gap-2 rounded-full border border-line bg-canvas px-2.5 font-mono text-xs whitespace-nowrap text-fg-2 tabular-nums"
 				role="status"
 			>
-				<span class="size-2 rounded-full {pill.dot}"></span>{pill.text}
+				<span class="size-2 rounded-full {pill.dot}"></span>{pill.text}{#if pill.detail}<span
+						class="max-sm:hidden"
+					>
+						&nbsp;·&nbsp;{pill.detail}
+					</span>{/if}
 			</span>
 			<span
 				class="hidden font-mono text-xs whitespace-nowrap tabular-nums sm:inline {env.minutesLeft <
@@ -333,7 +339,7 @@
 					disabled={env.busy}
 					title="Stop the lab and save your work"
 				>
-					<Square class="size-3.5" /> Stop
+					<Square class="size-3.5" /> <span class="max-sm:sr-only">Stop</span>
 				</button>
 			{/if}
 		</div>
@@ -626,6 +632,7 @@
 							{:else if starting}
 								<Flask
 									loading
+									liquid
 									level={0.15 + steps.filter((s) => s.done).length * 0.25}
 									class="mb-4 size-14 text-term-fg"
 								/>

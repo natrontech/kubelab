@@ -81,14 +81,7 @@
 				? 'border-2 border-accent-600'
 				: 'border border-line'}"
 		>
-			<div class="flex items-center gap-2">
-				<h3 class="font-semibold">{p.name}</h3>
-				{#if p.id === 'pro'}<span
-						class="rounded-xs bg-accent-50 px-2 text-xs font-medium text-accent-700"
-					>
-						For regular practice
-					</span>{/if}
-			</div>
+			<h3 class="font-semibold">{p.name}</h3>
 			<p class="mt-1 text-sm text-muted">{p.tagline}</p>
 			<p class="mt-5 flex items-baseline gap-1.5">
 				{#if p.id === 'free'}

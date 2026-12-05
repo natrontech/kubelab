@@ -10,6 +10,6 @@
 		: 'text-fg'} {cls}"
 	aria-label="KubeLab home"
 >
-	<Flask class="size-7 {inverse ? 'text-white' : 'text-accent-600'}" />
+	<Flask class="size-7" />
 	<span class="text-[17px]">KubeLab</span>
 </a>

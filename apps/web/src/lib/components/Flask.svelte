@@ -1,16 +1,23 @@
 <script lang="ts">
 	/**
-	 * The KubeLab flask: one solid shape in currentColor with a yellow liquid.
-	 * The square bubbles are cut out with a mask, so they show whatever sits behind.
-	 * `loading` lets them rise and leave through the neck. `level` (0 to 1) sets the
-	 * liquid height and animates when it changes.
+	 * The KubeLab flask: one solid shape in currentColor. The square bubbles are cut out
+	 * with a mask, so they show whatever sits behind. The static mark stays one colour;
+	 * only the boot loader sets `liquid`, a yellow fill whose height follows `level`
+	 * (0 to 1). `loading` lets the bubbles rise and leave through the neck.
 	 */
 	let {
 		loading = false,
+		liquid = false,
 		bubbles = true,
 		level = 0.5,
 		class: cls = ''
-	}: { loading?: boolean; bubbles?: boolean; level?: number; class?: string } = $props();
+	}: {
+		loading?: boolean;
+		liquid?: boolean;
+		bubbles?: boolean;
+		level?: number;
+		class?: string;
+	} = $props();
 
 	const id = $props.id();
 	const shape =
@@ -42,16 +49,16 @@
 			stroke-width="3"
 			stroke-linejoin="round"
 		/>
-		<g clip-path="url(#{id}-c)">
-			<rect
-				class="liq"
-				y="40"
-				width="64"
-				height="40"
-				fill="var(--color-pop-yellow)"
-				style="transform:translateY({lift}px)"
-			/>
-		</g>
+		{#if liquid}<g clip-path="url(#{id}-c)">
+				<rect
+					class="liq"
+					y="40"
+					width="64"
+					height="40"
+					fill="var(--color-pop-yellow)"
+					style="transform:translateY({lift}px)"
+				/>
+			</g>{/if}
 	</g>
 </svg>
 
