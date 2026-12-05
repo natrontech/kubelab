@@ -195,6 +195,7 @@ export async function consoleData(w: Workshop) {
 		.innerJoin(user, eq(user.id, helpRequest.userId))
 		.where(and(eq(helpRequest.workshopId, w.id), eq(helpRequest.status, 'open')))
 		.orderBy(asc(helpRequest.createdAt));
+	const live = !hasEnded(w);
 	const [progress, envs, checks] = ids.length
 		? await Promise.all([
 				exIds.length
@@ -218,24 +219,30 @@ export async function consoleData(w: Workshop) {
 								)
 							)
 					: [],
-				db
-					.select({
-						userId: environment.userId,
-						state: environment.state,
-						at: environment.lastActivityAt
-					})
-					.from(environment)
-					.where(
-						and(
-							inArray(environment.userId, ids),
-							inArray(environment.state, [...ACTIVE])
-						)
-					),
-				db
-					.select({ userId: checkRun.userId, at: max(checkRun.createdAt) })
-					.from(checkRun)
-					.where(inArray(checkRun.userId, ids))
-					.groupBy(checkRun.userId)
+				// Lab state and last activity only while the workshop runs: afterwards a
+				// trainer has no reason to watch when a participant practises.
+				live
+					? db
+							.select({
+								userId: environment.userId,
+								state: environment.state,
+								at: environment.lastActivityAt
+							})
+							.from(environment)
+							.where(
+								and(
+									inArray(environment.userId, ids),
+									inArray(environment.state, [...ACTIVE])
+								)
+							)
+					: [],
+				live
+					? db
+							.select({ userId: checkRun.userId, at: max(checkRun.createdAt) })
+							.from(checkRun)
+							.where(inArray(checkRun.userId, ids))
+							.groupBy(checkRun.userId)
+					: []
 			])
 		: [[], [], []];
 
