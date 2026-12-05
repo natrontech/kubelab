@@ -1,5 +1,5 @@
 import { exerciseById, openCourses, summarize } from '#lib/server/catalog.ts';
-import { recentActivity, stats } from '#lib/server/progress.ts';
+import { issueMissingCertificates, recentActivity, stats } from '#lib/server/progress.ts';
 import { quota } from '#lib/server/lab.ts';
 
 export const load = async ({ locals }) => {
@@ -8,7 +8,9 @@ export const load = async ({ locals }) => {
 		stats(u.id),
 		quota(u.id),
 		recentActivity(u.id, 8),
-		openCourses(u.id)
+		openCourses(u.id),
+		// A learner who finished on Free and upgraded gets the certificate here.
+		issueMissingCertificates(u.id)
 	]);
 	const courses = open_.map((c) => ({
 		...summarize(c, s.progress),
