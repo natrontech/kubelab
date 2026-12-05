@@ -3,6 +3,7 @@ import {
 	badNamespace,
 	checkScript,
 	checkSpec,
+	cleanupOthers,
 	parseCheckOutput,
 	renderParams,
 	setupScript,
@@ -47,6 +48,13 @@ describe('task format v3', () => {
 		expect(badNamespace('shop-1')).toBe(false);
 		const t = { ...task, params: { ns: { pick: ['default'] } } };
 		expect(() => setupScript(t, 'x/y', { ns: 'default' }, () => '')).toThrow();
+	});
+
+	it('cleanup spares the namespaces its own setup labels', () => {
+		const id = 'kubernetes-basics/jobs/create-job';
+		const own = setupScript(task, id, { ns: 'alpha' }, () => '').match(/kubelab\.ch\/task=(\S+)/)?.[1];
+		expect(own).toBeTruthy();
+		expect(cleanupOthers(id)).toContain(`'kubelab.ch/task,kubelab.ch/task!=${own}'`);
 	});
 
 	it('refuses a manifest line that ends the heredoc', () => {

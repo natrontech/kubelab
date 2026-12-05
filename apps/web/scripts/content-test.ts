@@ -5,6 +5,7 @@
 // Usage: node scripts/content-test.ts [filter]   filter matches exercise id prefixes
 import { loadPacks, renderExercise, type Exercise } from '../src/lib/server/content.ts';
 import { checks, dropEnv, newEnv, run, sql } from './lab.ts';
+import { cleanupOthers } from '../src/lib/server/task.ts';
 
 const filter = (process.argv[2] ?? '').replace(/^content\//, '').replace(/\/$/, '');
 const packs = [
@@ -23,6 +24,8 @@ const tail = (s: string, n = 300) => s.slice(-n);
 
 async function testOne(envId: string, e: Exercise): Promise<string | null> {
 	if (!e.task) return `task.yaml: ${e.taskError}`;
+	// Like the learn page: other exercises' namespaces go before this one starts.
+	await run(envId, cleanupOthers(e.id), 60);
 	let setup = '';
 	let solution = '';
 	let last = '';
