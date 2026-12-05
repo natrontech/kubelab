@@ -20,7 +20,7 @@ test('inbound support mail is stored only with a valid signature', async ({ requ
 		type: 'email.received',
 		created_at: new Date().toISOString(),
 		data: {
-			email_id: 'e2e-1',
+			email_id: `e2e-${Date.now()}`,
 			from: 'learner@example.test',
 			to: ['support@kubelab.ch'],
 			subject
