@@ -2,12 +2,41 @@
 	import { ArrowLeft, Circle } from '@lucide/svelte';
 	import { duration } from '#lib/format.ts';
 	import Seo from '#lib/components/Seo.svelte';
+	import { breadcrumbs, org } from '#lib/seo.ts';
 	let { data } = $props();
 	const c = $derived(data.course);
-	const start = $derived(data.user ? `/app/courses/${c.id}` : `/signup`);
+	const start = $derived(
+		data.user
+			? `/app/courses/${c.id}`
+			: `/signup?next=${encodeURIComponent(`/app/courses/${c.id}`)}`
+	);
 </script>
 
-<Seo title="{c.title} · KubeLab" description={c.summary} />
+<Seo
+	title="{c.title} · KubeLab"
+	description="{c.summary} {c.total} exercises with automatic checks."
+	ld={[
+		{
+			'@type': 'Course',
+			name: c.title,
+			description: c.summary,
+			url: `${data.origin}/courses/${c.id}`,
+			inLanguage: 'en',
+			educationalLevel: c.level,
+			provider: org(data.origin),
+			isAccessibleForFree: c.free,
+			offers: [{ '@type': 'Offer', category: c.free ? 'Free' : 'Subscription' }],
+			hasCourseInstance: [
+				{ '@type': 'CourseInstance', courseMode: 'Online', courseWorkload: `PT${c.minutes}M` }
+			],
+			syllabusSections: data.modules.map((m) => ({ '@type': 'Syllabus', name: m.title }))
+		},
+		breadcrumbs(data.origin, [
+			['Courses', '/courses'],
+			[c.title, `/courses/${c.id}`]
+		])
+	]}
+/>
 
 <section class="mx-auto grid max-w-page gap-10 px-4 pt-12 md:px-8 lg:grid-cols-[1fr_20rem]">
 	<div>
@@ -34,11 +63,16 @@
 				</h2>
 				<ol class="mt-3 divide-y divide-line card">
 					{#each m.exercises as e (e.id)}
-						<li class="flex items-center gap-3 px-4 py-3 text-sm">
-							<Circle class="size-4 shrink-0 text-faint" />
-							<span class="min-w-0 flex-1 truncate">{e.title}</span>
-							<span class="hidden text-xs text-muted capitalize sm:inline">{e.difficulty}</span>
-							<span class="w-14 text-right text-xs text-muted">{e.minutes} min</span>
+						<li>
+							<a
+								href="/courses/{e.id}"
+								class="flex items-center gap-3 px-4 py-3 text-sm hover:bg-subtle"
+							>
+								<Circle class="size-4 shrink-0 text-faint" />
+								<span class="min-w-0 flex-1 truncate">{e.title}</span>
+								<span class="hidden text-xs text-muted capitalize sm:inline">{e.difficulty}</span>
+								<span class="w-14 text-right text-xs text-muted">{e.minutes} min</span>
+							</a>
 						</li>
 					{/each}
 				</ol>
@@ -50,6 +84,9 @@
 			<p class="font-semibold">Start this course</p>
 			<p class="mt-1 text-sm text-fg-2">
 				Your own cluster with root. Checks tell you when each task is done.
+			</p>
+			<p class="mt-3 text-sm text-muted">
+				{c.free ? 'Included in the Free plan.' : 'Included in Pro, Exam Pass and Team.'}
 			</p>
 			<a href={start} class="mt-5 btn-primary w-full">
 				{data.user ? 'Open course' : 'Start free'}

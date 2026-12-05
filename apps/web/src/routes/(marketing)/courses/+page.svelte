@@ -1,13 +1,25 @@
 <script lang="ts">
 	import { duration } from '#lib/format.ts';
 	import Seo from '#lib/components/Seo.svelte';
+	import { breadcrumbs } from '#lib/seo.ts';
 	let { data } = $props();
 </script>
 
 <Seo
-	title="Courses · KubeLab"
+	title="Kubernetes and Linux courses with hands-on labs · KubeLab"
 	description="{data.facts.courses.length} hands-on courses with {data.facts
-		.exercises} exercises, from shell basics to cluster troubleshooting."
+		.exercises} exercises, from shell basics to cluster troubleshooting. Every exercise runs in your own cluster."
+	ld={[
+		{
+			'@type': 'ItemList',
+			itemListElement: data.facts.courses.map((c, i) => ({
+				'@type': 'ListItem',
+				position: i + 1,
+				url: `${data.origin}/courses/${c.id}`
+			}))
+		},
+		breadcrumbs(data.origin, [['Courses', '/courses']])
+	]}
 />
 
 <section class="mx-auto max-w-page px-4 pt-16 md:px-8">
