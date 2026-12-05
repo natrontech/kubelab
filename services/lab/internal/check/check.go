@@ -313,7 +313,7 @@ func run(ctx context.Context, script string) map[string]any {
 	c := exec.CommandContext(cctx, "bash", "-c", script)
 	c.Stdout, c.Stderr = &out, &errb
 	c.WaitDelay = 2 * time.Second // a background child must not hold stdout open past the timeout
-	_ = c.Run() // the exit code says it all; -1 when it never ran or was killed
+	_ = c.Run()                   // the exit code says it all; -1 when it never ran or was killed
 	code := int64(-1)
 	if c.ProcessState != nil {
 		code = int64(c.ProcessState.ExitCode())

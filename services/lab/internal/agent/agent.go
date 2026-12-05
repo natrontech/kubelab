@@ -170,9 +170,12 @@ func shellCmd() *exec.Cmd {
 	return exec.Command("bash", "-l")
 }
 
+// home is where terminals and scripts start. A variable so tests can point it elsewhere.
+var home = "/root"
+
 func runPTY(ctx context.Context, c *websocket.Conn, o proto.Open) error {
 	cmd := shellCmd()
-	cmd.Dir, cmd.Env = "/root", shellEnv()
+	cmd.Dir, cmd.Env = home, shellEnv()
 	f, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: max(o.Cols, 20), Rows: max(o.Rows, 5)})
 	if err != nil {
 		return err
@@ -229,11 +232,12 @@ func (b *capped) Write(p []byte) (int, error) {
 }
 
 func runExec(ctx context.Context, c *websocket.Conn, o proto.Open) error {
-	timeout := time.Duration(max(o.Timeout, 1)) * time.Second
-	ctx, cancel := context.WithTimeout(ctx, timeout)
+	// Only the script gets the timeout. A socket read or write bound to it
+	// would close the socket before the exit frame goes out.
+	run, cancel := context.WithTimeout(ctx, time.Duration(max(o.Timeout, 1))*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "bash", "-c", o.Script)
-	cmd.Dir, cmd.Env = "/root", shellEnv()
+	cmd := exec.CommandContext(run, "bash", "-c", o.Script)
+	cmd.Dir, cmd.Env = home, shellEnv()
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = 3 * time.Second
@@ -243,6 +247,7 @@ func runExec(ctx context.Context, c *websocket.Conn, o proto.Open) error {
 	if o.Stdin {
 		pr, pw := io.Pipe()
 		cmd.Stdin = pr
+		defer pr.Close() // a script that stops reading early must not block the writer below forever
 		go func() {
 			for {
 				typ, data, err := c.Read(ctx)
