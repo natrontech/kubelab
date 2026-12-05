@@ -56,14 +56,14 @@
 
 <h2 class="mt-12 text-lg font-semibold">Your attempts</h2>
 {#if data.attempts.length}
-	<ul class="mt-4 divide-y divide-white card">
+	<ul class="mt-4 card-list">
 		{#each data.attempts as a (a.id)}
 			<li>
 				<a
 					href={a.state === 'active'
 						? `/app/exams/${a.examId}/${a.id}`
 						: `/app/exams/${a.examId}/${a.id}/result`}
-					class="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl px-5 py-3.5 text-sm hover:bg-accent-50"
+					class="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3.5 text-sm transition-colors hover:bg-accent-50"
 				>
 					<span class="min-w-0 flex-1 font-medium">{a.title}</span>
 					<span class="text-muted">{day(a.startedAt)}</span>
