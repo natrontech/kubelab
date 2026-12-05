@@ -14,7 +14,7 @@ The switch from the legacy site to KubeLab 2.0. Work top to bottom. Each step na
 | Load holds | `make load-test` (see platform.md, "Load test") |
 | Backups restore | the restore in platform.md, "Restore Postgres", done once on the production node, with the row count compared |
 | Security review | a `security-reviewer` run on the release diff with no open high finding |
-| Legal texts final | no draft banner on `/legal/*`: address, UID, refunds, retention filled in (**owner**) |
+| Legal texts final | no draft banner on `/legal/*` (removed 2026-12-05); the open points in the ops repo's STATUS are settled before live Stripe (**owner**) |
 | Prices final | `pricing.json` in the private ops repo matches Stripe (**owner**) |
 
 ## 2. Accounts and keys (owner)
@@ -25,7 +25,7 @@ The switch from the legacy site to KubeLab 2.0. Work top to bottom. Each step na
 - A GitHub OAuth app with the production callback URL `https://kubelab.ch/api/auth/callback/github`. Sign-in with GitHub only; other single sign-on comes with enterprise customers.
 - The age key for the platform Secrets.
 - Optional, not for launch: a Docker Hub account for the registry mirror. The mirror takes Docker Hub images from Google's cache `mirror.gcr.io` first and reaches Docker Hub only for images the cache lacks. Add the account when the mirror's log shows Docker Hub answering 429: one in no organization, with a "Public Repo Read-only" access token in the `kubelab-mirror-hub` Secret (platform.md, "Secrets"). A token that reads private repositories would let every learner pull them.
-- Plausible: the site, the goals `Start free`, `Choose plan`, `Sign up`, `Email verified`, `Upgrade` and `Buy hours`, and the custom properties `position`, `plan` and `method`.
+- Plausible: the site, the goals `Start free`, `Choose plan`, `Sign up`, `Email verified`, `First lab`, `First check passed`, `Upgrade`, `Buy hours`, `Share certificate` and `Copy invite link`, and the custom properties `position`, `plan`, `method` and `via`. The names are in `apps/web/src/lib/goals.ts` and the `plausible-event-name` classes.
 
 ## 3. The day
 
