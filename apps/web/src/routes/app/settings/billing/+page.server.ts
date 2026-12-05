@@ -1,8 +1,9 @@
-import { PRICING } from '$app/env/private';
+import { PRICING, SUPPORT_ADDRESS } from '$app/env/private';
 import { currentSub, customerOf, stripeAccount } from '#lib/server/billing.ts';
 import { packsBoughtThisMonth, quota } from '#lib/server/lab.ts';
 import { hourPack, hoursLabel } from '#lib/plans.ts';
 import { codeOf, inviteMinutes, isInvitePack, settleReferrals } from '#lib/server/referral.ts';
+import { withdrawable } from '#lib/server/withdrawal.ts';
 
 export const load = async ({ locals, url }) => {
 	const id = locals.user!.id;
@@ -61,7 +62,20 @@ export const load = async ({ locals, url }) => {
 			hours: PRICING.hours ?? null
 		},
 		hasCustomer: !!customer,
+		support: SUPPORT_ADDRESS,
 		// Streamed: the page renders before Stripe answers.
-		stripe: stripeAccount(id, recurring)
+		stripe: stripeAccount(id, recurring),
+		// The payment intent stays on the server.
+		withdrawals: withdrawable(id).then((list) =>
+			list.map(({ id, kind, name, boughtAt, until, refund, currency }) => ({
+				id,
+				kind,
+				name,
+				boughtAt,
+				until,
+				refund: refund / 100,
+				currency: currency.toUpperCase()
+			}))
+		)
 	};
 };

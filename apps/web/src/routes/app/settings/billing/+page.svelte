@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import { CircleAlert, ExternalLink, Receipt } from '@lucide/svelte';
 	import CheckoutDone from '#lib/components/CheckoutDone.svelte';
@@ -42,6 +43,36 @@
 	const HoursIcon = planIcon.hours;
 	const packPrice = $derived(data.prices.hours?.once);
 
+	// Withdrawal (withdrawal.ts): a button per purchase, then a confirmation step.
+	let asking = $state('');
+	let withdrawn = $state<{ refund: number; currency: string } | null>(null);
+	const ends = {
+		pro: 'Pro ends at once and does not renew.',
+		pass: 'The Exam Pass ends at once.',
+		hours: 'The hour pack ends at once.'
+	};
+	async function withdrawNow(id: string) {
+		busy = 'withdraw';
+		error = '';
+		const failed = 'The withdrawal did not go through. Try again, or write to us.';
+		try {
+			const r = await fetch('/api/billing/withdraw', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ id })
+			});
+			const b = await r.json().catch(() => ({}));
+			if (r.ok) {
+				withdrawn = b;
+				asking = '';
+				await invalidateAll();
+			} else error = b.message || failed;
+		} catch {
+			error = failed;
+		}
+		busy = '';
+	}
+
 	async function go(
 		name: string,
 		path: '/api/billing/checkout' | '/api/billing/portal',
@@ -62,6 +93,16 @@
 	{:else if checkout === 'canceled'}
 		<p class="rounded-md border border-line bg-subtle p-3 text-sm text-fg-2" role="status">
 			Checkout was cancelled. We charged nothing.
+		</p>
+	{/if}
+	{#if withdrawn}
+		<p
+			class="rounded-md border border-line bg-success-50 p-3 text-sm text-success-600"
+			role="status"
+		>
+			Withdrawal received. {withdrawn.refund
+				? `${money(withdrawn.refund, withdrawn.currency)} goes back to the payment method you used, usually within 5 to 10 days.`
+				: ''} We emailed you a confirmation.
 		</p>
 	{/if}
 	{#if error}
@@ -133,6 +174,88 @@
 			</div>
 		{/if}
 	</section>
+
+	{#await data.withdrawals then list}
+		{#if list.length}
+			<section class="card p-5" aria-labelledby="wd-h">
+				<h2 id="wd-h" class="font-semibold">Withdraw within 14 days</h2>
+				<p class="mt-1 text-sm text-fg-2">
+					Changed your mind? You can withdraw from a purchase in its first 14 days. We refund the
+					part you did not use.
+				</p>
+				<ul class="mt-2 divide-y divide-line">
+					{#each list as w (w.id)}
+						<li class="py-3">
+							<div class="flex flex-wrap items-center justify-between gap-3">
+								<p class="text-sm">
+									<span class="font-medium">{w.name}</span>
+									<span class="text-muted">
+										bought on {day(w.boughtAt)}, withdraw until {day(new Date(+w.until - 1))}
+									</span>
+								</p>
+								<button
+									class="btn-secondary btn-sm"
+									disabled={!!busy}
+									aria-expanded={asking === w.id}
+									aria-controls="wd-{w.id}"
+									onclick={() => (asking = asking === w.id ? '' : w.id)}
+								>
+									Withdraw from contract here
+								</button>
+							</div>
+							{#if asking === w.id}
+								<div
+									id="wd-{w.id}"
+									class="mt-3 rounded-md border border-line bg-subtle p-4 text-sm"
+								>
+									<dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+										<dt class="text-muted">Name</dt>
+										<dd>{data.me.name}</dd>
+										<dt class="text-muted">Contract</dt>
+										<dd>{w.name}, bought on {day(w.boughtAt)}</dd>
+										<dt class="text-muted">Confirmation to</dt>
+										<dd class="break-all">{data.me.email}</dd>
+										<dt class="text-muted">Refund</dt>
+										<dd>
+											{w.refund
+												? `About ${money(w.refund, w.currency)}, the part you did not use`
+												: 'Nothing, because nothing was paid or nothing is left unused'}
+										</dd>
+									</dl>
+									<p class="mt-3 text-fg-2">{ends[w.kind]}</p>
+									<div class="mt-3 flex flex-wrap gap-2">
+										<button
+											class="btn-danger btn-sm"
+											disabled={!!busy}
+											aria-busy={busy === 'withdraw'}
+											onclick={() => withdrawNow(w.id)}
+										>
+											{busy === 'withdraw' ? 'Withdrawing' : 'Confirm withdrawal'}
+										</button>
+										<button
+											class="btn-ghost btn-sm"
+											disabled={!!busy}
+											onclick={() => (asking = '')}
+										>
+											Keep it
+										</button>
+									</div>
+								</div>
+							{/if}
+						</li>
+					{/each}
+				</ul>
+			</section>
+		{/if}
+	{:catch}
+		<p class="rounded-md border border-line bg-subtle p-3 text-sm text-fg-2" role="alert">
+			We could not check which purchases you can withdraw. Reload the page, or write to
+			<a class="font-medium text-accent-600 underline" href="mailto:{data.support}">
+				{data.support}
+			</a>
+			to withdraw.
+		</p>
+	{/await}
 
 	{#if data.plan.id === 'free'}
 		<section aria-labelledby="up-h">

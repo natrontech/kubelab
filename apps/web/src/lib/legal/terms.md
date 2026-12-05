@@ -22,8 +22,9 @@ We delete an account that nobody used for 24 months. We email you 30 days before
 
 1. Choose a plan or an hour pack in Settings or on the pricing page.
 2. Stripe's checkout page shows what you buy, the price and the billing period. For an hour pack it shows the date the hours expire. You can correct your entries there, or go back without paying.
-3. The contract is made when you confirm the payment.
-4. Stripe emails you a receipt, and Settings, Billing shows your plan.
+3. You accept these terms with a checkbox. For Pro, the Exam Pass and hour packs, the same checkbox asks us to start at once, within the withdrawal period below.
+4. The contract is made when you confirm the payment.
+5. Stripe emails you a receipt, and Settings, Billing shows your plan.
 
 ## Acceptable use
 
@@ -41,9 +42,11 @@ We do not refund payments, also not for unused time or unused hours. This does n
 
 ## Withdrawal for consumers in the EU
 
-If you live in the EU and buy as a consumer, you can withdraw from the contract within 14 days without giving a reason. The period starts on the day the contract is made. To withdraw, tell us clearly, for example by email to support@kubelab.ch. You can use the form below, but you do not have to. Sending your notice before the period ends is enough.
+If you live in the EU and buy as a consumer, you can withdraw from the contract within 14 days without giving a reason. The period starts on the day the contract is made. We give everyone who buys Pro, an Exam Pass or an hour pack for themselves the same right. Team is for organizations and has no withdrawal.
 
-If you withdraw, we refund all payments for this contract within 14 days, with the payment method you used. If you asked us to start the service during the withdrawal period, you pay an amount in proportion to what we provided until you told us that you withdraw.
+To withdraw, use "Withdraw from contract here" in Settings, Billing, or tell us clearly, for example by email to support@kubelab.ch. You can use the form below, but you do not have to. Sending your notice before the period ends is enough. We confirm your withdrawal by email.
+
+If you withdraw, we refund all payments for this contract within 14 days, with the payment method you used. If you asked us to start the service during the withdrawal period, you pay an amount in proportion to what we provided until you told us that you withdraw: for Pro and the Exam Pass the share of the paid period that has passed, for an hour pack the share of its hours you used. The plan or pack ends when you withdraw.
 
 Model form: "To Natron Tech AG, Weissenbühlweg 40a, 3007 Bern, Switzerland, support@kubelab.ch. I withdraw from my contract for the following service: (plan or hour pack), ordered on (date). Name, address, date."
 

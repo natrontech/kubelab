@@ -124,7 +124,7 @@
 	"landing_faq_where": "Wo läuft mein Lab?",
 	"landing_faq_where_a": "Auf einer eigenen VM bei Hetzner. Jede VM wird aus einem sauberen Image neu aufgebaut, bevor jemand anderes sie nutzt.",
 	"landing_faq_cancel": "Kann ich kündigen?",
-	"landing_faq_cancel_a": "Ja, jederzeit unter Settings. Dein Plan läuft bis zum Ende der bezahlten Periode. Bereits bezahlte Beträge erstatten wir nicht.",
+	"landing_faq_cancel_a": "Ja, jederzeit unter Settings. Dein Plan läuft bis zum Ende der bezahlten Periode. In den ersten 14 Tagen kannst du einen Kauf widerrufen und bekommst den Teil zurück, den du nicht genutzt hast.",
 	"landing_faq_team": "Kann mein Team gemeinsam lernen?",
 	"landing_faq_team_a": "Ja. Im Team-Plan bekommt jeder Platz Pro, und du verwaltest alle Plätze über eine Rechnung. Für eine Live-Session mit Kursleitung buchst du einen Workshop.",
 	"landing_faq_source": "Ist der Quellcode öffentlich?",
