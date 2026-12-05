@@ -10,6 +10,31 @@
 		pro: m.plan_pro_tagline,
 		pass: m.plan_pass_tagline
 	};
+	const { free, pro: proPlan, pass } = plans;
+	const features: Record<string, string[]> = {
+		free: [
+			m.plan_f_free_hours({ hours: free.hours }),
+			m.plan_f_basics(),
+			m.plan_f_session({ hours: free.sessionMinutes / 60 }),
+			m.plan_f_checks(),
+			m.plan_f_saved()
+		],
+		pro: [
+			m.plan_f_month_hours({ hours: proPlan.hours }),
+			m.plan_f_all_courses(),
+			m.plan_f_larger(),
+			m.plan_f_session({ hours: proPlan.sessionMinutes / 60 }),
+			m.plan_f_exams(),
+			m.plan_f_certificates()
+		],
+		pass: [
+			m.plan_f_pass_pro({ days: pass.passDays ?? 90 }),
+			m.plan_f_no_sub(),
+			m.plan_f_exams(),
+			m.plan_f_all_courses(),
+			m.plan_f_certificates()
+		]
+	};
 
 	type Price = { monthly?: number; yearly?: number; once?: number; currency: string };
 	let {
@@ -146,7 +171,7 @@
 			{/if}
 			{#if !compact}
 				<ul class="mt-6 space-y-2.5 text-sm text-fg-2">
-					{#each p.features as f (f)}<li class="flex gap-2">
+					{#each features[p.id] ?? [] as f (f)}<li class="flex gap-2">
 							<Check class="mt-0.5 size-4 shrink-0 text-accent-600" />{f}
 						</li>{/each}
 				</ul>

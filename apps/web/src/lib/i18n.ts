@@ -3,7 +3,7 @@ import { getLocale } from '#lib/paraglide/runtime.js';
 
 // Pages with a German version. Anything else under /de is not found, so the prefix can never
 // route around the path checks in hooks.server.ts (API origin check, admin and impersonation guards).
-const GERMAN = [/^\/$/, /^\/courses$/];
+const GERMAN = [/^\/$/, /^\/courses$/, /^\/courses\/[^/]+$/, /^\/pricing$/, /^\/workshops$/];
 
 const hasGerman = (route: string) => GERMAN.some((r) => r.test(route));
 

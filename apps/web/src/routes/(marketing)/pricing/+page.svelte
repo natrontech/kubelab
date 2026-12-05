@@ -7,6 +7,8 @@
 	import { money } from '#lib/money.ts';
 	import Seo from '#lib/components/Seo.svelte';
 	import { ogImage } from '#lib/og.ts';
+	import { href } from '#lib/i18n.ts';
+	import { m } from '#lib/paraglide/messages.js';
 
 	let { data } = $props();
 	let teamBusy = $state(false);
@@ -22,8 +24,7 @@
 		});
 		const j = await r.json().catch(() => ({}));
 		if (r.ok && j.url) location.href = j.url;
-		else
-			error = 'Checkout did not open. Try again. If it fails twice, write to support@kubelab.ch.';
+		else error = m.plan_checkout_failed();
 	}
 
 	async function buyTeam() {
@@ -45,37 +46,46 @@
 	type Row = [string, (p: (typeof plans)[keyof typeof plans]) => string | boolean];
 	const groups: [string, Row[]][] = [
 		[
-			'Labs',
+			m.pricing_g_labs(),
 			[
-				['Lab hours', (p) => `${p.hours} h ${p.once ? 'once' : 'a month'}`],
-				['Extra hours', (p) => hourPack.plans.includes(p.id) && `${hourPack.hours} h packs`],
-				['Session length', (p) => `up to ${p.sessionMinutes / 60} h`],
-				['Idle stop after', (p) => `${p.idleMinutes} min`],
-				['Lab sizes', (p) => p.sizes.join(', ')],
-				['Saved lab state', (p) => p.persist]
+				[
+					m.pricing_r_hours(),
+					(p) =>
+						p.once
+							? m.pricing_v_hours_once({ hours: p.hours })
+							: m.pricing_v_hours_month({ hours: p.hours })
+				],
+				[
+					m.pricing_r_extra(),
+					(p) => hourPack.plans.includes(p.id) && m.pricing_v_packs({ hours: hourPack.hours })
+				],
+				[m.pricing_r_session(), (p) => m.pricing_v_session({ hours: p.sessionMinutes / 60 })],
+				[m.pricing_r_idle(), (p) => `${p.idleMinutes} min`],
+				[m.pricing_r_sizes(), (p) => p.sizes.join(', ')],
+				[m.pricing_r_saved(), (p) => p.persist]
 			]
 		],
 		[
-			'Learning',
+			m.pricing_g_learning(),
 			[
-				['Linux, containers and Kubernetes basics', () => true],
-				['Advanced course', (p) => p.allCourses],
-				['Checks, hints, solutions', () => true],
-				['Timed practice exams', (p) => p.exams]
+				[m.pricing_r_basics(), () => true],
+				[m.pricing_r_advanced(), (p) => p.allCourses],
+				[m.pricing_r_checks(), () => true],
+				[m.plan_f_exams(), (p) => p.exams]
 			]
 		],
 		[
-			'Progress',
+			m.pricing_g_progress(),
 			[
-				['XP, levels and streaks', () => true],
-				['Completion certificates', (p) => p.certificates]
+				[m.pricing_r_xp(), () => true],
+				[m.plan_f_certificates(), (p) => p.certificates]
 			]
 		],
 		[
-			'Teams',
+			m.pricing_g_teams(),
 			[
-				['Seat management', (p) => p.id === 'team'],
-				['Central invoice', (p) => p.id === 'team']
+				[m.pricing_r_seats(), (p) => p.id === 'team'],
+				[m.pricing_r_invoice(), (p) => p.id === 'team']
 			]
 		]
 	];
@@ -101,11 +111,10 @@
 </script>
 
 <Seo
-	title="Pricing · KubeLab"
-	description="Try it free with {plans.free
-		.hours} lab hours. Pro, Exam Pass and Team plans when you need more."
+	title={m.pricing_seo_title()}
+	description={m.pricing_seo_description({ hours: plans.free.hours })}
 	image={ogImage('pricing')}
-	imageAlt="KubeLab pricing"
+	imageAlt={m.pricing_image_alt()}
 	ld={offers.length
 		? [
 				{
@@ -121,29 +130,28 @@
 
 <section class="relative -mt-topbar overflow-hidden pt-topbar">
 	<div class="relative mx-auto max-w-page px-4 pt-16 pb-12 text-center md:px-8 md:pt-24">
-		<p class="eyebrow">Pricing</p>
-		<h1 class="mt-3 text-4xl font-semibold text-balance md:text-5xl">
-			Start free. Pay for more lab hours.
-		</h1>
-		<p class="mt-4 text-lg text-fg-2">
-			The basics courses are free. Plans add lab hours, the advanced course, practice exams and
-			certificates.
-		</p>
+		<p class="eyebrow">{m.nav_pricing()}</p>
+		<h1 class="mt-3 text-4xl font-semibold text-balance md:text-5xl">{m.pricing_title()}</h1>
+		<p class="mt-4 text-lg text-fg-2">{m.pricing_intro()}</p>
 	</div>
 </section>
 
 <section class="mx-auto max-w-page px-4 md:px-8">
-	<h2 class="sr-only">Plans</h2>
+	<h2 class="sr-only">{m.pricing_plans()}</h2>
 	<PlanCards pricing={data.pricing} current={data.current} signedIn={Boolean(data.user)} />
 
 	<div id="team" class="mt-5 grid scroll-mt-24 gap-5 md:grid-cols-2">
 		<div class="rounded-xl border border-line bg-surface p-6">
 			<Users class="size-5 text-accent-600" />
 			<h2 class="mt-3 font-semibold">Team</h2>
-			<p class="mt-1 text-sm text-fg-2">{plans.team.tagline} From {plans.team.minSeats} seats.</p>
+			<p class="mt-1 text-sm text-fg-2">
+				{m.pricing_team_text({ seats: plans.team.minSeats ?? 5 })}
+			</p>
 			<p class="mt-4 text-2xl font-semibold tabular-nums">
 				{#if team?.yearly}{money(team.yearly, team.currency)}
-					<span class="text-sm font-normal text-muted">per seat a year</span>{:else}Price at launch{/if}
+					<span class="text-sm font-normal text-muted">
+						{m.pricing_per_seat_year()}
+					</span>{:else}{m.plan_price_at_launch()}{/if}
 			</p>
 			<div class="mt-5 flex flex-wrap gap-2">
 				<button
@@ -152,37 +160,34 @@
 					disabled={teamBusy || !team || data.current === 'team'}
 				>
 					{data.current === 'team'
-						? 'Current plan'
+						? m.plan_current()
 						: teamBusy
-							? 'Opening checkout'
-							: 'Start a team'}
+							? m.plan_opening_checkout()
+							: m.pricing_team_start()}
 				</button>
 				<a class="btn-secondary" href="mailto:hello@kubelab.ch?subject=KubeLab%20team">
-					Talk to us
+					{m.pricing_talk()}
 				</a>
 			</div>
 		</div>
 		<div class="rounded-xl border border-line bg-surface p-6">
 			<Presentation class="size-5 text-accent-600" />
-			<h2 class="mt-3 font-semibold">Workshops</h2>
-			<p class="mt-1 text-sm text-fg-2">
-				Half day, one day or two days with a Natron trainer, remote or on site. Every participant
-				gets a lab and the trainer sees all of them live.
-			</p>
-			<a class="mt-5 btn-secondary" href="/workshops"> Book a workshop </a>
+			<h2 class="mt-3 font-semibold">{m.nav_workshops()}</h2>
+			<p class="mt-1 text-sm text-fg-2">{m.pricing_workshops_text()}</p>
+			<a class="mt-5 btn-secondary" href={href('/workshops')}>{m.pricing_book_workshop()}</a>
 		</div>
 	</div>
 	{#if error}<p class="mt-4 text-center text-sm text-danger-600" role="alert">{error}</p>{/if}
 </section>
 
 <section class="mx-auto max-w-page px-4 py-16 md:px-8 md:py-24">
-	<h2 class="text-2xl font-semibold">Compare plans</h2>
+	<h2 class="text-2xl font-semibold">{m.pricing_compare()}</h2>
 	<div class="mt-6 overflow-x-auto rounded-lg border border-line bg-surface">
 		<table class="w-full min-w-[40rem] text-sm">
 			<thead class="sticky top-0 bg-subtle text-left">
 				<tr>
 					<th class="px-4 py-3 font-medium text-muted" scope="col">
-						<span class="sr-only">Feature</span>
+						<span class="sr-only">{m.pricing_feature()}</span>
 					</th>
 					{#each cols as p (p.id)}<th class="px-4 py-3 font-semibold" scope="col">
 							{p.name}
@@ -208,10 +213,10 @@
 								<td class="px-4 py-3 tabular-nums">
 									{#if v === true}<Check
 											class="size-4 text-accent-600"
-											aria-label="Included"
+											aria-label={m.pricing_included()}
 										/>{:else if v === false}<Minus
 											class="size-4 text-faint"
-											aria-label="Not included"
+											aria-label={m.pricing_not_included()}
 										/>{:else}{v}{/if}
 								</td>
 							{/each}
@@ -222,12 +227,15 @@
 		</table>
 	</div>
 	<p class="mt-4 text-sm text-muted">
-		Exam Pass limits apply for 90 days. Team values are per seat.
+		{m.pricing_limits({ days: plans.pass.passDays ?? 90 })}
 	</p>
 	<p id="hours" class="mt-2 text-sm text-muted">
-		Need more hours? Paid plans add {hourPack.hours} lab hours{data.pricing.hours?.once
-			? ` for ${money(data.pricing.hours.once, data.pricing.hours.currency)}`
-			: ''} under Settings → Billing. A pack stays valid for {hourPack.days} days and counts after the
-		plan's monthly hours.
+		{data.pricing.hours?.once
+			? m.pricing_pack_price({
+					hours: hourPack.hours,
+					price: money(data.pricing.hours.once, data.pricing.hours.currency)
+				})
+			: m.pricing_pack({ hours: hourPack.hours })}
+		{m.pricing_pack_valid({ days: hourPack.days })}
 	</p>
 </section>

@@ -7,6 +7,7 @@ import { isAddress } from '#lib/server/email.ts';
 import { client, wait } from '#lib/server/limit.ts';
 import { pricing } from '#lib/server/marketing.ts';
 import { plans } from '#lib/plans.ts';
+import { m } from '#lib/paraglide/messages.js';
 import { formats, places, sizes } from './options.ts';
 
 export const load = () => {
@@ -44,19 +45,19 @@ export const actions = {
 			message: field(f, 'message', 4000)
 		};
 		if (!values.name || !isAddress(values.email))
-			return fail(400, { ...values, error: 'Enter your name and a valid email.' });
+			return fail(400, { ...values, error: m.workshops_error_contact() });
 		if (!values.size || !values.format || !values.place)
-			return fail(400, { ...values, error: 'Pick a team size, a format and a place.' });
+			return fail(400, { ...values, error: m.workshops_error_choices() });
 		if (!(await captchaPassed(f)))
 			return fail(400, {
 				...values,
-				error: 'The spam check did not pass. Wait a second and try again.'
+				error: m.workshops_error_captcha()
 			});
 		const minutes = dev ? 0 : wait(`workshop:${client(event)}`, 3);
 		if (minutes)
 			return fail(429, {
 				...values,
-				error: `Too many requests from your network. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`
+				error: m.workshops_error_limit({ minutes })
 			});
 
 		await db.insert(supportMessage).values({

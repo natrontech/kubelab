@@ -19,7 +19,6 @@ export type Plan = {
 	exams: boolean;
 	/** false: beginner courses only. */
 	allCourses: boolean;
-	features: string[];
 	stripe?: { monthly?: string; yearly?: string; once?: string };
 	passDays?: number;
 	minSeats?: number;
@@ -38,14 +37,7 @@ export const plans: Record<PlanId, Plan> = {
 		persist: true,
 		certificates: false,
 		exams: false,
-		allCourses: false,
-		features: [
-			'2 lab hours to try, no card needed',
-			'Linux, containers and Kubernetes basics courses',
-			'Sessions up to 1 hour',
-			'Checks, hints and solutions',
-			'Your lab is saved when you stop'
-		]
+		allCourses: false
 	},
 	pro: {
 		id: 'pro',
@@ -59,14 +51,6 @@ export const plans: Record<PlanId, Plan> = {
 		certificates: true,
 		exams: true,
 		allCourses: true,
-		features: [
-			'60 lab hours per month',
-			'Every course, advanced included',
-			'Larger lab VMs',
-			'Sessions up to 4 hours',
-			'Timed practice exams',
-			'Completion certificates'
-		],
 		stripe: { monthly: 'pro_monthly', yearly: 'pro_yearly' }
 	},
 	pass: {
@@ -81,13 +65,6 @@ export const plans: Record<PlanId, Plan> = {
 		certificates: true,
 		exams: true,
 		allCourses: true,
-		features: [
-			'Everything in Pro for 90 days',
-			'No subscription to cancel',
-			'Timed practice exams',
-			'Every course, advanced included',
-			'Completion certificates'
-		],
 		stripe: { once: 'pass_90d' },
 		passDays: 90
 	},
@@ -103,12 +80,6 @@ export const plans: Record<PlanId, Plan> = {
 		certificates: true,
 		exams: true,
 		allCourses: true,
-		features: [
-			'Everything in Pro, per seat',
-			'Seat management for admins',
-			'Invoices and central billing',
-			'Private workshops on request'
-		],
 		stripe: { yearly: 'team_seat_yearly' },
 		minSeats: 5
 	},
@@ -123,8 +94,7 @@ export const plans: Record<PlanId, Plan> = {
 		persist: true,
 		certificates: true,
 		exams: false,
-		allCourses: true,
-		features: []
+		allCourses: true
 	}
 };
 
