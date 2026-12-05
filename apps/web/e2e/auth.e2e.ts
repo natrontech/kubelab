@@ -136,27 +136,63 @@ test('an admin turns on two-factor, then needs a code to sign in', async ({ page
 	await expect(page.getByRole('alert')).toContainText('uses two-factor sign-in');
 });
 
-test('turning two-factor off needs a current code', async ({ page }) => {
+test('turning two-factor off needs a current code, with a per-user limit', async ({ page }) => {
+	const email = unique('tf-off');
 	const password = `${PASSWORD}-${Date.now()}`;
-	await signUp(page, unique('tf-off'), password);
+	await signUp(page, email, password);
 	await open(page, '/app/settings/security');
 	const { secret } = await enableTwoFactor(page, password);
+	const sql = postgres(process.env.DATABASE_URL!);
+	const [{ id }] = await sql`SELECT id FROM "user" WHERE email = ${email}`;
+	const fails = async () =>
+		Number(
+			(
+				await sql`SELECT count(*) AS n FROM verification WHERE identifier = ${'code-fail-' + id}`
+			)[0].n
+		);
+
+	// With two-factor on, a session cannot call the verify endpoints directly.
+	const direct = await page.evaluate(
+		async (code) =>
+			(
+				await fetch('/api/auth/two-factor/verify-totp', {
+					method: 'POST',
+					headers: { 'content-type': 'application/json' },
+					body: JSON.stringify({ code })
+				})
+			).text(),
+		totp(secret)
+	);
+	expect(direct).toContain('ALREADY_SIGNED_IN');
 
 	await page.getByRole('button', { name: 'Turn off two-factor sign-in' }).click();
 	await page.getByLabel('Your password').fill(password);
 	const code = page.getByLabel('Code from your authenticator app');
 	const off = page.getByRole('button', { name: 'Turn off', exact: true });
 	// /two-factor/* allows 3 calls per 10 s, so retry on the limit.
+	const expectAlert = (text: string) =>
+		expect(async () => {
+			await off.click();
+			await expect(page.getByRole('alert')).toContainText(text, { timeout: 2_000 });
+		}).toPass({ intervals: [5_000], timeout: 30_000 });
 	await code.fill('not-a-code');
-	await expect(async () => {
-		await off.click();
-		await expect(page.getByRole('alert')).toContainText('code is wrong', { timeout: 2_000 });
-	}).toPass({ intervals: [5_000], timeout: 30_000 });
+	await expectAlert('code is wrong');
+	expect(await fails()).toBe(1);
+
+	// Ten wrong codes in 15 minutes lock the check, also for a valid code.
+	const later = new Date(Date.now() + 15 * 60_000);
+	for (let i = 0; i < 9; i++)
+		await sql`INSERT INTO verification (id, identifier, value, expires_at)
+			VALUES (${crypto.randomUUID()}, ${'code-fail-' + id}, ${id}, ${later})`;
 	await code.fill(totp(secret));
+	await expectAlert('Too many wrong codes');
+
+	await sql`DELETE FROM verification WHERE identifier = ${'code-fail-' + id}`;
 	await expect(async () => {
 		await off.click();
 		await expect(page.getByRole('status')).toContainText('is off', { timeout: 2_000 });
 	}).toPass({ intervals: [5_000], timeout: 30_000 });
+	await sql.end();
 });
 
 test('with two-factor on, a passkey needs a code and trust ends with promotion', async ({

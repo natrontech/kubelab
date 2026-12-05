@@ -21,6 +21,7 @@
 	onMount(() => (supported = typeof PublicKeyCredential !== 'undefined'));
 
 	const fresh = 'Sign in again first. We ask for a recent sign-in before this change.';
+	const locked = 'Too many wrong codes. Wait 15 minutes, then try again.';
 
 	async function addKey(e: SubmitEvent) {
 		e.preventDefault();
@@ -38,13 +39,15 @@
 					? fresh
 					: ['INVALID_CODE', 'INVALID_BACKUP_CODE', 'CODE_REQUIRED'].includes(c)
 						? 'That code is wrong or already used.'
-						: error.status === 429
-							? 'Too many attempts. Wait 10 seconds, then try again.'
-							: c === 'ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED'
-								? 'This device already has a passkey for your account.'
-								: c === 'ERROR_CEREMONY_ABORTED' || c === 'AUTH_CANCELLED'
-									? 'Adding the passkey was cancelled.'
-									: 'We could not add the passkey. Try again.';
+						: c === 'ACCOUNT_TEMPORARILY_LOCKED'
+							? locked
+							: error.status === 429
+								? 'Too many attempts. Wait 10 seconds, then try again.'
+								: c === 'ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED'
+									? 'This device already has a passkey for your account.'
+									: c === 'ERROR_CEREMONY_ABORTED' || c === 'AUTH_CANCELLED'
+										? 'Adding the passkey was cancelled.'
+										: 'We could not add the passkey. Try again.';
 			return;
 		}
 		newName = keyCode = '';
@@ -150,7 +153,9 @@
 		if (error)
 			return (tfError = ['INVALID_CODE', 'INVALID_BACKUP_CODE'].includes(codeOf(error))
 				? 'That code is wrong or already used.'
-				: wrongPassword(error.status, codeOf(error)));
+				: codeOf(error) === 'ACCOUNT_TEMPORARILY_LOCKED'
+					? locked
+					: wrongPassword(error.status, codeOf(error)));
 		password = code = '';
 		await invalidateAll();
 		step = '';

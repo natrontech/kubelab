@@ -26,6 +26,7 @@ Better Auth ships plugins for all three: `@better-auth/passkey`, `twoFactor` and
 - Turning it off asks for the password and a current code or a backup code. A stolen session plus a leaked password cannot strip it. Admins cannot turn it off.
 - The enrollment step lists the account's passkeys with their dates. A passkey added earlier by an email-only session would count as both factors, so the user removes any they do not know.
 - With two-factor on, adding a passkey needs a code too. Otherwise a stolen session alone could add a passkey and keep both factors.
+- Better Auth locks only sign-in attempts. Code checks for a signed-in user (turning two-factor off, adding a passkey) allow 10 wrong codes per user in 15 minutes. With two-factor on, a session cannot call the verify endpoints directly.
 - With two-factor on, only two paths sign in: password plus code, or a passkey. A session hook allows a fixed list of auth paths for these accounts and refuses every other one, also from plugins added later (`src/lib/mfa.ts`). Redirect flows land on `/login` with an explanation; the email code form shows it inline. A refused social sign-in does not link the provider either.
 - Turning two-factor on ends every other session and forgets every trusted browser. Turning it off or resetting the password forgets trusted browsers too, and a password reset ends all sessions.
 - "Trust this browser for 30 days" skips the code on that browser. Admins never get a trusted browser. A role change and every admin password sign-in forget the old ones.

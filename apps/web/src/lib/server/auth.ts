@@ -19,7 +19,7 @@ import { send, layout } from '#lib/server/email.ts';
 import { track } from '#lib/server/events.ts';
 import { welcome } from '#lib/server/mail-jobs.ts';
 import { CODE_HEADER, needsTwoFactorSetup, refusedSession, type Who } from '#lib/mfa.ts';
-import { and, eq, like } from 'drizzle-orm';
+import { and, count, eq, gt, like } from 'drizzle-orm';
 import { verification } from '#lib/server/db/auth.schema.ts';
 
 // Passkeys are bound to the public host, so dev, kind and prod each get their own.
@@ -110,7 +110,11 @@ export const auth = betterAuth({
 			update: {
 				// Only the disable endpoint turns two-factor off, after its code check.
 				before: async (data, ctx) => {
-					if (data.twoFactorEnabled === false && ctx?.path !== '/two-factor/disable')
+					if (
+						'twoFactorEnabled' in data &&
+						!data.twoFactorEnabled &&
+						ctx?.path !== '/two-factor/disable'
+					)
 						return false;
 				},
 				// A new second factor ends every older session and trusted browser: they
@@ -207,13 +211,28 @@ export const auth = betterAuth({
 						code: 'ADMIN_KEEPS_TWO_FACTOR',
 						message: 'Admins keep two-factor sign-in on.'
 					});
-				await requireCode(ctx.headers, String(ctx.body?.code ?? ''));
+				if (s) await requireCode(ctx.headers, String(ctx.body?.code ?? ''), s.user.id);
 			}
 			// A passkey counts as both factors, so a stolen session alone must not add one.
 			if (ctx.path === '/passkey/verify-registration') {
 				const s = await getSessionFromCtx(ctx);
-				if ((s?.user as Who | undefined)?.twoFactorEnabled)
-					await requireCode(ctx.headers, ctx.headers?.get(CODE_HEADER) ?? '');
+				if (s && (s.user as Who).twoFactorEnabled)
+					await requireCode(ctx.headers, ctx.headers?.get(CODE_HEADER) ?? '', s.user.id);
+			}
+			// With a session, these only finish enrollment. Once two-factor is on, a session's
+			// code checks go through requireCode and its per-user limit. Our own nested calls
+			// (auth.api, no request) pass.
+			if (
+				ctx.request &&
+				(ctx.path === '/two-factor/verify-totp' ||
+					ctx.path === '/two-factor/verify-backup-code')
+			) {
+				const s = await getSessionFromCtx(ctx);
+				if (s && (s.user as Who).twoFactorEnabled)
+					throw new APIError('FORBIDDEN', {
+						code: 'ALREADY_SIGNED_IN',
+						message: 'Two-factor is already on for this session.'
+					});
 			}
 		})
 	},
@@ -273,17 +292,43 @@ export const auth = betterAuth({
 
 export type Session = typeof auth.$Infer.Session;
 
-/** Throws unless `code` is a current TOTP code or an unused backup code of the session's user. */
-async function requireCode(headers: Headers | undefined, code: string) {
+const CODE_FAILS = 10;
+const CODE_LOCK_MS = 15 * 60_000;
+
+/**
+ * Throws unless `code` is a current TOTP code or an unused backup code of the session's
+ * user. Better Auth locks only sign-in attempts, so this keeps its own per-user limit:
+ * one verification row per wrong code, at most 10 within 15 minutes.
+ */
+async function requireCode(headers: Headers | undefined, code: string, userId: string) {
 	code = code.trim();
 	if (!code)
 		throw new APIError('BAD_REQUEST', {
 			code: 'CODE_REQUIRED',
 			message: 'Type a code from your authenticator app or a backup code.'
 		});
+	const id = `code-fail-${userId}`;
+	const recent = and(eq(verification.identifier, id), gt(verification.expiresAt, new Date()));
+	const [{ fails }] = await db.select({ fails: count() }).from(verification).where(recent);
+	if (fails >= CODE_FAILS)
+		throw new APIError('TOO_MANY_REQUESTS', {
+			code: 'ACCOUNT_TEMPORARILY_LOCKED',
+			message: 'Too many wrong codes. Wait 15 minutes, then try again.'
+		});
 	const opts = { headers: headers ?? new Headers() };
-	if (/^\d{6}$/.test(code)) await auth.api.verifyTOTP({ ...opts, body: { code } });
-	else await auth.api.verifyBackupCode({ ...opts, body: { code, disableSession: true } });
+	try {
+		if (/^\d{6}$/.test(code)) await auth.api.verifyTOTP({ ...opts, body: { code } });
+		else await auth.api.verifyBackupCode({ ...opts, body: { code, disableSession: true } });
+	} catch (e) {
+		await db.insert(verification).values({
+			id: crypto.randomUUID(),
+			identifier: id,
+			value: userId,
+			expiresAt: new Date(Date.now() + CODE_LOCK_MS)
+		});
+		throw e;
+	}
+	await db.delete(verification).where(eq(verification.identifier, id));
 }
 
 /** Two-factor's "trust this browser" records: verification rows keyed by user id. */
