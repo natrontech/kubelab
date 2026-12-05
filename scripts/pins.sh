@@ -3,10 +3,28 @@
 # that has a newer upstream release and exits 1 if there is any. The weekly
 # maintenance run hands the lines to the agent, which bumps, tests and opens
 # pull requests by the rules in docs/runbooks/maintenance.md.
-# Needs gh; public release lists only.
+# Needs gh and curl; public releases and checksum files only.
 set -eu
 cd "$(dirname "$0")/.."
 drift=0
+put() { printf '%s\n' "$2" | grep -qxE '[0-9a-f]{64}' && echo "  $1=$2" || echo "  $1: no checksum found"; }
+# The sha256 values a bump in file $2 to tag $3 needs, from the release's own
+# checksum files. The agent copies them: it cannot download anything.
+sums() {
+	t=$(printf %s "$3" | sed 's/+/%2B/')
+	k=https://github.com/k3s-io/k3s/releases/download/$t
+	case $1:$2 in
+	k3s-io/k3s:deploy/*)
+		put k3s_sha256 "$(curl -fsSL "$k/sha256sum-amd64.txt" | awk '$2 == "k3s" {print $1}')"
+		put k3s_install_sha256 "$(curl -fsSL "https://raw.githubusercontent.com/k3s-io/k3s/$t/install.sh" | sha256sum | cut -d' ' -f1)" ;;
+	k3s-io/k3s:*) for a in amd64 arm64; do
+		put "$a K3S_SHA256" "$(curl -fsSL "$k/sha256sum-$a.txt" | awk '$2 ~ /^k3s(-arm64)?$/ {print $1}')"; done ;;
+	helm/helm:*) for a in amd64 arm64; do
+		put "$a HELM_SHA256" "$(curl -fsSL "https://get.helm.sh/helm-$3-linux-$a.tar.gz.sha256sum" | cut -d' ' -f1)"; done ;;
+	mikefarah/yq:*) for a in amd64 arm64; do
+		put "$a YQ_SHA256" "$(curl -fsSL "https://github.com/mikefarah/yq/releases/download/$3/checksums-bsd" | sed -nE "s/^SHA256 \(yq_linux_$a\) = //p")"; done ;;
+	esac
+}
 # repo, tag prefix to strip, file, extended regex with one group for the version
 while read -r repo prefix file regex; do
 	# Joined into one line, so a pattern can span lines (chart, then version).
@@ -17,6 +35,7 @@ while read -r repo prefix file regex; do
 		grep -vE -- '-(rc|alpha|beta)' | sort -V | tail -1)
 	if [ "$have" != "$latest" ]; then
 		echo "$file: $repo $prefix$have -> $prefix$latest"
+		sums "$repo" "$file" "$prefix$latest"
 		drift=1
 	fi
 done <<'EOF'

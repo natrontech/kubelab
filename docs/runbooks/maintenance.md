@@ -36,7 +36,7 @@ Findings are in `maintenance/report.md`, an extra task from the owner in `mainte
 
 - **govulncheck**: move the module to the fixed version with `go get <module>@<version>` and `go mod tidy`. If there is no fix yet, open an issue that says whether the vulnerable symbol is reachable (govulncheck tells you).
 - **pnpm audit**: bump the direct dependency. For a transitive one, add an entry under `pnpm.overrides` in the root `package.json`. Then `pnpm install --lockfile-only --ignore-pnpmfile`.
-- **scripts/pins.sh**: read the release notes between the pinned and the new version (`gh release view <tag> -R <repo>`). Apply the upgrade policy below. One pull request per component.
+- **scripts/pins.sh**: read the release notes between the pinned and the new version (`gh release view <tag> -R <repo>`). Apply the upgrade policy below. One pull request per component. k3s, helm and yq carry sha256 sums next to the version: per architecture in `images/env/install.sh`, `k3s_sha256` and `k3s_install_sha256` in `deploy/platform/cloud-init.yaml`. Under each line, pins.sh prints the new sums. Change them together with the version. Take sums only from there. If it says "no checksum found", open an issue instead of bumping.
 - **lab provider-check**: open an issue. Name the size, the problem, the date it takes effect and candidate replacement types. A new server type changes cost, so the owner decides.
 
 Red CI on a Dependabot branch starts its own run, unless `v2` was red at the time. If a Dependabot pull request has had red CI for a week, open an issue that lists it.
