@@ -227,6 +227,7 @@ smoke() {
 	# Certificates can take a minute after the first deploy.
 	for _ in $(seq 18); do quiet curl -fsS "https://$host/healthz" && break; sleep 10; done
 	check "web over IPv4 with a valid certificate" 200 "$(curl -s -o /dev/null -w '%{http_code}' "https://$host/healthz")"
+	check "web pages are compressed" gzip "$(curl -s -o /dev/null -D - -H 'accept-encoding: gzip' "https://$host/" | tr -d '\r' | sed -n 's/^content-encoding: //Ip')"
 	check "gateway health" 200 "$(curl -s -o /dev/null -w '%{http_code}' "https://gateway.$host/healthz")"
 	check "gateway /internal stays inside" 404 "$(curl -s -o /dev/null -w '%{http_code}' "https://gateway.$host/internal/agents")"
 	check "gateway /metrics stays inside" 404 "$(curl -s -o /dev/null -w '%{http_code}' "https://gateway.$host/metrics")"
