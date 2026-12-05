@@ -1,0 +1,18 @@
+version: 1
+title: Create a namespace
+difficulty: beginner
+minutes: 2
+xp: 10
+objectives: [Create a namespace]
+concepts: [k8s.namespace]
+params:
+  ns: { pick: [e2e-pack-red, e2e-pack-blue, e2e-pack-green] }
+setup:
+  script: kubectl delete namespace {{ns}} --ignore-not-found
+checks:
+  - id: exists
+    title: The namespace {{ns}} exists
+    k8s: { kind: namespace, name: '{{ns}}' }
+hints: [kubectl has a create subcommand.]
+solution:
+  run: kubectl create namespace {{ns}}

@@ -193,7 +193,10 @@ func evalOne(ctx context.Context, c Check, p cel.Program, params any) Result {
 		switch {
 		case c.Fail != "":
 			r.Message = Render(c.Fail, vars)
-		case c.Script != "":
+			if len(r.Message) > 500 {
+				r.Message = r.Message[:500] // the gateway cuts stdout at 64 KiB
+			}
+		case c.Script != "" || c.Command != nil:
 			r.Message = tail(fmt.Sprint(vars["stdout"]) + fmt.Sprint(vars["stderr"]))
 		case err != nil:
 			r.Message = err.Error()
@@ -309,12 +312,11 @@ func run(ctx context.Context, script string) map[string]any {
 	var out, errb bytes.Buffer
 	c := exec.CommandContext(cctx, "bash", "-c", script)
 	c.Stdout, c.Stderr = &out, &errb
-	code := int64(0)
-	if err := c.Run(); err != nil {
-		code = -1
-		if ee, ok := err.(*exec.ExitError); ok {
-			code = int64(ee.ExitCode())
-		}
+	c.WaitDelay = 2 * time.Second // a background child must not hold stdout open past the timeout
+	_ = c.Run() // the exit code says it all; -1 when it never ran or was killed
+	code := int64(-1)
+	if c.ProcessState != nil {
+		code = int64(c.ProcessState.ExitCode())
 	}
 	return map[string]any{"exit": code, "stdout": out.String(), "stderr": errb.String()}
 }

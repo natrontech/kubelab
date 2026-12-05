@@ -25,6 +25,8 @@ export S3_ENDPOINT ?= http://127.0.0.1:59000
 export S3_ACCESS_KEY ?= dev
 export S3_SECRET_KEY ?= dev
 export S3_CREATE_BUCKET ?= true
+# Private content packs, relative to apps/web. The e2e pack is visible to one test org only.
+export CONTENT_PACKS ?= e2e/fixtures/pack
 export KUBELAB_OPS_DIR ?= $(HOME)/code/github.com/natrontech/kubelab-ops
 # Proposed display prices live in kubelab-ops until launch (no prices in this repo).
 export PRICING ?= $(shell cat $(KUBELAB_OPS_DIR)/pricing.json 2>/dev/null)

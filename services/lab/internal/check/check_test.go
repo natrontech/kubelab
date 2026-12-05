@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func fakeKubectl(t *testing.T, objects map[string]string) {
@@ -104,5 +105,16 @@ func TestRender(t *testing.T) {
 	got := Render("{{object.spec.replicas}} {{object.spec.containers.0.image}} {{object.spec.containers.1.image}} {{nope}}", vars)
 	if got != "2 nginx none none" {
 		t.Fatalf("Render = %q", got)
+	}
+}
+
+func TestRunWaitDelay(t *testing.T) {
+	start := time.Now()
+	v := run(context.Background(), "sleep 60 & echo started")
+	if time.Since(start) > 10*time.Second {
+		t.Fatalf("run waited %s for a background child", time.Since(start))
+	}
+	if v["exit"] != int64(0) || !strings.Contains(v["stdout"].(string), "started") {
+		t.Fatalf("exit = %v, stdout = %q", v["exit"], v["stdout"])
 	}
 }

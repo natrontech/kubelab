@@ -37,6 +37,9 @@ export type Course = {
 	level: string;
 	certificate: boolean;
 	track?: string;
+	/** The pack's id, and who may open its courses: `public` or `org:<organization id>`. */
+	pack: string;
+	visibility: string;
 	modules: Module[];
 	exercises: Exercise[];
 	minutes: number;
@@ -50,7 +53,12 @@ const dirs = (p: string) =>
 		.sort();
 const read = (p: string) => (existsSync(p) ? readFileSync(p, 'utf8') : '');
 
+/** The public content plus private packs (ADR 0005). */
+export const loadPacks = (roots: string[]) => roots.flatMap(loadContent);
+
 export function loadContent(root: string): Course[] {
+	// Without pack.yaml nobody may open the pack's courses: fail closed.
+	const pack = parse(read(join(root, 'pack.yaml')) || '{}') ?? {};
 	const fdir = join(root, 'fixtures');
 	const fixtures = new Map(
 		existsSync(fdir)
@@ -86,6 +94,8 @@ export function loadContent(root: string): Course[] {
 				level: meta.level ?? 'beginner',
 				certificate: meta.certificate ?? false,
 				track: meta.track,
+				pack: String(pack.id ?? root),
+				visibility: String(pack.visibility ?? 'none'),
 				modules,
 				exercises,
 				minutes: exercises.reduce((s, e) => s + e.minutes, 0),
@@ -206,8 +216,13 @@ export function renderExercise(ex: Exercise, seed: string): Rendered {
 export function lint(courses: Course[]): string[] {
 	const errs: string[] = [];
 	const ids = new Set<string>();
+	const courseIds = new Set<string>();
 	for (const c of courses) {
 		if (!c.title) errs.push(`${c.id}: course.yaml has no title`);
+		if (courseIds.has(c.id)) errs.push(`${c.id}: duplicate course id`);
+		courseIds.add(c.id);
+		if (!/^(public|org:[A-Za-z0-9_-]+)$/.test(c.visibility))
+			errs.push(`${c.id}: pack.yaml needs visibility public or org:<organization id>`);
 		for (const e of c.exercises) {
 			if (ids.has(e.id)) errs.push(`${e.id}: duplicate id`);
 			ids.add(e.id);
@@ -238,7 +253,13 @@ function lintTask(e: Exercise): string[] {
 	if (new Set(ids).size !== ids.length) errs.push(`${e.id}: duplicate check ids`);
 	const left = /\{\{\s*([a-zA-Z][a-zA-Z0-9]*)\s*\}\}/;
 	for (const seed of ['a', 'b', 'c']) {
-		const r = renderExercise(e, seed);
+		let r: Rendered;
+		try {
+			r = renderExercise(e, seed);
+		} catch (x) {
+			errs.push(`${e.id}: ${(x as Error).message}`);
+			break;
+		}
 		const texts = [
 			r.readme,
 			...r.hints,

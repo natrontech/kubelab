@@ -1,0 +1,1 @@
+Create the namespace `{{ns}}`.

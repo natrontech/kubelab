@@ -2,14 +2,14 @@ import { error } from '@sveltejs/kit';
 import { and, eq } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { certificate } from '#lib/server/db/schema.ts';
-import { courseById, md, summarize } from '#lib/server/catalog.ts';
+import { courseById, mayOpen, md, summarize } from '#lib/server/catalog.ts';
 import { stats } from '#lib/server/progress.ts';
 import { planFor } from '#lib/server/lab.ts';
 
 export const load = async ({ params, locals }) => {
 	const c = courseById(params.id);
-	if (!c) error(404, 'This course does not exist.');
 	const u = locals.user!;
+	if (!c || !(await mayOpen(u.id, c.id))) error(404, 'This course does not exist.');
 	const [s, { plan }, [cert]] = await Promise.all([
 		stats(u.id),
 		planFor(u.id),

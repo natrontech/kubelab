@@ -7,8 +7,14 @@ import { z } from 'zod';
 const value = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/, 'letters, digits, . _ - only');
 const param = z.union([
 	z.object({ pick: z.array(value).min(1) }).strict(),
-	z.object({ int: z.tuple([z.number().int(), z.number().int()]) }).strict()
+	z.object({ int: z.tuple([z.number().int().min(0), z.number().int().min(0)]) })
+		.strict()
+		.refine((p) => p.int[0] <= p.int[1], 'int: [min, max] with min <= max')
 ]);
+// A safe value, or one made of {{params}}.
+const templated = z
+	.string()
+	.regex(/^([A-Za-z0-9._-]|\{\{\s*[a-z][a-zA-Z0-9]*\s*\}\})+$/, 'letters, digits, . _ - and {{params}} only');
 
 const duration = z.string().regex(/^\d+(ms|s|m)$/, 'a duration like 30s');
 const check = z
@@ -65,14 +71,14 @@ export const taskSchema = z
 		concepts: z.array(z.string().regex(/^[a-z0-9-]+(\.[a-z0-9-]+)*$/)).min(1),
 		params: z.record(z.string().regex(/^[a-z][a-zA-Z0-9]*$/), param).default({}),
 		// Owned namespaces: setup deletes and recreates them, so leftovers never matter.
-		namespaces: z.array(z.string()).default([]),
+		namespaces: z.array(templated).default([]),
 		setup: z
 			.object({
 				fixtures: z
 					.array(
 						z.object({
 							name: z.string(),
-							with: z.record(z.string(), z.unknown()).default({})
+							with: z.record(z.string(), z.union([templated, z.number()])).default({})
 						})
 					)
 					.default([]),
@@ -123,8 +129,17 @@ const label = (id: string) =>
 		.slice(-63)
 		.replace(/^[^A-Za-z0-9]+/, '');
 
-const heredoc = (cmd: string, body: string, tag: string) =>
-	`${cmd} <<'${tag}'\n${body.replace(/\n?$/, '\n')}${tag}\n`;
+function heredoc(cmd: string, body: string, tag: string) {
+	if (body.split('\n').includes(tag)) throw new Error(`a line equals ${tag}`);
+	return `${cmd} <<'${tag}'\n${body.replace(/\n?$/, '\n')}${tag}\n`;
+}
+
+/** Text from the VM goes into jsonb: no NUL, no lone surrogate. */
+export const clean = (s: string) => s.replace(/\0/g, '').toWellFormed();
+
+/** A rendered owned namespace: a DNS label, never a system namespace. */
+export const badNamespace = (ns: string) =>
+	!/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(ns) || ns === 'default' || ns.startsWith('kube-');
 
 /** One bash script: reset owned namespaces, apply fixtures and manifests, run the setup script. */
 export function setupScript(
@@ -135,6 +150,8 @@ export function setupScript(
 ) {
 	let s = 'set -euo pipefail\n';
 	const nss = task.namespaces.map((n) => fill(n, params));
+	const bad = nss.find(badNamespace);
+	if (bad !== undefined) throw new Error(`namespace ${bad} is not allowed`);
 	if (nss.length) {
 		const list = nss.join(' ');
 		// Force-deleting pods keeps a reset fast; finalizers get the full timeout.
@@ -196,10 +213,10 @@ export function parseCheckOutput(task: Task, stdout: string, why: string): Check
 				id: c.id,
 				passed: res[i]?.passed === true,
 				message:
-					typeof res[i]?.message === 'string' ? res[i].message!.slice(0, 500) : undefined
+					typeof res[i]?.message === 'string' ? clean(res[i].message!.slice(0, 500)) : undefined
 			}));
 	} catch {
 		// fall through
 	}
-	return task.checks.map((c) => ({ id: c.id, passed: false, message: why.slice(-300) }));
+	return task.checks.map((c) => ({ id: c.id, passed: false, message: clean(why.slice(-300)) }));
 }

@@ -145,7 +145,7 @@ jobs:
           else
             echo egress=false >> "$GITHUB_OUTPUT"
           fi
-          if git diff --name-only "$BASE" HEAD 2>/dev/null | grep -qE '^(content|images/env|services/lab|apps/web/scripts/content-test\.ts)/?'; then
+          if git diff --name-only "$BASE" HEAD 2>/dev/null | grep -qE '^(content|images/env|services/lab|apps/web/scripts/content-test\.ts|apps/web/src/lib/server/(content|task)\.ts)/?'; then
             echo content=true >> "$GITHUB_OUTPUT"
           else
             echo content=false >> "$GITHUB_OUTPUT"

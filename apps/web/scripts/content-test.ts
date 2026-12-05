@@ -1,13 +1,14 @@
 // Runs every exercise in a real environment through the gateway:
 // setup works, checks fail, solution works, checks pass, setup runs again.
-// Format v3 tasks run that ladder for two seeds, so two parameter sets.
+// Format v3 tasks run that ladder for two seeds, so two parameter sets, and
+// after the last setup the checks must fail again.
 // Needs the local stack, gateway and orchestrator (`make dev` or `make up` plus
 // `make gateway` and `make orchestrator`).
 //
 // Usage: node scripts/content-test.ts [filter]   filter matches exercise id prefixes
 import { randomBytes } from 'node:crypto';
 import postgres from 'postgres';
-import { loadContent, renderExercise, type Exercise } from '../src/lib/server/content.ts';
+import { loadPacks, renderExercise, type Exercise } from '../src/lib/server/content.ts';
 import { checkScript, checkSpec, parseCheckOutput } from '../src/lib/server/task.ts';
 
 const env = (k: string, d?: string) => process.env[k] ?? d ?? '';
@@ -18,7 +19,8 @@ const GW = env('LAB_GATEWAY_API', 'http://127.0.0.1:8081');
 const TOKEN = env('LAB_INTERNAL_TOKEN', 'dev-internal-token');
 const filter = (process.argv[2] ?? '').replace(/^content\//, '').replace(/\/$/, '');
 
-const all = loadContent(env('CONTENT_DIR', '../../content')).flatMap((c) => c.exercises);
+const packs = [env('CONTENT_DIR', '../../content'), ...env('CONTENT_PACKS').split(',').filter(Boolean)];
+const all = loadPacks(packs).flatMap((c) => c.exercises);
 const exercises = all.filter((e) => !filter || e.id.startsWith(filter) || e.dir.includes(filter));
 if (!exercises.length) {
 	console.error(`no exercise matches "${filter}"`);
@@ -56,10 +58,12 @@ async function checks(envId: string, e: Exercise, seed = '', wait = false) {
 
 async function testTask(envId: string, e: Exercise): Promise<string | null> {
 	let setup = '';
+	let last = '';
 	for (const seed of ['content-test-a', 'content-test-b']) {
 		const r = renderExercise(e, seed);
 		const at = `seed ${seed} ${JSON.stringify(r.params)}`;
 		setup = r.setup;
+		last = seed;
 		const s = await run(envId, setup, 180);
 		if (s.exit_code !== 0)
 			return `${at}: setup exited ${s.exit_code}: ${(s.stderr || s.stdout).slice(-300)}`;
@@ -75,6 +79,8 @@ async function testTask(envId: string, e: Exercise): Promise<string | null> {
 	}
 	const again = await run(envId, setup, 180);
 	if (again.exit_code !== 0) return `setup is not idempotent: exited ${again.exit_code}`;
+	if ((await checks(envId, e, last)).every((c) => c.exit_code === 0))
+		return 'all checks pass after setup ran again: setup does not reset the task';
 	return null;
 }
 

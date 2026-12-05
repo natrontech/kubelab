@@ -1,22 +1,68 @@
 // The content catalog, loaded once per process, with Markdown rendered on the
 // server. Content is trusted repo content (see .claude/rules/frontend.md).
 import { resolve } from 'node:path';
+import { and, eq, gt, isNull } from 'drizzle-orm';
 import { marked } from 'marked';
-import { CONTENT_DIR } from '$app/env/private';
-import { loadContent, renderExercise, type Course, type Exercise } from '#lib/server/content.ts';
+import { CONTENT_DIR, CONTENT_PACKS } from '$app/env/private';
+import { loadPacks, renderExercise, type Course, type Exercise } from '#lib/server/content.ts';
+import { db } from '#lib/server/db/index.ts';
+import { member, workshop, workshopMember } from '#lib/server/db/schema.ts';
 
 let cache: Course[] | null = null;
 
-export function catalog(): Course[] {
-	cache ??= loadContent(resolve(CONTENT_DIR));
+/** Every course, private packs included. Check mayOpen before a learner sees one. */
+export function allCourses(): Course[] {
+	cache ??= loadPacks(
+		[CONTENT_DIR, ...(CONTENT_PACKS ?? '').split(',')].filter(Boolean).map((d) => resolve(d))
+	);
 	return cache;
 }
 
-export const courseById = (id: string) => catalog().find((c) => c.id === id);
+/** The public catalog: marketing pages, the sitemap, exam pools, the course list. */
+export const catalog = () => allCourses().filter((c) => c.visibility === 'public');
+
+export const courseById = (id: string) => allCourses().find((c) => c.id === id);
 export const exerciseById = (id: string) =>
-	catalog()
+	allCourses()
 		.flatMap((c) => c.exercises)
 		.find((e) => e.id === id);
+
+/**
+ * Private courses one user may open: packs of their organizations, and the
+ * course of a workshop they attend until it ends.
+ */
+export async function privateCourses(userId: string): Promise<Course[]> {
+	const priv = allCourses().filter((c) => c.visibility !== 'public');
+	if (!priv.length) return [];
+	const [orgs, live] = await Promise.all([
+		db.select({ id: member.organizationId }).from(member).where(eq(member.userId, userId)),
+		db
+			.select({ courseId: workshop.courseId })
+			.from(workshopMember)
+			.innerJoin(workshop, eq(workshop.id, workshopMember.workshopId))
+			.where(
+				and(
+					eq(workshopMember.userId, userId),
+					isNull(workshop.endedAt),
+					gt(workshop.endsAt, new Date())
+				)
+			)
+	]);
+	const vis = new Set(orgs.map((o) => `org:${o.id}`));
+	const courses = new Set(live.map((w) => w.courseId));
+	return priv.filter((c) => vis.has(c.visibility) || courses.has(c.id));
+}
+
+export const openCourses = async (userId: string) => [
+	...catalog(),
+	...(await privateCourses(userId))
+];
+
+export async function mayOpen(userId: string, courseId: string) {
+	const c = courseById(courseId);
+	if (!c) return false;
+	return c.visibility === 'public' || (await privateCourses(userId)).some((p) => p.id === c.id);
+}
 
 export const md = (s: string) => marked.parse(s, { async: false, gfm: true }) as string;
 

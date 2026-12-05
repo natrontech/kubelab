@@ -11,7 +11,8 @@ export default defineConfig({
 	timeout: 120_000,
 	use: { baseURL: `http://localhost:${port}`, trace: 'retain-on-failure' },
 	webServer: {
-		command: `pnpm exec vite dev --host 127.0.0.1 --port ${port} --strictPort`,
+		// A second server next to `make dev` needs Vite's lock bypassed.
+		command: `pnpm exec vite dev --host 127.0.0.1 --port ${port} --strictPort${process.env.E2E_PORT ? ' --bypass-lock' : ''}`,
 		url: `http://localhost:${port}/healthz`,
 		reuseExistingServer: !process.env.CI,
 		timeout: 120_000

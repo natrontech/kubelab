@@ -3,7 +3,7 @@ import { courseById } from '#lib/server/catalog.ts';
 
 export const load = ({ params }) => {
 	const c = courseById(params.id);
-	if (!c) error(404, 'This course does not exist.');
+	if (!c || c.visibility !== 'public') error(404, 'This course does not exist.');
 	return {
 		course: {
 			id: c.id,

@@ -1,15 +1,16 @@
-import { catalog, exerciseById, summarize } from '#lib/server/catalog.ts';
+import { exerciseById, openCourses, summarize } from '#lib/server/catalog.ts';
 import { recentActivity, stats } from '#lib/server/progress.ts';
 import { quota } from '#lib/server/lab.ts';
 
 export const load = async ({ locals }) => {
 	const u = locals.user!;
-	const [s, { plan, used, total }, recent] = await Promise.all([
+	const [s, { plan, used, total }, recent, open_] = await Promise.all([
 		stats(u.id),
 		quota(u.id),
-		recentActivity(u.id, 8)
+		recentActivity(u.id, 8),
+		openCourses(u.id)
 	]);
-	const courses = catalog().map((c) => ({
+	const courses = open_.map((c) => ({
 		...summarize(c, s.progress),
 		locked: !plan.allCourses && c.level !== 'beginner'
 	}));

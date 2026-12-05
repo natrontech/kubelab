@@ -91,6 +91,10 @@ export const variables = defineEnvVars({
 	},
 
 	CONTENT_DIR: { schema: (v) => v || '../../content' },
+	CONTENT_PACKS: {
+		schema: optional,
+		description: 'Private content packs: directories with a pack.yaml, comma-separated.'
+	},
 	FEEDBACK_DIR: {
 		schema: optional,
 		description: 'Enables the feedback button and stores notes here.'

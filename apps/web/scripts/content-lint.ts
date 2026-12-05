@@ -1,7 +1,11 @@
-// Validates content structure. Usage: node scripts/content-lint.ts [content dir]
-import { loadContent, lint } from '../src/lib/server/content.ts';
+// Validates content structure. Usage: node scripts/content-lint.ts [pack dir ...]
+import { lint, loadPacks } from '../src/lib/server/content.ts';
 
-const courses = loadContent(process.argv[2] ?? '../../content');
+const args = process.argv.slice(2);
+const dirs = args.length
+	? args
+	: ['../../content', ...(process.env.CONTENT_PACKS ?? '').split(',').filter(Boolean)];
+const courses = loadPacks(dirs);
 const errs = lint(courses);
 for (const e of errs) console.error('  ' + e);
 console.log(

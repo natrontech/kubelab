@@ -1,0 +1,3 @@
+# A private pack for e2e/packs.e2e.ts. Only members of this organization see it.
+id: e2e-private
+visibility: org:e2e-pack-org

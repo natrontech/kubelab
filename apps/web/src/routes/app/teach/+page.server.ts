@@ -2,12 +2,18 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import { desc, eq, inArray, or, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { poolReservation, workshop } from '#lib/server/db/schema.ts';
-import { catalog, courseById } from '#lib/server/catalog.ts';
+import { allCourses } from '#lib/server/catalog.ts';
 import { requireUser } from '#lib/server/api.ts';
 import { track } from '#lib/server/events.ts';
 import { newCode, teachScope } from '#lib/server/workshop.ts';
 
 const NOT_TEACHER = 'Workshops are for site admins and for owners or admins of an organization.';
+
+/** Public courses, plus the private packs of the trainer's organizations. Site admins get all. */
+const teachable = (s: { admin: boolean; orgIds: string[] }) =>
+	allCourses().filter(
+		(c) => c.visibility === 'public' || s.admin || s.orgIds.some((o) => c.visibility === `org:${o}`)
+	);
 const MAX_HOURS = 12;
 
 export const load = async ({ locals }) => {
@@ -37,12 +43,12 @@ export const load = async ({ locals }) => {
 	return {
 		workshops: rows.map((w) => ({
 			...w,
-			course: courseById(w.courseId)?.title ?? w.courseId,
+			course: allCourses().find((c) => c.id === w.courseId)?.title ?? w.courseId,
 			startsAt: w.startsAt.getTime(),
 			endsAt: w.endsAt.getTime(),
 			endedAt: w.endedAt?.getTime() ?? null
 		})),
-		courses: catalog().map((c) => ({ id: c.id, title: c.title }))
+		courses: teachable(scope).map((c) => ({ id: c.id, title: c.title }))
 	};
 };
 
@@ -85,7 +91,8 @@ export const actions = {
 		};
 		const bad = (field: string, error: string) => fail(400, { ...values, field, error });
 		if (!title) return bad('title', 'Give the workshop a title.');
-		if (!courseById(courseId)) return bad('course', 'Pick a course.');
+		const course = teachable(scope).find((c) => c.id === courseId);
+		if (!course) return bad('course', 'Pick a course.');
 		if (!Number.isInteger(seats) || seats < 1 || seats > 30)
 			return bad('seats', 'Seats must be a number from 1 to 30.');
 		if (!startsAt) return bad('starts', 'Enter a start date and time.');
@@ -107,8 +114,9 @@ export const actions = {
 						.insert(workshop)
 						.values({
 							ownerId: u.id,
+							// A private course belongs to its organization. Otherwise
 							// ponytail: the first organization the trainer administers; add a picker when someone has two.
-							organizationId: scope.orgIds[0] ?? null,
+							organizationId: /^org:(.+)$/.exec(course.visibility)?.[1] ?? scope.orgIds[0] ?? null,
 							title,
 							code: newCode(),
 							courseId,

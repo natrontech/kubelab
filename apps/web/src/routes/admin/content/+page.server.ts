@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { requireAdmin } from '#lib/server/admin.ts';
-import { catalog } from '#lib/server/catalog.ts';
+import { allCourses } from '#lib/server/catalog.ts';
 import { contentRow, type ContentCounts } from '#lib/content-status.ts';
 
 const RANGES = { '30d': 30, '90d': 90, all: null } as const;
@@ -28,7 +28,7 @@ export const load = async ({ locals, url }) => {
 		group by 1`);
 	const counts = new Map(rows.map((r) => [r.exercise, r]));
 	const known = new Set<string>();
-	const courses = catalog().map((c) => ({
+	const courses = allCourses().map((c) => ({
 		id: c.id,
 		title: c.title,
 		exercises: c.exercises.map((e) => {

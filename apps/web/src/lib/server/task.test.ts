@@ -1,0 +1,74 @@
+import { describe, expect, it } from 'vitest';
+import {
+	badNamespace,
+	checkScript,
+	checkSpec,
+	parseCheckOutput,
+	renderParams,
+	setupScript,
+	taskSchema
+} from '#lib/server/task.ts';
+
+const task = taskSchema.parse({
+	version: 1,
+	title: 'T',
+	difficulty: 'beginner',
+	minutes: 5,
+	xp: 10,
+	objectives: ['o'],
+	concepts: ['k8s.pod'],
+	params: { ns: { pick: ['alpha', 'beta'] }, n: { int: [2, 4] } },
+	namespaces: ['{{ns}}'],
+	checks: [{ id: 'a', title: 'A in {{ns}}', k8s: { kind: 'pod', namespace: '{{ns}}' } }],
+	solution: { run: 'true' }
+});
+
+describe('task format v3', () => {
+	it('renders the same params for the same seed', () => {
+		const p = renderParams(task, 'x/y', 'seed');
+		expect(renderParams(task, 'x/y', 'seed')).toEqual(p);
+		expect(['alpha', 'beta']).toContain(p.ns);
+		expect(p.n).toBeGreaterThanOrEqual(2);
+		expect(p.n).toBeLessThanOrEqual(4);
+	});
+
+	it('rejects unsafe params and ranges', () => {
+		const bad = (params: unknown) => !taskSchema.safeParse({ ...task, params }).success;
+		expect(bad({ x: { pick: ['a b'] } })).toBe(true);
+		expect(bad({ x: { pick: ['$(id)'] } })).toBe(true);
+		expect(bad({ x: { int: [5, 2] } })).toBe(true);
+		expect(bad({ x: { int: [-3, 2] } })).toBe(true);
+		expect(!taskSchema.safeParse({ ...task, namespaces: ['a b'] }).success).toBe(true);
+	});
+
+	it('never resets a system namespace', () => {
+		for (const ns of ['default', 'kube-system', 'kube-node-lease', 'A', '-x', ''])
+			expect(badNamespace(ns)).toBe(true);
+		expect(badNamespace('shop-1')).toBe(false);
+		const t = { ...task, params: { ns: { pick: ['default'] } } };
+		expect(() => setupScript(t, 'x/y', { ns: 'default' }, () => '')).toThrow();
+	});
+
+	it('refuses a manifest line that ends the heredoc', () => {
+		const t = { ...task, setup: { fixtures: [], manifests: 'a: 1\nKUBELAB_MANIFESTS\nrm -rf /' } };
+		expect(() => setupScript(t, 'x/y', { ns: 'alpha' }, () => '')).toThrow();
+	});
+
+	it('sends one spec line to lab check', () => {
+		const s = checkScript(checkSpec(task, { ns: 'alpha', n: 2 }));
+		expect(s.split('\n')).toHaveLength(4); // command, spec, tag, ''
+		expect(s).toContain('"namespace":"alpha"');
+	});
+
+	it('treats VM output as hostile', () => {
+		const one = (stdout: string) => parseCheckOutput(task, stdout, 'why')[0];
+		expect(one('[{"id":"a","passed":"true"}]').passed).toBe(false);
+		expect(one('[{"id":"a","passed":true}]').passed).toBe(true);
+		expect(one('not json').passed).toBe(false);
+		expect(one('[{"id":"a","passed":true},{"id":"b","passed":true}]').passed).toBe(false);
+		const m = one(JSON.stringify([{ id: 'a', passed: false, message: 'x\u0000y' + '😀'.repeat(400) }]));
+		expect(m.message).not.toContain('\u0000');
+		expect(m.message!.length).toBeLessThanOrEqual(500);
+		expect(m.message!.isWellFormed()).toBe(true);
+	});
+});

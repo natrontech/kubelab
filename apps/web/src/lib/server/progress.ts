@@ -9,9 +9,9 @@ import {
 	user,
 	xpEvent
 } from '#lib/server/db/schema.ts';
-import { catalog, courseById, exerciseById } from '#lib/server/catalog.ts';
+import { allCourses, courseById, exerciseById, mayOpen } from '#lib/server/catalog.ts';
 import { renderExercise, type Exercise } from '#lib/server/content.ts';
-import { checkScript, checkSpec, parseCheckOutput } from '#lib/server/task.ts';
+import { checkScript, checkSpec, clean, parseCheckOutput } from '#lib/server/task.ts';
 import { activeEnv, exec, LabError, planFor } from '#lib/server/lab.ts';
 import { track } from '#lib/server/events.ts';
 import { level } from '#lib/plans.ts';
@@ -55,7 +55,7 @@ export async function stats(userId: string) {
 
 export async function startExercise(userId: string, exerciseId: string) {
 	const ex = exerciseById(exerciseId);
-	if (!ex) throw new LabError('Unknown exercise.');
+	if (!ex || !(await mayOpen(userId, ex.courseId))) throw new LabError('Unknown exercise.');
 	const { plan } = await planFor(userId);
 	if (!plan.allCourses && courseById(ex.courseId)?.level !== 'beginner')
 		throw new LabError('This course is part of the Pro plan.');
@@ -99,7 +99,7 @@ export async function execChecks(envId: string, ex: Exercise, seed: string) {
 			id: c.id,
 			title: c.title,
 			passed: r.exit_code === 0,
-			output: (r.stdout + r.stderr).trim().slice(-500)
+			output: clean((r.stdout + r.stderr).trim().slice(-500))
 		});
 	}
 	return results;
@@ -107,7 +107,7 @@ export async function execChecks(envId: string, ex: Exercise, seed: string) {
 
 export async function runChecks(userId: string, exerciseId: string) {
 	const ex = exerciseById(exerciseId);
-	if (!ex) throw new LabError('Unknown exercise.');
+	if (!ex || !(await mayOpen(userId, ex.courseId))) throw new LabError('Unknown exercise.');
 	const env = await activeEnv(userId);
 	if (!env || env.state !== 'ready') throw new LabError('Your environment is not ready.');
 	const results = await execChecks(env.id, ex, userId);
@@ -133,7 +133,7 @@ export async function runChecks(userId: string, exerciseId: string) {
 		totalXp: number;
 		streak: number;
 	} | null = null;
-	if (passed === results.length) {
+	if (results.length && passed === results.length) {
 		const done = await complete(userId, exerciseId, ex.xp);
 		if (done) {
 			const s = await stats(userId);
@@ -189,7 +189,7 @@ async function complete(userId: string, exerciseId: string, baseXp: number) {
 		if (doneIds.size >= 10) want.push('ten-exercises');
 		if (doneIds.size >= 50) want.push('fifty-exercises');
 		let cert: string | undefined;
-		for (const c of catalog()) {
+		for (const c of allCourses()) {
 			if (c.exercises.length && c.exercises.every((e) => doneIds.has(e.id))) {
 				want.push(`course:${c.id}`);
 				const { plan } = await planFor(userId);
@@ -219,7 +219,8 @@ async function complete(userId: string, exerciseId: string, baseXp: number) {
 
 export async function useHint(userId: string, exerciseId: string, index: number) {
 	const ex = exerciseById(exerciseId);
-	if (!ex || index < 0 || index >= ex.hints.length) throw new LabError('Unknown hint.');
+	if (!ex || index < 0 || index >= ex.hints.length || !(await mayOpen(userId, ex.courseId)))
+		throw new LabError('Unknown hint.');
 	await db
 		.insert(exerciseProgress)
 		.values({ userId, exerciseId, checksTotal: ex.checks.length, hintsUsed: index + 1 })
@@ -232,7 +233,7 @@ export async function useHint(userId: string, exerciseId: string, index: number)
 
 export async function viewSolution(userId: string, exerciseId: string) {
 	const ex = exerciseById(exerciseId);
-	if (!ex) throw new LabError('Unknown exercise.');
+	if (!ex || !(await mayOpen(userId, ex.courseId))) throw new LabError('Unknown exercise.');
 	await db
 		.insert(exerciseProgress)
 		.values({ userId, exerciseId, checksTotal: ex.checks.length, solutionViewed: true })
