@@ -194,6 +194,8 @@ export async function prepareTask(userId: string, attemptId: string, position: n
 	if (preparing.has(key)) return;
 	preparing.add(key);
 	try {
+		// Another call may have finished while this one waited for the lab.
+		if ((await taskIn(userId, attemptId, position, ['running'])).preparedAt) return;
 		// The attempt is the seed: a fresh exam gets fresh names and values.
 		const { setup } = renderExercise(ex, t.attemptId);
 		if (setup) {
