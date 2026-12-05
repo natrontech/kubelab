@@ -10,8 +10,7 @@ const firstSentence = (s: string) => {
 };
 
 /** The intro's bullet list ("You will learn how to"), at most four items. */
-const bullets = (s: string) =>
-	[...s.matchAll(/^[-*] (.+)$/gm)].slice(0, 4).map((m) => m[1]);
+const bullets = (s: string) => [...s.matchAll(/^[-*] (.+)$/gm)].slice(0, 4).map((m) => m[1]);
 
 // Slides from the course data: titles, objectives and topics. Task text only:
 // no checks, hints or solutions, like the public exercise pages.
@@ -26,7 +25,11 @@ export const load = async ({ locals, params }) => {
 		slide: ++slide,
 		title: m.title,
 		lead: firstSentence(m.intro),
-		learn: md(bullets(m.intro).map((b) => `- ${b}`).join('\n')),
+		learn: md(
+			bullets(m.intro)
+				.map((b) => `- ${b}`)
+				.join('\n')
+		),
 		minutes: m.exercises.reduce((t, e) => t + e.minutes, 0),
 		exercises: m.exercises.map((e) => ({
 			number: ++n,

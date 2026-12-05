@@ -73,9 +73,18 @@
 			<h2 class="big">{c.title}</h2>
 			<p class="sub">{c.summary}</p>
 			<dl class="stats">
-				<div><dt>Modules</dt><dd>{data.modules.length}</dd></div>
-				<div><dt>Exercises</dt><dd>{exercises.length}</dd></div>
-				<div><dt>Hands-on time</dt><dd>{fmt(minutes)}</dd></div>
+				<div>
+					<dt>Modules</dt>
+					<dd>{data.modules.length}</dd>
+				</div>
+				<div>
+					<dt>Exercises</dt>
+					<dd>{exercises.length}</dd>
+				</div>
+				<div>
+					<dt>Hands-on time</dt>
+					<dd>{fmt(minutes)}</dd>
+				</div>
 			</dl>
 			{@render foot(1)}
 		</section>
@@ -88,11 +97,11 @@
 				{#each data.modules as m (m.number)}
 					<li>
 						<span class="num" aria-hidden="true">{m.number}</span>
-						<span
-							><strong>{m.title}</strong><small
-								>{m.exercises.length} exercises · {fmt(m.minutes)}</small
-							></span
-						>
+						<span>
+							<strong>{m.title}</strong><small>
+								{m.exercises.length} exercises · {fmt(m.minutes)}
+							</small>
+						</span>
 					</li>
 				{/each}
 			</ol>
@@ -126,7 +135,12 @@
 						{/if}
 					</div>
 				</div>
-				{@render tiles(topicsOf(m.exercises.flatMap((e) => e.concepts), 6))}
+				{@render tiles(
+					topicsOf(
+						m.exercises.flatMap((e) => e.concepts),
+						6
+					)
+				)}
 				{@render foot(m.slide)}
 			</section>
 		</div>
@@ -152,7 +166,8 @@
 							<p class="fact"><Timer aria-hidden="true" />{e.minutes} min</p>
 							<p class="fact">
 								<span class="level" aria-hidden="true">
-									{#each [1, 2, 3] as l (l)}<i class:on={l <= (level[e.difficulty] ?? 1)}></i>{/each}
+									{#each [1, 2, 3] as l (l)}<i class:on={l <= (level[e.difficulty] ?? 1)}
+										></i>{/each}
 								</span>
 								<span class="capitalize">{e.difficulty}</span>
 							</p>
