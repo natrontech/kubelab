@@ -1,4 +1,4 @@
-Create a Service that sends traffic to the `{{app}}` pods.
+Create a [Service](https://kubernetes.io/docs/concepts/services-networking/service/) that sends traffic to the `{{app}}` pods.
 
 - Name: `{{app}}`
 - Namespace: `{{ns}}`

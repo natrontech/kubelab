@@ -1,4 +1,4 @@
-Mount an existing Secret as a volume, so that each key becomes a file in the container. The Secret `{{secret}}` already exists in the namespace `{{ns}}`. Inspect it first and find out which keys it has.
+Mount an existing Secret as a volume, so that each key becomes a file in the container. The Secret `{{secret}}` already exists in the namespace `{{ns}}`. Inspect it first and find out which keys it has. Read more in [Distribute Credentials Securely Using Secrets](https://kubernetes.io/docs/tasks/inject-data-application/distribute-credentials-secure/).
 
 - Pod name: `{{pod}}`
 - Namespace: `{{ns}}`

@@ -1,4 +1,4 @@
-Protect the database Pods with a NetworkPolicy. Only web Pods may connect to the database port, and all other incoming traffic to the database is blocked. The namespace `{{ns}}` already runs three Pods to test with: `db` (label `type=database`), `web` (label `type=web`) and `other` (label `type=other`).
+Protect the database Pods with a [NetworkPolicy](https://kubernetes.io/docs/concepts/services-networking/network-policies/). Only web Pods may connect to the database port, and all other incoming traffic to the database is blocked. The namespace `{{ns}}` already runs three Pods to test with: `db` (label `type=database`), `web` (label `type=web`) and `other` (label `type=other`).
 
 - Name: `{{policy}}`
 - Namespace: `{{ns}}`

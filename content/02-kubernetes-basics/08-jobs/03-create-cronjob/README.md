@@ -1,4 +1,4 @@
-Create a CronJob that runs a task every day at {{hour}}:00. A CronJob creates a new Job each time its schedule matches.
+Create a CronJob that runs a task every day at {{hour}}:00. A [CronJob](https://kubernetes.io/docs/concepts/workloads/controllers/cron-jobs/) creates a new Job each time its schedule matches.
 
 - Name: `{{cron}}`
 - Namespace: `{{ns}}`

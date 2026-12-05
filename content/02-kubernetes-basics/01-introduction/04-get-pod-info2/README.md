@@ -1,4 +1,4 @@
-Find out which container image a pod runs and save it to a file. The pod `{{pod}}` runs in the namespace `{{ns}}`.
+Find out which container image a pod runs and save it to a file. The pod `{{pod}}` runs in the namespace `{{ns}}`. Read more in [JSONPath Support](https://kubernetes.io/docs/reference/kubectl/jsonpath/).
 
 ## Requirements
 

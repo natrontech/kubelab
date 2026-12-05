@@ -1,4 +1,4 @@
-Explore the namespace `{{ns}}`, collect the pieces of a secret key and decrypt a hidden flag. You need `kubectl exec`, JSONPath and `openssl`.
+Explore the namespace `{{ns}}`, collect the pieces of a secret key and decrypt a hidden flag. You need `kubectl exec`, [JSONPath](https://kubernetes.io/docs/reference/kubectl/jsonpath/) and `openssl`.
 
 ## Requirements
 

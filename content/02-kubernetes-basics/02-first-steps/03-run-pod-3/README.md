@@ -1,4 +1,4 @@
-Create a pod whose container cannot use more than a fixed amount of memory and CPU. Limits protect the other workloads on a node from one hungry container.
+Create a pod whose container cannot use more than a fixed amount of memory and CPU. Limits protect the other workloads on a node from one hungry container. Read more in [Resource Management for Pods and Containers](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/).
 
 ## Requirements
 

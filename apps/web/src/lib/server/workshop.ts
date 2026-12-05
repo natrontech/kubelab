@@ -130,9 +130,9 @@ export async function playerWorkshop(userId: string, exerciseId?: string) {
 		.orderBy(desc(workshop.startsAt))
 		.limit(1);
 	if (!w) return null;
-	const [open] = exerciseId
+	const open = exerciseId
 		? await db
-				.select({ id: helpRequest.id })
+				.select({ kind: helpRequest.kind })
 				.from(helpRequest)
 				.where(
 					and(
@@ -142,9 +142,9 @@ export async function playerWorkshop(userId: string, exerciseId?: string) {
 						eq(helpRequest.status, 'open')
 					)
 				)
-				.limit(1)
 		: [];
-	return { ...w, helpOpen: Boolean(open) };
+	/** Request kinds still open for this exercise. */
+	return { ...w, open: open.map((o) => o.kind) };
 }
 export type PlayerWorkshop = NonNullable<Awaited<ReturnType<typeof playerWorkshop>>>;
 
@@ -165,6 +165,8 @@ export type Cell = {
 export async function consoleData(w: Workshop) {
 	const exercises = courseById(w.courseId)?.exercises ?? [];
 	const exIds = exercises.map((e) => e.id);
+	// Participants get access a day before the start (playerWorkshop); so does the leaderboard.
+	const opens = w.startsAt.getTime() - 86_400_000;
 	const members = await db
 		.select({ id: user.id, name: user.name })
 		.from(workshopMember)
@@ -177,6 +179,7 @@ export async function consoleData(w: Workshop) {
 			id: helpRequest.id,
 			userId: helpRequest.userId,
 			exerciseId: helpRequest.exerciseId,
+			kind: helpRequest.kind,
 			message: helpRequest.message,
 			at: helpRequest.createdAt,
 			name: user.name
@@ -194,6 +197,9 @@ export async function consoleData(w: Workshop) {
 								exerciseId: exerciseProgress.exerciseId,
 								passed: exerciseProgress.checksPassed,
 								total: exerciseProgress.checksTotal,
+								xp: exerciseProgress.xp,
+								hints: exerciseProgress.hintsUsed,
+								solution: exerciseProgress.solutionViewed,
 								startedAt: exerciseProgress.startedAt,
 								completedAt: exerciseProgress.completedAt
 							})
@@ -253,6 +259,17 @@ export async function consoleData(w: Workshop) {
 		});
 		const e = env.get(m.id);
 		const times = [e?.at, lastCheck.get(m.id)].filter((d): d is Date => d instanceof Date);
+		// Leaderboard: completions from the workshop window only, so work done before it does not count.
+		const solved = exercises.flatMap((x) => {
+			const p = prog.get(`${m.id} ${x.id}`);
+			return p?.completedAt && p.completedAt.getTime() >= opens ? [p] : [];
+		});
+		const mins = solved
+			.map((p) =>
+				Math.max(1, Math.round((p.completedAt!.getTime() - p.startedAt.getTime()) / 60000))
+			)
+			.sort((a, b) => a - b);
+		const last = solved.find((p) => p.exerciseId === exercises.at(-1)?.id)?.completedAt;
 		return {
 			id: m.id,
 			name: m.name,
@@ -265,6 +282,14 @@ export async function consoleData(w: Workshop) {
 						: 'starting',
 			last: times.length ? Math.max(...times.map((d) => d.getTime())) : null,
 			done: cells.filter((c) => c.done).length,
+			board: {
+				xp: solved.reduce((t, p) => t + p.xp, 0),
+				done: solved.length,
+				clean: solved.filter((p) => !p.hints && !p.solution).length,
+				// The median: one exercise left open overnight does not spoil it.
+				pace: mins.length ? mins[Math.floor(mins.length / 2)] : null,
+				finished: last?.getTime() ?? null
+			},
 			cells
 		};
 	});
@@ -290,6 +315,7 @@ export async function consoleData(w: Workshop) {
 			return {
 				id: h.id,
 				name: h.name,
+				kind: h.kind,
 				message: h.message,
 				since: h.at.getTime(),
 				exercise: i + 1,

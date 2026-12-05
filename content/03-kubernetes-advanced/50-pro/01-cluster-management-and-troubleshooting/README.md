@@ -1,4 +1,4 @@
-Find and fix the misconfigurations in the namespace `{{ns}}`. Every resource exists, but each one is set up wrong.
+Find and fix the misconfigurations in the namespace `{{ns}}`. Every resource exists, but each one is set up wrong. Read more in [kubectl Quick Reference](https://kubernetes.io/docs/reference/kubectl/quick-reference/).
 
 ## Requirements
 

@@ -1,4 +1,4 @@
-Scale the Deployment `{{app}}` down and roll out a newer nginx version.
+Scale the Deployment `{{app}}` down and roll out a newer nginx version. Read more in [Deployments](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/).
 
 - Namespace: `{{ns}}`
 - Deployment: `{{app}}`, do not delete or recreate it

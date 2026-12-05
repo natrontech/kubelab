@@ -1,4 +1,4 @@
-Create a Secret that holds database credentials. Secrets store sensitive values, separate from Pod specs and ConfigMaps.
+Create a Secret that holds database credentials. [Secrets](https://kubernetes.io/docs/concepts/configuration/secret/) store sensitive values, separate from Pod specs and ConfigMaps.
 
 - Name: `{{secret}}`
 - Namespace: `{{ns}}`

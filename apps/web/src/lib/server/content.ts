@@ -218,6 +218,9 @@ export function lint(courses: Course[]): string[] {
 			ids.add(e.id);
 			if (!e.title) errs.push(`${e.id}: no title`);
 			if (!e.readme.trim()) errs.push(`${e.id}: README.md is empty`);
+			// As in the real exam, the docs are part of the work: each task points to one page.
+			else if (!/\]\(https:\/\//.test(e.readme))
+				errs.push(`${e.id}: README.md links no documentation page`);
 			if (e.taskError) {
 				errs.push(`${e.id}: task.yaml: ${e.taskError}`);
 				continue;

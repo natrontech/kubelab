@@ -4,19 +4,24 @@
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import {
 		ArrowLeft,
+		Bug,
 		Check,
 		CircleAlert,
 		Download,
 		Hand,
 		Loader,
 		Maximize2,
+		Medal,
 		Megaphone,
+		MessageCircleQuestionMark,
 		Search,
 		Square,
 		SquareTerminal,
-		Users
+		Trophy,
+		Users,
+		Zap
 	} from '@lucide/svelte';
-	import { ago, span } from '#lib/workshop.ts';
+	import { ago, awards, ranking, shortName, span } from '#lib/workshop.ts';
 	import type { ConsoleData } from '#lib/server/workshop.ts';
 
 	let { data, form } = $props();
@@ -33,6 +38,7 @@
 	let codeDlg = $state<HTMLDialogElement>();
 	let castDlg = $state<HTMLDialogElement>();
 	let endDlg = $state<HTMLDialogElement>();
+	let boardDlg = $state<HTMLDialogElement>();
 
 	const w = $derived(live.workshop);
 	const ended = $derived(Boolean(w.endedAt) || w.endsAt <= now);
@@ -98,8 +104,24 @@
 		{ label: 'Joined', value: `${live.stats.joined} of ${live.stats.seats}` },
 		{ label: 'Labs running', value: live.stats.running },
 		{ label: `Finished exercise ${live.exercises.length}`, value: live.stats.finishedLast },
-		{ label: 'Waiting for help', value: live.stats.waiting }
+		{ label: 'Open requests', value: live.stats.waiting }
 	]);
+
+	const kinds: Record<string, { icon: typeof Hand; label: string; tint: string }> = {
+		help: { icon: Hand, label: 'Stuck', tint: 'text-warning-500' },
+		question: { icon: MessageCircleQuestionMark, label: 'Question', tint: 'text-accent-600' },
+		problem: { icon: Bug, label: 'Problem', tint: 'text-danger-600' }
+	};
+
+	const standings = $derived(live.rows.map((r) => ({ id: r.id, name: r.name, ...r.board })));
+	const ranked = $derived(ranking(standings));
+	const prizes = $derived(awards(standings));
+	const prizeIcons: Record<string, typeof Hand> = {
+		top: Trophy,
+		first: Medal,
+		fast: Zap,
+		clean: Check
+	};
 
 	function openCast() {
 		cast = w.broadcast ?? '';
@@ -374,36 +396,73 @@
 		{/if}
 	</section>
 
-	<aside aria-labelledby="help-title" class="self-start card">
-		<h2 id="help-title" class="border-b border-line px-5 py-3 text-base font-semibold">
-			Help queue <span class="text-muted tabular-nums">({live.help.length})</span>
-		</h2>
-		{#if live.help.length}
-			<ul class="divide-y divide-line">
-				{#each live.help as h (h.id)}
-					<li class="px-5 py-3">
-						<p class="flex items-center gap-2 font-medium">
-							<Hand class="size-4 text-warning-500" aria-hidden="true" />
-							<span class="truncate">{h.name}</span>
-						</p>
-						<p class="mt-0.5 text-sm text-fg-2">
-							{h.exercise ? `Ex ${h.exercise}, ${h.passed} of ${h.total} checks` : h.title}
-						</p>
-						{#if h.message}<p class="mt-1 text-sm break-words text-fg-2">{h.message}</p>{/if}
-						<div class="mt-2 flex items-center justify-between gap-2">
-							<span class="text-sm text-muted tabular-nums">waiting {ago(now - h.since)}</span>
-							<form method="POST" action="?/resolve" use:enhance={act()}>
-								<input type="hidden" name="id" value={h.id} />
-								<button class="btn-secondary btn-sm" disabled={busy}>Mark resolved</button>
-							</form>
-						</div>
-					</li>
-				{/each}
-			</ul>
-		{:else}
-			<p class="px-5 py-6 text-sm text-muted">No open requests.</p>
-		{/if}
-	</aside>
+	<div class="flex flex-col gap-6 self-start">
+		<aside aria-labelledby="help-title" class="card">
+			<h2 id="help-title" class="border-b border-line px-5 py-3 text-base font-semibold">
+				Requests <span class="text-muted tabular-nums">({live.help.length})</span>
+			</h2>
+			{#if live.help.length}
+				<ul class="divide-y divide-line">
+					{#each live.help as h (h.id)}
+						{@const k = kinds[h.kind] ?? kinds.help}
+						<li class="px-5 py-3">
+							<p class="flex items-center gap-2 font-medium">
+								<k.icon class="size-4 shrink-0 {k.tint}" aria-hidden="true" />
+								<span class="truncate">{h.name}</span>
+								<span class="ml-auto text-xs font-medium text-muted">{k.label}</span>
+							</p>
+							<p class="mt-0.5 text-sm text-fg-2">
+								{h.exercise ? `Ex ${h.exercise}, ${h.passed} of ${h.total} checks` : h.title}
+							</p>
+							{#if h.message}<p class="mt-1 text-sm break-words text-fg-2">{h.message}</p>{/if}
+							<div class="mt-2 flex items-center justify-between gap-2">
+								<span class="text-sm text-muted tabular-nums">waiting {ago(now - h.since)}</span>
+								<form method="POST" action="?/resolve" use:enhance={act()}>
+									<input type="hidden" name="id" value={h.id} />
+									<button class="btn-secondary btn-sm" disabled={busy}>Mark resolved</button>
+								</form>
+							</div>
+						</li>
+					{/each}
+				</ul>
+			{:else}
+				<p class="px-5 py-6 text-sm text-muted">No open requests.</p>
+			{/if}
+		</aside>
+
+		<section aria-labelledby="board-title" class="card">
+			<h2
+				id="board-title"
+				class="flex items-center gap-2 border-b border-line px-5 py-3 text-base font-semibold"
+			>
+				Leaderboard
+				<button
+					class="ml-auto btn-secondary btn-sm"
+					onclick={() => boardDlg?.showModal()}
+					disabled={!ranked.length}
+				>
+					<Maximize2 class="size-4" aria-hidden="true" /> Show
+				</button>
+			</h2>
+			<p class="px-5 pt-3 text-xs text-muted">
+				Exercises completed from a day before the start. XP drops with hints.
+			</p>
+			{#if ranked.length}
+				<ol class="divide-y divide-line">
+					{#each ranked.slice(0, 5) as r, i (r.id)}
+						<li class="flex items-center gap-3 px-5 py-2.5 text-sm">
+							<span class="w-5 text-right font-semibold text-muted tabular-nums">{i + 1}</span>
+							<span class="min-w-0 flex-1 truncate font-medium">{r.name}</span>
+							<span class="text-muted tabular-nums">{r.done} done</span>
+							<span class="w-16 text-right font-semibold tabular-nums">{r.xp} XP</span>
+						</li>
+					{/each}
+				</ol>
+			{:else}
+				<p class="px-5 py-6 text-sm text-muted">Nobody has finished an exercise yet.</p>
+			{/if}
+		</section>
+	</div>
 </div>
 
 <!-- Full-screen code for the projector. Esc closes. -->
@@ -419,6 +478,56 @@
 		<p class="font-mono text-6xl font-semibold tracking-widest text-fg sm:text-8xl">{w.code}</p>
 		<p class="text-lg break-all text-muted">or open {data.joinUrl}</p>
 		<button class="btn-secondary" onclick={() => codeDlg?.close()}>Close</button>
+	</div>
+</dialog>
+
+<!-- Full-screen leaderboard for the projector: short names only. Esc closes. -->
+<dialog
+	bind:this={boardDlg}
+	class="m-0 size-full max-h-none max-w-none bg-surface p-8"
+	aria-labelledby="board-dlg-title"
+>
+	<div class="mx-auto flex h-full max-w-5xl flex-col justify-center gap-10">
+		<div class="flex items-center gap-3">
+			<Trophy class="size-8 text-accent-600" aria-hidden="true" />
+			<h2 id="board-dlg-title" class="text-3xl font-semibold">Leaderboard · {w.title}</h2>
+			<button class="ml-auto btn-secondary" onclick={() => boardDlg?.close()}>Close</button>
+		</div>
+		<ol class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+			{#each ranked.slice(0, 3) as r, i (r.id)}
+				<li
+					class="flex flex-col items-center rounded-xl border px-6 py-8 text-center {i === 0
+						? 'border-accent-200 bg-accent-50 sm:order-2 sm:-mt-6'
+						: i === 1
+							? 'border-line sm:order-1'
+							: 'border-line sm:order-3'}"
+				>
+					<span
+						class="flex size-12 items-center justify-center rounded-full text-xl font-bold {i === 0
+							? 'bg-accent-600 text-white'
+							: 'bg-subtle text-fg'}"
+					>
+						{i + 1}
+					</span>
+					<span class="mt-4 text-2xl font-semibold">{shortName(r.name)}</span>
+					<span class="mt-1 text-lg text-fg-2 tabular-nums">{r.xp} XP · {r.done} done</span>
+				</li>
+			{/each}
+		</ol>
+		{#if prizes.length}
+			<ul class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+				{#each prizes as p (p.key)}
+					{@const Icon = prizeIcons[p.key]}
+					<li class="card p-5">
+						<p class="flex items-center gap-2 text-sm font-medium text-fg-2">
+							<Icon class="size-4 text-accent-600" aria-hidden="true" />{p.title}
+						</p>
+						<p class="mt-2 text-xl font-semibold">{shortName(p.who.name)}</p>
+						<p class="mt-1 text-sm text-muted">{p.detail}</p>
+					</li>
+				{/each}
+			</ul>
+		{/if}
 	</div>
 </dialog>
 

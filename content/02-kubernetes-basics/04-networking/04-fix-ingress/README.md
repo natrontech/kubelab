@@ -1,4 +1,4 @@
-The Ingress in the `{{ns}}` namespace does not work. Fix it so that it returns the nginx welcome page.
+The [Ingress](https://kubernetes.io/docs/concepts/services-networking/ingress/) in the `{{ns}}` namespace does not work. Fix it so that it returns the nginx welcome page.
 
 - Namespace: `{{ns}}`
 - Fix the Ingress `hello`. Do not change the Deployment or the Service.

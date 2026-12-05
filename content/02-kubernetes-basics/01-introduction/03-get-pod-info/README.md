@@ -1,4 +1,4 @@
-List the pods of a namespace and save the name of the pod you find. One pod runs in the namespace `{{ns}}`.
+List the pods of a namespace and save the name of the pod you find. One pod runs in the namespace `{{ns}}`. Read more in [kubectl get](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_get/).
 
 ## Requirements
 

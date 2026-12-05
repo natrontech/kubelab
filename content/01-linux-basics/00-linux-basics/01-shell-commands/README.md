@@ -1,4 +1,4 @@
-Use the basic shell commands to work with files. You copy, rename and delete files in `~/exercise/linux-basics`.
+Use the basic shell commands to work with files. You copy, rename and delete files in `~/exercise/linux-basics`. Read more in [GNU Coreutils](https://www.gnu.org/software/coreutils/manual/coreutils.html).
 
 ## Requirements
 
