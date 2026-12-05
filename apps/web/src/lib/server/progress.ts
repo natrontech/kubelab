@@ -1,5 +1,5 @@
 // Checks, XP, streaks, badges and certificates.
-import { and, desc, eq, isNotNull, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, isNotNull, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import {
 	badge,
@@ -277,4 +277,20 @@ export async function recentActivity(userId: string, limit = 5) {
 		.where(eq(exerciseProgress.userId, userId))
 		.orderBy(desc(exerciseProgress.startedAt))
 		.limit(limit);
+}
+
+/**
+ * Takes back the certificates issued since a purchase that was withdrawn or refunded,
+ * unless the learner's plan still gives certificates. Deleted, not revoked: buying
+ * again issues them anew (issueMissingCertificates).
+ */
+export async function takeBackCertificates(
+	userId: string,
+	since: Date,
+	q: Pick<typeof db, 'select' | 'delete'> = db
+) {
+	if ((await planFor(userId, q)).plan.certificates) return;
+	await q
+		.delete(certificate)
+		.where(and(eq(certificate.userId, userId), gte(certificate.issuedAt, since)));
 }

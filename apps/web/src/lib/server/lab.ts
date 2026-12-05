@@ -43,11 +43,14 @@ export const ACTIVE = ['requested', 'provisioning', 'ready', 'stopping'] as cons
 export const terminalToken = (env: string, user: string) =>
 	signTerminalToken(LAB_TERMINAL_SECRET, env, user, Math.floor(Date.now() / 1000) + 60);
 
-export async function planFor(userId: string): Promise<{ plan: Plan; source: string }> {
+export async function planFor(
+	userId: string,
+	q: Pick<typeof db, 'select'> = db
+): Promise<{ plan: Plan; source: string }> {
 	const now = new Date();
 	let id: PlanId = 'free';
 	let source = 'free';
-	const subs = await db
+	const subs = await q
 		.select({ plan: subscription.plan, org: subscription.organizationId })
 		.from(subscription)
 		.where(
@@ -80,7 +83,7 @@ export async function planFor(userId: string): Promise<{ plan: Plan; source: str
 		const next = better(s.plan as PlanId, id);
 		if (next !== id) [id, source] = [next, s.org ? 'team' : 'subscription'];
 	}
-	const [ws] = await db
+	const [ws] = await q
 		.select({ id: workshop.id })
 		.from(workshopMember)
 		.innerJoin(workshop, eq(workshop.id, workshopMember.workshopId))

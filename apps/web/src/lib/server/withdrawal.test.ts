@@ -2,12 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { planShare, refundFor, withdrawUntil } from './withdrawal.ts';
 
 describe('withdrawal', () => {
-	it('runs 14 days after the purchase day, until midnight UTC', () => {
-		expect(withdrawUntil(new Date('2026-12-05T23:59:00Z')).toISOString()).toBe(
-			'2026-12-20T00:00:00.000Z'
+	it('runs 14 days after the purchase day in any EU time zone', () => {
+		// 6 Dec 00:30 in Zurich: the last day is 20 Dec there, which ends 20 Dec 23:00 UTC.
+		expect(withdrawUntil(new Date('2026-12-05T23:30:00Z')).toISOString()).toBe(
+			'2026-12-21T00:00:00.000Z'
 		);
 		expect(withdrawUntil(new Date('2026-12-31T00:00:00Z')).toISOString()).toBe(
-			'2027-01-15T00:00:00.000Z'
+			'2027-01-16T00:00:00.000Z'
 		);
 	});
 
