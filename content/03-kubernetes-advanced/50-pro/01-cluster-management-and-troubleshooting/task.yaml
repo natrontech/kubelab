@@ -1,0 +1,189 @@
+version: 1
+title: Fix a misconfigured namespace
+difficulty: advanced
+minutes: 20
+xp: 80
+topology: k3s
+objectives:
+  - Find and fix a misconfigured Deployment, Service, ConfigMap and Secret
+  - Bind a PersistentVolumeClaim to a matching PersistentVolume
+concepts:
+  - k8s.troubleshoot.workload
+  - k8s.service.ports
+  - k8s.pv.binding
+params:
+  ns: { pick: [repair-bay, repair-dock, repair-yard] }
+  pv: { pick: [repair-pv-amber, repair-pv-cobalt, repair-pv-jade] }
+  replicas: { int: [3, 4] }
+  port: { int: [8080, 8089] }
+namespaces: ['{{ns}}']
+setup:
+  manifests: |
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: advanced-deployment
+      namespace: {{ns}}
+      labels:
+        app: advanced-deployment
+    spec:
+      replicas: 1
+      selector:
+        matchLabels:
+          app: advanced-deployment
+      template:
+        metadata:
+          labels:
+            app: advanced-deployment
+        spec:
+          containers:
+            - name: nginx
+              image: nginx:1.29-alpnie
+              ports:
+                - containerPort: 80
+    ---
+    apiVersion: v1
+    kind: Service
+    metadata:
+      name: advanced-svc
+      namespace: {{ns}}
+    spec:
+      selector:
+        app: advanced-deployment
+      ports:
+        - name: http
+          port: 80
+          targetPort: 80
+    ---
+    apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: advanced-config
+      namespace: {{ns}}
+    data:
+      config-key: wrong-value
+    ---
+    apiVersion: v1
+    kind: Secret
+    metadata:
+      name: app-secret
+      namespace: {{ns}}
+    type: Opaque
+    stringData:
+      username: admin
+    ---
+    apiVersion: v1
+    kind: PersistentVolumeClaim
+    metadata:
+      name: misconfigured-pvc
+      namespace: {{ns}}
+    spec:
+      accessModes:
+        - ReadWriteOnce
+      storageClassName: manual
+      resources:
+        requests:
+          storage: 2Gi
+  script: |
+    # The PV is cluster-scoped and outlives the namespace. A released volume never binds again, so it starts fresh.
+    kubectl delete pv {{pv}} --ignore-not-found >/dev/null
+    kubectl apply -f - >/dev/null <<'YAML'
+    apiVersion: v1
+    kind: PersistentVolume
+    metadata:
+      name: {{pv}}
+    spec:
+      capacity:
+        storage: 1Gi
+      accessModes:
+        - ReadWriteOnce
+      persistentVolumeReclaimPolicy: Retain
+      storageClassName: nfs-data
+      hostPath:
+        path: /tmp/kubelab/{{pv}}
+        type: DirectoryOrCreate
+    YAML
+checks:
+  - id: deployment
+    title: advanced-deployment runs {{replicas}} ready replicas of nginx:1.29-alpine
+    k8s: { kind: deployment, name: advanced-deployment, namespace: '{{ns}}' }
+    expect: >-
+      exists &&
+      object.spec.template.spec.containers[0].image.replace('docker.io/', '').replace('library/', '') == 'nginx:1.29-alpine' &&
+      object.spec.replicas == params.replicas &&
+      object.status.?readyReplicas.orValue(0) == params.replicas
+    fail: 'advanced-deployment runs {{object.spec.template.spec.containers.0.image}} with {{object.status.readyReplicas}} of {{object.spec.replicas}} replicas ready. Expected nginx:1.29-alpine with {{replicas}} ready.'
+  - id: service
+    title: advanced-svc listens on port {{port}} and forwards to port 80
+    k8s: { kind: service, name: advanced-svc, namespace: '{{ns}}' }
+    expect: >-
+      exists && object.spec.ports.exists(p, p.port == params.port &&
+        (p.?targetPort.orValue(p.port) == 80 || p.?targetPort.orValue('') == '80'))
+    fail: 'advanced-svc has the ports {{object.spec.ports}}. Expected port {{port}} with targetPort 80.'
+  - id: configmap
+    title: advanced-config has the key advanced-config-key with the value advanced-value
+    k8s: { kind: configmap, name: advanced-config, namespace: '{{ns}}' }
+    expect: exists && object.?data[?'advanced-config-key'].orValue('') == 'advanced-value'
+    fail: 'advanced-config holds {{object.data}}. Expected the key advanced-config-key with the value advanced-value.'
+  - id: secret
+    title: app-secret has values for username and password
+    k8s: { kind: secret, name: app-secret, namespace: '{{ns}}' }
+    expect: exists && ['username', 'password'].all(k, object.?data[?k].orValue('') != '')
+    fail: 'app-secret needs a value for both keys, username and password.'
+  - id: pv
+    title: '{{pv}} has a capacity of 2Gi'
+    k8s: { kind: persistentvolume, name: '{{pv}}' }
+    expect: exists && object.spec.capacity.storage == '2Gi'
+    fail: '{{pv}} has a capacity of {{object.spec.capacity.storage}}. Expected 2Gi.'
+  - id: pvc
+    title: misconfigured-pvc uses the class nfs-data and is bound to {{pv}}
+    k8s: { kind: persistentvolumeclaim, name: misconfigured-pvc, namespace: '{{ns}}' }
+    expect: >-
+      exists && object.spec.?storageClassName.orValue('') == 'nfs-data' &&
+      object.status.?phase.orValue('') == 'Bound' && object.spec.?volumeName.orValue('') == params.pv
+    fail: 'misconfigured-pvc has the class {{object.spec.storageClassName}}, the phase {{object.status.phase}} and the volume {{object.spec.volumeName}}. Expected nfs-data, Bound and {{pv}}.'
+hints:
+  - Look at each resource with `kubectl get` and `kubectl describe`, and compare it with the list. `kubectl get events -n {{ns}}` and the pod status tell you why the Deployment is not ready. A PVC binds only to a PV with the same storage class and enough capacity.
+  - |
+    - Deployment: `kubectl set image` and `kubectl scale`.
+    - Service, ConfigMap, Secret and PV: `kubectl patch` or `kubectl edit`. In a Secret, `stringData` takes plain text.
+    - PVC: `storageClassName` cannot change after creation. Delete the PVC and create it again with the right class.
+  - |
+    ```bash
+    kubectl -n {{ns}} set image deployment/advanced-deployment nginx=nginx:1.29-alpine
+    kubectl -n {{ns}} scale deployment/advanced-deployment --replicas={{replicas}}
+    kubectl -n {{ns}} patch service advanced-svc --type=json -p='[{"op":"replace","path":"/spec/ports/0/port","value":{{port}}}]'
+    kubectl patch pv {{pv}} -p '{"spec":{"capacity":{"storage":"2Gi"}}}'
+    ```
+
+    Then fix the ConfigMap and the Secret with `kubectl patch ... --type=merge`, and recreate the PVC with `storageClassName: nfs-data`.
+solution:
+  run: |
+    ns={{ns}}
+    # Deployment: the image tag has a typo, and it runs 1 replica.
+    kubectl -n $ns set image deployment/advanced-deployment nginx=nginx:1.29-alpine
+    kubectl -n $ns scale deployment/advanced-deployment --replicas={{replicas}}
+    # Service: port {{port}}, target port stays 80.
+    kubectl -n $ns patch service advanced-svc --type=json -p='[{"op":"replace","path":"/spec/ports/0/port","value":{{port}}}]'
+    # ConfigMap and Secret.
+    kubectl -n $ns patch configmap advanced-config --type=merge -p '{"data":{"advanced-config-key":"advanced-value"}}'
+    kubectl -n $ns patch secret app-secret --type=merge -p '{"stringData":{"password":"S3cure-Passw0rd"}}'
+    # Storage: grow the PV, then recreate the PVC with the PV's storage class.
+    kubectl patch pv {{pv}} -p '{"spec":{"capacity":{"storage":"2Gi"}}}'
+    kubectl -n $ns delete pvc misconfigured-pvc
+    kubectl apply -f - <<'YAML'
+    apiVersion: v1
+    kind: PersistentVolumeClaim
+    metadata:
+      name: misconfigured-pvc
+      namespace: {{ns}}
+    spec:
+      accessModes:
+        - ReadWriteOnce
+      storageClassName: nfs-data
+      resources:
+        requests:
+          storage: 2Gi
+    YAML
+    kubectl -n $ns rollout status deployment/advanced-deployment --timeout=120s
+    kubectl -n $ns get deployment,service,configmap,secret,pvc

@@ -1,6 +1,0 @@
-title: "Get the Helm version"
-difficulty: beginner
-minutes: 5
-xp: 20
-topology: k3s
-legacy_source: kubelab-workshops/kubernetes-basics/11_helm/01_get_helm_version

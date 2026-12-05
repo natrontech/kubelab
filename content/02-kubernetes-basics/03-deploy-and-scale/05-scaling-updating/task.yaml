@@ -1,0 +1,80 @@
+version: 1
+title: Scale and update a deployment
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+objectives:
+  - Scale a Deployment down with kubectl scale
+  - Roll out a new image with kubectl set image and follow the rollout
+concepts:
+  - k8s.deployment.scale
+  - k8s.deployment.rollout
+params:
+  ns: { pick: [heatwave-sahara, heatwave-gobi, heatwave-atacama] }
+  app: { pick: [hot, blaze, scorch] }
+  replicas: { int: [2, 4] }
+namespaces: ['{{ns}}']
+setup:
+  manifests: |
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: {{app}}
+      namespace: {{ns}}
+      labels:
+        region: sahara
+        nature: desert
+    spec:
+      replicas: 5
+      selector:
+        matchLabels:
+          climate: summer
+      template:
+        metadata:
+          labels:
+            climate: summer
+        spec:
+          containers:
+            - name: summer
+              image: nginx:1.28-alpine
+              ports:
+                - containerPort: 80
+checks:
+  - id: replicas
+    title: The Deployment {{app}} runs {{replicas}} ready replicas
+    k8s: { kind: deployment, name: '{{app}}', namespace: '{{ns}}' }
+    expect: >-
+      exists && object.spec.replicas == params.replicas &&
+      object.status.?replicas.orValue(0) == params.replicas &&
+      object.status.?readyReplicas.orValue(0) == params.replicas
+    fail: 'The Deployment asks for {{object.spec.replicas}} replicas and has {{object.status.replicas}} pods, {{object.status.readyReplicas}} of them ready. Expected {{replicas}} ready pods.'
+  - id: rollout
+    title: The Deployment {{app}} rolled out nginx:1.29-alpine
+    k8s: { kind: deployment, name: '{{app}}', namespace: '{{ns}}' }
+    expect: >-
+      exists &&
+      object.spec.template.spec.containers[0].image in ['nginx:1.29-alpine', 'docker.io/library/nginx:1.29-alpine'] &&
+      int(object.metadata.?annotations['deployment.kubernetes.io/revision'].orValue('0')) >= 2 &&
+      object.status.?observedGeneration.orValue(0) >= object.metadata.generation &&
+      object.status.?updatedReplicas.orValue(0) == object.spec.replicas &&
+      object.status.?replicas.orValue(0) == object.spec.replicas &&
+      object.status.?availableReplicas.orValue(0) == object.spec.replicas
+    fail: 'The Deployment uses {{object.spec.template.spec.containers.0.image}}, and {{object.status.updatedReplicas}} of {{object.spec.replicas}} pods run the current template. Update the existing Deployment to nginx:1.29-alpine and wait until the rollout finishes.'
+hints:
+  - 'You need two `kubectl` subcommands: one changes the number of replicas, one changes the image of a container.'
+  - |
+    `kubectl set image` needs the container name. Find it with `kubectl get deployment {{app}} -n {{ns}} -o jsonpath='{.spec.template.spec.containers[*].name}'`. Follow the rollout with `kubectl rollout status`.
+  - |
+    ```bash
+    kubectl scale deployment {{app}} -n {{ns}} --replicas={{replicas}}
+    kubectl set image deployment/{{app}} -n {{ns}} summer=nginx:1.29-alpine
+    kubectl rollout status deployment/{{app}} -n {{ns}}
+    ```
+
+    If a rollout fails, `kubectl rollout undo deployment/{{app}} -n {{ns}}` goes back to the previous revision.
+solution:
+  run: |
+    kubectl scale deployment {{app}} -n {{ns}} --replicas={{replicas}}
+    kubectl set image deployment/{{app}} -n {{ns}} summer=nginx:1.29-alpine
+    kubectl rollout status deployment/{{app}} -n {{ns}} --timeout=180s

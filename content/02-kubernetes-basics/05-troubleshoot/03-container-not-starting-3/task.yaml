@@ -1,0 +1,105 @@
+version: 1
+title: Create a pod with a memory limit
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+objectives:
+  - Read why the API server rejects a pod
+  - Change a LimitRange so that a pod with a memory limit fits
+concepts:
+  - k8s.limitrange
+  - k8s.pod.resources.limits
+params:
+  ns: { pick: [memlimit-maps, memlimit-atlas, memlimit-globe] }
+  pod: { pick: [mapper, plotter, tracer] }
+namespaces: ['{{ns}}']
+setup:
+  manifests: |
+    apiVersion: v1
+    kind: LimitRange
+    metadata:
+      name: min-max-mem-policy
+      namespace: {{ns}}
+    spec:
+      limits:
+        - type: Container
+          min:
+            memory: 300Mi
+          max:
+            memory: 350Mi
+checks:
+  - id: pod
+    title: The pod {{pod}} runs with a 400Mi memory limit
+    k8s: { kind: pod, name: '{{pod}}', namespace: '{{ns}}' }
+    expect: >-
+      exists &&
+      object.spec.containers[0].?resources.?limits.?memory.orValue('none') == '400Mi' &&
+      object.status.?containerStatuses.orValue([]).size() > 0 &&
+      object.status.containerStatuses.all(s, s.ready)
+    fail: 'The pod {{pod}} is missing, or it has the memory limit {{object.spec.containers.0.resources.limits.memory}} and is {{object.status.phase}}. Expected a ready pod with 400Mi.'
+  - id: policy-kept
+    title: The namespace {{ns}} keeps its LimitRange
+    k8s: { kind: limitrange, namespace: '{{ns}}' }
+    fail: 'The namespace {{ns}} has no LimitRange any more. Change the policy instead of deleting it.'
+  - id: policy-allows
+    title: The LimitRange in {{ns}} allows a container with a 400Mi memory limit
+    command:
+      # A server-side dry run passes admission without creating anything.
+      run: |
+        kubectl create --dry-run=server -o name -f - <<'YAML'
+        apiVersion: v1
+        kind: Pod
+        metadata:
+          name: limit-probe
+          namespace: {{ns}}
+        spec:
+          containers:
+          - name: probe
+            image: nginx:1.29-alpine
+            resources:
+              limits:
+                memory: 400Mi
+        YAML
+    fail: 'The LimitRange still rejects a 400Mi memory limit: {{stderr}}'
+hints:
+  - 'Write a pod manifest with a `400Mi` memory limit and apply it. Read the error message. Then list the policies of the namespace with `kubectl get limitrange -n {{ns}}`.'
+  - 'The LimitRange `min-max-mem-policy` allows at most `350Mi` of memory per container. Raise the maximum to at least `400Mi` with `kubectl edit limitrange` or `kubectl patch`, then create the pod.'
+  - |
+    ```bash
+    kubectl patch limitrange min-max-mem-policy -n {{ns}} --type=json \
+      -p '[{"op": "replace", "path": "/spec/limits/0/max/memory", "value": "500Mi"}]'
+    ```
+
+    ```yaml
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: {{pod}}
+      namespace: {{ns}}
+    spec:
+      containers:
+      - name: {{pod}}
+        image: nginx:1.29-alpine
+        resources:
+          limits:
+            memory: 400Mi
+    ```
+solution:
+  run: |
+    kubectl patch limitrange min-max-mem-policy -n {{ns}} --type=json \
+      -p '[{"op": "replace", "path": "/spec/limits/0/max/memory", "value": "500Mi"}]'
+    kubectl apply -f - <<'YAML'
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: {{pod}}
+      namespace: {{ns}}
+    spec:
+      containers:
+      - name: {{pod}}
+        image: nginx:1.29-alpine
+        resources:
+          limits:
+            memory: 400Mi
+    YAML

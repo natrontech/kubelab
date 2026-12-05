@@ -1,0 +1,59 @@
+version: 1
+title: Create a Role and a RoleBinding
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+objectives:
+  - Create a ServiceAccount, a Role with rules for Pods and a RoleBinding that grants the Role
+concepts:
+  - k8s.rbac.role
+  - k8s.rbac.rolebinding
+  - k8s.serviceaccount
+params:
+  ns: { pick: [pod-rbac-orion, pod-rbac-vega, pod-rbac-lyra] }
+  sa: { pick: [pod-reader, pod-keeper, pod-handler] }
+  role: { pick: [pod-role, pod-editor, pod-manager] }
+namespaces: ['{{ns}}']
+checks:
+  - id: serviceaccount
+    title: The ServiceAccount {{sa}} exists
+    k8s: { kind: serviceaccount, name: '{{sa}}', namespace: '{{ns}}' }
+    fail: 'There is no ServiceAccount {{sa}} in the namespace {{ns}}.'
+  - id: role
+    title: The Role {{role}} allows get, list, create, update and delete on Pods
+    k8s: { kind: role, name: '{{role}}', namespace: '{{ns}}' }
+    expect: >-
+      exists && ['get', 'list', 'create', 'update', 'delete'].all(v,
+        object.?rules.orValue([]).exists(r,
+          '' in r.?apiGroups.orValue([]) && 'pods' in r.?resources.orValue([]) &&
+          (v in r.?verbs.orValue([]) || '*' in r.?verbs.orValue([]))))
+    fail: 'The Role {{role}} has the rules {{object.rules}}. It must allow get, list, create, update and delete on pods in the core API group.'
+  - id: binding
+    title: The RoleBinding {{role}}-binding grants the Role {{role}} to {{sa}}
+    k8s: { kind: rolebinding, name: '{{role}}-binding', namespace: '{{ns}}' }
+    expect: >-
+      exists && object.roleRef.kind == 'Role' && object.roleRef.name == params.role &&
+      object.?subjects.orValue([]).exists(s, s.kind == 'ServiceAccount' && s.name == params.sa &&
+        s.?namespace.orValue(params.ns) == params.ns)
+    fail: 'The RoleBinding {{role}}-binding refers to {{object.roleRef.kind}} {{object.roleRef.name}} with the subjects {{object.subjects}}. Expected the Role {{role}} and the ServiceAccount {{ns}}/{{sa}}.'
+hints:
+  - 'You need three objects in `{{ns}}`. kubectl has a `create` subcommand for each of them: `serviceaccount`, `role` and `rolebinding`.'
+  - |
+    `kubectl create role` takes `--verb` and `--resource`. `kubectl create rolebinding` takes `--role` and `--serviceaccount=<namespace>:<name>`. Test the result with:
+
+    ```bash
+    kubectl auth can-i get pods -n {{ns}} --as=system:serviceaccount:{{ns}}:{{sa}}
+    ```
+  - |
+    ```bash
+    kubectl create serviceaccount {{sa}} -n {{ns}}
+    kubectl create role {{role}} -n {{ns}} --verb=get,list,create,update,delete --resource=pods
+    kubectl create rolebinding {{role}}-binding -n {{ns}} --role={{role}} --serviceaccount={{ns}}:{{sa}}
+    ```
+solution:
+  run: |
+    kubectl create serviceaccount {{sa}} -n {{ns}}
+    kubectl create role {{role}} -n {{ns}} --verb=get,list,create,update,delete --resource=pods
+    kubectl create rolebinding {{role}}-binding -n {{ns}} --role={{role}} --serviceaccount={{ns}}:{{sa}}
+    kubectl auth can-i get pods -n {{ns}} --as=system:serviceaccount:{{ns}}:{{sa}}

@@ -1,18 +1,18 @@
 ```bash
-ns=advanced-lab
+ns={{ns}}
 kubectl -n $ns set image deployment/advanced-deployment nginx=nginx:1.29-alpine
-kubectl -n $ns scale deployment/advanced-deployment --replicas=3
-kubectl -n $ns patch service advanced-svc --type=json -p='[{"op":"replace","path":"/spec/ports/0/port","value":8080}]'
+kubectl -n $ns scale deployment/advanced-deployment --replicas={{replicas}}
+kubectl -n $ns patch service advanced-svc --type=json -p='[{"op":"replace","path":"/spec/ports/0/port","value":{{port}}}]'
 kubectl -n $ns patch configmap advanced-config --type=merge -p '{"data":{"advanced-config-key":"advanced-value"}}'
 kubectl -n $ns patch secret app-secret --type=merge -p '{"stringData":{"password":"S3cure-Passw0rd"}}'
-kubectl patch pv misconfigured-pv -p '{"spec":{"capacity":{"storage":"2Gi"}}}'
+kubectl patch pv {{pv}} -p '{"spec":{"capacity":{"storage":"2Gi"}}}'
 kubectl -n $ns delete pvc misconfigured-pvc
 kubectl apply -f - <<'EOF'
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   name: misconfigured-pvc
-  namespace: advanced-lab
+  namespace: {{ns}}
 spec:
   accessModes:
     - ReadWriteOnce

@@ -1,0 +1,37 @@
+version: 1
+title: Check the kubectl version
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+objectives:
+  - Read the kubectl client version and save it to a file
+concepts:
+  - k8s.kubectl.version
+  - linux.shell.redirect
+setup:
+  script: |
+    mkdir -p ~/exercise
+    rm -f ~/exercise/kubectl_client_version.txt
+checks:
+  - id: version
+    title: The file holds the kubectl client version
+    command:
+      run: |
+        got=$(tr -d '[:space:]' < /root/exercise/kubectl_client_version.txt) || exit 1
+        want=$(kubectl version --client -o json | jq -r .clientVersion.gitVersion)
+        echo "$got"
+        [ "$got" = "$want" ] || [ "$got" = "${want%%+*}" ]
+    fail: '~/exercise/kubectl_client_version.txt must hold only the kubectl client version. It holds: {{stdout}}{{stderr}}'
+hints:
+  - kubectl has a subcommand that prints versions. By default it shows the client and the server version. You only need the client.
+  - '`kubectl version --client` prints only the client part. The line `Client Version:` holds the value you need. `>` writes command output to a file.'
+  - |
+    ```bash
+    kubectl version --client | awk '/Client Version/ {print $NF}' > ~/exercise/kubectl_client_version.txt
+    ```
+solution:
+  run: |
+    kubectl version --client
+    kubectl version --client | awk '/Client Version/ {print $NF}' > ~/exercise/kubectl_client_version.txt
+    cat ~/exercise/kubectl_client_version.txt

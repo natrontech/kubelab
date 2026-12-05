@@ -1,0 +1,161 @@
+version: 1
+title: Restrict traffic with a NetworkPolicy
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+objectives:
+  - Select Pods with the podSelector of a NetworkPolicy
+  - Allow ingress from one set of Pods on one port and deny the rest
+concepts:
+  - k8s.networkpolicy.ingress
+params:
+  ns: { pick: [netpolicy-vault, netpolicy-ledger, netpolicy-registry] }
+  policy: { pick: [db-access, db-guard, db-shield] }
+  port: { pick: ['3306', '5432', '6379'] }
+namespaces: ['{{ns}}']
+setup:
+  # db listens on {{port}} and 8080. web and other are clients for testing.
+  manifests: |
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: db
+      namespace: {{ns}}
+      labels:
+        type: database
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+      - name: db
+        image: busybox:1.37
+        command: ["sh", "-c", "mkdir -p /www && httpd -p {{port}} -h /www && httpd -f -p 8080 -h /www"]
+        ports:
+        - containerPort: {{port}}
+        - containerPort: 8080
+    ---
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: web
+      namespace: {{ns}}
+      labels:
+        type: web
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+      - name: web
+        image: busybox:1.37
+        command: ["sleep", "infinity"]
+    ---
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: other
+      namespace: {{ns}}
+      labels:
+        type: other
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+      - name: other
+        image: busybox:1.37
+        command: ["sleep", "infinity"]
+checks:
+  - id: policy
+    title: The NetworkPolicy {{policy}} selects the database Pods
+    k8s: { kind: networkpolicy, name: '{{policy}}', namespace: '{{ns}}' }
+    # Match the podSelector against the labels of the test Pods: db only.
+    expect: >-
+      exists &&
+      [{'type': 'database'}].all(l,
+        object.spec.podSelector.?matchLabels.orValue({}).all(k, k in l && l[k] == object.spec.podSelector.matchLabels[k]) &&
+        object.spec.podSelector.?matchExpressions.orValue([]).all(e,
+          e.operator == 'In' ? (e.key in l && l[e.key] in e.values) :
+          e.operator == 'NotIn' ? !(e.key in l && l[e.key] in e.values) :
+          e.operator == 'Exists' ? e.key in l : !(e.key in l))) &&
+      [{'type': 'web'}, {'type': 'other'}].all(l, !(
+        object.spec.podSelector.?matchLabels.orValue({}).all(k, k in l && l[k] == object.spec.podSelector.matchLabels[k]) &&
+        object.spec.podSelector.?matchExpressions.orValue([]).all(e,
+          e.operator == 'In' ? (e.key in l && l[e.key] in e.values) :
+          e.operator == 'NotIn' ? !(e.key in l && l[e.key] in e.values) :
+          e.operator == 'Exists' ? e.key in l : !(e.key in l))))
+    fail: 'Expected NetworkPolicy {{policy}} in {{ns}} that selects only the Pods with type=database. Its podSelector is {{object.spec.podSelector}}.'
+  - id: web-allowed
+    title: Web Pods reach the database on TCP port {{port}}
+    command:
+      run: |
+        kubectl get networkpolicy {{policy}} -n {{ns}} >/dev/null 2>&1 || { echo "NetworkPolicy {{policy}} does not exist in namespace {{ns}}."; exit 1; }
+        ip=$(kubectl get pod db -n {{ns}} -o jsonpath='{.status.podIP}' 2>/dev/null)
+        [ -n "$ip" ] || { echo "The test Pod db is not running. Run the setup again."; exit 1; }
+        kubectl exec web -n {{ns}} -- nc -z -w 2 "$ip" {{port}} 2>/dev/null || { echo "Pod web cannot connect to db on port {{port}}."; exit 1; }
+    fail: '{{stdout}}'
+    within: 120s
+  - id: others-blocked
+    title: All other traffic to the database is blocked
+    command:
+      run: |
+        kubectl get networkpolicy {{policy}} -n {{ns}} >/dev/null 2>&1 || { echo "NetworkPolicy {{policy}} does not exist in namespace {{ns}}."; exit 1; }
+        ip=$(kubectl get pod db -n {{ns}} -o jsonpath='{.status.podIP}' 2>/dev/null)
+        # The client Pods must work, otherwise a failed connection proves nothing.
+        if [ -z "$ip" ] || ! kubectl exec other -n {{ns}} -- true 2>/dev/null || ! kubectl exec web -n {{ns}} -- true 2>/dev/null; then
+          echo "The test Pods db, web and other are not all running. Run the setup again."; exit 1
+        fi
+        ! kubectl exec other -n {{ns}} -- nc -z -w 1 "$ip" {{port}} 2>/dev/null || { echo "Pod other can still connect to db on port {{port}}."; exit 1; }
+        ! kubectl exec web -n {{ns}} -- nc -z -w 1 "$ip" 8080 2>/dev/null || { echo "Pod web can still connect to db on port 8080."; exit 1; }
+    fail: '{{stdout}}'
+    within: 120s
+hints:
+  - 'A NetworkPolicy has a `podSelector` that chooses the Pods it protects. As soon as a Pod is selected by a policy with `policyTypes: [Ingress]`, all incoming traffic is denied unless an `ingress` rule allows it.'
+  - |
+    You need one `ingress` rule with two parts: `from` with a `podSelector` for the web Pods, and `ports` with TCP port {{port}}. Test it from the client Pods:
+
+    ```bash
+    kubectl get pod db -n {{ns}} -o wide
+    kubectl exec -n {{ns}} web -- nc -z -w 2 <db-ip> {{port}}
+    ```
+  - |
+    ```yaml
+    apiVersion: networking.k8s.io/v1
+    kind: NetworkPolicy
+    metadata:
+      name: {{policy}}
+      namespace: {{ns}}
+    spec:
+      podSelector:
+        matchLabels:
+          type: database
+      policyTypes:
+      - Ingress
+      ingress:
+      - from:
+        - podSelector:
+            matchLabels:
+              type: web
+        ports:
+        - protocol: TCP
+          port: {{port}}
+    ```
+solution:
+  run: |
+    kubectl apply -f - <<'EOF'
+    apiVersion: networking.k8s.io/v1
+    kind: NetworkPolicy
+    metadata:
+      name: {{policy}}
+      namespace: {{ns}}
+    spec:
+      podSelector:
+        matchLabels:
+          type: database
+      policyTypes:
+      - Ingress
+      ingress:
+      - from:
+        - podSelector:
+            matchLabels:
+              type: web
+        ports:
+        - protocol: TCP
+          port: {{port}}
+    EOF

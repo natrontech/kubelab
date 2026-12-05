@@ -6,7 +6,7 @@ paths:
 ---
 # Exercise authoring (task format v3)
 
-ADR 0005 has the reasons. The schema is `apps/web/src/lib/server/task.ts`, the check runner `services/lab/internal/check`. Exercises without a `task.yaml` are format v2 (shell scripts) until they are migrated.
+ADR 0005 has the reasons. The schema is `apps/web/src/lib/server/task.ts`, the check runner `services/lab/internal/check`. Every exercise has one: an exercise without `task.yaml` fails the lint.
 
 ## Layout
 

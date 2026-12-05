@@ -1,0 +1,72 @@
+version: 1
+title: Run a Pod as a specific user
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+objectives:
+  - Find the UID of the user in a container image
+  - Set runAsUser in the security context of a Pod
+concepts:
+  - k8s.pod.security-context
+params:
+  ns: { pick: [runasuser-zoo, runasuser-safari, runasuser-savanna] }
+  pod: { pick: [lion, tiger, puma] }
+namespaces: ['{{ns}}']
+checks:
+  - id: pod
+    title: The Pod {{pod}} runs nginxinc/nginx-unprivileged:1.29-alpine
+    k8s: { kind: pod, name: '{{pod}}', namespace: '{{ns}}' }
+    expect: >-
+      exists &&
+      object.spec.containers[0].image.matches(r'^(docker\.io/)?nginxinc/nginx-unprivileged:1\.29-alpine$') &&
+      object.status.?phase.orValue('') == 'Running'
+    fail: 'Pod {{pod}} uses the image {{object.spec.containers.0.image}} and is {{object.status.phase}}. Expected nginxinc/nginx-unprivileged:1.29-alpine and Running.'
+  - id: run-as-user
+    title: The Pod runs as UID 101 through its security context
+    # Line 1: runAsUser of the container, else of the Pod. Line 2: the UID of the running process.
+    command:
+      run: |
+        kubectl get pod {{pod}} -n {{ns}} -o json |
+          jq -r '.spec.containers[0].securityContext.runAsUser // .spec.securityContext.runAsUser // "none"'
+        kubectl exec {{pod}} -n {{ns}} -- id -u
+    expect: exit == 0 && stdout == '101\n101\n'
+    fail: 'The security context does not set runAsUser to the UID of the nginx user, or the container process does not run as that UID.'
+hints:
+  - Start a throwaway Pod from the image and ask it who it is. The `id` command prints the UID of the current user.
+  - |
+    ```bash
+    kubectl run uid-test -n {{ns}} --image=nginxinc/nginx-unprivileged:1.29-alpine --rm -it --restart=Never -- id
+    ```
+
+    Then put the UID into `securityContext.runAsUser` of the Pod or of the container.
+  - |
+    The image runs as UID `101`. The Pod spec:
+
+    ```yaml
+    spec:
+      securityContext:
+        runAsUser: 101
+      containers:
+      - name: {{pod}}
+        image: nginxinc/nginx-unprivileged:1.29-alpine
+    ```
+solution:
+  run: |
+    kubectl run uid-test -n {{ns}} --image=nginxinc/nginx-unprivileged:1.29-alpine --restart=Never --command -- id
+    kubectl wait pod uid-test -n {{ns}} --for=jsonpath='{.status.phase}'=Succeeded --timeout=120s
+    kubectl logs uid-test -n {{ns}}
+    kubectl delete pod uid-test -n {{ns}} --now
+    kubectl apply -f - <<'EOF'
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: {{pod}}
+      namespace: {{ns}}
+    spec:
+      securityContext:
+        runAsUser: 101
+      containers:
+      - name: {{pod}}
+        image: nginxinc/nginx-unprivileged:1.29-alpine
+    EOF

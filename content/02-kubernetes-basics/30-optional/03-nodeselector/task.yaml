@@ -1,0 +1,65 @@
+version: 1
+title: Schedule Pods with a nodeSelector
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+objectives:
+  - Restrict the Pods of a Deployment to nodes with a given label with a nodeSelector
+concepts:
+  - k8s.scheduling.nodeselector
+params:
+  ns: { pick: [nodesel-north, nodesel-south, nodesel-east] }
+  app: { pick: [webservice, webshop, webportal] }
+namespaces: ['{{ns}}']
+checks:
+  - id: node-selector
+    title: The Deployment {{app}} selects nodes with kubernetes.io/os=linux
+    k8s: { kind: deployment, name: '{{app}}', namespace: '{{ns}}' }
+    expect: exists && object.spec.template.spec.?nodeSelector[?'kubernetes.io/os'].orValue('') == 'linux'
+    fail: 'The Pod template of {{app}} has the nodeSelector {{object.spec.template.spec.nodeSelector}}. Expected kubernetes.io/os=linux.'
+  - id: running
+    title: The Pods of {{app}} are scheduled and ready
+    k8s: { kind: deployment, name: '{{app}}', namespace: '{{ns}}' }
+    expect: exists && object.status.?readyReplicas.orValue(0) >= 1
+    fail: 'The Deployment {{app}} has {{object.status.readyReplicas}} ready Pods. At least one must be ready.'
+hints:
+  - Look at the labels of the node with `kubectl get nodes --show-labels`. The `nodeSelector` goes into the Pod template of the Deployment.
+  - |
+    Generate a Deployment manifest and add `nodeSelector` at the same level as `containers`:
+
+    ```bash
+    kubectl create deployment {{app}} -n {{ns}} --image=nginx:1.29-alpine --dry-run=client -o yaml > {{app}}.yaml
+    ```
+  - |
+    ```yaml
+        spec:
+          nodeSelector:
+            kubernetes.io/os: linux
+          containers:
+          - name: nginx
+            image: nginx:1.29-alpine
+    ```
+solution:
+  run: |
+    kubectl apply -f - <<'YAML'
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: {{app}}
+      namespace: {{ns}}
+    spec:
+      selector:
+        matchLabels:
+          app: {{app}}
+      template:
+        metadata:
+          labels:
+            app: {{app}}
+        spec:
+          nodeSelector:
+            kubernetes.io/os: linux
+          containers:
+          - name: {{app}}
+            image: nginx:1.29-alpine
+    YAML

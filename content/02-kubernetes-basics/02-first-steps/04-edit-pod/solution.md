@@ -1,6 +1,6 @@
 ```bash
-kubectl label pod wordpress security=404 -n shop
-kubectl get pod wordpress -n shop --show-labels
+kubectl label pod {{pod}} security={{code}} -n {{ns}}
+kubectl get pod {{pod}} -n {{ns}} --show-labels
 ```
 
-Labels are metadata, so Kubernetes updates them on the running pod without a restart. With `kubectl edit pod wordpress -n shop` you get the same result by adding `security: "404"` under `metadata.labels`. The quotes are needed there because YAML would otherwise read 404 as a number.
+Labels are metadata, so Kubernetes updates them on the running pod without a restart. With `kubectl edit pod {{pod}} -n {{ns}}` you get the same result by adding `security: "{{code}}"` under `metadata.labels`. The quotes are needed there because YAML would otherwise read {{code}} as a number.

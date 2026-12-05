@@ -1,0 +1,56 @@
+version: 1
+title: Upgrade a Helm release with new values
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+objectives:
+  - Upgrade a Helm release with new values and keep the values set at install time
+concepts:
+  - helm.release.upgrade
+  - helm.values.reuse
+params:
+  site: { pick: [blog, diary, journal] }
+  replicas: { int: [2, 4] }
+namespaces: ['helm-{{site}}']
+setup:
+  script: |
+    helm install my-{{site}} oci://ghcr.io/stefanprodan/charts/podinfo --version 6.16.0 -n helm-{{site}} \
+      --set ui.message="Welcome to my {{site}}" --set ui.color="#2f855a" >/dev/null
+checks:
+  - id: image
+    title: The release my-{{site}} runs the image tag 6.17.0
+    k8s: { kind: deployment, name: 'my-{{site}}-podinfo', namespace: 'helm-{{site}}' }
+    expect: exists && object.spec.template.spec.containers[0].image.endsWith(':6.17.0')
+    fail: 'The Deployment my-{{site}}-podinfo runs {{object.spec.template.spec.containers.0.image}}. Expected the tag 6.17.0.'
+  - id: replicas
+    title: The Deployment my-{{site}}-podinfo runs {{replicas}} ready replicas
+    k8s: { kind: deployment, name: 'my-{{site}}-podinfo', namespace: 'helm-{{site}}' }
+    expect: >-
+      exists && object.spec.replicas == params.replicas &&
+      object.status.?readyReplicas.orValue(0) == params.replicas
+    fail: 'The Deployment asks for {{object.spec.replicas}} replicas and {{object.status.readyReplicas}} are ready. Expected {{replicas}}.'
+  - id: values-kept
+    title: The upgrade keeps ui.message and ui.color from the install
+    command:
+      run: |
+        rel=$(helm status my-{{site}} -n helm-{{site}} -o json | jq -c '{revision: .version, status: .info.status}')
+        ui=$(kubectl get deployment my-{{site}}-podinfo -n helm-{{site}} -o json \
+          | jq -c '[.spec.template.spec.containers[0].env[]? | {(.name): .value}] | add // {} | {message: .PODINFO_UI_MESSAGE, color: .PODINFO_UI_COLOR}')
+        printf '%s %s' "$rel" "$ui"
+        jq -e '.revision >= 2 and .status == "deployed"' <<<"$rel" >/dev/null &&
+          jq -e '.message == "Welcome to my {{site}}" and .color == "#2f855a"' <<<"$ui" >/dev/null
+    fail: 'Found {{stdout}}. The release needs a new deployed revision that still has the message and the color from the install.'
+hints:
+  - '`helm get values my-{{site}} -n helm-{{site}}` shows the values that were set at install time. Be careful: `helm upgrade` with `--set` or `--values` starts again from the chart defaults and drops those values, unless you tell it otherwise.'
+  - You have two options. Pass `--reuse-values` to `helm upgrade`, or save the current values with `helm get values my-{{site}} -n helm-{{site}} -o yaml > values.yaml`, add the new values and pass the file with `--values`.
+  - |
+    ```bash
+    helm upgrade my-{{site}} oci://ghcr.io/stefanprodan/charts/podinfo --version 6.16.0 -n helm-{{site}} \
+      --reuse-values --set image.tag=6.17.0 --set replicaCount={{replicas}}
+    ```
+solution:
+  run: |
+    helm get values my-{{site}} -n helm-{{site}}
+    helm upgrade my-{{site}} oci://ghcr.io/stefanprodan/charts/podinfo --version 6.16.0 -n helm-{{site}} \
+      --reuse-values --set image.tag=6.17.0 --set replicaCount={{replicas}}

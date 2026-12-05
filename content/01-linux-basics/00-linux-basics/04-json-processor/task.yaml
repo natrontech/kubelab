@@ -1,0 +1,61 @@
+version: 1
+title: Change JSON with jq
+difficulty: beginner
+minutes: 5
+xp: 15
+topology: linux
+objectives:
+  - Append to an array and update a nested field in a JSON file with jq
+concepts:
+  - linux.jq.update
+  - linux.shell.redirect
+params:
+  hobby: { pick: [dancing, hiking, swimming] }
+  zip: { int: [10000, 99999] }
+setup:
+  script: |
+    mkdir -p ~/exercise
+    rm -rf ~/exercise/jq-basics
+    mkdir ~/exercise/jq-basics
+    cat > ~/exercise/jq-basics/sample.json <<'JSON'
+    {
+      "name": "John Doe",
+      "age": 30,
+      "is_student": false,
+      "hobbies": ["reading", "jogging", "coding"],
+      "address": {
+        "street": "123 Main St",
+        "city": "Anytown",
+        "zip": "12345"
+      }
+    }
+    JSON
+checks:
+  - id: hobbies
+    title: '{{hobby}} is in the hobbies array'
+    command: { run: jq -c .hobbies /root/exercise/jq-basics/sample.json }
+    expect: >-
+      stdout.trim().split(',').size() == 4 &&
+      ['reading', 'jogging', 'coding', params.hobby].all(h, stdout.contains('"' + h + '"'))
+    fail: 'hobbies should hold reading, jogging, coding and {{hobby}}. If sample.json is empty, jq wrote into the file it was reading: reset the exercise and write to a temporary file first. jq reads: {{stdout}}{{stderr}}'
+  - id: zip
+    title: address.zip is "{{zip}}"
+    command: { run: jq -c .address.zip /root/exercise/jq-basics/sample.json }
+    expect: stdout.trim() == '"' + string(params.zip) + '"'
+    fail: 'address.zip should be the string "{{zip}}", with quotes. If sample.json is empty, jq wrote into the file it was reading: reset the exercise and write to a temporary file first. jq reads: {{stdout}}{{stderr}}'
+hints:
+  - '`jq ''.address'' sample.json` prints part of the file. jq can also change values: `=` sets a value and `+=` appends to an array. jq never edits the file itself. It prints the result.'
+  - 'The filter `.hobbies += ["{{hobby}}"]` appends to the array. Do not redirect into the file you are reading (`jq ... sample.json > sample.json`): the shell empties the file before jq reads it. Write to a temporary file and then `mv` it over the original.'
+  - |
+    ```bash
+    cd ~/exercise/jq-basics
+    jq '.hobbies += ["{{hobby}}"]' sample.json > tmp.json && mv tmp.json sample.json
+    ```
+
+    The zip code works the same way with `.address.zip = "{{zip}}"`.
+solution:
+  run: |
+    cd ~/exercise/jq-basics
+    jq '.hobbies += ["{{hobby}}"]' sample.json > tmp.json && mv tmp.json sample.json
+    jq '.address.zip = "{{zip}}"' sample.json > tmp.json && mv tmp.json sample.json
+    jq . sample.json

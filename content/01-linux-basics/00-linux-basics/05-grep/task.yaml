@@ -1,0 +1,63 @@
+version: 1
+title: Search text with grep
+difficulty: beginner
+minutes: 5
+xp: 15
+topology: linux
+objectives:
+  - Find the lines of a file that match a pattern with grep
+  - Count matching lines and save command output to a file
+concepts:
+  - linux.grep.search
+  - linux.grep.count
+  - linux.shell.redirect
+params:
+  hellos: { int: [2, 4] }
+setup:
+  script: |
+    mkdir -p ~/exercise
+    rm -rf ~/exercise/grep-basics
+    mkdir ~/exercise/grep-basics
+    {
+      echo 'Hello World!'
+      echo 'This is a sample text file.'
+      echo 'It contains several lines of text.'
+      echo 'Say hello to grep. It is case-sensitive.'
+      for i in $(seq 3 {{hellos}}); do echo "Hello from line $((i + 2))."; done
+      echo 'There are some repeated words in this file.'
+      echo 'Hello again!'
+      echo 'grep is a powerful tool.'
+      echo 'You can use grep to search for specific patterns.'
+      echo 'Have fun learning grep!'
+    } > ~/exercise/grep-basics/sample.txt
+checks:
+  - id: lines
+    title: hello_lines.txt holds the matching lines
+    file: { path: /root/exercise/grep-basics/hello_lines.txt }
+    expect: >-
+      exists && content.startsWith('Hello World!\n') && content.trim().endsWith('Hello again!') &&
+      content.trim().split('\n').size() == params.hellos &&
+      content.trim().split('\n').all(l, l.contains('Hello'))
+    fail: 'hello_lines.txt must hold exactly the lines of sample.txt that contain Hello, in their order. grep is case-sensitive. The file holds: {{content}}'
+  - id: count
+    title: hello_count.txt holds the number of matching lines
+    file: { path: /root/exercise/grep-basics/hello_count.txt }
+    expect: exists && content.trim() == string(params.hellos)
+    fail: 'hello_count.txt must hold only the number of lines with Hello. The file holds: {{content}}'
+hints:
+  - '`grep PATTERN FILE` prints every line of FILE that contains PATTERN. The shell operator `>` writes the output of a command to a file.'
+  - grep is case-sensitive unless you pass `-i`, so `Hello` does not match `hello`. The option `-c` prints the number of matching lines instead of the lines.
+  - |
+    ```bash
+    cd ~/exercise/grep-basics
+    grep 'Hello' sample.txt > hello_lines.txt
+    ```
+
+    For the count, run the same search with `-c` and redirect it to `hello_count.txt`.
+solution:
+  run: |
+    cd ~/exercise/grep-basics
+    grep 'Hello' sample.txt
+    grep 'Hello' sample.txt > hello_lines.txt
+    grep -c 'Hello' sample.txt > hello_count.txt
+    cat hello_count.txt

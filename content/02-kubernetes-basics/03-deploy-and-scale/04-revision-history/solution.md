@@ -1,21 +1,21 @@
-Save this manifest as `sun.yaml`:
+Save this manifest as `{{app}}.yaml`:
 
 ```yaml
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: sun
-  namespace: summer
+  name: {{app}}
+  namespace: {{ns}}
 spec:
-  replicas: 2
-  revisionHistoryLimit: 4
+  replicas: {{replicas}}
+  revisionHistoryLimit: {{limit}}
   selector:
     matchLabels:
-      app: sun
+      app: {{app}}
   template:
     metadata:
       labels:
-        app: sun
+        app: {{app}}
     spec:
       containers:
       - name: httpd
@@ -23,7 +23,7 @@ spec:
 ```
 
 ```bash
-kubectl apply -f sun.yaml
+kubectl apply -f {{app}}.yaml
 ```
 
 Every rollout creates a new ReplicaSet. The old ReplicaSets stay, scaled to zero, so that `kubectl rollout undo` can go back to them. `revisionHistoryLimit` sets how many old ReplicaSets Kubernetes keeps. The default is 10.

@@ -1,5 +1,5 @@
-The pod `messenger` in the `test` namespace stays in `Pending`. Find out why and get it running.
+The pod `{{pod}}` in the `{{ns}}` namespace stays in `Pending`. Find out why and get it running.
 
-- Namespace: `test`
-- Pod: `messenger`
+- Namespace: `{{ns}}`
+- Pod: `{{pod}}`
 - The container must keep a memory request. Pick a value that fits the node, for example `64Mi`.

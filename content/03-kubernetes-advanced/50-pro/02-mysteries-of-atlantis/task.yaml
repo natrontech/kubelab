@@ -1,0 +1,294 @@
+version: 1
+title: Mysteries of Atlantis
+difficulty: advanced
+minutes: 30
+xp: 100
+topology: k3s
+objectives:
+  - Run a database and a web app with credentials from a Secret, settings from a ConfigMap and a PersistentVolumeClaim
+  - Expose both Deployments with Services
+  - Restrict access to the database with a NetworkPolicy
+concepts:
+  - k8s.secret.env
+  - k8s.pvc.mount
+  - k8s.networkpolicy.ingress
+params:
+  ns: { pick: [atlantis-deep, atlantis-reef, atlantis-trench] }
+namespaces: ['{{ns}}']
+setup:
+  manifests: |
+    apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: oracle-inscription
+      namespace: {{ns}}
+    data:
+      POSTGRES_DB: atlantis
+    ---
+    apiVersion: v1
+    kind: Secret
+    metadata:
+      name: guardian-secret
+      namespace: {{ns}}
+    type: Opaque
+    data:
+      username: YWRtaW4=
+      password: U2VjcmV0UGFzc3dvcmQ=
+    ---
+    apiVersion: v1
+    kind: PersistentVolumeClaim
+    metadata:
+      name: database-artifact
+      namespace: {{ns}}
+    spec:
+      accessModes:
+        - ReadWriteOnce
+      storageClassName: local-path
+      resources:
+        requests:
+          storage: 1Gi
+checks:
+  - id: database
+    title: db-backend runs with its Secret, its ConfigMap and its PVC
+    k8s: { kind: deployment, name: db-backend, namespace: '{{ns}}' }
+    expect: >-
+      exists && object.spec.template.spec.containers.exists(c,
+        c.image.replace('docker.io/', '').replace('library/', '') == 'postgres:17-alpine' &&
+        c.?env.orValue([]).exists(e, e.name == 'POSTGRES_USER' &&
+          e.?valueFrom.?secretKeyRef.?name.orValue('') == 'guardian-secret' &&
+          e.?valueFrom.?secretKeyRef.?key.orValue('') == 'username') &&
+        c.?env.orValue([]).exists(e, e.name == 'POSTGRES_PASSWORD' &&
+          e.?valueFrom.?secretKeyRef.?name.orValue('') == 'guardian-secret' &&
+          e.?valueFrom.?secretKeyRef.?key.orValue('') == 'password') &&
+        (c.?envFrom.orValue([]).exists(f, f.?configMapRef.?name.orValue('') == 'oracle-inscription') ||
+          c.?env.orValue([]).exists(e, e.name == 'POSTGRES_DB' &&
+            e.?valueFrom.?configMapKeyRef.?name.orValue('') == 'oracle-inscription')) &&
+        object.spec.template.spec.?volumes.orValue([]).exists(v,
+          v.?persistentVolumeClaim.?claimName.orValue('') == 'database-artifact' &&
+          c.?volumeMounts.orValue([]).exists(m, m.name == v.name &&
+            m.mountPath in ['/var/lib/postgresql/data', '/var/lib/postgresql/data/']))) &&
+      object.status.?readyReplicas.orValue(0) >= 1
+    fail: 'db-backend runs {{object.spec.template.spec.containers.0.image}} with {{object.status.readyReplicas}} ready Pods. It needs postgres:17-alpine, POSTGRES_USER and POSTGRES_PASSWORD from guardian-secret, the keys of oracle-inscription as env, the PVC database-artifact at /var/lib/postgresql/data and a ready Pod.'
+    within: 120s
+  - id: database-service
+    title: The Service db-backend routes port 5432 to a ready database Pod
+    k8s: { kind: 'services,endpointslices', namespace: '{{ns}}' }
+    expect: >-
+      objects.exists(s, s.kind == 'Service' && s.metadata.name == 'db-backend' &&
+        s.spec.?ports.orValue([]).exists(p, p.port == 5432)) &&
+      objects.exists(e, e.kind == 'EndpointSlice' &&
+        e.metadata.?labels[?'kubernetes.io/service-name'].orValue('') == 'db-backend' &&
+        e.?endpoints.orValue([]).exists(x, x.?conditions.?ready.orValue(false) == true))
+    fail: 'The Service db-backend must listen on port 5432 and route to a ready db-backend Pod. Compare its selector with the Pod labels.'
+    within: 120s
+  - id: web
+    title: web-app runs and knows how to reach the database
+    k8s: { kind: deployment, name: web-app, namespace: '{{ns}}' }
+    expect: >-
+      exists && object.spec.template.spec.containers.exists(c,
+        c.image.replace('docker.io/', '').replace('library/', '') == 'nginx:1.29-alpine' &&
+        c.?env.orValue([]).exists(e, e.name == 'DB_HOST' && e.?value.orValue('') in
+          ['db-backend', 'db-backend.' + params.ns, 'db-backend.' + params.ns + '.svc',
+           'db-backend.' + params.ns + '.svc.cluster.local']) &&
+        c.?env.orValue([]).exists(e, e.name == 'DB_USERNAME' &&
+          e.?valueFrom.?secretKeyRef.?name.orValue('') == 'guardian-secret' &&
+          e.?valueFrom.?secretKeyRef.?key.orValue('') == 'username') &&
+        c.?env.orValue([]).exists(e, e.name == 'DB_PASSWORD' &&
+          e.?valueFrom.?secretKeyRef.?name.orValue('') == 'guardian-secret' &&
+          e.?valueFrom.?secretKeyRef.?key.orValue('') == 'password')) &&
+      object.status.?readyReplicas.orValue(0) >= 1
+    fail: 'web-app runs {{object.spec.template.spec.containers.0.image}} with {{object.status.readyReplicas}} ready Pods. It needs nginx:1.29-alpine, DB_HOST=db-backend, DB_USERNAME and DB_PASSWORD from guardian-secret and a ready Pod.'
+  - id: web-service
+    title: The Service web-service answers on port 80
+    http: { service: web-service, namespace: '{{ns}}', port: 80, path: / }
+    expect: status == 200
+    fail: 'web-service answered with the status {{status}}. It must listen on port 80 and route to a ready web-app Pod.'
+  - id: network-policy
+    title: Only web-app Pods can reach db-backend on TCP 5432
+    k8s: { kind: 'networkpolicies,deployments', namespace: '{{ns}}' }
+    expect: >-
+      objects.exists(np, np.kind == 'NetworkPolicy' && np.metadata.name == 'db-access-policy' &&
+      objects.exists(db, db.kind == 'Deployment' && db.metadata.name == 'db-backend' &&
+      objects.exists(web, web.kind == 'Deployment' && web.metadata.name == 'web-app' &&
+        (np.spec.podSelector.?matchLabels.orValue({}).all(k, k in db.spec.template.metadata.labels && db.spec.template.metadata.labels[k] == np.spec.podSelector.matchLabels[k]) &&
+         np.spec.podSelector.?matchExpressions.orValue([]).all(x, x.operator == 'In' ? (x.key in db.spec.template.metadata.labels && db.spec.template.metadata.labels[x.key] in x.values) :
+           x.operator == 'NotIn' ? !(x.key in db.spec.template.metadata.labels && db.spec.template.metadata.labels[x.key] in x.values) :
+           x.operator == 'Exists' ? x.key in db.spec.template.metadata.labels : !(x.key in db.spec.template.metadata.labels))) &&
+        !(np.spec.podSelector.?matchLabels.orValue({}).all(k, k in web.spec.template.metadata.labels && web.spec.template.metadata.labels[k] == np.spec.podSelector.matchLabels[k]) &&
+         np.spec.podSelector.?matchExpressions.orValue([]).all(x, x.operator == 'In' ? (x.key in web.spec.template.metadata.labels && web.spec.template.metadata.labels[x.key] in x.values) :
+           x.operator == 'NotIn' ? !(x.key in web.spec.template.metadata.labels && web.spec.template.metadata.labels[x.key] in x.values) :
+           x.operator == 'Exists' ? x.key in web.spec.template.metadata.labels : !(x.key in web.spec.template.metadata.labels))) &&
+        'Ingress' in np.spec.?policyTypes.orValue(['Ingress']) &&
+        np.spec.?ingress.orValue([]).size() > 0 &&
+        np.spec.ingress.all(r, r.?from.orValue([]).size() > 0 &&
+          r.from.all(f, has(f.podSelector) && !has(f.namespaceSelector) && !has(f.ipBlock) &&
+            (f.podSelector.?matchLabels.orValue({}).all(k, k in web.spec.template.metadata.labels && web.spec.template.metadata.labels[k] == f.podSelector.matchLabels[k]) &&
+         f.podSelector.?matchExpressions.orValue([]).all(x, x.operator == 'In' ? (x.key in web.spec.template.metadata.labels && web.spec.template.metadata.labels[x.key] in x.values) :
+           x.operator == 'NotIn' ? !(x.key in web.spec.template.metadata.labels && web.spec.template.metadata.labels[x.key] in x.values) :
+           x.operator == 'Exists' ? x.key in web.spec.template.metadata.labels : !(x.key in web.spec.template.metadata.labels))) &&
+        !(f.podSelector.?matchLabels.orValue({}).all(k, k in db.spec.template.metadata.labels && db.spec.template.metadata.labels[k] == f.podSelector.matchLabels[k]) &&
+         f.podSelector.?matchExpressions.orValue([]).all(x, x.operator == 'In' ? (x.key in db.spec.template.metadata.labels && db.spec.template.metadata.labels[x.key] in x.values) :
+           x.operator == 'NotIn' ? !(x.key in db.spec.template.metadata.labels && db.spec.template.metadata.labels[x.key] in x.values) :
+           x.operator == 'Exists' ? x.key in db.spec.template.metadata.labels : !(x.key in db.spec.template.metadata.labels)))) &&
+          (!has(r.ports) || r.ports.exists(p,
+            (p.?port.orValue(0) == 5432 || p.?port.orValue('') == '5432') && p.?protocol.orValue('TCP') == 'TCP'))))))
+    fail: 'db-access-policy must select only the db-backend Pods and allow ingress only from the web-app Pods, by podSelector in this namespace, on TCP 5432. Create both Deployments first.'
+hints:
+  - Look at what exists with `kubectl get configmap,secret,pvc -n {{ns}}` and `kubectl describe` on each. `kubectl create deployment --dry-run=client -o yaml` gives you a manifest to extend. Env values from a Secret use `valueFrom.secretKeyRef`. A whole ConfigMap goes in with `envFrom`.
+  - |
+    - `kubectl set env deployment/web-app --from=secret/guardian-secret --prefix=DB_` creates `DB_USERNAME` and `DB_PASSWORD` as secret references.
+    - `kubectl expose deployment <name> --name=<service> --port=<port>` creates a Service with the right selector.
+    - The volume needs two parts: `volumes` with `persistentVolumeClaim.claimName`, and `volumeMounts` in the container.
+    - The NetworkPolicy selects the database pods in `spec.podSelector` and lists the web pods under `ingress.from.podSelector`.
+  - |
+    The NetworkPolicy, if your pods carry the labels `app: db-backend` and `app: web-app`:
+
+    ```yaml
+    apiVersion: networking.k8s.io/v1
+    kind: NetworkPolicy
+    metadata:
+      name: db-access-policy
+      namespace: {{ns}}
+    spec:
+      podSelector:
+        matchLabels:
+          app: db-backend
+      policyTypes:
+        - Ingress
+      ingress:
+        - from:
+            - podSelector:
+                matchLabels:
+                  app: web-app
+          ports:
+            - protocol: TCP
+              port: 5432
+    ```
+solution:
+  run: |
+    ns={{ns}}
+    kubectl -n $ns apply -f - <<'YAML'
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: db-backend
+      labels:
+        app: db-backend
+    spec:
+      replicas: 1
+      strategy:
+        type: Recreate
+      selector:
+        matchLabels:
+          app: db-backend
+      template:
+        metadata:
+          labels:
+            app: db-backend
+        spec:
+          containers:
+            - name: postgres
+              image: postgres:17-alpine
+              ports:
+                - containerPort: 5432
+              env:
+                - name: POSTGRES_USER
+                  valueFrom:
+                    secretKeyRef:
+                      name: guardian-secret
+                      key: username
+                - name: POSTGRES_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: guardian-secret
+                      key: password
+              envFrom:
+                - configMapRef:
+                    name: oracle-inscription
+              volumeMounts:
+                - name: data
+                  mountPath: /var/lib/postgresql/data
+          volumes:
+            - name: data
+              persistentVolumeClaim:
+                claimName: database-artifact
+    ---
+    apiVersion: v1
+    kind: Service
+    metadata:
+      name: db-backend
+    spec:
+      selector:
+        app: db-backend
+      ports:
+        - port: 5432
+          targetPort: 5432
+    ---
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: web-app
+      labels:
+        app: web-app
+    spec:
+      replicas: 1
+      selector:
+        matchLabels:
+          app: web-app
+      template:
+        metadata:
+          labels:
+            app: web-app
+        spec:
+          containers:
+            - name: nginx
+              image: nginx:1.29-alpine
+              ports:
+                - containerPort: 80
+              env:
+                - name: DB_HOST
+                  value: db-backend
+                - name: DB_USERNAME
+                  valueFrom:
+                    secretKeyRef:
+                      name: guardian-secret
+                      key: username
+                - name: DB_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: guardian-secret
+                      key: password
+    ---
+    apiVersion: v1
+    kind: Service
+    metadata:
+      name: web-service
+    spec:
+      selector:
+        app: web-app
+      ports:
+        - port: 80
+          targetPort: 80
+    ---
+    apiVersion: networking.k8s.io/v1
+    kind: NetworkPolicy
+    metadata:
+      name: db-access-policy
+    spec:
+      podSelector:
+        matchLabels:
+          app: db-backend
+      policyTypes:
+        - Ingress
+      ingress:
+        - from:
+            - podSelector:
+                matchLabels:
+                  app: web-app
+          ports:
+            - protocol: TCP
+              port: 5432
+    YAML
+    kubectl -n $ns rollout status deployment/db-backend --timeout=180s
+    kubectl -n $ns rollout status deployment/web-app --timeout=60s
+    kubectl -n $ns get deployment,service,networkpolicy,pvc

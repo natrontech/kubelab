@@ -1,0 +1,46 @@
+version: 1
+title: Edit files with nano or vim
+difficulty: beginner
+minutes: 5
+xp: 15
+topology: linux
+objectives:
+  - Open, change and save a text file with nano or vim
+concepts:
+  - linux.editor.nano
+  - linux.editor.vim
+setup:
+  script: |
+    mkdir -p ~/exercise
+    rm -rf ~/exercise/file-editing
+    mkdir ~/exercise/file-editing
+    printf '%s\n' "Welcome to the file editing exercise." "Replace this line." > ~/exercise/file-editing/editme.txt
+checks:
+  - id: new-line
+    title: editme.txt contains the new line
+    file: { path: /root/exercise/file-editing/editme.txt }
+    expect: exists && content.matches(r'(?m)^Successfully edited with (nano|vim)\.?[ \t\r]*$')
+    fail: 'No line reads "Successfully edited with nano." or "Successfully edited with vim." yet. The file holds: {{content}}'
+  - id: old-line
+    title: The old line is replaced and the first line is kept
+    file: { path: /root/exercise/file-editing/editme.txt }
+    expect: >-
+      exists && !content.contains('Replace this line') &&
+      content.matches(r'(?m)^Welcome to the file editing exercise\.$')
+    fail: 'Replace the line "Replace this line." instead of adding below it, and keep the line "Welcome to the file editing exercise." as it is. The file holds: {{content}}'
+hints:
+  - Start the editor with the file path as argument. nano lists its shortcuts at the bottom of the screen. `^` means the Ctrl key.
+  - In nano, type your changes, then press Ctrl+O and Enter to save and Ctrl+X to exit. In vim, press `i` to start typing, Esc to stop, then type `:wq` and Enter to save and quit.
+  - |
+    With vim:
+
+    1. Run `vim ~/exercise/file-editing/editme.txt`.
+    2. Move the cursor to the second line and type `cc`. This clears the line and starts insert mode.
+    3. Type `Successfully edited with vim.` and press Esc.
+    4. Type `:wq` and press Enter.
+solution:
+  run: |
+    cd ~/exercise/file-editing
+    # Same edit as in the interactive session, run through vim's ex mode.
+    vim -es -c '%s/^Replace this line\.$/Successfully edited with vim./' -c 'wq' editme.txt
+    cat editme.txt

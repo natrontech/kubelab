@@ -3,6 +3,6 @@ Edit a YAML file and keep its structure valid. Kubernetes manifests are YAML, so
 ## Requirements
 
 - Set `is_student` to the boolean `true`.
-- Add `dancing` to the `hobbies` list. Keep the other hobbies.
-- Set `zip` under `address` to `67890`.
+- Add `{{hobby}}` to the `hobbies` list. Keep the other hobbies.
+- Set `zip` under `address` to `{{zip}}`.
 - The file stays valid YAML.

@@ -1,6 +1,0 @@
-title: "Run a Pod with a ServiceAccount"
-difficulty: beginner
-minutes: 5
-xp: 20
-topology: k3s
-legacy_source: kubelab-workshops/kubernetes-basics/10_security_and_rbac/02_create_pod_sa

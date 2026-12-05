@@ -1,0 +1,44 @@
+# Domains and weights: github.com/cncf/curriculum ckad/README.md, v1.37, checked 2026-12-05.
+# Competencies paraphrase the curriculum PDF. Concepts are KubeLab's ids: a task
+# covers a competency when one of its concepts starts with one listed here.
+exam: CKAD
+version: '1.37'
+domains:
+  - name: Application Design and Build
+    weight: 20
+    competencies:
+      - { name: 'Define, build and modify container images', concepts: [container.image] }
+      - { name: 'Choose and use the right workload resource', concepts: [k8s.deployment, k8s.daemonset, k8s.statefulset, k8s.job, k8s.cronjob] }
+      - { name: 'Multi-container Pod design patterns', concepts: [k8s.pod.init-containers, k8s.pod.sidecar] }
+      - { name: 'Persistent and ephemeral volumes', concepts: [k8s.volume, k8s.pvc] }
+  - name: Application Deployment
+    weight: 20
+    competencies:
+      - { name: 'Deployment strategies such as blue/green and canary', concepts: [k8s.deployment.strategy] }
+      - { name: 'Rolling updates', concepts: [k8s.deployment.rollout] }
+      - { name: 'Helm', concepts: [helm] }
+      - { name: 'Kustomize', concepts: [kustomize] }
+  - name: Application Observability and Maintenance
+    weight: 15
+    competencies:
+      - { name: 'API deprecations', concepts: [k8s.api.deprecation] }
+      - { name: 'Probes and health checks', concepts: [k8s.probe] }
+      - { name: 'Monitor applications with built-in CLI tools', concepts: [k8s.metrics, k8s.pod.describe] }
+      - { name: 'Container logs', concepts: [k8s.pod.logs] }
+      - { name: 'Debugging', concepts: [k8s.troubleshoot] }
+  - name: Application Environment, Configuration and Security
+    weight: 25
+    competencies:
+      - { name: 'CRDs and Operators', concepts: [k8s.crd] }
+      - { name: 'Authentication, authorization and admission control', concepts: [k8s.rbac, k8s.admission] }
+      - { name: 'Requests, limits and quotas', concepts: [k8s.pod.resources, k8s.quota, k8s.limitrange] }
+      - { name: 'ConfigMaps', concepts: [k8s.configmap] }
+      - { name: 'Secrets', concepts: [k8s.secret] }
+      - { name: 'ServiceAccounts', concepts: [k8s.serviceaccount] }
+      - { name: 'SecurityContexts and capabilities', concepts: [k8s.pod.security-context, k8s.pod.capabilities] }
+  - name: Services and Networking
+    weight: 20
+    competencies:
+      - { name: 'NetworkPolicies', concepts: [k8s.networkpolicy] }
+      - { name: 'Services, and troubleshooting access to applications', concepts: [k8s.service] }
+      - { name: 'Ingress', concepts: [k8s.ingress] }

@@ -1,0 +1,65 @@
+version: 1
+title: Run a Pod with a ServiceAccount
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+objectives:
+  - Create a ServiceAccount
+  - Run a Pod under that ServiceAccount with spec.serviceAccountName
+concepts:
+  - k8s.serviceaccount.pod
+params:
+  ns: { pick: [podidentity-sky, podidentity-sea, podidentity-woods] }
+  sa: { pick: [bird, eagle, falcon] }
+  pod: { pick: [fly, glide, soar] }
+namespaces: ['{{ns}}']
+checks:
+  - id: serviceaccount
+    title: The ServiceAccount {{sa}} exists
+    k8s: { kind: serviceaccount, name: '{{sa}}', namespace: '{{ns}}' }
+    fail: 'ServiceAccount {{sa}} does not exist in namespace {{ns}}.'
+  - id: pod
+    title: The Pod {{pod}} runs nginx:1.29-alpine as ServiceAccount {{sa}}
+    k8s: { kind: pod, name: '{{pod}}', namespace: '{{ns}}' }
+    expect: >-
+      exists &&
+      object.spec.containers[0].image.matches(r'^(docker\.io/)?(library/)?nginx:1\.29-alpine$') &&
+      object.spec.?serviceAccountName.orValue('default') == params.sa &&
+      object.status.?phase.orValue('') == 'Running'
+    fail: 'Pod {{pod}} uses the image {{object.spec.containers.0.image}}, runs as ServiceAccount {{object.spec.serviceAccountName}} and is {{object.status.phase}}. Expected nginx:1.29-alpine, {{sa}} and Running.'
+hints:
+  - Create the ServiceAccount first. The Pod refers to it by name in the field `spec.serviceAccountName`.
+  - '`kubectl run` has no flag for the ServiceAccount. Generate a manifest with `kubectl run {{pod}} -n {{ns}} --image=nginx:1.29-alpine --dry-run=client -o yaml > {{pod}}.yaml` and add the field.'
+  - |
+    ```bash
+    kubectl create serviceaccount {{sa}} -n {{ns}}
+    ```
+
+    ```yaml
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: {{pod}}
+      namespace: {{ns}}
+    spec:
+      serviceAccountName: {{sa}}
+      containers:
+      - name: {{pod}}
+        image: nginx:1.29-alpine
+    ```
+solution:
+  run: |
+    kubectl create serviceaccount {{sa}} -n {{ns}}
+    kubectl apply -f - <<'EOF'
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: {{pod}}
+      namespace: {{ns}}
+    spec:
+      serviceAccountName: {{sa}}
+      containers:
+      - name: {{pod}}
+        image: nginx:1.29-alpine
+    EOF

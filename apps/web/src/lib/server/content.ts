@@ -1,5 +1,4 @@
-// Content loader. An exercise with a task.yaml is format v3 (ADR 0005, task.ts);
-// the rest is format v2 (shell scripts) until it is migrated.
+// Content loader for task format v3 (ADR 0005, task.ts).
 // Pure Node, no SvelteKit imports: the content scripts use it too.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -14,7 +13,6 @@ import {
 	type Task
 } from './task.ts';
 
-export type Check = { id: string; title: string; script: string };
 export type Exercise = {
 	id: string;
 	courseId: string;
@@ -23,14 +21,13 @@ export type Exercise = {
 	difficulty: string;
 	minutes: number;
 	xp: number;
-	topology: 'k3s' | 'k3d' | 'kind' | 'linux';
+	topology: 'k3s' | 'linux';
 	readme: string;
-	setup: string;
-	checks: Check[];
+	checks: { id: string; title: string }[];
 	hints: string[];
 	solution: string;
-	solutionScript: string;
 	dir: string;
+	/** Missing when task.yaml is missing or invalid: see taskError. */
 	task?: Task;
 	taskError?: string;
 	objectives: string[];
@@ -139,68 +136,31 @@ function loadExercise(
 	slug: string,
 	fixtures: Map<string, string>
 ): Exercise {
-	const id = `${moduleId}/${slug}`;
-	if (existsSync(join(dir, 'task.yaml'))) {
-		const r = taskSchema.safeParse(parse(read(join(dir, 'task.yaml'))));
-		const t = r.success ? r.data : undefined;
-		return {
-			id,
-			courseId,
-			moduleId,
-			title: t?.title ?? slug,
-			difficulty: t?.difficulty ?? 'beginner',
-			minutes: t?.minutes ?? 5,
-			xp: t?.xp ?? 10,
-			topology: t?.topology ?? 'k3s',
-			readme: read(join(dir, 'README.md')),
-			setup: '',
-			checks: (t?.checks ?? []).map((c) => ({ id: c.id, title: c.title, script: '' })),
-			hints: t?.hints ?? [],
-			solution: read(join(dir, 'solution.md')),
-			solutionScript: t?.solution.run ?? '',
-			dir,
-			task: t,
-			taskError: r.success
-				? undefined
-				: r.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '),
-			objectives: t?.objectives ?? [],
-			concepts: t?.concepts ?? [],
-			fixtures
-		};
-	}
-	const meta = parse(read(join(dir, 'exercise.yaml')));
-	const cdir = join(dir, 'checks');
-	const checks = existsSync(cdir)
-		? readdirSync(cdir)
-				.filter((f) => f.endsWith('.sh'))
-				.sort()
-				.map((f) => {
-					const script = read(join(cdir, f));
-					const title = script.match(/^# (.+)$/m)?.[1] ?? strip(f.replace(/\.sh$/, ''));
-					return { id: strip(f.replace(/\.sh$/, '')), title, script };
-				})
-		: [];
+	const file = join(dir, 'task.yaml');
+	const r = existsSync(file) ? taskSchema.safeParse(parse(read(file))) : undefined;
+	const t = r?.success ? r.data : undefined;
 	return {
-		id,
+		id: `${moduleId}/${slug}`,
 		courseId,
 		moduleId,
-		title: meta.title,
-		difficulty: meta.difficulty ?? 'beginner',
-		minutes: meta.minutes ?? 5,
-		xp: meta.xp ?? 10,
-		topology: meta.topology ?? 'k3s',
+		title: t?.title ?? slug,
+		difficulty: t?.difficulty ?? 'beginner',
+		minutes: t?.minutes ?? 5,
+		xp: t?.xp ?? 10,
+		topology: t?.topology ?? 'k3s',
 		readme: read(join(dir, 'README.md')),
-		setup: read(join(dir, 'setup.sh')),
-		checks,
-		hints: read(join(dir, 'hints.md'))
-			.split(/^---$/m)
-			.map((h) => h.trim())
-			.filter(Boolean),
+		checks: (t?.checks ?? []).map((c) => ({ id: c.id, title: c.title })),
+		hints: t?.hints ?? [],
 		solution: read(join(dir, 'solution.md')),
-		solutionScript: read(join(dir, 'solution.sh')),
 		dir,
-		objectives: [],
-		concepts: [],
+		task: t,
+		taskError: !r
+			? 'task.yaml is missing'
+			: r.success
+				? undefined
+				: r.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '),
+		objectives: t?.objectives ?? [],
+		concepts: t?.concepts ?? [],
 		fixtures
 	};
 }
@@ -217,15 +177,16 @@ export type Rendered = {
 
 /** The exercise as one learner sees it. The seed is the user id, or the exam attempt. */
 export function renderExercise(ex: Exercise, seed: string): Rendered {
+	// A broken task.yaml (lint stops it in CI) renders with no checks: it never completes.
 	if (!ex.task)
 		return {
 			params: {},
 			readme: ex.readme,
-			hints: ex.hints,
+			hints: [],
 			solution: ex.solution,
-			checks: ex.checks.map(({ id, title }) => ({ id, title })),
-			setup: ex.setup,
-			solutionScript: ex.solutionScript
+			checks: [],
+			setup: '',
+			solutionScript: ''
 		};
 	const params = renderParams(ex.task, ex.id, seed);
 	const f = (s: string) => fill(s, params);
@@ -260,12 +221,7 @@ export function lint(courses: Course[]): string[] {
 				errs.push(`${e.id}: task.yaml: ${e.taskError}`);
 				continue;
 			}
-			if (e.task) errs.push(...lintTask(e));
-			if (!e.checks.length) errs.push(`${e.id}: no checks`);
-			if (!e.solutionScript.replace(/^#.*$/gm, '').trim())
-				errs.push(`${e.id}: solution.sh is empty`);
-			if (!['k3s', 'k3d', 'kind', 'linux'].includes(e.topology))
-				errs.push(`${e.id}: bad topology ${e.topology}`);
+			errs.push(...lintTask(e));
 		}
 	}
 	return errs;

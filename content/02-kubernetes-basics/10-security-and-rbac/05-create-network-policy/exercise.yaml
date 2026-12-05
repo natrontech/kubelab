@@ -1,6 +1,0 @@
-title: "Restrict traffic with a NetworkPolicy"
-difficulty: beginner
-minutes: 5
-xp: 20
-topology: k3s
-legacy_source: kubelab-workshops/kubernetes-basics/10_security_and_rbac/05_create_network_policy

@@ -1,0 +1,75 @@
+version: 1
+title: Fix an init container
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+objectives:
+  - Read the logs of an init container and a main container
+  - Recreate a pod with a fixed command with kubectl replace --force
+concepts:
+  - k8s.pod.init-containers
+  - k8s.pod.logs
+params:
+  ns: { pick: [snowfall-alps, snowfall-jura, snowfall-arctic] }
+  pod: { pick: [snow, flake, blizzard] }
+namespaces: ['{{ns}}']
+setup:
+  manifests: |
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: {{pod}}
+      namespace: {{ns}}
+      labels:
+        season: winter
+    spec:
+      restartPolicy: Never
+      initContainers:
+        - name: prepare-file
+          image: busybox:1.37
+          command: ["/bin/sh", "-c"]
+          args: ["echo 'Snowflakes are unique!' > /data-dir/wrong-data.txt"]
+          volumeMounts:
+            - mountPath: /data-dir
+              name: workdir
+      containers:
+        - name: process-file
+          image: busybox:1.37
+          command: ["/bin/sh", "-c"]
+          args: ["cat /data-dir/data.txt || echo 'Unable to read file'"]
+          volumeMounts:
+            - mountPath: /data-dir
+              name: workdir
+      volumes:
+        - name: workdir
+          emptyDir: {}
+checks:
+  - id: containers-kept
+    title: The pod {{pod}} keeps the containers prepare-file and process-file
+    k8s: { kind: pod, name: '{{pod}}', namespace: '{{ns}}' }
+    expect: >-
+      exists &&
+      object.spec.?initContainers.orValue([]).exists(c, c.name == 'prepare-file') &&
+      object.spec.containers.exists(c, c.name == 'process-file')
+    fail: 'The pod {{pod}} is missing, or it lost the init container prepare-file or the container process-file. Keep both containers and their names.'
+  - id: logs
+    title: The container process-file prints the file
+    command:
+      run: kubectl logs {{pod}} -n {{ns}} -c process-file
+    expect: exit == 0 && stdout.trim() == 'Snowflakes are unique!'
+    fail: 'process-file prints "{{stdout}}" instead of "Snowflakes are unique!".'
+hints:
+  - 'Read the logs of both containers: `kubectl logs {{pod}} -n {{ns}} -c <container>`. Then compare their commands in `kubectl get pod {{pod}} -n {{ns}} -o yaml`.'
+  - 'The init container writes to a different file than the one the main container reads. You cannot change the commands of an existing pod. Export the pod to a file, fix the path and recreate the pod with `kubectl replace --force -f <file>`.'
+  - |
+    ```bash
+    kubectl get pod {{pod}} -n {{ns}} -o yaml > {{pod}}.yaml
+    sed -i 's#/data-dir/wrong-data.txt#/data-dir/data.txt#' {{pod}}.yaml
+    kubectl replace --force -f {{pod}}.yaml
+    ```
+solution:
+  run: |
+    kubectl get pod {{pod}} -n {{ns}} -o yaml > /tmp/{{pod}}.yaml
+    sed -i 's#/data-dir/wrong-data.txt#/data-dir/data.txt#' /tmp/{{pod}}.yaml
+    kubectl replace --force -f /tmp/{{pod}}.yaml

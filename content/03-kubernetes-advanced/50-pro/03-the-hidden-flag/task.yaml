@@ -1,0 +1,79 @@
+version: 1
+title: Decrypt the hidden flag
+difficulty: advanced
+minutes: 15
+xp: 70
+topology: k3s
+objectives:
+  - Read files from running containers with kubectl exec
+  - Read a raw ConfigMap value with JSONPath and decrypt it with openssl
+concepts:
+  - k8s.pod.exec
+  - k8s.kubectl.jsonpath
+  - linux.openssl.decrypt
+params:
+  ns: { pick: [enigma-realm, enigma-vault, enigma-crypt] }
+namespaces: ['{{ns}}']
+setup:
+  script: |
+    mkdir -p ~/exercise
+    rm -f ~/exercise/flag.txt
+    # Each run creates a new key and flag.
+    fragments=("$(openssl rand -hex 8)" "$(openssl rand -hex 8)" "$(openssl rand -hex 8)")
+    key="${fragments[0]}-${fragments[1]}-${fragments[2]}"
+    flag="K8S-ENIGMA-$(openssl rand -hex 4 | tr a-f A-F)"
+    cipher=$(printf '%s\n' "$flag" | openssl enc -aes-256-cbc -pbkdf2 -salt -a -A -pass "pass:$key")
+    # The check compares a hash, so the flag itself is not stored anywhere.
+    kubectl annotate namespace {{ns}} --overwrite kubelab.ch/flag-sha256="$(printf '%s' "$flag" | sha256sum | cut -d' ' -f1)" >/dev/null
+    for i in 1 2 3; do
+      kubectl apply -f - >/dev/null <<YAML
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: fragment$i-pod
+      namespace: {{ns}}
+      labels:
+        app: enigma
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+        - name: keeper
+          image: busybox:1.37
+          command: ["sh", "-c", "echo ${fragments[$((i - 1))]} > /tmp/fragment.txt && exec sleep 86400"]
+    YAML
+    done
+    kubectl -n {{ns}} create configmap cipher-map --from-literal=encrypted-flag="$cipher" >/dev/null
+checks:
+  - id: flag
+    title: '~/exercise/flag.txt holds the decrypted flag'
+    command:
+      run: |
+        want=$(kubectl get namespace {{ns}} -o jsonpath='{.metadata.annotations.kubelab\.ch/flag-sha256}')
+        got=$(tr -d '[:space:]' < /root/exercise/flag.txt | sha256sum | cut -d' ' -f1)
+        [ -n "$want" ] && [ "$got" = "$want" ]
+    fail: '~/exercise/flag.txt is missing or does not hold the right flag. Check the fragment order and the openssl options.'
+hints:
+  - Start with `kubectl get all,configmaps -n {{ns}}`. `kubectl exec <pod> -- <command>` runs a command inside a container, for example `cat`.
+  - Read each fragment with `kubectl -n {{ns}} exec fragment1-pod -- cat /tmp/fragment.txt`, and the same for pods 2 and 3. Read the encrypted flag with `-o jsonpath='{.data.encrypted-flag}'`. Decrypt with the same `openssl enc` options plus `-d`.
+  - |
+    ```bash
+    ns={{ns}}
+    k1=$(kubectl -n $ns exec fragment1-pod -- cat /tmp/fragment.txt)
+    k2=$(kubectl -n $ns exec fragment2-pod -- cat /tmp/fragment.txt)
+    k3=$(kubectl -n $ns exec fragment3-pod -- cat /tmp/fragment.txt)
+    kubectl -n $ns get configmap cipher-map -o jsonpath='{.data.encrypted-flag}' \
+      | openssl enc -d -aes-256-cbc -pbkdf2 -a -A -pass "pass:$k1-$k2-$k3"
+    ```
+
+    Redirect the output to `~/exercise/flag.txt`.
+solution:
+  run: |
+    ns={{ns}}
+    kubectl -n $ns get all,configmaps
+    kubectl -n $ns wait --for=condition=Ready pod/fragment1-pod pod/fragment2-pod pod/fragment3-pod --timeout=120s
+    k1=$(kubectl -n $ns exec fragment1-pod -- cat /tmp/fragment.txt)
+    k2=$(kubectl -n $ns exec fragment2-pod -- cat /tmp/fragment.txt)
+    k3=$(kubectl -n $ns exec fragment3-pod -- cat /tmp/fragment.txt)
+    kubectl -n $ns get configmap cipher-map -o jsonpath='{.data.encrypted-flag}' \
+      | openssl enc -d -aes-256-cbc -pbkdf2 -a -A -pass "pass:$k1-$k2-$k3" > ~/exercise/flag.txt
+    cat ~/exercise/flag.txt

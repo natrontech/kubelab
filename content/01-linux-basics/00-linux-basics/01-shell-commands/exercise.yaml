@@ -1,7 +1,0 @@
-title: "Shell commands"
-summary: "List, read, copy, rename and delete files in the shell."
-difficulty: beginner
-minutes: 5
-xp: 15
-topology: linux
-legacy_source: kubelab-workshops/linux-basics/00_linux_basics/01_shell_commands

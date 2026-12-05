@@ -1,20 +1,20 @@
-Save this manifest as `debugger.yaml` and apply it with `kubectl apply -f debugger.yaml`:
+Save this manifest as `{{app}}.yaml` and apply it with `kubectl apply -f {{app}}.yaml`:
 
 ```yaml
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: debugger
-  namespace: dev-team
+  name: {{app}}
+  namespace: {{ns}}
 spec:
   replicas: 1
   selector:
     matchLabels:
-      app: debugger
+      app: {{app}}
   template:
     metadata:
       labels:
-        app: debugger
+        app: {{app}}
     spec:
       containers:
       - name: busybox
@@ -29,9 +29,9 @@ spec:
 ```
 
 ```bash
-kubectl exec deploy/debugger -n dev-team -- sh -c 'echo "Hello World" > /data/hello.txt'
-kubectl delete pod -n dev-team -l app=debugger
-kubectl exec deploy/debugger -n dev-team -- ls /data    # empty
+kubectl exec deploy/{{app}} -n {{ns}} -- sh -c 'echo "Hello World" > /data/hello.txt'
+kubectl delete pod -n {{ns}} -l app={{app}}
+kubectl exec deploy/{{app}} -n {{ns}} -- ls /data    # empty
 echo no > /root/survived.txt
 ```
 

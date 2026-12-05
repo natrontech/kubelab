@@ -2,17 +2,17 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: web
-  namespace: web-services
+  name: {{app}}
+  namespace: {{ns}}
 spec:
-  replicas: 2
+  replicas: {{replicas}}
   selector:
     matchLabels:
-      app: web
+      app: {{app}}
   template:
     metadata:
       labels:
-        app: web
+        app: {{app}}
     spec:
       containers:
       - name: nginx
@@ -27,7 +27,7 @@ spec:
 ```
 
 ```bash
-kubectl apply -f web.yaml
+kubectl apply -f {{app}}.yaml
 ```
 
 The kubelet waits 5 seconds, then opens a TCP connection to port 80 every 10 seconds. Only when the connection succeeds does it mark the container as ready, and only ready Pods receive traffic from a Service.

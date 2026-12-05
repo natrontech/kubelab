@@ -127,21 +127,17 @@ const CLUSTER =
 
 function footprint(e: Exercise) {
 	const keys = new Set<string>();
-	// Format v3 renders per attempt: read several renderings, and every value a
+	// Tasks render per attempt: read several renderings, and every value a
 	// namespace parameter can take.
-	const text = e.task
-		? 'abcdefgh'
-				.split('')
-				.map((seed) => {
-					const r = renderExercise(e, seed);
-					return [
-						r.setup,
-						r.solutionScript,
-						JSON.stringify(checkSpec(e.task!, r.params))
-					].join('\n');
-				})
-				.join('\n')
-		: [e.setup, e.solutionScript, ...e.checks.map((c) => c.script)].join('\n');
+	const text = 'abcdefgh'
+		.split('')
+		.map((seed) => {
+			const r = renderExercise(e, seed);
+			return [r.setup, r.solutionScript, JSON.stringify(checkSpec(e.task!, r.params))].join(
+				'\n'
+			);
+		})
+		.join('\n');
 	for (const n of e.task?.namespaces ?? []) {
 		const p = e.task!.params[/^\{\{\s*(\w+)\s*\}\}$/.exec(n)?.[1] ?? ''];
 		if (p && 'pick' in p) for (const v of p.pick) keys.add(`namespace ${v}`);

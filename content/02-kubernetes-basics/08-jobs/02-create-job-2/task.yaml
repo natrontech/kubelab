@@ -1,0 +1,88 @@
+version: 1
+title: Run a Job several times in parallel
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+objectives:
+  - Set completions and parallelism in a Job manifest
+concepts:
+  - k8s.job.parallelism
+params:
+  ns: { pick: [paralleljob-docs, paralleljob-media, paralleljob-assets] }
+  job: { pick: [update-web, render-pages, resize-images] }
+  completions: { int: [4, 6] }
+  parallelism: { int: [2, 3] }
+namespaces: ['{{ns}}']
+checks:
+  - id: job
+    title: The Job {{job}} runs a command in busybox:1.37
+    k8s: { kind: job, name: '{{job}}', namespace: '{{ns}}' }
+    expect: >-
+      exists &&
+      object.spec.template.spec.containers[0].image.matches(r'^(docker\.io/)?(library/)?busybox:1\.37$') &&
+      object.spec.template.spec.containers[0].?command.orValue([]).size() +
+        object.spec.template.spec.containers[0].?args.orValue([]).size() > 0
+    fail: 'Expected Job {{job}} in {{ns}} with the image busybox:1.37 and a command. Found the image {{object.spec.template.spec.containers.0.image}} and the command {{object.spec.template.spec.containers.0.command}}.'
+  - id: completions
+    title: The Job runs {{completions}} completions, {{parallelism}} at a time
+    k8s: { kind: job, name: '{{job}}', namespace: '{{ns}}' }
+    expect: >-
+      exists && object.spec.?completions.orValue(0) == params.completions &&
+      object.spec.?parallelism.orValue(0) == params.parallelism
+    fail: 'The Job has completions={{object.spec.completions}} and parallelism={{object.spec.parallelism}}, expected {{completions}} and {{parallelism}}.'
+  - id: complete
+    title: The Job completed successfully
+    k8s: { kind: job, name: '{{job}}', namespace: '{{ns}}' }
+    expect: >-
+      exists &&
+      object.status.?conditions.orValue([]).exists(c, c.type == 'Complete' && c.status == 'True') &&
+      object.status.?succeeded.orValue(0) >= params.completions
+    fail: '{{object.status.succeeded}} of {{completions}} completions succeeded so far.'
+    within: 120s
+hints:
+  - 'A Job spec has two fields that control how often and how wide it runs: `completions` and `parallelism`. They sit in `spec`, next to `template`.'
+  - |
+    Let kubectl write a first draft, then add the two fields:
+
+    ```bash
+    kubectl create job {{job}} -n {{ns}} --image=busybox:1.37 --dry-run=client -o yaml -- echo "Updating web" > job.yaml
+    ```
+  - |
+    The `spec` of the Job looks like this:
+
+    ```yaml
+    spec:
+      completions: {{completions}}
+      parallelism: {{parallelism}}
+      template:
+        spec:
+          containers:
+          - name: {{job}}
+            image: busybox:1.37
+            command: ["/bin/sh", "-c"]
+            args: ["echo Updating web"]
+          restartPolicy: Never
+    ```
+
+    Apply it with `kubectl apply -f job.yaml` and watch with `kubectl get pods -n {{ns}} -w`.
+solution:
+  run: |
+    kubectl apply -f - <<'EOF'
+    apiVersion: batch/v1
+    kind: Job
+    metadata:
+      name: {{job}}
+      namespace: {{ns}}
+    spec:
+      completions: {{completions}}
+      parallelism: {{parallelism}}
+      template:
+        spec:
+          containers:
+          - name: {{job}}
+            image: busybox:1.37
+            command: ["/bin/sh", "-c"]
+            args: ["echo Updating web"]
+          restartPolicy: Never
+    EOF

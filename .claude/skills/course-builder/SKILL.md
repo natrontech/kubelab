@@ -20,7 +20,7 @@ A course is done when every exercise passes its content test, the learner agent 
 ## 3. Outline
 - 3 to 8 modules, 3 to 7 exercises each. One skill per exercise, goal in two sentences.
 - Order: install, core concept, daily use, troubleshooting, production concerns (security, upgrades, observability).
-- At least one troubleshooting exercise per module: setup.sh breaks something, the learner finds it.
+- At least one troubleshooting exercise per module: setup breaks something, the learner finds it.
 
 ## 4. Environment profile
 Every course declares what it needs in `course.yaml`:
@@ -38,7 +38,7 @@ environment:
 - AI topics: Hetzner Cloud has no GPUs. Use CPU-sized quantized models (under 1B parameters) on large, or a mock inference server. Exercises that call a hosted LLM go through a Natron LLM proxy with a per-learner token budget. Never hand learners a provider API key.
 
 ## 5. Write the exercises
-Follow `exercise-authoring`. Use the `content-author` agent, one exercise per task, in parallel across modules. Named checks, escalating hints, `solution.sh`, `solution.md`.
+Follow `exercise-authoring`. Use the `content-author` agent, one exercise per task, in parallel across modules. A task.yaml with params, owned namespaces, CEL checks with fail messages, escalating hints, `solution.run`, and `solution.md`.
 
 ## 6. Prove it
 1. `make content-test EX=<course>` green for every exercise.

@@ -1,20 +1,20 @@
-Save this manifest as `webservice.yaml`:
+Save this manifest as `{{sts}}.yaml`:
 
 ```yaml
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
-  name: webservice
-  namespace: stateful-app
+  name: {{sts}}
+  namespace: {{ns}}
 spec:
   replicas: 1
   selector:
     matchLabels:
-      app: webservice
+      app: {{sts}}
   template:
     metadata:
       labels:
-        app: webservice
+        app: {{sts}}
     spec:
       containers:
       - name: nginx
@@ -32,13 +32,13 @@ spec:
       accessModes: ["ReadWriteOnce"]
       resources:
         requests:
-          storage: 1Gi
+          storage: {{size}}Gi
 ```
 
 ```bash
-kubectl delete statefulset webservice -n stateful-app
-kubectl apply -f webservice.yaml
-kubectl get pvc -n stateful-app
+kubectl delete statefulset {{sts}} -n {{ns}}
+kubectl apply -f {{sts}}.yaml
+kubectl get pvc -n {{ns}}
 ```
 
-`volumeClaimTemplates` cannot change on an existing StatefulSet, so you delete it and create it again. The StatefulSet then creates the claim `data-webservice-0` for the pod `webservice-0`. The claim stays when the pod is deleted, so a new `webservice-0` gets the same data back.
+`volumeClaimTemplates` cannot change on an existing StatefulSet, so you delete it and create it again. The StatefulSet then creates the claim `data-{{sts}}-0` for the pod `{{sts}}-0`. The claim stays when the pod is deleted, so a new `{{sts}}-0` gets the same data back.

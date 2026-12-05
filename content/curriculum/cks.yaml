@@ -1,0 +1,47 @@
+# Domains and weights: github.com/cncf/curriculum cks/README.md, v1.37, checked 2026-12-05.
+# Competencies paraphrase the curriculum PDF. See ckad.yaml for how concepts match.
+exam: CKS
+version: '1.37'
+domains:
+  - name: Cluster Setup
+    weight: 10
+    competencies:
+      - { name: 'Network policies to restrict cluster access', concepts: [k8s.networkpolicy] }
+      - { name: 'CIS benchmark review', concepts: [k8s.cis] }
+      - { name: 'Ingress with TLS', concepts: [k8s.ingress.tls] }
+      - { name: 'Protect node metadata and endpoints', concepts: [k8s.node-metadata] }
+      - { name: 'Verify platform binaries', concepts: [k8s.binary-verify] }
+  - name: Cluster Hardening
+    weight: 15
+    competencies:
+      - { name: 'Restrict access to the Kubernetes API', concepts: [k8s.api-access] }
+      - { name: 'RBAC with least privilege', concepts: [k8s.rbac] }
+      - { name: 'ServiceAccounts', concepts: [k8s.serviceaccount] }
+      - { name: 'Upgrade Kubernetes', concepts: [k8s.upgrade] }
+  - name: System Hardening
+    weight: 15
+    competencies:
+      - { name: 'Minimize the host OS footprint', concepts: [linux.hardening] }
+      - { name: 'Least-privilege identity and access', concepts: [linux.users] }
+      - { name: 'Minimize external network access', concepts: [linux.firewall] }
+      - { name: 'Kernel hardening with AppArmor and seccomp', concepts: [linux.apparmor, linux.seccomp] }
+  - name: Minimize Microservice Vulnerabilities
+    weight: 20
+    competencies:
+      - { name: 'Pod Security Standards and security contexts', concepts: [k8s.pod-security, k8s.pod.security-context, k8s.pod.capabilities] }
+      - { name: 'Manage Kubernetes secrets', concepts: [k8s.secret] }
+      - { name: 'Isolation with sandboxed runtimes', concepts: [k8s.runtimeclass] }
+      - { name: 'Pod-to-pod encryption', concepts: [k8s.mtls] }
+  - name: Supply Chain Security
+    weight: 20
+    competencies:
+      - { name: 'Minimize base image footprint', concepts: [container.image] }
+      - { name: 'SBOMs and signing', concepts: [supply-chain.sbom, supply-chain.signing] }
+      - { name: 'Allowed registries and admission', concepts: [k8s.admission] }
+      - { name: 'Static analysis and image scanning', concepts: [supply-chain.scan] }
+  - name: Monitoring, Logging and Runtime Security
+    weight: 20
+    competencies:
+      - { name: 'Behavioral analytics and threat detection', concepts: [runtime.detection] }
+      - { name: 'Container immutability', concepts: [k8s.immutable] }
+      - { name: 'Audit logs', concepts: [k8s.audit] }

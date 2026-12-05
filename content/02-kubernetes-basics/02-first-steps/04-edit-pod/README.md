@@ -2,6 +2,6 @@ Add a label to a pod that is already running. Labels are key-value pairs that Se
 
 ## Requirements
 
-- Pod: `wordpress` in the namespace `shop`
-- New label: `security=404`
+- Pod: `{{pod}}` in the namespace `{{ns}}`
+- New label: `security={{code}}`
 - Keep the pod running. Labels can change without recreating it.

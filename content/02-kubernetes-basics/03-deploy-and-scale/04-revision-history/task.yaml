@@ -1,0 +1,83 @@
+version: 1
+title: Limit the revision history of a deployment
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+objectives:
+  - Write a Deployment manifest with a field that kubectl create has no flag for
+  - Limit the number of old revisions with spec.revisionHistoryLimit
+concepts:
+  - k8s.deployment.revision-history
+  - k8s.manifest.apply
+params:
+  ns: { pick: [sunlight-bay, sunlight-dune, sunlight-reef] }
+  app: { pick: [sun, ray, beam] }
+  replicas: { int: [2, 3] }
+  limit: { int: [2, 5] }
+namespaces: ['{{ns}}']
+checks:
+  - id: deployment
+    title: The Deployment {{app}} runs {{replicas}} ready replicas of httpd:2.4-alpine
+    k8s: { kind: deployment, name: '{{app}}', namespace: '{{ns}}' }
+    expect: >-
+      exists &&
+      object.spec.template.spec.containers[0].image in ['httpd:2.4-alpine', 'docker.io/library/httpd:2.4-alpine'] &&
+      object.spec.replicas == params.replicas &&
+      object.status.?readyReplicas.orValue(0) == params.replicas
+    fail: 'The Deployment {{app}} uses {{object.spec.template.spec.containers.0.image}} and asks for {{object.spec.replicas}} replicas, {{object.status.readyReplicas}} ready. Expected httpd:2.4-alpine and {{replicas}} ready replicas.'
+  - id: history
+    title: The Deployment {{app}} keeps at most {{limit}} old revisions
+    k8s: { kind: deployment, name: '{{app}}', namespace: '{{ns}}' }
+    expect: exists && object.spec.?revisionHistoryLimit.orValue(-1) == params.limit
+    fail: 'The Deployment {{app}} keeps {{object.spec.revisionHistoryLimit}} old revisions. Expected {{limit}}.'
+hints:
+  - '`kubectl create deployment` has no flag for the rollout history, so write a manifest. `kubectl explain deployment.spec` lists every field of the Deployment spec.'
+  - 'The field is `spec.revisionHistoryLimit`. Generate a starting manifest with `kubectl create deployment {{app}} --image=httpd:2.4-alpine --replicas={{replicas}} -n {{ns}} --dry-run=client -o yaml > {{app}}.yaml`, add the field and apply the file.'
+  - |
+    ```yaml
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: {{app}}
+      namespace: {{ns}}
+    spec:
+      replicas: {{replicas}}
+      revisionHistoryLimit: {{limit}}
+      selector:
+        matchLabels:
+          app: {{app}}
+      template:
+        metadata:
+          labels:
+            app: {{app}}
+        spec:
+          containers:
+          - name: httpd
+            image: httpd:2.4-alpine
+    ```
+
+    Save it as `{{app}}.yaml` and run `kubectl apply -f {{app}}.yaml`.
+solution:
+  run: |
+    kubectl apply -f - <<'YAML'
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: {{app}}
+      namespace: {{ns}}
+    spec:
+      replicas: {{replicas}}
+      revisionHistoryLimit: {{limit}}
+      selector:
+        matchLabels:
+          app: {{app}}
+      template:
+        metadata:
+          labels:
+            app: {{app}}
+        spec:
+          containers:
+          - name: httpd
+            image: httpd:2.4-alpine
+    YAML

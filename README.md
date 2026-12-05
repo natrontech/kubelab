@@ -57,7 +57,7 @@ make content-test EX=kubernetes-basics/first-steps/run-pod
 
 ## Write an exercise
 
-Each exercise is a folder under `content/<course>/<module>/<exercise>`: `exercise.yaml` (title, difficulty, XP), `README.md` (the task), `hints.md`, `setup.sh`, `solution.sh` and one script per check in `checks/`. A check exits 0 when the learner is done. Folder prefixes like `02-` set the order and are not part of the id. `make content-lint` validates the format. `make content-test` runs setup, checks and solution in a real environment.
+Each exercise is a folder under `content/<course>/<module>/<exercise>` with `task.yaml`, `README.md` and `solution.md` (task format v3, [ADR 0005](docs/decisions/0005-content-framework.md)). `task.yaml` holds the parameters, setup, checks, hints and solution. Checks are CEL expressions over Kubernetes objects, files, HTTP responses or command output; `lab check` evaluates them in the learner's VM. Folder prefixes like `02-` set the order and are not part of the id. `make content-lint` validates the format and renders every task for three seeds. `make content-test` proves each task in a real environment: after setup the checks fail, after the solution they pass. The `exercise-authoring` skill in `.claude/skills` has the details.
 
 ## Security
 

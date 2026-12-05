@@ -1,4 +1,4 @@
-Explore the namespace `enigma-realm`, collect the pieces of a secret key and decrypt a hidden flag. You need `kubectl exec`, JSONPath and `openssl`.
+Explore the namespace `{{ns}}`, collect the pieces of a secret key and decrypt a hidden flag. You need `kubectl exec`, JSONPath and `openssl`.
 
 ## Requirements
 

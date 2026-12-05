@@ -1,0 +1,39 @@
+version: 1
+title: Create a deployment
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+objectives:
+  - Create a Deployment with a given image and replica count with kubectl create deployment
+concepts:
+  - k8s.deployment.create
+params:
+  ns: { pick: [planet-earth, planet-mars, planet-venus] }
+  app: { pick: [continents, oceans, islands] }
+  replicas: { int: [4, 7] }
+namespaces: ['{{ns}}']
+checks:
+  - id: deployment
+    title: The Deployment {{app}} uses redis:8.2-alpine
+    k8s: { kind: deployment, name: '{{app}}', namespace: '{{ns}}' }
+    expect: >-
+      exists && object.spec.template.spec.containers.exists(c,
+      c.image == 'redis:8.2-alpine' || c.image == 'docker.io/library/redis:8.2-alpine')
+    fail: 'The Deployment {{app}} is missing from the namespace {{ns}}, or it uses {{object.spec.template.spec.containers.0.image}} instead of redis:8.2-alpine.'
+  - id: replicas
+    title: The Deployment {{app}} runs {{replicas}} ready replicas
+    k8s: { kind: deployment, name: '{{app}}', namespace: '{{ns}}' }
+    expect: >-
+      exists && object.spec.replicas == params.replicas &&
+      object.status.?readyReplicas.orValue(0) == params.replicas
+    fail: 'The Deployment asks for {{object.spec.replicas}} replicas and {{object.status.readyReplicas}} are ready. Expected {{replicas}}.'
+hints:
+  - '`kubectl create deployment` creates a Deployment in one command. Run `kubectl create deployment --help` to see its flags.'
+  - 'You need three flags: `--image`, `--replicas` and `-n` for the namespace. Check the result with `kubectl get deployment -n {{ns}}`.'
+  - |
+    ```bash
+    kubectl create deployment {{app}} --image=redis:8.2-alpine --replicas={{replicas}} -n {{ns}}
+    ```
+solution:
+  run: kubectl create deployment {{app}} --image=redis:8.2-alpine --replicas={{replicas}} -n {{ns}}

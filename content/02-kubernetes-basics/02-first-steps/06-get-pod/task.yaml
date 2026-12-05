@@ -1,0 +1,123 @@
+version: 1
+title: Count pods with a label selector
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+objectives:
+  - Filter pods by label with kubectl get -l and count them
+concepts:
+  - k8s.labels.selector
+  - linux.shell.redirect
+params:
+  ns: { pick: [selector-shop, selector-blog, selector-wiki] }
+  front: { int: [1, 3] }
+  back: { int: [2, 4] }
+namespaces: ['{{ns}}']
+setup:
+  manifests: |
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: checkout
+      namespace: {{ns}}
+    spec:
+      replicas: {{front}}
+      selector:
+        matchLabels: { app: checkout }
+      template:
+        metadata:
+          labels: { app: checkout, important: "true", tier: frontend }
+        spec:
+          terminationGracePeriodSeconds: 1
+          containers:
+            - name: web
+              image: nginx:1.29-alpine
+    ---
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: payments
+      namespace: {{ns}}
+    spec:
+      replicas: {{back}}
+      selector:
+        matchLabels: { app: payments }
+      template:
+        metadata:
+          labels: { app: payments, important: "true", tier: backend }
+        spec:
+          terminationGracePeriodSeconds: 1
+          containers:
+            - name: web
+              image: nginx:1.29-alpine
+    ---
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: recommendations
+      namespace: {{ns}}
+    spec:
+      replicas: 2
+      selector:
+        matchLabels: { app: recommendations }
+      template:
+        metadata:
+          labels: { app: recommendations, important: "false", tier: backend }
+        spec:
+          terminationGracePeriodSeconds: 1
+          containers:
+            - name: web
+              image: nginx:1.29-alpine
+    ---
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: newsletter
+      namespace: {{ns}}
+    spec:
+      replicas: 1
+      selector:
+        matchLabels: { app: newsletter }
+      template:
+        metadata:
+          labels: { app: newsletter, tier: batch }
+        spec:
+          terminationGracePeriodSeconds: 1
+          containers:
+            - name: web
+              image: nginx:1.29-alpine
+    ---
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: audit-log
+      namespace: {{ns}}
+      labels: { app: audit-log, important: "true" }
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+        - name: web
+          image: nginx:1.29-alpine
+  script: |
+    mkdir -p ~/exercise
+    rm -f ~/exercise/important_pods.txt
+checks:
+  - id: count
+    title: The file holds the number of important pods
+    file: { path: /root/exercise/important_pods.txt }
+    expect: exists && content.trim() == string(params.front + params.back + 1)
+    fail: '~/exercise/important_pods.txt must hold only the number of pods in {{ns}} with the label important=true. It holds: {{content}}'
+hints:
+  - '`kubectl get pods -n {{ns}} --show-labels` shows every pod with its labels. Counting by hand works, but kubectl can filter for you.'
+  - The flag `-l key=value` (or `--selector`) keeps only the pods with that label. `--no-headers` and `wc -l` turn the list into a number.
+  - |
+    ```bash
+    kubectl get pods -n {{ns}} -l important=true --no-headers | wc -l > ~/exercise/important_pods.txt
+    ```
+solution:
+  run: |
+    kubectl -n {{ns}} wait --for=condition=Available deployment --all --timeout=120s
+    kubectl get pods -n {{ns}} -l important=true
+    kubectl get pods -n {{ns}} -l important=true --no-headers | wc -l > ~/exercise/important_pods.txt
+    cat ~/exercise/important_pods.txt

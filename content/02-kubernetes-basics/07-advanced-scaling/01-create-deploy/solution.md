@@ -1,7 +1,7 @@
 ```bash
-kubectl create deployment appdata --image=httpd:2.4-alpine --replicas=2 -n world --dry-run=client -o yaml > appdata.yaml
+kubectl create deployment {{app}} --image=httpd:2.4-alpine --replicas={{replicas}} -n {{ns}} --dry-run=client -o yaml > {{app}}.yaml
 # replace "strategy: {}" with "strategy: {type: Recreate}"
-kubectl apply -f appdata.yaml
+kubectl apply -f {{app}}.yaml
 ```
 
 The resulting manifest:
@@ -10,19 +10,19 @@ The resulting manifest:
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: appdata
-  namespace: world
+  name: {{app}}
+  namespace: {{ns}}
 spec:
-  replicas: 2
+  replicas: {{replicas}}
   strategy:
     type: Recreate
   selector:
     matchLabels:
-      app: appdata
+      app: {{app}}
   template:
     metadata:
       labels:
-        app: appdata
+        app: {{app}}
     spec:
       containers:
       - name: httpd

@@ -1,7 +1,0 @@
-title: "Edit files with nano or vim"
-summary: "Change a line in a text file with a terminal editor."
-difficulty: beginner
-minutes: 5
-xp: 15
-topology: linux
-legacy_source: kubelab-workshops/linux-basics/00_linux_basics/02_editing_files

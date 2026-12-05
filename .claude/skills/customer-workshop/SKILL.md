@@ -9,7 +9,7 @@ Everything customer-specific stays private. The public repo never gets a custome
 
 ## Where things live
 - Brief, agenda, trainer notes, attendee count: `$KUBELAB_OPS_DIR/workshops/$ARGUMENTS/`.
-- Custom exercises: the private content repo (`$KUBELAB_PRIVATE_CONTENT_DIR`, default `~/code/github.com/natrontech/kubelab-content-private`), course id prefixed with the slug. Only members of the workshop's organization see them.
+- Custom exercises: a pack in the private content repo (`$KUBELAB_PRIVATE_CONTENT_DIR`, default `~/code/github.com/natrontech/kubelab-content-private`), one directory per customer with `pack.yaml` (`visibility: org:<organization id>`, never the slug), course ids prefixed with the slug. Only members of that organization and learners of a running workshop of the course see them. Test with `CONTENT_PACKS=<pack dir>`. Production does not load packs yet: wiring it is part of the first customer workshop with custom exercises.
 
 ## 1. Brief
 Fill `brief.md` from what Natron knows. Ask the owner only for what is missing:

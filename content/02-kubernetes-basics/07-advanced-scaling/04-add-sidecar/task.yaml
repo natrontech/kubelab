@@ -1,0 +1,135 @@
+version: 1
+title: Add a sidecar container to a Pod
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+objectives:
+  - Add a sidecar container that shares a volume with the main container
+  - Recreate a Pod to change its containers
+concepts:
+  - k8s.pod.sidecar
+  - k8s.volume.emptydir
+params:
+  ns: { pick: [logtail-harbor, logtail-mill, logtail-forge] }
+  pod: { pick: [counter, ticker, meter] }
+namespaces: ['{{ns}}']
+setup:
+  manifests: |
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: {{pod}}
+      namespace: {{ns}}
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+      - name: count
+        image: busybox:1.37
+        args:
+        - /bin/sh
+        - -c
+        - >
+          i=0;
+          while true;
+          do
+            echo "$i: $(date)" >> /var/log/1.log;
+            echo "$(date) INFO $i" >> /var/log/2.log;
+            i=$((i+1));
+            sleep 1;
+          done
+        volumeMounts:
+        - name: varlog
+          mountPath: /var/log
+      - name: count-log-1
+        image: busybox:1.37
+        args: [/bin/sh, -c, 'tail -n+1 -F /var/log/1.log']
+        volumeMounts:
+        - name: varlog
+          mountPath: /var/log
+      volumes:
+      - name: varlog
+        emptyDir: {}
+checks:
+  - id: sidecar
+    title: The Pod has a container count-log-2 that mounts /var/log
+    k8s: { kind: pod, name: '{{pod}}', namespace: '{{ns}}' }
+    # A regular container or a native sidecar (init container with restartPolicy Always).
+    expect: >-
+      exists &&
+      (object.spec.containers + object.spec.?initContainers.orValue([]).filter(c, c.?restartPolicy.orValue('') == 'Always'))
+        .exists(c, c.name == 'count-log-2' &&
+          c.?volumeMounts.orValue([]).exists(m, m.mountPath == '/var/log' &&
+            object.spec.containers.exists(x, x.name == 'count' &&
+              x.?volumeMounts.orValue([]).exists(v, v.mountPath == '/var/log' && v.name == m.name))))
+    fail: 'Pod {{pod}} has no container count-log-2 that mounts the volume of the count container at /var/log.'
+  - id: logs
+    title: count-log-2 streams the lines of /var/log/2.log
+    command: { run: 'kubectl logs {{pod}} -n {{ns}} -c count-log-2 --tail=5' }
+    expect: exit == 0 && stdout.contains(' INFO ')
+    fail: 'The logs of count-log-2 show no lines from /var/log/2.log yet.'
+hints:
+  - Look at the Pod with `kubectl get pod {{pod}} -n {{ns}} -o yaml`. The sidecar `count-log-1` shares the volume `varlog` with the main container. Your new container needs the same volume mount.
+  - |
+    You cannot add a container to a running Pod. Save the Pod to a file, add the new container under `containers`, and replace the Pod:
+
+    ```bash
+    kubectl get pod {{pod}} -n {{ns}} -o yaml > {{pod}}.yaml
+    ```
+
+    `kubectl replace --force -f {{pod}}.yaml` deletes the old Pod and creates the new one.
+  - |
+    The new entry in the `containers` list:
+
+    ```yaml
+      - name: count-log-2
+        image: busybox:1.37
+        args: [/bin/sh, -c, 'tail -n+1 -F /var/log/2.log']
+        volumeMounts:
+        - name: varlog
+          mountPath: /var/log
+    ```
+solution:
+  run: |
+    kubectl replace --force -f - <<'EOF'
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: {{pod}}
+      namespace: {{ns}}
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+      - name: count
+        image: busybox:1.37
+        args:
+        - /bin/sh
+        - -c
+        - >
+          i=0;
+          while true;
+          do
+            echo "$i: $(date)" >> /var/log/1.log;
+            echo "$(date) INFO $i" >> /var/log/2.log;
+            i=$((i+1));
+            sleep 1;
+          done
+        volumeMounts:
+        - name: varlog
+          mountPath: /var/log
+      - name: count-log-1
+        image: busybox:1.37
+        args: [/bin/sh, -c, 'tail -n+1 -F /var/log/1.log']
+        volumeMounts:
+        - name: varlog
+          mountPath: /var/log
+      - name: count-log-2
+        image: busybox:1.37
+        args: [/bin/sh, -c, 'tail -n+1 -F /var/log/2.log']
+        volumeMounts:
+        - name: varlog
+          mountPath: /var/log
+      volumes:
+      - name: varlog
+        emptyDir: {}
+    EOF

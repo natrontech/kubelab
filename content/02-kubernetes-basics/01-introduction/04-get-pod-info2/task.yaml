@@ -1,0 +1,49 @@
+version: 1
+title: Find a pod's image
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+objectives:
+  - Read the container image of a pod with kubectl describe or JSONPath
+concepts:
+  - k8s.pod.describe
+  - k8s.kubectl.jsonpath
+params:
+  ns: { pick: [podimage-shop, podimage-blog, podimage-wiki] }
+  pod: { pick: [myapp53, myapp17, myapp88] }
+namespaces: ['{{ns}}']
+setup:
+  manifests: |
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: {{pod}}
+      namespace: {{ns}}
+      labels:
+        app: {{pod}}
+    spec:
+      containers:
+        - name: {{pod}}
+          image: redis:8.2-alpine
+  script: |
+    mkdir -p ~/exercise
+    rm -f ~/exercise/pod_image.txt
+checks:
+  - id: pod-image
+    title: The file holds the image of {{pod}}
+    file: { path: /root/exercise/pod_image.txt }
+    expect: exists && content.trim() in ['redis:8.2-alpine', 'docker.io/library/redis:8.2-alpine']
+    fail: '~/exercise/pod_image.txt must hold only the image of {{pod}}, including the tag. It holds: {{content}}'
+hints:
+  - '`kubectl describe pod` prints the details of one pod, the image included. Remember the namespace.'
+  - '`kubectl describe pod {{pod}} -n {{ns}}` shows an `Image:` line. For scripts, `-o jsonpath=''{.spec.containers[0].image}''` prints only the image.'
+  - |
+    ```bash
+    kubectl get pod {{pod}} -n {{ns}} -o jsonpath='{.spec.containers[0].image}' > ~/exercise/pod_image.txt
+    ```
+solution:
+  run: |
+    kubectl describe pod {{pod}} -n {{ns}} | grep Image:
+    kubectl get pod {{pod}} -n {{ns}} -o jsonpath='{.spec.containers[0].image}' > ~/exercise/pod_image.txt
+    cat ~/exercise/pod_image.txt

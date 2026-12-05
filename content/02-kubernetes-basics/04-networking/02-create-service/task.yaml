@@ -1,0 +1,82 @@
+version: 1
+title: Create a ClusterIP service
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+objectives:
+  - Create a ClusterIP Service that selects pods by label
+  - Set the Service port and the target port in the pods
+concepts:
+  - k8s.service.clusterip
+  - k8s.service.selector
+params:
+  ns: { pick: [greeter-en, greeter-de, greeter-fr] }
+  app: { pick: [hello, welcome, howdy] }
+namespaces: ['{{ns}}']
+setup:
+  # nginx-unprivileged listens on port 8080.
+  manifests: |
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: {{app}}
+      namespace: {{ns}}
+    spec:
+      replicas: 2
+      selector:
+        matchLabels:
+          app: {{app}}
+      template:
+        metadata:
+          labels:
+            app: {{app}}
+        spec:
+          containers:
+            - name: {{app}}
+              image: nginxinc/nginx-unprivileged:1.29-alpine
+              ports:
+                - containerPort: 8080
+checks:
+  - id: service
+    title: The Service {{app}} is a ClusterIP Service on port 8080
+    k8s: { kind: service, name: '{{app}}', namespace: '{{ns}}' }
+    expect: >-
+      exists && object.spec.type == 'ClusterIP' &&
+      object.spec.ports.exists(p, p.port == 8080)
+    fail: 'The Service {{app}} is missing from the namespace {{ns}}, or it has the type {{object.spec.type}} and the port {{object.spec.ports.0.port}}. Expected a ClusterIP Service on port 8080.'
+  - id: endpoints
+    title: The Service {{app}} selects both {{app}} pods
+    k8s: { kind: endpointslices, namespace: '{{ns}}', selector: 'kubernetes.io/service-name={{app}}' }
+    expect: >-
+      objects.exists(s, s.?endpoints.orValue([]).filter(e,
+      e.?conditions.?ready.orValue(false)).size() == 2)
+    fail: 'The Service {{app}} does not select the 2 ready {{app}} pods. Compare its selector with the pod labels.'
+  - id: reachable
+    title: Port 8080 of the Service {{app}} answers with HTTP 200
+    http: { service: '{{app}}', namespace: '{{ns}}', port: 8080, path: / }
+    fail: 'Port 8080 of the Service {{app}} answers with status {{status}}, expected 200. Check port and targetPort.'
+hints:
+  - 'A Service finds its pods through a label selector. Check the labels and the container port of the pods with `kubectl get pods -n {{ns}} --show-labels` and `kubectl describe deployment {{app}} -n {{ns}}`.'
+  - '`port` is where the Service listens. `targetPort` is the port inside the pod. `kubectl expose deployment` creates a Service with the selector of the Deployment.'
+  - |
+    ```bash
+    kubectl expose deployment {{app}} -n {{ns}} --type=ClusterIP --port=8080 --target-port=8080
+    ```
+solution:
+  run: |
+    kubectl apply -f - <<'YAML'
+    apiVersion: v1
+    kind: Service
+    metadata:
+      name: {{app}}
+      namespace: {{ns}}
+    spec:
+      type: ClusterIP
+      selector:
+        app: {{app}}
+      ports:
+      - name: http
+        port: 8080
+        targetPort: 8080
+    YAML

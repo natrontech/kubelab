@@ -1,0 +1,39 @@
+version: 1
+title: Run a pod with kubectl run
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+objectives:
+  - Start a pod from the command line with kubectl run
+concepts:
+  - k8s.pod.run
+params:
+  ns: { pick: [runpod-shop, runpod-blog, runpod-wiki] }
+  pod: { pick: [simple-pod, first-pod, hello-pod] }
+namespaces: ['{{ns}}']
+checks:
+  - id: pod-image
+    title: Pod {{pod}} uses the image nginx:1.29-alpine
+    k8s: { kind: pod, name: '{{pod}}', namespace: '{{ns}}' }
+    expect: >-
+      exists && object.spec.containers.size() == 1 &&
+      object.spec.containers[0].image in ['nginx:1.29-alpine', 'docker.io/library/nginx:1.29-alpine']
+    fail: 'The pod {{pod}} in {{ns}} runs the image {{object.spec.containers.0.image}}. Expected one container with nginx:1.29-alpine.'
+  - id: running
+    title: Pod {{pod}} is running
+    k8s: { kind: pod, name: '{{pod}}', namespace: '{{ns}}' }
+    expect: exists && object.status.phase == 'Running'
+    fail: 'The pod {{pod}} is {{object.status.phase}}, not Running. Check kubectl describe pod {{pod}} -n {{ns}} for events.'
+hints:
+  - '`kubectl run` creates a single pod. It needs a name and an image. Do not forget the namespace.'
+  - 'The syntax is `kubectl run <name> --image=<image> -n <namespace>`. Check the result with `kubectl get pods -n {{ns}}`.'
+  - |
+    ```bash
+    kubectl run {{pod}} --image=nginx:1.29-alpine -n {{ns}}
+    ```
+solution:
+  run: |
+    kubectl run {{pod}} --image=nginx:1.29-alpine -n {{ns}}
+    kubectl -n {{ns}} wait --for=condition=Ready pod/{{pod}} --timeout=120s
+    kubectl get pods -n {{ns}}

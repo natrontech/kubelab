@@ -1,0 +1,90 @@
+version: 1
+title: Roll back a Deployment
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+objectives:
+  - Inspect the rollout history of a Deployment
+  - Roll a Deployment back to its previous revision with kubectl rollout undo
+concepts:
+  - k8s.deployment.rollback
+params:
+  ns: { pick: [rollback-kiosk, rollback-diner, rollback-tavern] }
+  app: { pick: [myapp, menu, orders] }
+namespaces: ['{{ns}}']
+setup:
+  manifests: |
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: {{app}}
+      namespace: {{ns}}
+      annotations:
+        kubernetes.io/change-cause: "deploy nginx 1.29"
+    spec:
+      replicas: 2
+      strategy:
+        type: Recreate
+      selector:
+        matchLabels:
+          app: {{app}}
+      template:
+        metadata:
+          labels:
+            app: {{app}}
+        spec:
+          terminationGracePeriodSeconds: 2
+          containers:
+          - name: {{app}}
+            image: nginx:1.29-alpine
+            ports:
+            - containerPort: 80
+  script: |
+    # Wait until revision 1 has its ReplicaSet, then roll out the broken update.
+    for _ in $(seq 1 40); do
+      [ -n "$(kubectl get replicaset -n {{ns}} -l app={{app}} -o name)" ] && break
+      sleep 0.25
+    done
+    kubectl patch deployment {{app}} -n {{ns}} -p '{"metadata":{"annotations":{"kubernetes.io/change-cause":"update nginx"}},"spec":{"template":{"spec":{"containers":[{"name":"{{app}}","image":"nginx:1.92-alpine"}]}}}}' >/dev/null
+    # Recreate stops the old Pods before it creates revision 2. Wait for it, so the history is complete.
+    for _ in $(seq 1 60); do
+      [ "$(kubectl get replicaset -n {{ns}} -l app={{app}} -o name | wc -l)" -ge 2 ] && break
+      sleep 0.5
+    done
+checks:
+  - id: image
+    title: The Deployment uses the previous image again
+    k8s: { kind: deployment, name: '{{app}}', namespace: '{{ns}}' }
+    expect: >-
+      exists && object.spec.template.spec.containers.exists(c, c.name == params.app && c.image == 'nginx:1.29-alpine')
+    fail: 'The Deployment uses the image {{object.spec.template.spec.containers.0.image}}. That is not the image of the previous revision.'
+  - id: ready
+    title: Both replicas are ready
+    k8s: { kind: deployment, name: '{{app}}', namespace: '{{ns}}' }
+    expect: >-
+      exists && object.metadata.generation == object.status.?observedGeneration.orValue(0) &&
+      object.status.?updatedReplicas.orValue(0) == 2 &&
+      object.status.?readyReplicas.orValue(0) == 2
+    fail: '{{object.status.readyReplicas}} of 2 replicas are ready.'
+hints:
+  - A Deployment keeps old ReplicaSets as revisions. The `kubectl rollout` command can show this history and go back to an earlier revision.
+  - |
+    Look at the history first:
+
+    ```bash
+    kubectl rollout history deployment {{app}} -n {{ns}}
+    ```
+
+    Add `--revision=2` to see the details of one revision. Then use the `undo` subcommand.
+  - |
+    Roll back to the previous revision and watch the Pods come back:
+
+    ```bash
+    kubectl rollout undo deployment {{app}} -n {{ns}}
+    kubectl rollout status deployment {{app}} -n {{ns}}
+    ```
+solution:
+  run: |
+    kubectl rollout history deployment {{app}} -n {{ns}}
+    kubectl rollout undo deployment {{app}} -n {{ns}}

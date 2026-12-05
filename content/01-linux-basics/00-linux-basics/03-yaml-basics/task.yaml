@@ -1,0 +1,71 @@
+version: 1
+title: Edit a YAML file
+difficulty: beginner
+minutes: 5
+xp: 15
+topology: linux
+objectives:
+  - Change a boolean, a list and a nested value in a YAML file and keep it valid
+concepts:
+  - yaml.syntax
+  - yaml.types
+params:
+  hobby: { pick: [dancing, cycling, painting] }
+  zip: { int: [10000, 99999] }
+setup:
+  script: |
+    mkdir -p ~/exercise
+    rm -rf ~/exercise/yaml-basics
+    mkdir ~/exercise/yaml-basics
+    cat > ~/exercise/yaml-basics/sample.yaml <<'YAML'
+    name: John Doe
+    age: 30
+    is_student: false
+    hobbies:
+      - reading
+      - jogging
+      - coding
+    address:
+      street: 123 Main St
+      city: Anytown
+      zip: '12345'
+    YAML
+checks:
+  - id: is-student
+    title: is_student is true
+    command: { run: yq -o=json -I=0 .is_student /root/exercise/yaml-basics/sample.yaml }
+    expect: stdout.trim() == 'true'
+    fail: 'is_student must be the boolean true, without quotes, and sample.yaml must stay valid YAML. yq reads: {{stdout}}{{stderr}}'
+  - id: hobbies
+    title: '{{hobby}} is in the hobbies list'
+    command: { run: yq -o=json -I=0 .hobbies /root/exercise/yaml-basics/sample.yaml }
+    expect: >-
+      stdout.trim().split(',').size() == 4 &&
+      ['reading', 'jogging', 'coding', params.hobby].all(h, stdout.contains('"' + h + '"'))
+    fail: 'The hobbies list should hold reading, jogging, coding and {{hobby}}. List items start with "- " at the same indentation. yq reads: {{stdout}}{{stderr}}'
+  - id: zip
+    title: The zip code is {{zip}}
+    command: { run: yq .address.zip /root/exercise/yaml-basics/sample.yaml }
+    expect: stdout.trim() == string(params.zip)
+    fail: 'address.zip should be {{zip}}, indented under address. yq reads: {{stdout}}{{stderr}}'
+hints:
+  - YAML uses indentation for structure. Items of a list start with `- ` and have the same indentation as their siblings. Use spaces, never tabs.
+  - Open the file with `nano` or `vim`. `true` without quotes is a boolean. `'true'` in quotes is a string. After saving, `yq . sample.yaml` prints the file or shows where the syntax breaks.
+  - |
+    The relevant lines must look like this:
+
+    ```yaml
+    is_student: true
+    hobbies:
+      - reading
+      - jogging
+      - coding
+      - {{hobby}}
+    address:
+      zip: '{{zip}}'
+    ```
+solution:
+  run: |
+    cd ~/exercise/yaml-basics
+    yq -i '.is_student = true | .hobbies += ["{{hobby}}"] | .address.zip = "{{zip}}"' sample.yaml
+    cat sample.yaml

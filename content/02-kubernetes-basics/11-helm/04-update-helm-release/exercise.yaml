@@ -1,6 +1,0 @@
-title: "Upgrade a Helm release with new values"
-difficulty: beginner
-minutes: 5
-xp: 20
-topology: k3s
-legacy_source: kubelab-workshops/kubernetes-basics/11_helm/04_update_helm_release

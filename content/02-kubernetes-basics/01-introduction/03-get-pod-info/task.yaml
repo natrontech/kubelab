@@ -1,0 +1,49 @@
+version: 1
+title: Find a pod's name
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+objectives:
+  - List the pods of a namespace with kubectl get -n
+concepts:
+  - k8s.pod.list
+  - k8s.namespace.select
+params:
+  ns: { pick: [podname-shop, podname-blog, podname-wiki] }
+  pod: { pick: [prod-web-1, prod-api-4, prod-cache-2] }
+namespaces: ['{{ns}}']
+setup:
+  manifests: |
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: {{pod}}
+      namespace: {{ns}}
+      labels:
+        app: web
+    spec:
+      containers:
+        - name: web
+          image: nginx:1.29-alpine
+  script: |
+    mkdir -p ~/exercise
+    rm -f ~/exercise/pod_name.txt
+checks:
+  - id: pod-name
+    title: The file holds the pod name
+    file: { path: /root/exercise/pod_name.txt }
+    expect: exists && content.trim() == params.pod
+    fail: '~/exercise/pod_name.txt must hold only the name of the pod in {{ns}}. It holds: {{content}}'
+hints:
+  - '`kubectl get pods` only shows the namespace you are in, which is `default`. You have to tell kubectl which namespace to look at.'
+  - '`-n {{ns}}` (or `--namespace {{ns}}`) selects the namespace. `-o name` prints `pod/<name>`, and `-o jsonpath=''{.items[0].metadata.name}''` prints only the name.'
+  - |
+    ```bash
+    kubectl get pods -n {{ns}} -o jsonpath='{.items[0].metadata.name}' > ~/exercise/pod_name.txt
+    ```
+solution:
+  run: |
+    kubectl get pods -n {{ns}}
+    kubectl get pods -n {{ns}} -o jsonpath='{.items[0].metadata.name}' > ~/exercise/pod_name.txt
+    cat ~/exercise/pod_name.txt

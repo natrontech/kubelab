@@ -1,0 +1,34 @@
+version: 1
+title: Create a ConfigMap
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+objectives:
+  - Create a ConfigMap from literal key-value pairs
+concepts:
+  - k8s.configmap.create
+params:
+  ns: { pick: [configmap-palette, configmap-canvas, configmap-easel] }
+  cm: { pick: [webserver-data, site-theme, page-style] }
+  background: { pick: [red, green, purple] }
+  heading: { pick: [hello, welcome, greetings] }
+namespaces: ['{{ns}}']
+checks:
+  - id: configmap
+    title: The ConfigMap {{cm}} holds background={{background}} and title={{heading}}
+    k8s: { kind: configmap, name: '{{cm}}', namespace: '{{ns}}' }
+    expect: >-
+      exists && object.?data.?background.orValue('') == params.background &&
+      object.?data.?title.orValue('') == params.heading
+    fail: 'Expected ConfigMap {{cm}} in {{ns}} with background={{background}} and title={{heading}}. Found background={{object.data.background}} and title={{object.data.title}}.'
+hints:
+  - '`kubectl create configmap` can take key-value pairs directly on the command line, one flag per pair.'
+  - The flag is `--from-literal=<key>=<value>`. Use it twice.
+  - |
+    ```bash
+    kubectl create configmap {{cm}} -n {{ns}} --from-literal=background={{background}} --from-literal=title={{heading}}
+    kubectl describe configmap {{cm}} -n {{ns}}
+    ```
+solution:
+  run: kubectl create configmap {{cm}} -n {{ns}} --from-literal=background={{background}} --from-literal=title={{heading}}

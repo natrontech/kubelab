@@ -2,9 +2,9 @@ Use the basic shell commands to work with files. You copy, rename and delete fil
 
 ## Requirements
 
-- Copy `hello.txt` to `hello_copy.txt`. Keep `hello.txt`.
-- Rename `test.txt` to `test_moved.txt`.
-- Delete `empty.txt`.
+- Copy `hello.txt` to `{{copy}}`. Keep `hello.txt`.
+- Rename `test.txt` to `{{renamed}}`.
+- Delete `{{junk}}`.
 
 ## Also try
 

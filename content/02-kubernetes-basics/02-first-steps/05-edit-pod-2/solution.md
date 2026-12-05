@@ -1,7 +1,7 @@
 ```bash
-kubectl get pod frontend -n social -o yaml > frontend.yaml
-# change "name: part1" to "name: frontend-p1" under spec.containers
-sed -i 's/name: part1$/name: frontend-p1/' frontend.yaml
+kubectl get pod frontend -n {{ns}} -o yaml > frontend.yaml
+# change "name: part1" to "name: {{container}}" under spec.containers
+sed -i 's/name: part1$/name: {{container}}/' frontend.yaml
 kubectl replace --force -f frontend.yaml
 ```
 

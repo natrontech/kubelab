@@ -1,0 +1,54 @@
+version: 1
+title: Roll back a failed Helm release
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+objectives:
+  - Find the reason for a failed upgrade in the history of a Helm release
+  - Roll a Helm release back to an earlier revision
+concepts:
+  - helm.release.history
+  - helm.release.rollback
+params:
+  ns: { pick: [rollback-harbor, rollback-beacon, rollback-anchor] }
+  release: { pick: [frontend, storefront, webshop] }
+namespaces: ['{{ns}}']
+setup:
+  script: |
+    tmp=$(mktemp -d)
+    helm pull oci://ghcr.io/stefanprodan/charts/podinfo --version 6.17.0 -d "$tmp" >/dev/null
+    chart="$tmp/podinfo-6.17.0.tgz"
+    helm install {{release}} "$chart" -n {{ns}} >/dev/null
+    # This upgrade fails on purpose: the CPU request is higher than the CPU limit.
+    helm upgrade {{release}} "$chart" -n {{ns}} --set resources.requests.cpu=100m --set resources.limits.cpu=10m >/dev/null 2>&1 || true
+    rm -rf "$tmp"
+checks:
+  - id: deployed
+    title: The release {{release}} has the status deployed
+    command:
+      run: helm status {{release}} -n {{ns}} -o json | jq -j '.info.status'
+    expect: stdout == 'deployed'
+    fail: 'The latest revision of {{release}} has the status "{{stdout}}". Expected deployed.'
+  - id: revision-1
+    title: The release {{release}} runs the configuration of revision 1
+    command:
+      run: |
+        now=$(helm get values {{release}} -n {{ns}} -o json)
+        first=$(helm get values {{release}} -n {{ns}} --revision 1 -o json)
+        ready=$(kubectl get deployment {{release}}-podinfo -n {{ns}} -o jsonpath='{.status.readyReplicas}')
+        [ -n "$now" ] && [ "$now" = "$first" ] && [ "${ready:-0}" -ge 1 ]
+    fail: 'The values of the latest revision of {{release}} differ from revision 1, or the Deployment {{release}}-podinfo has no ready Pod yet.'
+hints:
+  - Helm keeps every revision of a release. `helm history` lists them with their status and a description, which includes the error of a failed upgrade.
+  - Run `helm history {{release}} -n {{ns}}` and read the description of revision 2. Then look at `helm rollback --help`.
+  - |
+    ```bash
+    helm rollback {{release}} 1 -n {{ns}}
+    helm ls -n {{ns}}
+    ```
+solution:
+  run: |
+    helm ls -n {{ns}}
+    helm history {{release}} -n {{ns}}
+    helm rollback {{release}} 1 -n {{ns}}

@@ -1,7 +1,7 @@
 Apply the database, the web app, both Services and the NetworkPolicy:
 
 ```bash
-kubectl -n atlantis apply -f - <<'EOF'
+kubectl -n {{ns}} apply -f - <<'EOF'
 apiVersion: apps/v1
 kind: Deployment
 metadata:

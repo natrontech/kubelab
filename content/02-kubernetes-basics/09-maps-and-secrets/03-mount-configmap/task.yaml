@@ -1,0 +1,86 @@
+version: 1
+title: Mount a ConfigMap as a volume
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+objectives:
+  - Mount a ConfigMap into a Pod as a volume
+concepts:
+  - k8s.configmap.volume
+params:
+  ns: { pick: [cmvolume-studio, cmvolume-atelier, cmvolume-workshop] }
+  pod: { pick: [simple-pod, theme-pod, style-pod] }
+  cm: { pick: [web-server-data, site-data, page-data] }
+  dir: { pick: [data, config, settings] }
+  color: { pick: [red, teal, amber] }
+namespaces: ['{{ns}}']
+setup:
+  manifests: |
+    apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: {{cm}}
+      namespace: {{ns}}
+    data:
+      background: {{color}}
+      title: hello
+checks:
+  - id: volume
+    title: The Pod {{pod}} mounts the ConfigMap at /{{dir}}
+    k8s: { kind: pod, name: '{{pod}}', namespace: '{{ns}}' }
+    expect: >-
+      exists &&
+      object.spec.?volumes.orValue([]).exists(v, v.?configMap.?name.orValue('') == params.cm &&
+        object.spec.containers.exists(c, c.?volumeMounts.orValue([]).exists(m,
+          m.name == v.name && m.mountPath == '/' + params.dir)))
+    fail: 'Pod {{pod}} in {{ns}} has no container that mounts a volume of the ConfigMap {{cm}} at /{{dir}}.'
+  - id: file
+    title: The file /{{dir}}/background contains {{color}}
+    command: { run: 'kubectl exec {{pod}} -n {{ns}} -- cat /{{dir}}/background' }
+    expect: exit == 0 && stdout.trim() == params.color
+    fail: '/{{dir}}/background in {{pod}} does not contain {{color}}. Is the Pod running?'
+hints:
+  - 'A ConfigMap becomes files through two parts of the Pod spec: a volume of type `configMap` under `spec.volumes`, and a `volumeMounts` entry in the container that points to that volume.'
+  - |
+    Generate a Pod manifest and add the two parts:
+
+    ```bash
+    kubectl run {{pod}} -n {{ns}} --image=nginx:1.29-alpine --dry-run=client -o yaml > pod.yaml
+    ```
+  - |
+    ```yaml
+    spec:
+      containers:
+      - name: {{pod}}
+        image: nginx:1.29-alpine
+        volumeMounts:
+        - name: config
+          mountPath: /{{dir}}
+      volumes:
+      - name: config
+        configMap:
+          name: {{cm}}
+    ```
+
+    Check the result with `kubectl exec {{pod}} -n {{ns}} -- ls /{{dir}}`.
+solution:
+  run: |
+    kubectl apply -f - <<'EOF'
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: {{pod}}
+      namespace: {{ns}}
+    spec:
+      containers:
+      - name: {{pod}}
+        image: nginx:1.29-alpine
+        volumeMounts:
+        - name: {{cm}}-volume
+          mountPath: /{{dir}}
+      volumes:
+      - name: {{cm}}-volume
+        configMap:
+          name: {{cm}}
+    EOF

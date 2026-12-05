@@ -1,6 +1,6 @@
-The pod `myapplication` in the `prod` namespace does not start. Find the cause and fix the pod.
+The pod `{{pod}}` in the `{{ns}}` namespace does not start. Find the cause and fix the pod.
 
-- Namespace: `prod`
-- Pod: `myapplication`
+- Namespace: `{{ns}}`
+- Pod: `{{pod}}`
 - Keep both containers, `data` (Redis) and `web` (nginx).
 - All containers must be ready.

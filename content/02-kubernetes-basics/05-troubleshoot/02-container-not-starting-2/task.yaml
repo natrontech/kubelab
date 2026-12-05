@@ -1,0 +1,56 @@
+version: 1
+title: Fix a pending pod
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+objectives:
+  - Find out why the scheduler cannot place a pod
+  - Lower the memory request of a pod so that it fits the node
+concepts:
+  - k8s.troubleshoot.pending
+  - k8s.pod.resources.requests
+params:
+  ns: { pick: [pending-mail, pending-chat, pending-sms] }
+  pod: { pick: [messenger, courier, herald] }
+namespaces: ['{{ns}}']
+setup:
+  manifests: |
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: {{pod}}
+      namespace: {{ns}}
+      labels:
+        app: {{pod}}
+    spec:
+      containers:
+        - name: web
+          image: nginx:1.29-alpine
+          ports:
+            - containerPort: 80
+          resources:
+            requests:
+              memory: 100Gi
+checks:
+  - id: running
+    title: The pod {{pod}} runs with a memory request
+    k8s: { kind: pod, name: '{{pod}}', namespace: '{{ns}}' }
+    expect: >-
+      exists &&
+      object.spec.containers.all(c, c.?resources.?requests.?memory.hasValue()) &&
+      object.status.?containerStatuses.orValue([]).size() > 0 &&
+      object.status.containerStatuses.all(s, s.ready)
+    fail: 'The pod {{pod}} is {{object.status.phase}} and requests {{object.spec.containers.0.resources.requests.memory}} of memory. Keep a memory request that fits the node.'
+hints:
+  - '`kubectl describe pod {{pod}} -n {{ns}}` shows why the scheduler cannot place the pod. Compare it with the memory the node has: `kubectl describe node`.'
+  - The container requests far more memory than the node has. Lower the request. Kubernetes can resize the resources of a pod in place with `kubectl patch pod ... --subresource resize`. You can also export the pod, change the request and recreate it with `kubectl replace --force -f`.
+  - |
+    ```bash
+    kubectl patch pod {{pod}} -n {{ns}} --subresource resize \
+      -p '{"spec":{"containers":[{"name":"web","resources":{"requests":{"memory":"64Mi"}}}]}}'
+    ```
+solution:
+  run: |
+    kubectl patch pod {{pod}} -n {{ns}} --subresource resize \
+      -p '{"spec":{"containers":[{"name":"web","resources":{"requests":{"memory":"64Mi"}}}]}}'

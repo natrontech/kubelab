@@ -76,33 +76,21 @@ export async function startExercise(userId: string, exerciseId: string) {
 	await track('exercise_start', userId, { exercise: exerciseId });
 }
 
-/**
- * Runs an exercise's checks in the environment. Exams use it too. Format v3 sends
- * one spec to `lab check`; the seed picks the learner's parameters.
- */
-export async function execChecks(envId: string, ex: Exercise, seed: string) {
-	const results: CheckResult[] = [];
-	if (ex.task) {
-		const r = renderExercise(ex, seed);
-		const out = await exec(envId, checkScript(checkSpec(ex.task, r.params)), 60, 'check');
-		const res = parseCheckOutput(ex.task, out.stdout, out.stderr || out.stdout);
-		return res.map((x, i) => ({
-			id: x.id,
-			title: r.checks[i].title,
-			passed: x.passed,
-			output: x.message ?? ''
-		}));
-	}
-	for (const c of ex.checks) {
-		const r = await exec(envId, c.script, 30, 'check');
-		results.push({
-			id: c.id,
-			title: c.title,
-			passed: r.exit_code === 0,
-			output: clean((r.stdout + r.stderr).trim().slice(-500))
-		});
-	}
-	return results;
+/** Runs an exercise's checks with one `lab check` call. Exams use it too; the seed picks the params. */
+export async function execChecks(
+	envId: string,
+	ex: Exercise,
+	seed: string
+): Promise<CheckResult[]> {
+	if (!ex.task) return [];
+	const r = renderExercise(ex, seed);
+	const out = await exec(envId, checkScript(checkSpec(ex.task, r.params)), 60, 'check');
+	return parseCheckOutput(ex.task, out.stdout, out.stderr || out.stdout).map((x, i) => ({
+		id: x.id,
+		title: r.checks[i].title,
+		passed: x.passed,
+		output: x.message ?? ''
+	}));
 }
 
 export async function runChecks(userId: string, exerciseId: string) {

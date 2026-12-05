@@ -1,0 +1,69 @@
+version: 1
+title: Expose a pod through an ingress
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+objectives:
+  - Run a pod and expose it with a Service that an existing Ingress uses
+  - Test an Ingress rule with curl and a Host header
+concepts:
+  - k8s.service.expose
+  - k8s.ingress.routing
+params:
+  ns: { pick: [portal-north, portal-south, portal-west] }
+  svc: { pick: [webserver, website, homepage] }
+namespaces: ['{{ns}}']
+setup:
+  manifests: |
+    apiVersion: networking.k8s.io/v1
+    kind: Ingress
+    metadata:
+      name: {{svc}}
+      namespace: {{ns}}
+    spec:
+      ingressClassName: traefik
+      rules:
+        - host: {{ns}}.kubelab.local
+          http:
+            paths:
+              - path: /
+                pathType: Prefix
+                backend:
+                  service:
+                    name: {{svc}}
+                    port:
+                      number: 80
+checks:
+  - id: pod
+    title: A pod in {{ns}} runs nginx:1.29-alpine
+    k8s: { kind: pods, namespace: '{{ns}}' }
+    expect: >-
+      objects.exists(p,
+      p.spec.containers.exists(c, c.image in ['nginx:1.29-alpine', 'docker.io/library/nginx:1.29-alpine']) &&
+      p.status.?conditions.orValue([]).exists(c, c.type == 'Ready' && c.status == 'True'))
+    fail: 'No ready pod in {{ns}} runs the image nginx:1.29-alpine.'
+  - id: service
+    title: The Service {{svc}} sends port 80 to the nginx pod
+    http: { service: '{{svc}}', namespace: '{{ns}}', port: 80, path: / }
+    fail: 'Port 80 of the Service {{svc}} answers with status {{status}}, expected 200. Compare its selector with the pod labels, and check port and targetPort.'
+  - id: ingress
+    title: http://{{ns}}.kubelab.local/ returns HTTP 200
+    command:
+      run: |
+        curl -s -o /dev/null -m 3 -w '%{http_code}' -H 'Host: {{ns}}.kubelab.local' http://127.0.0.1/
+    expect: stdout.trim() == '200'
+    fail: 'http://{{ns}}.kubelab.local/ returns HTTP {{stdout}}, expected 200.'
+hints:
+  - 'Create the pod first. `kubectl run` creates a single pod and gives it a label that a Service can select. Look at the Ingress with `kubectl describe ingress -n {{ns}}` to see which Service and port it expects.'
+  - '`kubectl expose pod <pod-name>` creates a Service that selects the pod by its labels. Use `--name` to choose the Service name and `--port` for the port.'
+  - |
+    ```bash
+    kubectl run web -n {{ns}} --image=nginx:1.29-alpine --port=80
+    kubectl expose pod web -n {{ns}} --name={{svc}} --port=80
+    curl -H 'Host: {{ns}}.kubelab.local' http://localhost/
+    ```
+solution:
+  run: |
+    kubectl run web -n {{ns}} --image=nginx:1.29-alpine --port=80
+    kubectl expose pod web -n {{ns}} --name={{svc}} --port=80

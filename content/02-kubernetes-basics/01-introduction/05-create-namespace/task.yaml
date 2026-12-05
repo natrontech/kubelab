@@ -1,0 +1,33 @@
+version: 1
+title: Create a namespace
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+objectives:
+  - Create a namespace with kubectl create
+concepts:
+  - k8s.namespace.create
+params:
+  ns: { pick: [newns-shop, newns-blog, newns-wiki] }
+setup:
+  script: |
+    # The learner creates this namespace, so setup only removes it.
+    kubectl delete namespace {{ns}} --ignore-not-found >/dev/null
+checks:
+  - id: namespace
+    title: The namespace {{ns}} exists
+    k8s: { kind: namespace, name: '{{ns}}' }
+    expect: exists && object.status.phase == 'Active'
+    fail: 'The namespace {{ns}} does not exist or is not Active. Its phase: {{object.status.phase}}'
+hints:
+  - '`kubectl create` makes new resources. Namespace is one of the resource types it knows.'
+  - Run `kubectl create --help` to see the types. `kubectl get namespaces` lists the namespaces that exist.
+  - |
+    ```bash
+    kubectl create namespace {{ns}}
+    ```
+solution:
+  run: |
+    kubectl create namespace {{ns}}
+    kubectl get namespaces

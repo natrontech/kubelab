@@ -1,0 +1,83 @@
+// The local lab plane for content scripts: environments in Postgres, exec through the gateway.
+// Needs the local stack, gateway and orchestrator (`make dev`).
+import { randomBytes } from 'node:crypto';
+import postgres from 'postgres';
+import { renderExercise, type Exercise } from '../src/lib/server/content.ts';
+import { checkScript, checkSpec, parseCheckOutput } from '../src/lib/server/task.ts';
+
+const env = (k: string, d = '') => process.env[k] ?? d;
+export const sql = postgres(
+	env('DATABASE_URL', 'postgres://kubelab:kubelab@127.0.0.1:55433/kubelab'),
+	{
+		onnotice: () => {}
+	}
+);
+const GW = env('LAB_GATEWAY_API', 'http://127.0.0.1:8081');
+const TOKEN = env('LAB_INTERNAL_TOKEN', 'dev-internal-token');
+
+export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export type Res = { exit_code: number; stdout: string; stderr: string };
+export async function run(envId: string, script: string, timeout = 60): Promise<Res> {
+	const r = await fetch(`${GW}/internal/exec`, {
+		method: 'POST',
+		headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' },
+		body: JSON.stringify({ env_id: envId, script, timeout })
+	});
+	if (!r.ok) throw new Error(`gateway ${r.status}: ${await r.text()}`);
+	return r.json();
+}
+
+/** A throwaway user with a ready environment. */
+export async function newEnv(prefix: string) {
+	const user = `${prefix}-${randomBytes(4).toString('hex')}`;
+	await sql`INSERT INTO "user" (id, name, email, email_verified, created_at, updated_at)
+		VALUES (${user}, 'Content test', ${user + '@test.kubelab.ch'}, true, now(), now())`;
+	const [{ id: envId }] =
+		await sql`INSERT INTO environment (user_id, persist, idle_minutes, expires_at)
+		VALUES (${user}, false, 120, now() + interval '3 hours') RETURNING id`;
+	const t0 = Date.now();
+	try {
+		for (;;) {
+			const [{ state, error }] =
+				await sql`SELECT state, error FROM environment WHERE id = ${envId}`;
+			if (state === 'ready')
+				return { user, envId: envId as string, seconds: (Date.now() - t0) / 1000 };
+			if (['failed', 'stopping', 'stopped'].includes(state))
+				throw new Error(`environment ${state}: ${error}`);
+			if (Date.now() - t0 > 300_000) throw new Error('environment not ready after 5 minutes');
+			await sleep(1000);
+		}
+	} catch (x) {
+		await dropEnv(envId);
+		throw x;
+	}
+}
+
+/** Stops the environment; the user row goes once the orchestrator has released it. */
+export async function dropEnv(envId: string) {
+	const [e] = await sql`UPDATE environment SET state = 'stopping'
+		WHERE id = ${envId} AND state <> 'stopped' RETURNING user_id`;
+	const user = e?.user_id as string | undefined;
+	if (!user) return;
+	for (let i = 0; i < 30; i++) {
+		const [{ n }] = await sql`SELECT count(*)::int AS n FROM environment
+			WHERE user_id = ${user} AND state <> 'stopped'`;
+		if (!n) break;
+		await sleep(1000);
+	}
+	await sql`DELETE FROM "user" WHERE id = ${user} AND NOT EXISTS
+		(SELECT 1 FROM environment WHERE user_id = ${user} AND state <> 'stopped')`;
+}
+
+/** Runs an exercise's checks with one `lab check` call. wait: poll until they pass. */
+export async function checks(envId: string, e: Exercise, seed = '', wait = false) {
+	if (!e.task) return [];
+	const spec = checkSpec(e.task, renderExercise(e, seed).params, wait);
+	const r = await run(envId, checkScript(spec), wait ? 240 : 60);
+	return parseCheckOutput(e.task, r.stdout, r.stderr || r.stdout).map((c) => ({
+		id: c.id,
+		passed: c.passed,
+		message: c.message ?? ''
+	}));
+}

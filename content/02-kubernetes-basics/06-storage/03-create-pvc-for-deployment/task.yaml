@@ -1,0 +1,110 @@
+version: 1
+title: Mount a persistent volume claim
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+objectives:
+  - Request storage with a PersistentVolumeClaim from a storage class
+  - Mount a PersistentVolumeClaim into a pod
+concepts:
+  - k8s.pvc.create
+  - k8s.pod.volume-mounts
+params:
+  ns: { pick: [claim-photos, claim-videos, claim-music] }
+  pvc: { pick: [data, files, uploads] }
+  size: { int: [1, 3] }
+namespaces: ['{{ns}}']
+checks:
+  - id: pvc
+    title: The PVC {{pvc}} is a bound {{size}}Gi ReadWriteOnce claim from local-path
+    k8s: { kind: persistentvolumeclaim, name: '{{pvc}}', namespace: '{{ns}}' }
+    expect: >-
+      exists &&
+      object.spec.?resources.?requests.?storage.orValue('') == string(params.size) + 'Gi' &&
+      object.spec.?storageClassName.orValue('') == 'local-path' &&
+      'ReadWriteOnce' in object.spec.?accessModes.orValue([]) &&
+      object.status.?phase.orValue('') == 'Bound'
+    fail: 'The PVC {{pvc}} requests {{object.spec.resources.requests.storage}} from the class {{object.spec.storageClassName}} with {{object.spec.accessModes}} and is {{object.status.phase}}. Expected {{size}}Gi, local-path, ReadWriteOnce and Bound. local-path binds a claim once a pod uses it.'
+  - id: pod
+    title: The pod storage-pod runs with the claim mounted at /data
+    k8s: { kind: pod, name: storage-pod, namespace: '{{ns}}' }
+    expect: >-
+      exists &&
+      object.spec.?volumes.orValue([]).exists(v,
+        v.?persistentVolumeClaim.?claimName.orValue('') == params.pvc &&
+        object.spec.containers.exists(c, c.?volumeMounts.orValue([]).exists(m,
+          m.name == v.name && m.mountPath in ['/data', '/data/']))) &&
+      object.status.?containerStatuses.orValue([]).size() > 0 &&
+      object.status.containerStatuses.all(s, s.ready)
+    fail: 'The pod storage-pod is missing, does not mount the claim {{pvc}} at /data, or is not running. It is {{object.status.phase}}. busybox exits at once unless it gets a long-running command such as sleep.'
+hints:
+  - 'Write one manifest with two objects: a PersistentVolumeClaim and a pod. `kubectl get storageclass` lists the available storage classes. The busybox image exits at once, so give the container a command that keeps it running, for example `["sleep", "86400"]`.'
+  - 'The pod needs a `volumes` entry with `persistentVolumeClaim.claimName: {{pvc}}`, and the container needs a `volumeMounts` entry for `/data`. The claim stays `Pending` until a pod uses it, because `local-path` waits for the first consumer.'
+  - |
+    ```yaml
+    apiVersion: v1
+    kind: PersistentVolumeClaim
+    metadata:
+      name: {{pvc}}
+      namespace: {{ns}}
+    spec:
+      storageClassName: local-path
+      accessModes:
+      - ReadWriteOnce
+      resources:
+        requests:
+          storage: {{size}}Gi
+    ---
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: storage-pod
+      namespace: {{ns}}
+    spec:
+      containers:
+      - name: busybox
+        image: busybox:1.37
+        command: ["sleep", "86400"]
+        volumeMounts:
+        - name: {{pvc}}
+          mountPath: /data
+      volumes:
+      - name: {{pvc}}
+        persistentVolumeClaim:
+          claimName: {{pvc}}
+    ```
+solution:
+  run: |
+    kubectl apply -f - <<'YAML'
+    apiVersion: v1
+    kind: PersistentVolumeClaim
+    metadata:
+      name: {{pvc}}
+      namespace: {{ns}}
+    spec:
+      storageClassName: local-path
+      accessModes:
+      - ReadWriteOnce
+      resources:
+        requests:
+          storage: {{size}}Gi
+    ---
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: storage-pod
+      namespace: {{ns}}
+    spec:
+      containers:
+      - name: busybox
+        image: busybox:1.37
+        command: ["sleep", "86400"]
+        volumeMounts:
+        - name: {{pvc}}
+          mountPath: /data
+      volumes:
+      - name: {{pvc}}
+        persistentVolumeClaim:
+          claimName: {{pvc}}
+    YAML

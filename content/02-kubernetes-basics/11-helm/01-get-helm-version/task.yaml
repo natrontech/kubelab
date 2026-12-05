@@ -1,0 +1,36 @@
+version: 1
+title: Get the Helm version
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+objectives:
+  - Print the Helm client version with a Go template and save it to a file
+concepts:
+  - helm.cli.version
+params:
+  file: { pick: [helm_version.txt, helm_client.txt, helm_cli.txt] }
+setup:
+  script: |
+    mkdir -p ~/exercise
+    rm -f ~/exercise/{{file}}
+checks:
+  - id: version-file
+    title: '~/exercise/{{file}} holds the Helm version'
+    command:
+      run: |
+        got=$(tr -d '[:space:]' < /root/exercise/{{file}} 2>/dev/null)
+        printf '%s' "${got:-nothing}"
+        [ "$got" = "$(helm version --template '{{.Version}}')" ]
+    fail: '~/exercise/{{file}} holds {{stdout}}. Write only the installed Helm client version in the format vX.Y.Z.'
+hints:
+  - '`helm version` prints a lot of build information. The part you need is the field `Version`.'
+  - Run `helm version --help`. One flag lets you choose the output format with a Go template.
+  - |
+    ```bash
+    helm version --template '{{.Version}}' > ~/exercise/{{file}}
+    ```
+solution:
+  run: |
+    mkdir -p ~/exercise
+    helm version --template '{{.Version}}' > ~/exercise/{{file}}

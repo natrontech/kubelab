@@ -1,0 +1,62 @@
+version: 1
+title: Fix a deployment without pods
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+objectives:
+  - Find out why a Deployment creates no pods with kubectl describe
+  - Resume a paused Deployment with kubectl rollout resume
+concepts:
+  - k8s.deployment.rollout.pause
+  - k8s.troubleshoot.describe
+params:
+  ns: { pick: [frost-alps, frost-jura, frost-tundra] }
+  app: { pick: [cold, chill, freeze] }
+  replicas: { int: [2, 4] }
+namespaces: ['{{ns}}']
+setup:
+  manifests: |
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: {{app}}
+      namespace: {{ns}}
+      labels:
+        country: switzerland
+        state: bern
+        city: bern
+    spec:
+      replicas: {{replicas}}
+      paused: true
+      selector:
+        matchLabels:
+          app: {{app}}
+      template:
+        metadata:
+          labels:
+            app: {{app}}
+        spec:
+          containers:
+            - name: {{app}}
+              image: nginx:1.29-alpine
+              ports:
+                - containerPort: 80
+checks:
+  - id: running
+    title: The Deployment {{app}} runs {{replicas}} ready replicas
+    k8s: { kind: deployment, name: '{{app}}', namespace: '{{ns}}' }
+    expect: >-
+      exists && !object.spec.?paused.orValue(false) &&
+      object.spec.replicas == params.replicas &&
+      object.status.?readyReplicas.orValue(0) == params.replicas
+    fail: '{{object.status.readyReplicas}} of {{replicas}} replicas are ready. Find out why the Deployment does not roll out.'
+hints:
+  - Run `kubectl describe deployment -n {{ns}}` and read it from top to bottom. Is the Deployment allowed to roll out?
+  - The Deployment is paused. A paused Deployment does not roll out its pod template, so it creates no pods. `kubectl rollout` has a subcommand that ends a pause.
+  - |
+    ```bash
+    kubectl rollout resume deployment {{app}} -n {{ns}}
+    ```
+solution:
+  run: kubectl rollout resume deployment {{app}} -n {{ns}}

@@ -1,0 +1,70 @@
+version: 1
+title: Set resource limits on a pod
+difficulty: beginner
+minutes: 10
+xp: 25
+topology: k3s
+objectives:
+  - Set memory and CPU limits on a container in a pod manifest
+concepts:
+  - k8s.pod.resources.limits
+params:
+  ns: { pick: [podlimits-shop, podlimits-blog, podlimits-wiki] }
+  pod: { pick: [hungry-server, greedy-server, busy-server] }
+  memory: { pick: [256Mi, 384Mi, 512Mi] }
+  cpu: { pick: [250m, 500m, 750m] }
+namespaces: ['{{ns}}']
+checks:
+  - id: pod
+    title: Pod {{pod}} runs nginx:1.29-alpine
+    k8s: { kind: pod, name: '{{pod}}', namespace: '{{ns}}' }
+    expect: >-
+      exists && object.status.phase == 'Running' &&
+      object.spec.containers[0].image in ['nginx:1.29-alpine', 'docker.io/library/nginx:1.29-alpine']
+    fail: 'The pod {{pod}} in {{ns}} runs {{object.spec.containers.0.image}} and is {{object.status.phase}}. Expected nginx:1.29-alpine and Running.'
+  - id: memory-limit
+    title: The memory limit is {{memory}}
+    k8s: { kind: pod, name: '{{pod}}', namespace: '{{ns}}' }
+    expect: exists && object.spec.containers[0].?resources.?limits.?memory.orValue('') == params.memory
+    fail: 'The memory limit of {{pod}} is {{object.spec.containers.0.resources.limits.memory}}. Expected {{memory}}.'
+  - id: cpu-limit
+    title: The CPU limit is {{cpu}}
+    k8s: { kind: pod, name: '{{pod}}', namespace: '{{ns}}' }
+    expect: exists && object.spec.containers[0].?resources.?limits.?cpu.orValue('') == params.cpu
+    fail: 'The CPU limit of {{pod}} is {{object.spec.containers.0.resources.limits.cpu}}. Expected {{cpu}}.'
+hints:
+  - Limits belong to a container, under `resources.limits` in the pod spec. Write a manifest for this pod. `kubectl run` has no flags for limits.
+  - 'Generate a draft with `kubectl run {{pod}} --image=nginx:1.29-alpine -n {{ns}} --dry-run=client -o yaml > pod.yaml`. Then add a `resources` block with `limits` for `memory` and `cpu` to the container.'
+  - |
+    The container part of the manifest:
+
+    ```yaml
+      containers:
+        - name: {{pod}}
+          image: nginx:1.29-alpine
+          resources:
+            limits:
+              memory: {{memory}}
+              cpu: {{cpu}}
+    ```
+
+    Apply the file with `kubectl apply -f pod.yaml`.
+solution:
+  run: |
+    kubectl apply -f - <<'YAML'
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: {{pod}}
+      namespace: {{ns}}
+    spec:
+      containers:
+        - name: {{pod}}
+          image: nginx:1.29-alpine
+          resources:
+            limits:
+              memory: {{memory}}
+              cpu: {{cpu}}
+    YAML
+    kubectl -n {{ns}} wait --for=condition=Ready pod/{{pod}} --timeout=120s
+    kubectl -n {{ns}} get pod {{pod}} -o jsonpath='{.spec.containers[0].resources}'

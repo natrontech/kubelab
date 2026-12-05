@@ -2,24 +2,24 @@
 apiVersion: v1
 kind: Pod
 metadata:
-  name: simple-pod
-  namespace: pink
+  name: {{pod}}
+  namespace: {{ns}}
 spec:
   containers:
-  - name: simple-pod
+  - name: {{pod}}
     image: nginx:1.29-alpine
     volumeMounts:
-    - name: web-server-data-volume
-      mountPath: /data
+    - name: {{cm}}-volume
+      mountPath: /{{dir}}
   volumes:
-  - name: web-server-data-volume
+  - name: {{cm}}-volume
     configMap:
-      name: web-server-data
+      name: {{cm}}
 ```
 
 ```bash
 kubectl apply -f pod.yaml
-kubectl exec simple-pod -n pink -- cat /data/background
+kubectl exec {{pod}} -n {{ns}} -- cat /{{dir}}/background
 ```
 
-The `configMap` volume turns every key of the ConfigMap into a file with the value as its content. The `volumeMounts` entry places that volume at `/data` in the container. When you change the ConfigMap, the kubelet updates the files after a short delay.
+The `configMap` volume turns every key of the ConfigMap into a file with the value as its content. The `volumeMounts` entry places that volume at `/{{dir}}` in the container. When you change the ConfigMap, the kubelet updates the files after a short delay.

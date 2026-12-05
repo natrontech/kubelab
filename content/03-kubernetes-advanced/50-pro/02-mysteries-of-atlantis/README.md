@@ -1,4 +1,4 @@
-Reawaken the sunken city: run a web app and a PostgreSQL database in the namespace `atlantis`, wire them together and lock the database down. The namespace already holds the ConfigMap `oracle-inscription`, the Secret `guardian-secret` and the PVC `database-artifact`.
+Reawaken the sunken city: run a web app and a PostgreSQL database in the namespace `{{ns}}`, wire them together and lock the database down. The namespace already holds the ConfigMap `oracle-inscription`, the Secret `guardian-secret` and the PVC `database-artifact`.
 
 ## The Database of Knowledge
 

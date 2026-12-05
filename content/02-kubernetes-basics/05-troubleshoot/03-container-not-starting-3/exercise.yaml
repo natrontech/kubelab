@@ -1,6 +1,0 @@
-title: "Create a pod with a memory limit"
-difficulty: beginner
-minutes: 5
-xp: 20
-topology: k3s
-legacy_source: kubelab-workshops/kubernetes-basics/05_troubleshoot/03_container_not_starting_3

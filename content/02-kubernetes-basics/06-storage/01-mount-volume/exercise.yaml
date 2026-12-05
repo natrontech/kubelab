@@ -1,6 +1,0 @@
-title: "Mount a host file into a pod"
-difficulty: beginner
-minutes: 5
-xp: 20
-topology: k3s
-legacy_source: kubelab-workshops/kubernetes-basics/06_storage/01_mount_volume

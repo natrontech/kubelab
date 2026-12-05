@@ -1,8 +1,8 @@
 ```bash
-kubectl get pod counter -n counting-service -o yaml > counter.yaml
+kubectl get pod {{pod}} -n {{ns}} -o yaml > {{pod}}.yaml
 # add the count-log-2 container to the containers list
-kubectl replace --force -f counter.yaml
-kubectl logs -n counting-service counter -c count-log-2
+kubectl replace --force -f {{pod}}.yaml
+kubectl logs -n {{ns}} {{pod}} -c count-log-2
 ```
 
 The container to add:

@@ -1,0 +1,67 @@
+version: 1
+title: Fix a service that reaches no pods
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+objectives:
+  - Compare the selector of a Service with the labels of the pods
+  - Fix the selector of a Service with kubectl set selector or kubectl edit
+concepts:
+  - k8s.service.selector
+  - k8s.troubleshoot.endpoints
+params:
+  ns: { pick: [picture-gallery, picture-album, picture-archive] }
+  svc: { pick: [frontend, portal, viewer] }
+namespaces: ['{{ns}}']
+setup:
+  manifests: |
+    apiVersion: v1
+    kind: Service
+    metadata:
+      name: {{svc}}
+      namespace: {{ns}}
+    spec:
+      selector:
+        appilcation: demo1
+      ports:
+        - protocol: TCP
+          port: 80
+          targetPort: 80
+    ---
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: nginx-deployment
+      namespace: {{ns}}
+      labels:
+        app: nginx
+    spec:
+      replicas: 3
+      selector:
+        matchLabels:
+          application: demo1
+      template:
+        metadata:
+          labels:
+            application: demo1
+        spec:
+          containers:
+            - name: nginx
+              image: nginx:1.29-alpine
+              ports:
+                - containerPort: 80
+checks:
+  - id: reachable
+    title: The Service {{svc}} returns HTTP 200
+    http: { service: '{{svc}}', namespace: '{{ns}}', port: 80, path: / }
+    fail: 'Port 80 of the Service {{svc}} answers with status {{status}}, expected 200. Does its selector match a ready pod?'
+hints:
+  - 'A Service sends traffic to the pods that match its selector. Compare `Selector` and `Endpoints` in `kubectl describe service {{svc}} -n {{ns}}` with `kubectl get pods -n {{ns}} --show-labels`.'
+  - The selector of the Service has a typo. `kubectl set selector` replaces the whole selector of a Service.
+  - |
+    ```bash
+    kubectl set selector service {{svc}} -n {{ns}} application=demo1
+    ```
+solution:
+  run: kubectl set selector service {{svc}} -n {{ns}} application=demo1

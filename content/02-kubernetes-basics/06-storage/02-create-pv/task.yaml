@@ -1,0 +1,70 @@
+version: 1
+title: Create a persistent volume
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+objectives:
+  - Write a PersistentVolume manifest with capacity, access mode and reclaim policy
+concepts:
+  - k8s.pv.create
+  - k8s.volume.hostpath
+params:
+  pv: { pick: [node-logs, host-logs, var-logs] }
+  size: { int: [1, 5] }
+setup:
+  # PersistentVolumes are cluster-scoped: remove every name this task uses.
+  script: kubectl delete persistentvolume node-logs host-logs var-logs --ignore-not-found >/dev/null
+checks:
+  - id: hostpath
+    title: The PV {{pv}} is a {{size}}Gi hostPath volume for /var/log
+    k8s: { kind: persistentvolume, name: '{{pv}}' }
+    expect: >-
+      exists &&
+      object.spec.?capacity.?storage.orValue('') == string(params.size) + 'Gi' &&
+      object.spec.?hostPath.?path.orValue('') in ['/var/log', '/var/log/']
+    fail: 'The PV {{pv}} is missing, or it has the capacity {{object.spec.capacity.storage}} and the hostPath {{object.spec.hostPath.path}}. Expected {{size}}Gi and /var/log.'
+  - id: policy
+    title: The PV {{pv}} is ReadWriteMany with the reclaim policy Retain
+    k8s: { kind: persistentvolume, name: '{{pv}}' }
+    expect: >-
+      exists && 'ReadWriteMany' in object.spec.?accessModes.orValue([]) &&
+      object.spec.persistentVolumeReclaimPolicy == 'Retain'
+    fail: 'The PV {{pv}} has the access modes {{object.spec.accessModes}} and the reclaim policy {{object.spec.persistentVolumeReclaimPolicy}}. Expected ReadWriteMany and Retain.'
+hints:
+  - There is no `kubectl create` shortcut for PersistentVolumes, so write a manifest. `kubectl explain persistentvolume.spec` lists the fields. A PersistentVolume belongs to the cluster, not to a namespace.
+  - 'You need four fields under `spec`: `capacity.storage`, `accessModes`, `persistentVolumeReclaimPolicy` and `hostPath.path`.'
+  - |
+    ```yaml
+    apiVersion: v1
+    kind: PersistentVolume
+    metadata:
+      name: {{pv}}
+    spec:
+      capacity:
+        storage: {{size}}Gi
+      accessModes:
+      - ReadWriteMany
+      persistentVolumeReclaimPolicy: Retain
+      hostPath:
+        path: /var/log
+    ```
+
+    Save it as `pv.yaml` and run `kubectl apply -f pv.yaml`.
+solution:
+  run: |
+    kubectl apply -f - <<'YAML'
+    apiVersion: v1
+    kind: PersistentVolume
+    metadata:
+      name: {{pv}}
+    spec:
+      capacity:
+        storage: {{size}}Gi
+      volumeMode: Filesystem
+      accessModes:
+      - ReadWriteMany
+      persistentVolumeReclaimPolicy: Retain
+      hostPath:
+        path: /var/log
+    YAML

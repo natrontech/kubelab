@@ -212,7 +212,7 @@ jobs:
           (bin/lab gateway > /tmp/gateway.log 2>&1 &)
           (bin/lab orchestrator > /tmp/orchestrator.log 2>&1 &)
       - name: Run every exercise
-        run: pnpm --filter web exec node scripts/content-test.ts
+        run: CONTENT_TEST_PARALLEL=2 pnpm --filter web exec node scripts/content-test.ts
       - name: Lab plane logs
         if: failure()
         run: tail -n 200 /tmp/gateway.log /tmp/orchestrator.log

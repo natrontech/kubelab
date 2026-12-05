@@ -1,7 +1,0 @@
-title: "Count pods with a label selector"
-summary: "Filter pods by label and count them."
-difficulty: beginner
-minutes: 5
-xp: 20
-topology: k3s
-legacy_source: kubelab-workshops/kubernetes-basics/02_first_steps/06_get_pod

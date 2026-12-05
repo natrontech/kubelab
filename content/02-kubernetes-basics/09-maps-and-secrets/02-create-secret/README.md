@@ -1,7 +1,7 @@
 Create a Secret that holds database credentials. Secrets store sensitive values, separate from Pod specs and ConfigMaps.
 
-- Name: `db-config`
-- Namespace: `orange`
+- Name: `{{secret}}`
+- Namespace: `{{ns}}`
 - Type: generic (`Opaque`)
-- Key `USERNAME` with the value `admin`
-- Key `PASSWORD` with the value `supersafe`
+- Key `USERNAME` with the value `{{user}}`
+- Key `PASSWORD` with the value `{{password}}`

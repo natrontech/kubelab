@@ -1,0 +1,36 @@
+version: 1
+title: Count the cluster nodes
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+objectives:
+  - List the nodes of a cluster and count them
+concepts:
+  - k8s.node.list
+  - linux.shell.redirect
+setup:
+  script: |
+    mkdir -p ~/exercise
+    rm -f ~/exercise/clusterinfo.txt
+checks:
+  - id: node-count
+    title: The file holds the number of nodes
+    command:
+      run: |
+        got=$(tr -d '[:space:]' < /root/exercise/clusterinfo.txt) || exit 1
+        echo "$got"
+        [ "$got" = "$(kubectl get nodes --no-headers | wc -l | tr -d '[:space:]')" ]
+    fail: '~/exercise/clusterinfo.txt must hold only the number of nodes. It holds: {{stdout}}{{stderr}}'
+hints:
+  - '`kubectl get` lists resources of one type. Nodes are a resource type like pods.'
+  - '`kubectl get nodes` prints one line per node plus a header line. `--no-headers` drops the header, and `wc -l` counts lines.'
+  - |
+    ```bash
+    kubectl get nodes --no-headers | wc -l > ~/exercise/clusterinfo.txt
+    ```
+solution:
+  run: |
+    kubectl get nodes
+    kubectl get nodes --no-headers | wc -l > ~/exercise/clusterinfo.txt
+    cat ~/exercise/clusterinfo.txt

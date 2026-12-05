@@ -1,7 +1,7 @@
 ```bash
-kubectl describe service frontend -n images
-kubectl get pods -n images --show-labels
-kubectl set selector service frontend -n images application=demo1
+kubectl describe service {{svc}} -n {{ns}}
+kubectl get pods -n {{ns}} --show-labels
+kubectl set selector service {{svc}} -n {{ns}} application=demo1
 ```
 
-The Service selected pods with the label `appilcation=demo1`, but the pods have `application=demo1`. No pod matched, so the Service had no endpoints. With the corrected selector, the endpoints list the three pods. `kubectl edit service frontend -n images` works too.
+The Service selected pods with the label `appilcation=demo1`, but the pods have `application=demo1`. No pod matched, so the Service had no endpoints. With the corrected selector, the endpoints list the three pods. `kubectl edit service {{svc}} -n {{ns}}` works too.

@@ -1,0 +1,40 @@
+version: 1
+title: Delete a namespace
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+objectives:
+  - Delete a namespace and everything inside it with kubectl delete
+concepts:
+  - k8s.namespace.delete
+params:
+  ns: { pick: [oldns-shop, oldns-blog, oldns-wiki] }
+namespaces: ['{{ns}}']
+setup:
+  manifests: |
+    apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: greeting
+      namespace: {{ns}}
+    data:
+      message: hello
+checks:
+  - id: namespace-gone
+    title: The namespace {{ns}} is deleted
+    k8s: { kind: namespace, name: '{{ns}}' }
+    expect: '!exists || object.status.phase == ''Terminating'''
+    fail: 'The namespace {{ns}} still exists. Its phase: {{object.status.phase}}'
+hints:
+  - The opposite of `kubectl create` is also a kubectl subcommand. Look at what is inside the namespace first with `kubectl get all,configmaps -n {{ns}}`.
+  - '`kubectl delete <type> <name>` removes a resource. The type here is `namespace`. kubectl waits until the namespace and its content are gone.'
+  - |
+    ```bash
+    kubectl delete namespace {{ns}}
+    ```
+solution:
+  run: |
+    kubectl get configmaps -n {{ns}}
+    kubectl delete namespace {{ns}}
+    kubectl get namespaces

@@ -1,0 +1,62 @@
+version: 1
+title: Create a pod from a manifest
+difficulty: beginner
+minutes: 10
+xp: 20
+topology: k3s
+objectives:
+  - Write a pod manifest in YAML and create the pod with kubectl apply
+concepts:
+  - k8s.pod.manifest
+  - k8s.kubectl.apply
+params:
+  ns: { pick: [podyaml-shop, podyaml-blog, podyaml-wiki] }
+  pod: { pick: [simple-pod, cache-pod, store-pod] }
+namespaces: ['{{ns}}']
+checks:
+  - id: pod-image
+    title: Pod {{pod}} uses the image redis:8.2-alpine
+    k8s: { kind: pod, name: '{{pod}}', namespace: '{{ns}}' }
+    expect: >-
+      exists && object.spec.containers.size() == 1 &&
+      object.spec.containers[0].image in ['redis:8.2-alpine', 'docker.io/library/redis:8.2-alpine']
+    fail: 'The pod {{pod}} in {{ns}} runs the image {{object.spec.containers.0.image}}. Expected one container with redis:8.2-alpine.'
+  - id: running
+    title: Pod {{pod}} is running
+    k8s: { kind: pod, name: '{{pod}}', namespace: '{{ns}}' }
+    expect: exists && object.status.phase == 'Running'
+    fail: 'The pod {{pod}} is {{object.status.phase}}, not Running. Check kubectl describe pod {{pod}} -n {{ns}} for events.'
+hints:
+  - A pod manifest has four top-level fields, `apiVersion`, `kind`, `metadata` and `spec`. Write it to a file, for example `pod.yaml`, and apply it with `kubectl apply -f`.
+  - 'Let kubectl write a first draft for you: `kubectl run {{pod}} --image=redis:8.2-alpine -n {{ns}} --dry-run=client -o yaml > pod.yaml`. Look at the file, then apply it.'
+  - |
+    ```yaml
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: {{pod}}
+      namespace: {{ns}}
+    spec:
+      containers:
+        - name: redis
+          image: redis:8.2-alpine
+    ```
+
+    Save this as `pod.yaml` and run `kubectl apply -f pod.yaml`.
+solution:
+  run: |
+    mkdir -p ~/exercise
+    cat > ~/exercise/{{pod}}.yaml <<'YAML'
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: {{pod}}
+      namespace: {{ns}}
+    spec:
+      containers:
+        - name: redis
+          image: redis:8.2-alpine
+    YAML
+    kubectl apply -f ~/exercise/{{pod}}.yaml
+    kubectl -n {{ns}} wait --for=condition=Ready pod/{{pod}} --timeout=120s
+    kubectl get pods -n {{ns}}

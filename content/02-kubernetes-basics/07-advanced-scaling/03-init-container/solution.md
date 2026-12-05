@@ -18,8 +18,8 @@ spec:
 ```
 
 ```bash
-kubectl patch deployment myapp -n myapp --patch-file init-patch.yaml
-kubectl rollout status deployment myapp -n myapp
+kubectl patch deployment {{app}} -n {{ns}} --patch-file init-patch.yaml
+kubectl rollout status deployment {{app}} -n {{ns}}
 ```
 
 The patch merges the init container into the Pod template and keeps the nginx container. Kubernetes runs init containers to completion before it starts the app containers, so nginx starts only after `pg_isready` reports that PostgreSQL accepts connections.

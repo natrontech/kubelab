@@ -1,0 +1,57 @@
+version: 1
+title: Fix a pod that does not start
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+objectives:
+  - Find an image pull error in the events of a pod
+  - Change the image of a container in a running pod with kubectl set image
+concepts:
+  - k8s.troubleshoot.image-pull
+  - k8s.pod.set-image
+params:
+  ns: { pick: [imagepull-shop, imagepull-blog, imagepull-wiki] }
+  pod: { pick: [myapplication, storefront, webportal] }
+namespaces: ['{{ns}}']
+setup:
+  manifests: |
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: {{pod}}
+      namespace: {{ns}}
+      labels:
+        application: {{pod}}
+    spec:
+      containers:
+        - name: data
+          image: redis:8.2-alpine
+          ports:
+            - containerPort: 6379
+        - name: web
+          image: nignx:1.29-alpine
+          ports:
+            - containerPort: 80
+checks:
+  - id: ready
+    title: All containers of the pod {{pod}} are ready
+    k8s: { kind: pod, name: '{{pod}}', namespace: '{{ns}}' }
+    expect: >-
+      exists &&
+      ['data', 'web'].all(n, object.spec.containers.exists(c, c.name == n)) &&
+      object.spec.containers.exists(c, c.name == 'web' &&
+        (c.image == 'nginx' || c.image.startsWith('nginx:') || c.image.startsWith('nginx@') ||
+         c.image.startsWith('docker.io/library/nginx'))) &&
+      object.status.?containerStatuses.orValue([]).size() == 2 &&
+      object.status.containerStatuses.all(s, s.ready)
+    fail: 'The pod {{pod}} runs the images {{object.spec.containers.0.image}} and {{object.spec.containers.1.image}}, and not every container is ready. Keep both containers, data and web.'
+hints:
+  - '`kubectl describe pod {{pod}} -n {{ns}}` shows the state of each container. Read the Events at the bottom.'
+  - The image name of one container has a typo, so the image cannot be pulled. You can change the image of a container in a running pod with `kubectl set image`.
+  - |
+    ```bash
+    kubectl set image pod/{{pod}} -n {{ns}} web=nginx:1.29-alpine
+    ```
+solution:
+  run: kubectl set image pod/{{pod}} -n {{ns}} web=nginx:1.29-alpine

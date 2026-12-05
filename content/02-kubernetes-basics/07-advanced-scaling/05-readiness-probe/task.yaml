@@ -1,0 +1,86 @@
+version: 1
+title: Add a readiness probe to a Deployment
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+objectives:
+  - Add a TCP readiness probe to the container of a Deployment
+concepts:
+  - k8s.probe.readiness
+params:
+  ns: { pick: [readiness-gallery, readiness-museum, readiness-theatre] }
+  app: { pick: [web, portal, lobby] }
+  replicas: { int: [2, 4] }
+namespaces: ['{{ns}}']
+checks:
+  - id: deployment
+    title: The Deployment {{app}} runs {{replicas}} ready replicas of nginx:1.29-alpine
+    k8s: { kind: deployment, name: '{{app}}', namespace: '{{ns}}' }
+    expect: >-
+      exists &&
+      object.spec.template.spec.containers[0].image.matches(r'^(docker\.io/)?(library/)?nginx:1\.29-alpine$') &&
+      object.spec.replicas == params.replicas &&
+      object.status.?readyReplicas.orValue(0) == params.replicas
+    fail: '{{object.status.readyReplicas}} of {{object.spec.replicas}} replicas of {{object.spec.template.spec.containers.0.image}} are ready. Expected {{replicas}} of {{replicas}} with nginx:1.29-alpine.'
+  - id: probe
+    title: The container has a TCP readiness probe on port 80
+    k8s: { kind: deployment, name: '{{app}}', namespace: '{{ns}}' }
+    # A named port is fine if it points to container port 80.
+    expect: >-
+      exists &&
+      (object.spec.template.spec.containers[0].?readinessProbe.?tcpSocket.?port.orValue(0) == 80 ||
+        object.spec.template.spec.containers[0].?ports.orValue([]).exists(p, p.containerPort == 80 &&
+          p.?name.orValue('') == object.spec.template.spec.containers[0].?readinessProbe.?tcpSocket.?port.orValue(0))) &&
+      object.spec.template.spec.containers[0].readinessProbe.?initialDelaySeconds.orValue(0) == 5 &&
+      object.spec.template.spec.containers[0].readinessProbe.?periodSeconds.orValue(10) == 10
+    fail: 'The readiness probe checks TCP port {{object.spec.template.spec.containers.0.readinessProbe.tcpSocket.port}} with initialDelaySeconds {{object.spec.template.spec.containers.0.readinessProbe.initialDelaySeconds}} and periodSeconds {{object.spec.template.spec.containers.0.readinessProbe.periodSeconds}}. Expected port 80, 5 and 10.'
+hints:
+  - A readiness probe belongs to a container in the Pod template, in the field `readinessProbe`. For a plain TCP check, use the `tcpSocket` handler.
+  - |
+    Generate a manifest and add the probe to the container before you apply it:
+
+    ```bash
+    kubectl create deployment {{app}} --image=nginx:1.29-alpine --replicas={{replicas}} -n {{ns}} --dry-run=client -o yaml > {{app}}.yaml
+    ```
+  - |
+    The container in `{{app}}.yaml` needs this block:
+
+    ```yaml
+            readinessProbe:
+              tcpSocket:
+                port: 80
+              initialDelaySeconds: 5
+              periodSeconds: 10
+    ```
+
+    Apply it with `kubectl apply -f {{app}}.yaml` and watch the READY column with `kubectl get pods -n {{ns}} -w`.
+solution:
+  run: |
+    kubectl apply -f - <<'EOF'
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: {{app}}
+      namespace: {{ns}}
+    spec:
+      replicas: {{replicas}}
+      selector:
+        matchLabels:
+          app: {{app}}
+      template:
+        metadata:
+          labels:
+            app: {{app}}
+        spec:
+          containers:
+          - name: nginx
+            image: nginx:1.29-alpine
+            ports:
+            - containerPort: 80
+            readinessProbe:
+              tcpSocket:
+                port: 80
+              initialDelaySeconds: 5
+              periodSeconds: 10
+    EOF

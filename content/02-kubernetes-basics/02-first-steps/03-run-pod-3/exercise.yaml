@@ -1,7 +1,0 @@
-title: "Set resource limits on a pod"
-summary: "Cap the memory and CPU a container may use."
-difficulty: beginner
-minutes: 10
-xp: 25
-topology: k3s
-legacy_source: kubelab-workshops/kubernetes-basics/02_first_steps/03_run_pod_3

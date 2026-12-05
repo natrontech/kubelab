@@ -1,0 +1,68 @@
+version: 1
+title: Rename a container
+difficulty: beginner
+minutes: 10
+xp: 25
+topology: k3s
+objectives:
+  - Change an immutable pod field by replacing the pod with kubectl replace --force
+concepts:
+  - k8s.pod.immutable-fields
+  - k8s.kubectl.replace
+params:
+  ns: { pick: [rename-shop, rename-blog, rename-wiki] }
+  container: { pick: [frontend-p1, frontend-main, frontend-web] }
+namespaces: ['{{ns}}']
+setup:
+  manifests: |
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: frontend
+      namespace: {{ns}}
+      labels:
+        app: frontend
+        tier: web
+        release: 2024-11-f7c2a91e
+        team: growth-squad-3
+    spec:
+      terminationGracePeriodSeconds: 2
+      containers:
+        - name: part1
+          image: nginx:1.29-alpine
+checks:
+  - id: container-name
+    title: The container is named {{container}}
+    k8s: { kind: pod, name: frontend, namespace: '{{ns}}' }
+    expect: exists && object.spec.containers.size() == 1 && object.spec.containers[0].name == params.container
+    fail: 'The pod frontend in {{ns}} has the container {{object.spec.containers.0.name}}. Expected exactly one container named {{container}}.'
+  - id: unchanged
+    title: The new pod keeps its image and labels and is running
+    k8s: { kind: pod, name: frontend, namespace: '{{ns}}' }
+    expect: >-
+      exists && object.spec.containers.size() == 1 && object.spec.containers[0].name == params.container &&
+      object.spec.containers[0].image in ['nginx:1.29-alpine', 'docker.io/library/nginx:1.29-alpine'] &&
+      object.metadata.?labels.?app.orValue('') == 'frontend' &&
+      object.metadata.?labels.?tier.orValue('') == 'web' &&
+      object.metadata.?labels.?release.orValue('') == '2024-11-f7c2a91e' &&
+      object.metadata.?labels.?team.orValue('') == 'growth-squad-3' &&
+      object.status.phase == 'Running'
+    fail: 'Rename the container first, then keep the image nginx:1.29-alpine, the labels app, tier, release and team, and a running pod. Now: container {{object.spec.containers.0.name}}, image {{object.spec.containers.0.image}}, phase {{object.status.phase}}, labels {{object.metadata.labels}}.'
+hints:
+  - 'Try `kubectl edit pod frontend -n {{ns}}` and change the name. The API server rejects it: container names are immutable. You need a new pod with the same content and the new container name.'
+  - '`kubectl get pod frontend -n {{ns}} -o yaml > frontend.yaml` saves the full pod, labels included. Change the container name in that file. `kubectl replace --force -f frontend.yaml` deletes the old pod and creates the new one in one step.'
+  - |
+    ```bash
+    kubectl get pod frontend -n {{ns}} -o yaml > frontend.yaml
+    sed -i 's/name: part1$/name: {{container}}/' frontend.yaml
+    kubectl replace --force -f frontend.yaml
+    ```
+solution:
+  run: |
+    mkdir -p ~/exercise
+    cd ~/exercise
+    kubectl get pod frontend -n {{ns}} -o yaml > frontend.yaml
+    sed -i 's/name: part1$/name: {{container}}/' frontend.yaml
+    kubectl replace --force -f frontend.yaml
+    kubectl -n {{ns}} wait --for=condition=Ready pod/frontend --timeout=120s
+    kubectl -n {{ns}} get pod frontend --show-labels

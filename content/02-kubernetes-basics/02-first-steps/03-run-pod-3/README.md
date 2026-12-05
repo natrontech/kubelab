@@ -2,9 +2,9 @@ Create a pod whose container cannot use more than a fixed amount of memory and C
 
 ## Requirements
 
-- Pod name: `hungry-server`
-- Namespace: `app3` (it exists already)
+- Pod name: `{{pod}}`
+- Namespace: `{{ns}}` (it exists already)
 - Image: `nginx:1.29-alpine`
-- Memory limit: `500Mi`
-- CPU limit: `500m`
+- Memory limit: `{{memory}}`
+- CPU limit: `{{cpu}}`
 - The pod is running.

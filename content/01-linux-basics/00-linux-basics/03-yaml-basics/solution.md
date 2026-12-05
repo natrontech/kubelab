@@ -8,17 +8,17 @@ hobbies:
   - reading
   - jogging
   - coding
-  - dancing
+  - {{hobby}}
 address:
   street: 123 Main St
   city: Anytown
-  zip: '67890'
+  zip: '{{zip}}'
 ```
 
 Or make all three changes with `yq`:
 
 ```bash
-yq -i '.is_student = true | .hobbies += ["dancing"] | .address.zip = "67890"' ~/exercise/yaml-basics/sample.yaml
+yq -i '.is_student = true | .hobbies += ["{{hobby}}"] | .address.zip = "{{zip}}"' ~/exercise/yaml-basics/sample.yaml
 ```
 
 The new list item needs the same indentation as the other items, or YAML reads it as a different structure. `zip` stays indented under `address`, so it remains a field of the address.

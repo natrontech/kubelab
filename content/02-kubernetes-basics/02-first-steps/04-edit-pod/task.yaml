@@ -1,0 +1,45 @@
+version: 1
+title: Add a label to a pod
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+objectives:
+  - Add a label to a running pod with kubectl label or kubectl edit
+concepts:
+  - k8s.labels.add
+params:
+  ns: { pick: [podlabel-shop, podlabel-blog, podlabel-wiki] }
+  pod: { pick: [wordpress, ghost, drupal] }
+  code: { int: [400, 499] }
+namespaces: ['{{ns}}']
+setup:
+  manifests: |
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: {{pod}}
+      namespace: {{ns}}
+      labels:
+        run: {{pod}}
+    spec:
+      containers:
+        - name: {{pod}}
+          image: nginx:1.29-alpine
+checks:
+  - id: label
+    title: Pod {{pod}} has the label security={{code}}
+    k8s: { kind: pod, name: '{{pod}}', namespace: '{{ns}}' }
+    expect: exists && object.metadata.?labels.?security.orValue('') == string(params.code)
+    fail: 'The label security of {{pod}} is {{object.metadata.labels.security}}. Expected {{code}}.'
+hints:
+  - kubectl has a subcommand made for labels. You can also change the pod's `metadata.labels` with `kubectl edit`.
+  - 'The syntax is `kubectl label <type> <name> key=value -n <namespace>`. `kubectl get pod {{pod}} -n {{ns}} --show-labels` shows the result. If you use `kubectl edit`, quote the value (`"{{code}}"`): label values are strings. `export KUBE_EDITOR=nano` switches the editor to nano.'
+  - |
+    ```bash
+    kubectl label pod {{pod}} security={{code}} -n {{ns}}
+    ```
+solution:
+  run: |
+    kubectl label pod {{pod}} security={{code}} -n {{ns}}
+    kubectl get pod {{pod}} -n {{ns}} --show-labels

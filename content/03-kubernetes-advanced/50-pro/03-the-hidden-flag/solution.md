@@ -1,5 +1,5 @@
 ```bash
-ns=enigma-realm
+ns={{ns}}
 kubectl -n $ns get all,configmaps
 k1=$(kubectl -n $ns exec fragment1-pod -- cat /tmp/fragment.txt)
 k2=$(kubectl -n $ns exec fragment2-pod -- cat /tmp/fragment.txt)

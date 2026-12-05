@@ -1,7 +1,0 @@
-title: "Find a pod's image"
-summary: "Look up the container image of a pod and save it."
-difficulty: beginner
-minutes: 5
-xp: 20
-topology: k3s
-legacy_source: kubelab-workshops/kubernetes-basics/01_introduction/04_get_pod_info2

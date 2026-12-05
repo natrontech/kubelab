@@ -1,0 +1,102 @@
+version: 1
+title: Fix an ingress
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+objectives:
+  - Find a wrong Service name and port in an Ingress backend
+  - Fix an Ingress with kubectl edit or kubectl patch
+concepts:
+  - k8s.ingress.backend
+  - k8s.troubleshoot.ingress
+params:
+  ns: { pick: [gateway-alpha, gateway-beta, gateway-gamma] }
+  port: { int: [8080, 8089] }
+namespaces: ['{{ns}}']
+setup:
+  manifests: |
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: hello
+      namespace: {{ns}}
+    spec:
+      replicas: 2
+      selector:
+        matchLabels:
+          app: hello
+      template:
+        metadata:
+          labels:
+            app: hello
+        spec:
+          containers:
+            - name: hello
+              image: nginx:1.29-alpine
+              ports:
+                - containerPort: 80
+    ---
+    apiVersion: v1
+    kind: Service
+    metadata:
+      name: backend
+      namespace: {{ns}}
+    spec:
+      selector:
+        app: hello
+      ports:
+        - protocol: TCP
+          port: {{port}}
+          targetPort: 80
+    ---
+    apiVersion: networking.k8s.io/v1
+    kind: Ingress
+    metadata:
+      name: hello
+      namespace: {{ns}}
+    spec:
+      ingressClassName: traefik
+      rules:
+        - host: {{ns}}.kubelab.local
+          http:
+            paths:
+              - path: /
+                pathType: Prefix
+                backend:
+                  service:
+                    name: bckend
+                    port:
+                      number: 80
+checks:
+  - id: backend
+    title: The Ingress hello points to the Service backend on port {{port}}
+    k8s: { kind: ingress, name: hello, namespace: '{{ns}}' }
+    expect: >-
+      exists &&
+      object.spec.rules[0].http.paths[0].backend.service.name == 'backend' &&
+      object.spec.rules[0].http.paths[0].backend.service.port.?number.orValue(0) == params.port
+    fail: 'The Ingress sends traffic to the Service {{object.spec.rules.0.http.paths.0.backend.service.name}} on port {{object.spec.rules.0.http.paths.0.backend.service.port.number}}. Compare it with `kubectl get service -n {{ns}}`.'
+  - id: http
+    title: http://{{ns}}.kubelab.local/ returns HTTP 200
+    command:
+      run: |
+        curl -s -o /dev/null -m 3 -w '%{http_code}' -H 'Host: {{ns}}.kubelab.local' http://127.0.0.1/
+    expect: stdout.trim() == '200'
+    fail: 'http://{{ns}}.kubelab.local/ returns HTTP {{stdout}}, expected 200.'
+hints:
+  - 'Compare the backend in `kubectl describe ingress hello -n {{ns}}` with the output of `kubectl get service -n {{ns}}`. Check both the name and the port.'
+  - 'There are two mistakes in the Ingress backend: the Service name and the Service port. Fix both with `kubectl edit ingress hello -n {{ns}}`.'
+  - |
+    ```bash
+    kubectl patch ingress hello -n {{ns}} --type=json -p '[
+      {"op": "replace", "path": "/spec/rules/0/http/paths/0/backend/service/name", "value": "backend"},
+      {"op": "replace", "path": "/spec/rules/0/http/paths/0/backend/service/port/number", "value": {{port}}}
+    ]'
+    ```
+solution:
+  run: |
+    kubectl patch ingress hello -n {{ns}} --type=json -p '[
+      {"op": "replace", "path": "/spec/rules/0/http/paths/0/backend/service/name", "value": "backend"},
+      {"op": "replace", "path": "/spec/rules/0/http/paths/0/backend/service/port/number", "value": {{port}}}
+    ]'

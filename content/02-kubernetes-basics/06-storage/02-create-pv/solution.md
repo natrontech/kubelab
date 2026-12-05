@@ -4,10 +4,10 @@ Save this manifest as `pv.yaml`:
 apiVersion: v1
 kind: PersistentVolume
 metadata:
-  name: my-logs
+  name: {{pv}}
 spec:
   capacity:
-    storage: 1Gi
+    storage: {{size}}Gi
   volumeMode: Filesystem
   accessModes:
   - ReadWriteMany
@@ -18,7 +18,7 @@ spec:
 
 ```bash
 kubectl apply -f pv.yaml
-kubectl get pv my-logs
+kubectl get pv {{pv}}
 ```
 
 A PersistentVolume is a piece of storage that a PersistentVolumeClaim can bind to. `Retain` keeps the volume and its data when the claim is deleted, so an admin must clean it up by hand. `ReadWriteMany` allows pods on many nodes to mount it at the same time.

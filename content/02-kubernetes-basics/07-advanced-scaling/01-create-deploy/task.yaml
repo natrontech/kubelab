@@ -1,0 +1,80 @@
+version: 1
+title: Create a Deployment with the Recreate strategy
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+objectives:
+  - Write a Deployment manifest that uses the Recreate update strategy
+concepts:
+  - k8s.deployment.strategy
+params:
+  ns: { pick: [recreate-ledger, recreate-depot, recreate-bakery] }
+  app: { pick: [appdata, inventory, payroll] }
+  replicas: { int: [2, 4] }
+namespaces: ['{{ns}}']
+checks:
+  - id: image
+    title: The Deployment {{app}} runs httpd:2.4-alpine
+    k8s: { kind: deployment, name: '{{app}}', namespace: '{{ns}}' }
+    expect: >-
+      exists && object.spec.template.spec.containers.size() == 1 &&
+      object.spec.template.spec.containers[0].image.matches(r'^(docker\.io/)?(library/)?httpd:2\.4-alpine$')
+    fail: 'Expected Deployment {{app}} in {{ns}} with the image httpd:2.4-alpine. Found the image {{object.spec.template.spec.containers.0.image}}.'
+  - id: replicas
+    title: '{{replicas}} replicas are ready'
+    k8s: { kind: deployment, name: '{{app}}', namespace: '{{ns}}' }
+    expect: >-
+      exists && object.spec.replicas == params.replicas &&
+      object.status.?readyReplicas.orValue(0) == params.replicas
+    fail: 'The Deployment asks for {{object.spec.replicas}} replicas and {{object.status.readyReplicas}} are ready. Expected {{replicas}}.'
+  - id: strategy
+    title: The update strategy is Recreate
+    k8s: { kind: deployment, name: '{{app}}', namespace: '{{ns}}' }
+    expect: exists && object.spec.?strategy.?type.orValue('') == 'Recreate'
+    fail: 'The update strategy is {{object.spec.strategy.type}}, expected Recreate.'
+hints:
+  - The update strategy is part of the Deployment spec, in the field `.spec.strategy.type`. `kubectl create deployment` has no flag for it, so you need a manifest.
+  - |
+    Let kubectl write the first draft of the manifest for you:
+
+    ```bash
+    kubectl create deployment {{app}} --image=httpd:2.4-alpine --replicas={{replicas}} -n {{ns}} --dry-run=client -o yaml > {{app}}.yaml
+    ```
+
+    Then add the strategy and apply the file.
+  - |
+    In `{{app}}.yaml`, replace `strategy: {}` with:
+
+    ```yaml
+      strategy:
+        type: Recreate
+    ```
+
+    Then run `kubectl apply -f {{app}}.yaml`.
+solution:
+  run: |
+    kubectl apply -f - <<'EOF'
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: {{app}}
+      namespace: {{ns}}
+    spec:
+      replicas: {{replicas}}
+      strategy:
+        type: Recreate
+      selector:
+        matchLabels:
+          app: {{app}}
+      template:
+        metadata:
+          labels:
+            app: {{app}}
+        spec:
+          containers:
+          - name: httpd
+            image: httpd:2.4-alpine
+            ports:
+            - containerPort: 80
+    EOF

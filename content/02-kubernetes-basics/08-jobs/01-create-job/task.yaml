@@ -1,0 +1,40 @@
+version: 1
+title: Create a Job
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+objectives:
+  - Run a one-off command as a Job with kubectl create job
+concepts:
+  - k8s.job.create
+params:
+  ns: { pick: [patchjob-rack, patchjob-fleet, patchjob-farm] }
+  job: { pick: [update-servers, patch-servers, upgrade-servers] }
+namespaces: ['{{ns}}']
+checks:
+  - id: job
+    title: The Job {{job}} runs busybox:1.37
+    k8s: { kind: job, name: '{{job}}', namespace: '{{ns}}' }
+    expect: >-
+      exists && object.spec.template.spec.containers[0].image.matches(r'^(docker\.io/)?(library/)?busybox:1\.37$')
+    fail: 'Expected Job {{job}} in {{ns}} with the image busybox:1.37. Found the image {{object.spec.template.spec.containers.0.image}}.'
+  - id: complete
+    title: The Job completed and printed 'Updating servers'
+    command:
+      run: |
+        kubectl get job {{job}} -n {{ns}} -o jsonpath='{.status.conditions[?(@.type=="Complete")].status}{"\n"}'
+        kubectl logs job/{{job}} -n {{ns}}
+    expect: exit == 0 && stdout.startsWith('True\n') && stdout.contains('Updating servers')
+    fail: "Job {{job}} has not completed successfully yet, or it did not print 'Updating servers'."
+hints:
+  - '`kubectl create` can create a Job directly, much like a Deployment. Everything after `--` on the command line becomes the command of the container.'
+  - See the examples in `kubectl create job --help`. The image goes into `--image`.
+  - |
+    ```bash
+    kubectl create job {{job}} -n {{ns}} --image=busybox:1.37 -- echo "Updating servers"
+    kubectl get job {{job}} -n {{ns}}
+    kubectl logs job/{{job}} -n {{ns}}
+    ```
+solution:
+  run: kubectl create job {{job}} -n {{ns}} --image=busybox:1.37 -- echo "Updating servers"

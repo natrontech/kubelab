@@ -1,0 +1,70 @@
+version: 1
+title: Limit the Job history of a CronJob
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+objectives:
+  - Write a monthly cron schedule
+  - Set how many successful Jobs a CronJob keeps
+concepts:
+  - k8s.cronjob.schedule
+  - k8s.cronjob.history-limit
+params:
+  ns: { pick: [cron-releasetrain, cron-changelog, cron-milestone] }
+  cron: { pick: [release, publish, deliver] }
+  minute: { int: [10, 55] }
+  keep: { int: [4, 7] }
+namespaces: ['{{ns}}']
+checks:
+  - id: cronjob
+    title: The CronJob {{cron}} runs busybox:1.37
+    k8s: { kind: cronjob, name: '{{cron}}', namespace: '{{ns}}' }
+    expect: >-
+      exists &&
+      object.spec.jobTemplate.spec.template.spec.containers[0].image.matches(r'^(docker\.io/)?(library/)?busybox:1\.37$')
+    fail: 'Expected CronJob {{cron}} in {{ns}} with the image busybox:1.37. Found the image {{object.spec.jobTemplate.spec.template.spec.containers.0.image}}.'
+  - id: schedule
+    title: The CronJob runs on the first day of the month at 03:{{minute}}
+    k8s: { kind: cronjob, name: '{{cron}}', namespace: '{{ns}}' }
+    # Ignore leading zeros and extra spaces.
+    expect: >-
+      exists &&
+      object.spec.schedule.split(' ').filter(f, f != '').map(f, f.matches('^[0-9]+$') ? string(int(f)) : f) ==
+        [string(params.minute), '3', '1', '*', '*']
+    fail: "The schedule '{{object.spec.schedule}}' does not run on the first day of the month at 03:{{minute}}."
+  - id: history
+    title: The CronJob keeps {{keep}} successful Jobs
+    k8s: { kind: cronjob, name: '{{cron}}', namespace: '{{ns}}' }
+    expect: exists && object.spec.?successfulJobsHistoryLimit.orValue(3) == params.keep
+    fail: 'successfulJobsHistoryLimit is {{object.spec.successfulJobsHistoryLimit}}, expected {{keep}}.'
+hints:
+  - The third field of a cron schedule is the day of the month. How many finished Jobs a CronJob keeps is set in its spec, not in the schedule.
+  - '`kubectl create cronjob` sets the schedule, but not the history limit. Generate YAML with `--dry-run=client -o yaml`, then add `successfulJobsHistoryLimit` to the CronJob `spec`.'
+  - |
+    ```bash
+    kubectl create cronjob {{cron}} -n {{ns}} --image=busybox:1.37 --schedule="{{minute}} 3 1 * *" --dry-run=client -o yaml -- echo "Releasing" > {{cron}}.yaml
+    ```
+
+    Add `successfulJobsHistoryLimit: {{keep}}` under `spec:` and run `kubectl apply -f {{cron}}.yaml`.
+solution:
+  run: |
+    kubectl apply -f - <<'EOF'
+    apiVersion: batch/v1
+    kind: CronJob
+    metadata:
+      name: {{cron}}
+      namespace: {{ns}}
+    spec:
+      schedule: "{{minute}} 3 1 * *"
+      successfulJobsHistoryLimit: {{keep}}
+      jobTemplate:
+        spec:
+          template:
+            spec:
+              containers:
+              - name: {{cron}}
+                image: busybox:1.37
+                command: ["echo", "Releasing"]
+              restartPolicy: OnFailure
+    EOF

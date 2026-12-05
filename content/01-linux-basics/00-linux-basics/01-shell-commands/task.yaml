@@ -1,0 +1,64 @@
+version: 1
+title: Shell commands
+difficulty: beginner
+minutes: 5
+xp: 15
+topology: linux
+objectives:
+  - Copy, rename and delete files with cp, mv and rm
+concepts:
+  - linux.files.copy
+  - linux.files.move
+  - linux.files.delete
+params:
+  copy: { pick: [hello_copy.txt, hello_backup.txt, hello_old.txt] }
+  renamed: { pick: [test_moved.txt, test_renamed.txt, test_final.txt] }
+  junk: { pick: [empty.txt, unused.txt, scratch.txt] }
+setup:
+  script: |
+    mkdir -p ~/exercise
+    rm -rf ~/exercise/linux-basics
+    mkdir ~/exercise/linux-basics
+    cd ~/exercise/linux-basics
+    echo "Hello, World!" > hello.txt
+    echo "This is a test file." > test.txt
+    : > {{junk}}
+    echo "You found the hidden file." > .hidden
+checks:
+  - id: copy
+    title: hello.txt is copied to {{copy}}
+    command: { run: 'cd /root/exercise/linux-basics && cat hello.txt {{copy}}' }
+    expect: stdout == 'Hello, World!\nHello, World!\n'
+    fail: 'Expected hello.txt and {{copy}} in ~/exercise/linux-basics, both with the text of hello.txt. Copy the file, do not move it. {{stderr}}'
+  - id: rename
+    title: test.txt is renamed to {{renamed}}
+    command: { run: 'cd /root/exercise/linux-basics && cat {{renamed}} && test ! -e test.txt' }
+    expect: exit == 0 && stdout == 'This is a test file.\n'
+    fail: 'Expected {{renamed}} with the text of the old test.txt, and no test.txt any more. Rename the file, do not copy it. {{stderr}}'
+  - id: delete
+    title: '{{junk}} is deleted'
+    file: { path: '/root/exercise/linux-basics/{{junk}}' }
+    expect: '!exists'
+    fail: '{{junk}} still exists in ~/exercise/linux-basics.'
+hints:
+  - Change into the directory with `cd ~/exercise/linux-basics`. Copying, moving and removing each have a two-letter command.
+  - '`cp` copies, `mv` moves or renames, and `rm` deletes. `ls -la` lists hidden files too, `pwd` prints your directory and `cd ..` goes one level up.'
+  - |
+    Run these from inside `~/exercise/linux-basics`:
+
+    ```bash
+    cp hello.txt {{copy}}
+    mv test.txt {{renamed}}
+    rm {{junk}}
+    ```
+solution:
+  run: |
+    cd ~/exercise/linux-basics
+    pwd
+    ls -la
+    cat hello.txt
+    cp hello.txt {{copy}}
+    mv test.txt {{renamed}}
+    rm {{junk}}
+    cd ..
+    pwd

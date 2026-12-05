@@ -1,0 +1,28 @@
+version: 1
+title: Create a ServiceAccount
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+objectives:
+  - Create a ServiceAccount in a namespace
+concepts:
+  - k8s.serviceaccount.create
+params:
+  ns: { pick: [identity-office, identity-bureau, identity-agency] }
+  sa: { pick: [helpdesk, support, servicedesk] }
+namespaces: ['{{ns}}']
+checks:
+  - id: serviceaccount
+    title: The ServiceAccount {{sa}} exists
+    k8s: { kind: serviceaccount, name: '{{sa}}', namespace: '{{ns}}' }
+    fail: 'ServiceAccount {{sa}} does not exist in namespace {{ns}}.'
+hints:
+  - ServiceAccounts are namespaced objects, and `kubectl create` has a subcommand for them.
+  - Run `kubectl create serviceaccount --help` and remember the `-n` flag for the namespace. The short name is `sa`.
+  - |
+    ```bash
+    kubectl create serviceaccount {{sa}} -n {{ns}}
+    ```
+solution:
+  run: kubectl create serviceaccount {{sa}} -n {{ns}}

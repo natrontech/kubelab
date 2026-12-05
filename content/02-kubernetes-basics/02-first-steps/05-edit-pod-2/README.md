@@ -2,7 +2,7 @@ Rename the container of a running pod. Most of a pod's spec cannot change after 
 
 ## Requirements
 
-- Pod: `frontend` in the namespace `social`
-- Rename its container from `part1` to `frontend-p1`.
+- Pod: `frontend` in the namespace `{{ns}}`
+- Rename its container from `part1` to `{{container}}`.
 - Keep everything else: the pod name, the image and all labels.
 - The new pod is running.

@@ -1,6 +1,0 @@
-title: "Limit the Job history of a CronJob"
-difficulty: beginner
-minutes: 5
-xp: 20
-topology: k3s
-legacy_source: kubelab-workshops/kubernetes-basics/08_jobs/05_create_cronjob_3

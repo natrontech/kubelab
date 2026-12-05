@@ -1,0 +1,99 @@
+version: 1
+title: Mount a host file into a pod
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+objectives:
+  - Add a hostPath volume and a volume mount to a pod
+  - Recreate a pod with kubectl replace --force
+concepts:
+  - k8s.volume.hostpath
+  - k8s.pod.volume-mounts
+params:
+  ns: { pick: [nodelog-east, nodelog-west, nodelog-north] }
+  pod: { pick: [logger, tailer, watcher] }
+  vol: { pick: [logger-volume, syslog-volume, host-log] }
+  file: { pick: [access.log, node.log, system.log] }
+namespaces: ['{{ns}}']
+setup:
+  manifests: |
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: {{pod}}
+      namespace: {{ns}}
+      labels:
+        application: myapplication
+    spec:
+      containers:
+        - name: web
+          image: nginx:1.29-alpine
+          ports:
+            - containerPort: 80
+  # Make sure the host file exists. Systems with journald have no /var/log/syslog.
+  script: |
+    [ -e /var/log/syslog ] || echo "$(date -Is) kubelab: log file created for the storage exercise" > /var/log/syslog
+checks:
+  - id: volume
+    title: The pod {{pod}} has the hostPath volume {{vol}}
+    k8s: { kind: pod, name: '{{pod}}', namespace: '{{ns}}' }
+    expect: >-
+      exists && object.spec.?volumes.orValue([]).exists(v,
+      v.name == params.vol && v.?hostPath.?path.orValue('') == '/var/log/syslog')
+    fail: 'The pod {{pod}} has no volume {{vol}} with the hostPath /var/log/syslog. Its first volume is {{object.spec.volumes.0.name}}.'
+  - id: mounted
+    title: The file is mounted at /data/{{file}} in the running pod
+    k8s: { kind: pod, name: '{{pod}}', namespace: '{{ns}}' }
+    expect: >-
+      exists &&
+      object.spec.containers.exists(c, c.?volumeMounts.orValue([]).exists(m,
+      m.name == params.vol && m.mountPath == '/data/' + params.file)) &&
+      object.status.?containerStatuses.orValue([]).size() > 0 &&
+      object.status.containerStatuses.all(s, s.ready)
+    fail: 'No ready container of the pod {{pod}} mounts {{vol}} at /data/{{file}}. The pod is {{object.status.phase}}.'
+hints:
+  - 'Volumes are part of the pod spec: a `volumes` entry on the pod and a `volumeMounts` entry on the container. You cannot add them to a running pod, so you need to recreate it.'
+  - 'Export the pod with `kubectl get pod {{pod}} -n {{ns}} -o yaml > {{pod}}.yaml`. Add the volume and the mount, then recreate the pod with `kubectl replace --force -f {{pod}}.yaml`.'
+  - |
+    Add this to `{{pod}}.yaml`:
+
+    ```yaml
+    spec:
+      containers:
+      - name: web
+        # ...
+        volumeMounts:
+        - name: {{vol}}
+          mountPath: /data/{{file}}
+      volumes:
+      - name: {{vol}}
+        hostPath:
+          path: /var/log/syslog
+          type: File
+    ```
+solution:
+  run: |
+    kubectl replace --force -f - <<'YAML'
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: {{pod}}
+      namespace: {{ns}}
+      labels:
+        application: myapplication
+    spec:
+      containers:
+      - name: web
+        image: nginx:1.29-alpine
+        ports:
+        - containerPort: 80
+        volumeMounts:
+        - name: {{vol}}
+          mountPath: /data/{{file}}
+      volumes:
+      - name: {{vol}}
+        hostPath:
+          path: /var/log/syslog
+          type: File
+    YAML

@@ -1,22 +1,22 @@
 ```bash
-kubectl create serviceaccount bird -n sky
+kubectl create serviceaccount {{sa}} -n {{ns}}
 ```
 
 ```yaml
 apiVersion: v1
 kind: Pod
 metadata:
-  name: fly
-  namespace: sky
+  name: {{pod}}
+  namespace: {{ns}}
 spec:
-  serviceAccountName: bird
+  serviceAccountName: {{sa}}
   containers:
-  - name: fly
+  - name: {{pod}}
     image: nginx:1.29-alpine
 ```
 
 ```bash
-kubectl apply -f fly.yaml
+kubectl apply -f {{pod}}.yaml
 ```
 
-The kubelet mounts a short-lived token for `bird` into the Pod at `/var/run/secrets/kubernetes.io/serviceaccount/`. Requests the Pod sends to the API server with this token run as `system:serviceaccount:sky:bird`. The ServiceAccount of a Pod cannot change after it is created.
+The kubelet mounts a short-lived token for `{{sa}}` into the Pod at `/var/run/secrets/kubernetes.io/serviceaccount/`. Requests the Pod sends to the API server with this token run as `system:serviceaccount:{{ns}}:{{sa}}`. The ServiceAccount of a Pod cannot change after it is created.

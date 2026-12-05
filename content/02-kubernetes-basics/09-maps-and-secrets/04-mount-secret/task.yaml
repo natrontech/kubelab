@@ -1,0 +1,82 @@
+version: 1
+title: Mount a Secret as a volume
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+objectives:
+  - Inspect the keys of a Secret
+  - Mount a Secret into a Pod as a volume
+concepts:
+  - k8s.secret.volume
+params:
+  ns: { pick: [secretvolume-bank, secretvolume-mint, secretvolume-treasury] }
+  pod: { pick: [simple-pod, vault-pod, safe-pod] }
+  secret: { pick: [web-server-secrets, site-secrets, shop-secrets] }
+  dir: { pick: [secret, creds, auth] }
+  user: { pick: [alpha-beta, gamma-delta, omega-sigma] }
+namespaces: ['{{ns}}']
+setup:
+  manifests: |
+    apiVersion: v1
+    kind: Secret
+    metadata:
+      name: {{secret}}
+      namespace: {{ns}}
+    type: Opaque
+    stringData:
+      username: {{user}}
+      password: supersecret55
+checks:
+  - id: volume
+    title: The Pod {{pod}} mounts the Secret at /{{dir}}
+    k8s: { kind: pod, name: '{{pod}}', namespace: '{{ns}}' }
+    expect: >-
+      exists &&
+      object.spec.?volumes.orValue([]).exists(v, v.?secret.?secretName.orValue('') == params.secret &&
+        object.spec.containers.exists(c, c.?volumeMounts.orValue([]).exists(m,
+          m.name == v.name && m.mountPath == '/' + params.dir)))
+    fail: 'Pod {{pod}} in {{ns}} has no container that mounts a volume of the Secret {{secret}} at /{{dir}}.'
+  - id: file
+    title: The file /{{dir}}/username holds the decoded username
+    command: { run: 'kubectl exec {{pod}} -n {{ns}} -- cat /{{dir}}/username' }
+    expect: exit == 0 && stdout.trim() == params.user
+    fail: '/{{dir}}/username in {{pod}} does not hold the username. Is the Pod running?'
+hints:
+  - '`kubectl describe secret` shows the keys of a Secret but not the values. A Secret is mounted like a ConfigMap, with a volume of type `secret` and a `volumeMounts` entry in the container.'
+  - "Read a value with `kubectl get secret {{secret}} -n {{ns}} -o jsonpath='{.data.username}' | base64 -d`. For the Pod, note that the volume field is `secretName`, not `name`."
+  - |
+    ```yaml
+    spec:
+      containers:
+      - name: {{pod}}
+        image: nginx:1.29-alpine
+        volumeMounts:
+        - name: secret
+          mountPath: /{{dir}}
+      volumes:
+      - name: secret
+        secret:
+          secretName: {{secret}}
+    ```
+solution:
+  run: |
+    kubectl describe secret {{secret}} -n {{ns}}
+    kubectl apply -f - <<'EOF'
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: {{pod}}
+      namespace: {{ns}}
+    spec:
+      containers:
+      - name: {{pod}}
+        image: nginx:1.29-alpine
+        volumeMounts:
+        - name: {{secret}}-volume
+          mountPath: /{{dir}}
+      volumes:
+      - name: {{secret}}-volume
+        secret:
+          secretName: {{secret}}
+    EOF

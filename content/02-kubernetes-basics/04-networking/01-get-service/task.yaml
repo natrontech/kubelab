@@ -1,0 +1,37 @@
+version: 1
+title: Count services
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+objectives:
+  - List the Services of a namespace with kubectl get
+  - Count output lines with wc and redirect them into a file
+concepts:
+  - k8s.service.list
+  - linux.shell.redirect
+params:
+  ns: { pick: [census-north, census-south, census-east] }
+  count: { int: [4, 8] }
+namespaces: ['{{ns}}']
+setup:
+  script: |
+    rm -f /root/services.txt
+    for name in $(printf '%s\n' auth billing cache catalog checkout frontend mail queue search | shuf -n {{count}}); do
+      kubectl create service clusterip "$name" -n {{ns}} --tcp=80 >/dev/null
+    done
+checks:
+  - id: count
+    title: /root/services.txt holds the number of Services in {{ns}}
+    file: { path: /root/services.txt }
+    expect: exists && content.trim() == string(params.count)
+    fail: '/root/services.txt is missing or does not hold the number of Services in the namespace {{ns}}.'
+hints:
+  - '`kubectl get` lists the resources of one type in a namespace. The short name for Services is `svc`.'
+  - '`wc -l` counts lines. Add `--no-headers` to `kubectl get`, so the header line is not counted. Redirect the output with `>` into the file.'
+  - |
+    ```bash
+    kubectl get services -n {{ns}} --no-headers | wc -l > /root/services.txt
+    ```
+solution:
+  run: kubectl get services -n {{ns}} --no-headers | wc -l > /root/services.txt

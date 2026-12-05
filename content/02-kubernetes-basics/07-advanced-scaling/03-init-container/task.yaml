@@ -1,0 +1,146 @@
+version: 1
+title: Add an init container to a Deployment
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+objectives:
+  - Add an init container to the Pod template of a Deployment
+  - Make Pods wait for a dependency before the app container starts
+concepts:
+  - k8s.pod.init-containers
+params:
+  ns: { pick: [initwait-clinic, initwait-library, initwait-garage] }
+  app: { pick: [myapp, records, catalog] }
+namespaces: ['{{ns}}']
+setup:
+  manifests: |
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: postgres
+      namespace: {{ns}}
+      labels:
+        app: postgres
+    spec:
+      containers:
+      - name: postgres
+        image: postgres:17-alpine
+        ports:
+        - containerPort: 5432
+        env:
+        - name: POSTGRES_USER
+          value: myuser
+        - name: POSTGRES_PASSWORD
+          value: mypassword
+        - name: POSTGRES_DB
+          value: mydatabase
+        volumeMounts:
+        - name: data
+          mountPath: /var/lib/postgresql/data
+      volumes:
+      - name: data
+        emptyDir: {}
+    ---
+    apiVersion: v1
+    kind: Service
+    metadata:
+      name: postgres
+      namespace: {{ns}}
+    spec:
+      selector:
+        app: postgres
+      ports:
+      - name: postgres
+        port: 5432
+        targetPort: 5432
+    ---
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: {{app}}
+      namespace: {{ns}}
+    spec:
+      replicas: 1
+      selector:
+        matchLabels:
+          app: {{app}}
+      template:
+        metadata:
+          labels:
+            app: {{app}}
+        spec:
+          containers:
+          - name: {{app}}
+            image: nginx:1.29-alpine
+            ports:
+            - containerPort: 80
+checks:
+  - id: init-container
+    title: The Deployment has the init container wait-for-db
+    k8s: { kind: deployment, name: '{{app}}', namespace: '{{ns}}' }
+    expect: >-
+      exists &&
+      object.spec.template.spec.?initContainers.orValue([]).exists(c,
+        c.name == 'wait-for-db' && c.image == 'postgres:17-alpine' &&
+        (c.?command.orValue([]) + c.?args.orValue([])).exists(a, a.contains('pg_isready'))) &&
+      object.spec.template.spec.containers.exists(c, c.name == params.app && c.image == 'nginx:1.29-alpine')
+    fail: 'Expected the init container wait-for-db with postgres:17-alpine that runs pg_isready, and the nginx container {{app}} unchanged. The first init container is {{object.spec.template.spec.initContainers.0.name}} with the image {{object.spec.template.spec.initContainers.0.image}}.'
+  - id: pod-running
+    title: A {{app}} Pod started after the database was ready
+    k8s: { kind: pod, namespace: '{{ns}}', selector: 'app={{app}}' }
+    expect: >-
+      objects.exists(p, !p.metadata.?deletionTimestamp.hasValue() &&
+        p.status.?initContainerStatuses.orValue([]).exists(s,
+          s.name == 'wait-for-db' && s.state.?terminated.?exitCode.orValue(-1) == 0) &&
+        p.status.?conditions.orValue([]).exists(c, c.type == 'Ready' && c.status == 'True'))
+    fail: 'No ready {{app}} Pod has completed the init container wait-for-db yet.'
+    within: 180s
+hints:
+  - Init containers go into the Pod template of the Deployment, in a list next to `containers` called `initContainers`. Changing the template makes the Deployment replace its Pods.
+  - |
+    You have three ways to change the Deployment:
+
+    - `kubectl edit deployment {{app}} -n {{ns}}`
+    - Save it with `kubectl get deployment {{app}} -n {{ns}} -o yaml > {{app}}.yaml`, edit the file and `kubectl apply -f {{app}}.yaml`
+    - `kubectl patch deployment {{app}} -n {{ns}} --patch-file <file>` with only the new part
+  - |
+    The new part of the Deployment looks like this. Watch the indentation: `initContainers` sits at the same level as `containers`.
+
+    ```yaml
+    spec:
+      template:
+        spec:
+          initContainers:
+          - name: wait-for-db
+            image: postgres:17-alpine
+            command:
+            - /bin/sh
+            - -c
+            - |
+              until pg_isready -h postgres -U myuser -d mydatabase; do
+                echo "Waiting for the database to be available..."
+                sleep 2
+              done
+    ```
+
+    Then check the logs of the init container: `kubectl logs -n {{ns}} deploy/{{app}} -c wait-for-db`.
+solution:
+  run: |
+    cat > /tmp/init-patch.yaml <<'EOF'
+    spec:
+      template:
+        spec:
+          initContainers:
+          - name: wait-for-db
+            image: postgres:17-alpine
+            command:
+            - /bin/sh
+            - -c
+            - |
+              until pg_isready -h postgres -U myuser -d mydatabase; do
+                echo "Waiting for the database to be available..."
+                sleep 2
+              done
+    EOF
+    kubectl patch deployment {{app}} -n {{ns}} --patch-file /tmp/init-patch.yaml

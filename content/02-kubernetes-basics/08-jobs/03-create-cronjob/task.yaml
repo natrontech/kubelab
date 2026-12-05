@@ -1,0 +1,41 @@
+version: 1
+title: Create a daily CronJob
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+objectives:
+  - Create a CronJob with a daily cron schedule
+concepts:
+  - k8s.cronjob.schedule
+params:
+  ns: { pick: [cron-newsroom, cron-gazette, cron-tribune] }
+  cron: { pick: [daily-run, daily-digest, daily-edition] }
+  hour: { int: [10, 18] }
+namespaces: ['{{ns}}']
+checks:
+  - id: cronjob
+    title: The CronJob {{cron}} runs busybox:1.37
+    k8s: { kind: cronjob, name: '{{cron}}', namespace: '{{ns}}' }
+    expect: >-
+      exists &&
+      object.spec.jobTemplate.spec.template.spec.containers[0].image.matches(r'^(docker\.io/)?(library/)?busybox:1\.37$')
+    fail: 'Expected CronJob {{cron}} in {{ns}} with the image busybox:1.37. Found the image {{object.spec.jobTemplate.spec.template.spec.containers.0.image}}.'
+  - id: schedule
+    title: The CronJob runs every day at {{hour}}:00
+    k8s: { kind: cronjob, name: '{{cron}}', namespace: '{{ns}}' }
+    # Ignore leading zeros and extra spaces, so "00 08 * * *" counts too.
+    expect: >-
+      exists &&
+      object.spec.schedule.split(' ').filter(f, f != '').map(f, f.matches('^[0-9]+$') ? string(int(f)) : f) ==
+        ['0', string(params.hour), '*', '*', '*']
+    fail: "The schedule '{{object.spec.schedule}}' does not run every day at {{hour}}:00."
+hints:
+  - 'The schedule uses the cron format with five fields: minute, hour, day of month, month and day of week. A `*` means "every".'
+  - '`kubectl create cronjob` takes the schedule with `--schedule` and the command after `--`. Quote the schedule, because the shell would expand the `*` characters.'
+  - |
+    ```bash
+    kubectl create cronjob {{cron}} -n {{ns}} --image=busybox:1.37 --schedule="0 {{hour}} * * *" -- date
+    ```
+solution:
+  run: kubectl create cronjob {{cron}} -n {{ns}} --image=busybox:1.37 --schedule="0 {{hour}} * * *" -- date

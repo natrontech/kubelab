@@ -2,6 +2,6 @@ Use `jq` to change a JSON file from the command line. kubectl prints JSON with `
 
 ## Requirements
 
-- Add `"dancing"` to the `hobbies` array. Keep the other hobbies.
-- Set `address.zip` to the string `"67890"`.
+- Add `"{{hobby}}"` to the `hobbies` array. Keep the other hobbies.
+- Set `address.zip` to the string `"{{zip}}"`.
 - `sample.json` stays valid JSON.

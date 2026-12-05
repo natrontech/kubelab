@@ -87,11 +87,13 @@ check-fast: ## Lint, types and unit tests (under 2 min)
 check: check-fast content-lint ## Everything except e2e and content runs
 	pnpm --filter web lint
 
-.PHONY: content-lint content-test
+.PHONY: content-lint content-test content-gaps
+content-gaps: ## Which CKAD, CKA and CKS competencies no task covers
+	pnpm --filter web exec node scripts/content-gaps.ts
 content-lint: ## Validate content structure
 	pnpm --filter web exec node scripts/content-lint.ts
 content-test: ## Run setup, checks and solutions in real environments (EX=path for one)
-	pnpm --filter web exec node scripts/content-test.ts $(EX)
+	CONTENT_TEST_PARALLEL=$(or $(CONTENT_TEST_PARALLEL),3) pnpm --filter web exec node scripts/content-test.ts $(EX)
 
 .PHONY: e2e
 e2e: up ## Playwright golden paths against the local stack (one file: make e2e E2E=e2e/auth.e2e.ts; other port: E2E_PORT=5181 ORIGIN=http://localhost:5181)

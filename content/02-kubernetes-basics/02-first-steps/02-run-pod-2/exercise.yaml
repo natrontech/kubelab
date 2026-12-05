@@ -1,7 +1,0 @@
-title: "Create a pod from a manifest"
-summary: "Write a pod manifest in YAML and apply it."
-difficulty: beginner
-minutes: 10
-xp: 20
-topology: k3s
-legacy_source: kubelab-workshops/kubernetes-basics/02_first_steps/02_run_pod_2

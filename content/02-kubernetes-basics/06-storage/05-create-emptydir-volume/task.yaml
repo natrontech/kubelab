@@ -1,0 +1,90 @@
+version: 1
+title: Explore emptyDir volumes
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+objectives:
+  - Mount an emptyDir volume into the pods of a Deployment
+  - Find out that data in an emptyDir volume ends with its pod
+concepts:
+  - k8s.volume.emptydir
+  - k8s.deployment.create
+params:
+  ns: { pick: [scratch-alpha, scratch-beta, scratch-gamma] }
+  app: { pick: [debugger, inspector, explorer] }
+namespaces: ['{{ns}}']
+setup:
+  script: rm -f /root/survived.txt
+checks:
+  - id: deployment
+    title: The Deployment {{app}} runs with an emptyDir volume at /data
+    k8s: { kind: deployment, name: '{{app}}', namespace: '{{ns}}' }
+    expect: >-
+      exists &&
+      object.spec.template.spec.containers[0].image in ['busybox:1.37', 'docker.io/library/busybox:1.37'] &&
+      object.spec.template.spec.?volumes.orValue([]).exists(v, has(v.emptyDir) &&
+        object.spec.template.spec.containers.exists(c, c.?volumeMounts.orValue([]).exists(m,
+          m.name == v.name && m.mountPath in ['/data', '/data/']))) &&
+      object.status.?readyReplicas.orValue(0) >= 1
+    fail: 'The Deployment {{app}} needs the image busybox:1.37, an emptyDir volume mounted at /data and a ready pod. It uses {{object.spec.template.spec.containers.0.image}} and has {{object.status.readyReplicas}} ready pods. busybox exits at once unless it gets a long-running command.'
+  - id: answer
+    title: /root/survived.txt has the right answer
+    file: { path: /root/survived.txt }
+    expect: exists && content.trim().lowerAscii() == 'no'
+    fail: '/root/survived.txt is missing or has the wrong answer. Delete the pod again and look for the file in the new pod.'
+hints:
+  - 'Generate a starting manifest with `kubectl create deployment {{app}} --image=busybox:1.37 -n {{ns}} --dry-run=client -o yaml -- sleep 86400`. Then add a `volumes` entry to the pod template and a `volumeMounts` entry to the container.'
+  - |
+    The volume looks like this:
+
+    ```yaml
+    volumes:
+    - name: data
+      emptyDir: {}
+    ```
+
+    Open a shell in the pod with `kubectl exec -it deploy/{{app}} -n {{ns}} -- sh` and write a file, for example `echo hello > /data/hello.txt`.
+  - 'Delete the pod with `kubectl delete pod -n {{ns}} -l app={{app}}`. When the new pod runs, check the file with `kubectl exec deploy/{{app}} -n {{ns}} -- ls /data`. Then write your answer with `echo no > /root/survived.txt` or `echo yes > /root/survived.txt`.'
+solution:
+  run: |
+    set -e
+    kubectl apply -f - <<'YAML'
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: {{app}}
+      namespace: {{ns}}
+    spec:
+      replicas: 1
+      selector:
+        matchLabels:
+          app: {{app}}
+      template:
+        metadata:
+          labels:
+            app: {{app}}
+        spec:
+          containers:
+          - name: busybox
+            image: busybox:1.37
+            command: ["sleep", "86400"]
+            volumeMounts:
+            - name: data
+              mountPath: /data
+          volumes:
+          - name: data
+            emptyDir: {}
+    YAML
+    kubectl rollout status deployment/{{app}} -n {{ns}} --timeout=120s
+
+    kubectl exec deploy/{{app}} -n {{ns}} -- sh -c 'echo "Hello World" > /data/hello.txt'
+    # busybox ignores SIGTERM, so deleting the pod takes up to 30 seconds.
+    kubectl delete pod -n {{ns}} -l app={{app}}
+    kubectl wait --for=condition=Ready pod -l app={{app}} -n {{ns}} --timeout=120s
+
+    if kubectl exec deploy/{{app}} -n {{ns}} -- test -f /data/hello.txt; then
+      echo yes > /root/survived.txt
+    else
+      echo no > /root/survived.txt
+    fi

@@ -1,6 +1,6 @@
-Create a Deployment that runs seven copies of Redis.
+Create a Deployment that runs {{replicas}} copies of Redis.
 
-- Name: `continents`
-- Namespace: `earth` (it already exists)
+- Name: `{{app}}`
+- Namespace: `{{ns}}` (it already exists)
 - Image: `redis:8.2-alpine`
-- Replicas: `7`, all running
+- Replicas: `{{replicas}}`, all running

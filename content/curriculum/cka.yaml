@@ -1,0 +1,45 @@
+# Domains and weights: github.com/cncf/curriculum cka/README.md, v1.37, checked 2026-12-05.
+# Competencies paraphrase the curriculum PDF. See ckad.yaml for how concepts match.
+exam: CKA
+version: '1.37'
+domains:
+  - name: Cluster Architecture, Installation and Configuration
+    weight: 25
+    competencies:
+      - { name: 'Role-based access control', concepts: [k8s.rbac] }
+      - { name: 'Install and upgrade clusters with kubeadm', concepts: [k8s.kubeadm] }
+      - { name: 'Highly available control plane', concepts: [k8s.control-plane] }
+      - { name: 'Helm and Kustomize for cluster components', concepts: [helm, kustomize] }
+      - { name: 'Extension interfaces (CNI, CSI, CRI)', concepts: [k8s.cni, k8s.csi, k8s.cri] }
+      - { name: 'CRDs and operators', concepts: [k8s.crd] }
+  - name: Workloads and Scheduling
+    weight: 15
+    competencies:
+      - { name: 'Deployments, rolling updates and rollbacks', concepts: [k8s.deployment] }
+      - { name: 'ConfigMaps and Secrets', concepts: [k8s.configmap, k8s.secret] }
+      - { name: 'Workload autoscaling', concepts: [k8s.hpa] }
+      - { name: 'Self-healing primitives', concepts: [k8s.replicaset, k8s.probe] }
+      - { name: 'Pod admission and scheduling', concepts: [k8s.scheduling, k8s.pod.resources, k8s.limitrange] }
+  - name: Services and Networking
+    weight: 20
+    competencies:
+      - { name: 'Connectivity between Pods', concepts: [k8s.network] }
+      - { name: 'NetworkPolicies', concepts: [k8s.networkpolicy] }
+      - { name: 'Service types and endpoints', concepts: [k8s.service] }
+      - { name: 'Gateway API', concepts: [k8s.gateway-api] }
+      - { name: 'Ingress', concepts: [k8s.ingress] }
+      - { name: 'CoreDNS', concepts: [k8s.dns, k8s.service.dns] }
+  - name: Storage
+    weight: 10
+    competencies:
+      - { name: 'StorageClasses and dynamic provisioning', concepts: [k8s.storageclass] }
+      - { name: 'Volume types, access modes and reclaim policies', concepts: [k8s.volume, k8s.pv] }
+      - { name: 'PersistentVolumes and claims', concepts: [k8s.pv, k8s.pvc] }
+  - name: Troubleshooting
+    weight: 30
+    competencies:
+      - { name: 'Clusters and nodes', concepts: [k8s.troubleshoot.node] }
+      - { name: 'Cluster components', concepts: [k8s.troubleshoot.control-plane] }
+      - { name: 'Resource usage of clusters and applications', concepts: [k8s.metrics] }
+      - { name: 'Container output streams', concepts: [k8s.pod.logs] }
+      - { name: 'Services and networking', concepts: [k8s.troubleshoot.network, k8s.troubleshoot.endpoints, k8s.troubleshoot.ingress] }

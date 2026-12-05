@@ -1,0 +1,131 @@
+version: 1
+title: Add storage to a StatefulSet
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+objectives:
+  - Give each pod of a StatefulSet its own volume with volumeClaimTemplates
+  - Recreate a StatefulSet when an immutable field changes
+concepts:
+  - k8s.statefulset.volume-claim-templates
+  - k8s.pvc.create
+params:
+  ns: { pick: [persist-blog, persist-shop, persist-wiki] }
+  sts: { pick: [webservice, webstore, webportal] }
+  size: { int: [1, 3] }
+namespaces: ['{{ns}}']
+setup:
+  manifests: |
+    apiVersion: apps/v1
+    kind: StatefulSet
+    metadata:
+      name: {{sts}}
+      namespace: {{ns}}
+    spec:
+      replicas: 1
+      selector:
+        matchLabels:
+          app: {{sts}}
+      template:
+        metadata:
+          labels:
+            app: {{sts}}
+        spec:
+          containers:
+            - name: nginx
+              image: nginx:1.29-alpine
+              ports:
+                - containerPort: 80
+checks:
+  - id: template
+    title: The StatefulSet {{sts}} has the volume claim template data, mounted at /data
+    k8s: { kind: statefulset, name: '{{sts}}', namespace: '{{ns}}' }
+    expect: >-
+      exists &&
+      object.spec.?volumeClaimTemplates.orValue([]).exists(t, t.metadata.name == 'data' &&
+        t.spec.?resources.?requests.?storage.orValue('') == string(params.size) + 'Gi' &&
+        t.spec.?storageClassName.orValue('local-path') == 'local-path' &&
+        'ReadWriteOnce' in t.spec.?accessModes.orValue([])) &&
+      object.spec.template.spec.containers.exists(c, c.name == 'nginx' &&
+        c.?volumeMounts.orValue([]).exists(m, m.name == 'data' && m.mountPath in ['/data', '/data/']))
+    fail: 'The StatefulSet {{sts}} needs a volume claim template data with {{size}}Gi, local-path and ReadWriteOnce, mounted at /data in the container nginx. Its first template is {{object.spec.volumeClaimTemplates.0.metadata.name}} with {{object.spec.volumeClaimTemplates.0.spec.resources.requests.storage}}.'
+    within: 120s
+  - id: claim-bound
+    title: The claim data-{{sts}}-0 is bound
+    k8s: { kind: persistentvolumeclaim, name: 'data-{{sts}}-0', namespace: '{{ns}}' }
+    expect: exists && object.status.?phase.orValue('') == 'Bound'
+    fail: 'The claim data-{{sts}}-0 is {{object.status.phase}}, expected Bound.'
+    within: 120s
+  - id: pod-ready
+    title: The pod {{sts}}-0 runs with the claim data-{{sts}}-0
+    k8s: { kind: pod, name: '{{sts}}-0', namespace: '{{ns}}' }
+    expect: >-
+      exists &&
+      object.spec.?volumes.orValue([]).exists(v,
+        v.?persistentVolumeClaim.?claimName.orValue('') == 'data-' + params.sts + '-0') &&
+      object.status.?containerStatuses.orValue([]).size() > 0 &&
+      object.status.containerStatuses.all(s, s.ready)
+    fail: 'The pod {{sts}}-0 does not use the claim data-{{sts}}-0 yet, or it is not ready. It is {{object.status.phase}}.'
+    within: 120s
+hints:
+  - '`volumeClaimTemplates` sits in the StatefulSet spec, next to `template`. The StatefulSet creates one claim per pod from it, named `<template>-<pod>`, for example `data-{{sts}}-0`.'
+  - 'Kubernetes does not allow changes to `volumeClaimTemplates` of an existing StatefulSet. Export the StatefulSet with `kubectl get statefulset {{sts}} -n {{ns}} -o yaml`, add the template and the `volumeMounts` entry, then delete the StatefulSet and apply your file.'
+  - |
+    ```yaml
+    spec:
+      template:
+        spec:
+          containers:
+          - name: nginx
+            # ...
+            volumeMounts:
+            - name: data
+              mountPath: /data
+      volumeClaimTemplates:
+      - metadata:
+          name: data
+        spec:
+          storageClassName: local-path
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: {{size}}Gi
+    ```
+solution:
+  run: |
+    kubectl delete statefulset {{sts}} -n {{ns}}
+    kubectl apply -f - <<'YAML'
+    apiVersion: apps/v1
+    kind: StatefulSet
+    metadata:
+      name: {{sts}}
+      namespace: {{ns}}
+    spec:
+      replicas: 1
+      selector:
+        matchLabels:
+          app: {{sts}}
+      template:
+        metadata:
+          labels:
+            app: {{sts}}
+        spec:
+          containers:
+          - name: nginx
+            image: nginx:1.29-alpine
+            ports:
+            - containerPort: 80
+            volumeMounts:
+            - name: data
+              mountPath: /data
+      volumeClaimTemplates:
+      - metadata:
+          name: data
+        spec:
+          storageClassName: local-path
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: {{size}}Gi
+    YAML

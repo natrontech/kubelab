@@ -1,5 +1,5 @@
 ```bash
-kubectl exec client -n exercise -- wget -qO- http://server:1234 > /root/output.txt
+kubectl exec client -n {{ns}} -- wget -qO- http://server:{{port}} > /root/output.txt
 cat /root/output.txt
 ```
 

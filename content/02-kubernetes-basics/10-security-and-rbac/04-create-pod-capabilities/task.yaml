@@ -1,0 +1,61 @@
+version: 1
+title: Add a Linux capability to a container
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+objectives:
+  - Add a single Linux capability to a container with securityContext.capabilities
+concepts:
+  - k8s.pod.capabilities
+params:
+  ns: { pick: [capability-clock, capability-sundial, capability-hourglass] }
+  pod: { pick: [clock, chrono, timer] }
+namespaces: ['{{ns}}']
+checks:
+  - id: pod
+    title: The Pod {{pod}} runs nginx:1.29-alpine
+    k8s: { kind: pod, name: '{{pod}}', namespace: '{{ns}}' }
+    expect: >-
+      exists &&
+      object.spec.containers[0].image.matches(r'^(docker\.io/)?(library/)?nginx:1\.29-alpine$') &&
+      object.status.?phase.orValue('') == 'Running'
+    fail: 'Pod {{pod}} uses the image {{object.spec.containers.0.image}} and is {{object.status.phase}}. Expected nginx:1.29-alpine and Running.'
+  - id: capability
+    title: The container has the capability SYS_TIME
+    # Line 1: the added capabilities. Line 2: bit 25 (CAP_SYS_TIME) of the effective set of the main process.
+    command:
+      run: |
+        kubectl get pod {{pod}} -n {{ns}} -o jsonpath='{.spec.containers[0].securityContext.capabilities.add}{"\n"}'
+        capeff=$(kubectl exec {{pod}} -n {{ns}} -- awk '/^CapEff/ {print $2}' /proc/1/status) && echo $(( (16#$capeff >> 25) & 1 ))
+    expect: exit == 0 && stdout.split('\n')[0].contains('SYS_TIME') && stdout.split('\n')[1] == '1'
+    fail: 'The container does not add the capability SYS_TIME, or its main process does not hold CAP_SYS_TIME.'
+hints:
+  - Capabilities are part of the container's `securityContext`. You can add and drop them one by one.
+  - Generate a Pod manifest with `kubectl run {{pod}} -n {{ns}} --image=nginx:1.29-alpine --dry-run=client -o yaml > {{pod}}.yaml`. Add `securityContext.capabilities.add` to the container. Capability names have no `CAP_` prefix there.
+  - |
+    ```yaml
+    spec:
+      containers:
+      - name: {{pod}}
+        image: nginx:1.29-alpine
+        securityContext:
+          capabilities:
+            add: ["SYS_TIME"]
+    ```
+solution:
+  run: |
+    kubectl apply -f - <<'EOF'
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: {{pod}}
+      namespace: {{ns}}
+    spec:
+      containers:
+      - name: {{pod}}
+        image: nginx:1.29-alpine
+        securityContext:
+          capabilities:
+            add: ["SYS_TIME"]
+    EOF

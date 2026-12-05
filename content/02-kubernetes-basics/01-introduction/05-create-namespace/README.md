@@ -2,4 +2,4 @@ Create a namespace. Namespaces group resources in a cluster, for example per tea
 
 ## Requirements
 
-- Create a namespace called `introduction`.
+- Create a namespace called `{{ns}}`.

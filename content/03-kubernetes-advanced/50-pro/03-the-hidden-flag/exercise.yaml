@@ -1,7 +1,0 @@
-title: "Decrypt the hidden flag"
-summary: "Collect key fragments from pods and decrypt a flag from a ConfigMap."
-difficulty: advanced
-minutes: 15
-xp: 70
-topology: k3s
-legacy_source: kubelab-workshops/kubernetes-advanced/50_pro/03_the_hidden_flag

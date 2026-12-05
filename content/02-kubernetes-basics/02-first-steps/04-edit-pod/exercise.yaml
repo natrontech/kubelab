@@ -1,7 +1,0 @@
-title: "Add a label to a pod"
-summary: "Label a running pod without recreating it."
-difficulty: beginner
-minutes: 5
-xp: 20
-topology: k3s
-legacy_source: kubelab-workshops/kubernetes-basics/02_first_steps/04_edit_pod

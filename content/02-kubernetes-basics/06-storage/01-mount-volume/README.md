@@ -1,7 +1,7 @@
-Mount a log file from the node into the pod `logger`.
+Mount a log file from the node into the pod `{{pod}}`.
 
-- Namespace: `logs`
-- Pod: `logger`
-- Volume: name `logger-volume`, type `hostPath`, path `/var/log/syslog` on the node
-- Mount: at `/data/access.log` in the container
+- Namespace: `{{ns}}`
+- Pod: `{{pod}}`
+- Volume: name `{{vol}}`, type `hostPath`, path `/var/log/syslog` on the node
+- Mount: at `/data/{{file}}` in the container
 - The pod must run after your change.

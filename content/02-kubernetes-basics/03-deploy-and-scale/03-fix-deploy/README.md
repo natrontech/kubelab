@@ -1,5 +1,5 @@
-A Deployment in the `winter` namespace never starts any pods. Find out why and fix the Deployment.
+A Deployment in the `{{ns}}` namespace never starts any pods. Find out why and fix the Deployment.
 
-- Namespace: `winter`
+- Namespace: `{{ns}}`
 - Keep the Deployment: do not delete or recreate it.
-- All 3 replicas must run.
+- All {{replicas}} replicas must run.

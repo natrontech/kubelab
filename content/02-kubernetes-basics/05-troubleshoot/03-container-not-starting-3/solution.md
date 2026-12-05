@@ -1,6 +1,6 @@
 ```bash
-kubectl describe limitrange -n test2
-kubectl patch limitrange min-max-mem-policy -n test2 --type=json \
+kubectl describe limitrange -n {{ns}}
+kubectl patch limitrange min-max-mem-policy -n {{ns}} --type=json \
   -p '[{"op": "replace", "path": "/spec/limits/0/max/memory", "value": "500Mi"}]'
 ```
 
@@ -10,11 +10,11 @@ Then apply the pod:
 apiVersion: v1
 kind: Pod
 metadata:
-  name: mapper
-  namespace: test2
+  name: {{pod}}
+  namespace: {{ns}}
 spec:
   containers:
-  - name: mapper
+  - name: {{pod}}
     image: nginx:1.29-alpine
     resources:
       limits:

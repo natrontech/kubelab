@@ -1,0 +1,42 @@
+version: 1
+title: Schedule a CronJob on working days
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+objectives:
+  - Write a cron schedule that runs only on working days
+concepts:
+  - k8s.cronjob.schedule
+params:
+  ns: { pick: [cron-alarmclock, cron-sunrise, cron-rooster] }
+  cron: { pick: [get-up, wake-up, rise-and-shine] }
+  hour: { int: [5, 7] }
+namespaces: ['{{ns}}']
+checks:
+  - id: cronjob
+    title: The CronJob {{cron}} runs busybox:1.37
+    k8s: { kind: cronjob, name: '{{cron}}', namespace: '{{ns}}' }
+    expect: >-
+      exists &&
+      object.spec.jobTemplate.spec.template.spec.containers[0].image.matches(r'^(docker\.io/)?(library/)?busybox:1\.37$')
+    fail: 'Expected CronJob {{cron}} in {{ns}} with the image busybox:1.37. Found the image {{object.spec.jobTemplate.spec.template.spec.containers.0.image}}.'
+  - id: schedule
+    title: The CronJob runs Monday to Friday at 0{{hour}}:00
+    k8s: { kind: cronjob, name: '{{cron}}', namespace: '{{ns}}' }
+    # Ignore leading zeros and extra spaces. A range or a list of weekdays both count.
+    expect: >-
+      exists &&
+      object.spec.schedule.split(' ').filter(f, f != '').map(f, f.matches('^[0-9]+$') ? string(int(f)) : f) in [
+        ['0', string(params.hour), '*', '*', '1-5'],
+        ['0', string(params.hour), '*', '*', '1,2,3,4,5']]
+    fail: "The schedule '{{object.spec.schedule}}' does not run Monday to Friday at 0{{hour}}:00 with numeric weekdays."
+hints:
+  - The fifth field of a cron schedule is the day of the week. `0` is Sunday, `1` is Monday, and so on. A range like `2-4` covers every day in between.
+  - Use `kubectl create cronjob` with `--schedule`. Put the hour and minute in the first two fields and the weekday range in the last field.
+  - |
+    ```bash
+    kubectl create cronjob {{cron}} -n {{ns}} --image=busybox:1.37 --schedule="0 {{hour}} * * 1-5" -- echo "Time to get up"
+    ```
+solution:
+  run: kubectl create cronjob {{cron}} -n {{ns}} --image=busybox:1.37 --schedule="0 {{hour}} * * 1-5" -- echo "Time to get up"

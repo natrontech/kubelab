@@ -1,0 +1,55 @@
+version: 1
+title: Inspect a Helm release
+difficulty: beginner
+minutes: 5
+xp: 20
+topology: k3s
+objectives:
+  - List the Helm releases of a namespace and read their name, revision, chart and app version
+  - Compare the manifests of two revisions of a release
+concepts:
+  - helm.release.list
+  - helm.release.manifest
+params:
+  ns: { pick: [release-ledger, release-archive, release-journal] }
+  release: { pick: [inventory, catalog, gallery] }
+namespaces: ['{{ns}}']
+setup:
+  script: |
+    mkdir -p ~/exercise
+    rm -f ~/exercise/helm_release.txt
+    # Pull the chart once, then install it and upgrade it twice.
+    tmp=$(mktemp -d)
+    helm pull oci://ghcr.io/stefanprodan/charts/podinfo --version 6.17.0 -d "$tmp" >/dev/null
+    chart="$tmp/podinfo-6.17.0.tgz"
+    helm install {{release}} "$chart" -n {{ns}} >/dev/null
+    helm upgrade {{release}} "$chart" -n {{ns}} --set replicaCount=2 >/dev/null
+    helm upgrade {{release}} "$chart" -n {{ns}} --set replicaCount=3 >/dev/null
+    rm -rf "$tmp"
+checks:
+  - id: release-file
+    title: '~/exercise/helm_release.txt holds the data of the release {{release}}'
+    file: { path: /root/exercise/helm_release.txt }
+    expect: >-
+      exists && content.replace(' ', '').trim() ==
+      params.release + ',' + params.ns + ',3,podinfo-6.17.0,6.17.0'
+    fail: 'The file holds "{{content}}". Compare every field with the output of helm ls -n {{ns}}.'
+hints:
+  - '`helm ls` lists only the releases in the current namespace. Use `-n` to pick another namespace.'
+  - '`helm ls -n {{ns}}` shows all five fields in its columns. Copy them into the file in the right order and separate them with commas, without spaces.'
+  - |
+    `helm ls` can also print JSON, which `jq` turns into the line you need:
+
+    ```bash
+    helm ls -n {{ns}} -o json | jq -r '.[0] | [.name, .namespace, .revision, .chart, .app_version] | join(",")' > ~/exercise/helm_release.txt
+    ```
+
+    For the bonus: `helm get manifest {{release}} -n {{ns}} --revision 2` prints an older revision.
+solution:
+  run: |
+    mkdir -p ~/exercise
+    helm ls -n {{ns}}
+    helm ls -n {{ns}} -o json | jq -r '.[0] | [.name, .namespace, .revision, .chart, .app_version] | join(",")' > ~/exercise/helm_release.txt
+    helm get manifest {{release}} -n {{ns}} > /tmp/manifest-current.yaml
+    helm get manifest {{release}} -n {{ns}} --revision 2 > /tmp/manifest-revision-2.yaml
+    diff /tmp/manifest-revision-2.yaml /tmp/manifest-current.yaml || true
