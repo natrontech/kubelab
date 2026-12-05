@@ -215,7 +215,7 @@
 			</div>
 			<p class="mt-3 text-sm text-muted">
 				Training a team? <a
-					class="font-medium text-accent-600 hover:underline"
+					class="font-medium text-accent-600 underline underline-offset-2"
 					href="/app/settings/team"
 				>
 					Start a team plan

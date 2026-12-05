@@ -35,7 +35,7 @@
 	</ul>
 	<p class="mt-10 text-fg-2">
 		Not answered here? Write to <a
-			class="text-accent-600 hover:underline"
+			class="text-accent-600 underline underline-offset-2"
 			href="mailto:support@kubelab.ch"
 		>
 			support@kubelab.ch

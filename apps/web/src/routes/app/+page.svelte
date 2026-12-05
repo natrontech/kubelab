@@ -111,7 +111,7 @@
 				{data.planName} plan. Resets on the 1st.
 				{#if data.planId === 'free'}<a
 						href="/pricing"
-						class="font-medium text-accent-600 hover:underline"
+						class="font-medium text-accent-600 underline underline-offset-2"
 					>
 						Get more hours
 					</a>{/if}

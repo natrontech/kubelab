@@ -26,6 +26,7 @@
 		"auth:schema": "auth generate --config scripts/auth-schema.ts --output src/lib/server/db/auth.schema.ts --yes"
 	},
 	"devDependencies": {
+		"@axe-core/playwright": "4.14.1",
 		"@better-auth/passkey": "1.7.29",
 		"@playwright/test": "^1.65.1",
 		"@sveltejs/adapter-node": "^6.0.2",

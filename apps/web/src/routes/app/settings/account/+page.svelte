@@ -37,7 +37,7 @@
 		<p class="mt-4 font-mono text-sm">{data.email}</p>
 		<p class="mt-2 text-sm text-muted">
 			To change it, write to <a
-				class="text-accent-600 hover:underline"
+				class="text-accent-600 underline underline-offset-2"
 				href="mailto:support@kubelab.ch"
 			>
 				support@kubelab.ch
