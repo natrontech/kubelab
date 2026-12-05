@@ -7,7 +7,8 @@
 # Writes /root/kubelab-addresses (IPV4, GATEWAY6, EGRESS6) for
 # deploy/platform.sh. Nothing here is secret: Hetzner keeps user data.
 # ponytail: not run on Hetzner yet; check every step on the first bootstrap.
-packages: [nftables, bind9-dnsutils]
+# unattended-upgrades installs security patches daily (ADR 0008).
+packages: [nftables, bind9-dnsutils, unattended-upgrades]
 write_files:
   - path: /usr/local/sbin/kubelab-egress-sync
     permissions: '0755'

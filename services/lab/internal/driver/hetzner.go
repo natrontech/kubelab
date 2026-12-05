@@ -10,7 +10,6 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/hetznercloud/hcloud-go/v2/hcloud"
@@ -62,11 +61,7 @@ func newHetzner(cfg map[string]string) (*hetzner, error) {
 	if err != nil {
 		return nil, fmt.Errorf("hetzner: firewall must be an id: %w", err)
 	}
-	types := map[string]string{}
-	for _, kv := range strings.Split(or(cfg["types"], "small=cpx12,medium=cpx22,large=cpx32"), ",") {
-		k, v, _ := strings.Cut(kv, "=")
-		types[k] = v
-	}
+	types := sizeTypes(cfg["types"])
 	return &hetzner{
 		c: hcloud.NewClient(hcloud.WithToken(cfg["token"]), hcloud.WithApplication("kubelab", "2"),
 			hcloud.WithHTTPClient(&http.Client{Timeout: 30 * time.Second})),

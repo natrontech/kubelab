@@ -5,6 +5,8 @@
 #   deploy ENV        dev: build images on the node from this tree. Apply,
 #                     wait, smoke test, roll back the apps on failure.
 #   test   ENV [EX]   one exercise in a real learner VM (costs a VM hour)
+#   upgrade ENV       OS packages, k3s to the version in cloud-init.yaml, a
+#                     reboot if the kernel asks for one, smoke test
 #   down   ENV        delete the node, its learner VMs and firewalls (dev only)
 #   ssh    ENV [cmd]  a shell or one command on the node
 #   mail   ENV        Mailpit on http://localhost:8025 until Ctrl-C (dev)
@@ -27,7 +29,7 @@ prod)
 		[ "$c" != "${HCLOUD_DEV_CONTEXT:-kubelab}" ] || { echo "prod must not use the dev project ($c)" >&2; exit 2; }
 	done
 	;;
-*) echo "usage: $0 up|deploy|test|down|ssh|mail dev|prod" >&2; exit 2 ;;
+*) echo "usage: $0 up|deploy|test|upgrade|down|ssh|mail dev|prod" >&2; exit 2 ;;
 esac
 name=kubelab-$env owner=kubelab-$env
 key=$HOME/.ssh/$name
@@ -216,6 +218,49 @@ labtest() {
 	echo "test: passed in a real learner VM"
 }
 
+# unattended-upgrades installs security patches daily. This adds the other
+# packages, k3s and the reboot they need. Learner VMs keep running; their
+# terminals reconnect once the gateway is back. Window and order (dev
+# first): docs/runbooks/maintenance.md.
+upgrade() {
+	local want have d
+	want=$(sed -nE 's/.*INSTALL_K3S_VERSION=([^ ]+).*/\1/p' deploy/platform/cloud-init.yaml)
+	# The version reaches a root shell on the node, and agents edit that line.
+	[[ $want =~ ^v1\.[0-9]+\.[0-9]+\+k3s[0-9]+$ ]] || { echo "unexpected k3s version '$want' in cloud-init.yaml" >&2; exit 1; }
+	[ "$(r uname -m)" = x86_64 ] || { echo "upgrade fetches the amd64 k3s binary" >&2; exit 1; }
+	echo "== packages"
+	# full-upgrade: plain upgrade holds back new kernel packages.
+	r 'export DEBIAN_FRONTEND=noninteractive; apt-get update -q >/dev/null && apt-get -yq -o Dpkg::Options::=--force-confold full-upgrade >/dev/null'
+	have=$(r k3s --version | awk 'NR == 1 { print $3 }')
+	if [ "$have" != "$want" ]; then
+		# Kubernetes moves one minor at a time and never back.
+		d=$(($(echo "$want" | cut -d. -f2) - $(echo "$have" | cut -d. -f2)))
+		[ "$(printf '%s\n' "$have" "$want" | sort -V | tail -1)" = "$want" ] && [ "$d" -le 1 ] ||
+			{ echo "k3s $have -> $want: one minor up at a time, never down" >&2; exit 1; }
+		echo "== k3s $have -> $want"
+		# Only the binary: re-running the installer would drop the server flags.
+		r sh -s "$want" <<'EOF'
+set -eu
+u=https://github.com/k3s-io/k3s/releases/download/$(printf %s "$1" | sed 's/+/%2B/')
+cd "$(mktemp -d)"
+curl -sfLO "$u/k3s"
+curl -sfL "$u/sha256sum-amd64.txt" | grep ' k3s$' | sha256sum -c - >/dev/null
+install -m 755 k3s /usr/local/bin/k3s
+systemctl restart k3s
+EOF
+	fi
+	if r test -f /var/run/reboot-required; then
+		echo "== reboot"
+		r systemctl reboot || true
+		sleep 30
+		for _ in $(seq 60); do quiet r true && break; sleep 5; done
+	fi
+	for _ in $(seq 60); do quiet k get --raw /readyz && break; sleep 5; done
+	addresses
+	smoke
+	echo "upgrade: $name on k3s $want"
+}
+
 down() {
 	[ "$env" = dev ] || { echo "down only deletes dev" >&2; exit 2; }
 	local ids
@@ -233,6 +278,7 @@ case $cmd in
 up) up ;;
 deploy) deploy ;;
 test) labtest "${3:-}" ;;
+upgrade) upgrade ;;
 down) down ;;
 ssh) shift 2; r "$@" ;;
 # The Mailpit UI has no Service: port-forward it on the node, tunnel that here.

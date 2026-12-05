@@ -27,6 +27,10 @@ The same overlay on a throwaway node, with real learner VMs, all in the `kubelab
 5. `./deploy/platform.sh mail dev` opens Mailpit on localhost:8025. `./deploy/platform.sh ssh dev k3s kubectl get pods -A` runs kubectl on the node.
 6. `make platform-down` when done: the node costs money every started hour.
 
+## Upgrades
+
+`make platform-upgrade` installs package updates, moves k3s to the version pinned in `deploy/platform/cloud-init.yaml`, reboots if the kernel asks for it and runs the smoke checks. Run it on dev first, then with `CONFIRM=prod ... ENV=prod`. When and in which order: `docs/runbooks/maintenance.md`.
+
 ## Production bootstrap
 
 1. Create two Hetzner projects, one for the node and one for learner VMs, and an hcloud context for each: `hcloud context create kubelab-platform`, `hcloud context create kubelab-labs`.

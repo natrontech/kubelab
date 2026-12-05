@@ -32,7 +32,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: lab orchestrator|gateway|agent|sweep|version")
+		fmt.Fprintln(os.Stderr, "usage: lab orchestrator|gateway|agent|sweep|provider-check|version")
 		os.Exit(2)
 	}
 	var err error
@@ -48,6 +48,17 @@ func main() {
 			Gateway: env("KUBELAB_GATEWAY", ""), VM: env("KUBELAB_VM", ""),
 			BootKey: env("KUBELAB_BOOT_KEY", ""), KeyFile: env("KUBELAB_KEY_FILE", "/var/lib/kubelab/agent.key"),
 		})
+	case "provider-check":
+		// Weekly maintenance (ADR 0008): one line per problem, exit 1 if any.
+		var problems []string
+		problems, err = driver.CheckHetzner(ctx, map[string]string{"token": must("HCLOUD_TOKEN"),
+			"location": os.Getenv("HCLOUD_LOCATION"), "types": os.Getenv("HCLOUD_TYPES"), "image": os.Getenv("HCLOUD_IMAGE")})
+		for _, p := range problems {
+			fmt.Println(p)
+		}
+		if err == nil && len(problems) > 0 {
+			os.Exit(1)
+		}
 	case "version":
 		fmt.Println(version)
 	default:

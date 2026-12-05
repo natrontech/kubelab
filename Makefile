@@ -106,7 +106,7 @@ demo: up ## Seed data and start everything with the feedback button on
 sweep: ## Delete provider servers without a live record
 	cd $(LAB) && go run . sweep
 
-.PHONY: platform-up deploy platform-test platform-down release
+.PHONY: platform-up deploy platform-test platform-upgrade platform-down pins release
 platform-up: ## Create the Hetzner platform node (ENV=dev, the default, or prod)
 	./deploy/platform.sh up $(or $(ENV),dev)
 
@@ -115,6 +115,12 @@ deploy: ## Build, apply and smoke test on the platform node (ENV=dev; prod needs
 
 platform-test: ## Run one exercise in a real learner VM on the platform node (EX=path)
 	./deploy/platform.sh test $(or $(ENV),dev) $(EX)
+
+platform-upgrade: ## OS packages, k3s to the pinned version, reboot if needed, smoke test (ENV=dev; prod needs CONFIRM=prod)
+	./deploy/platform.sh upgrade $(or $(ENV),dev)
+
+pins: ## List pins Dependabot does not see that have a newer upstream release
+	./scripts/pins.sh
 
 platform-down: ## Delete the dev platform node, its learner VMs and firewalls
 	./deploy/platform.sh down $(or $(ENV),dev)

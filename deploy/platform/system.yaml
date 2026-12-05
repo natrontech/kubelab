@@ -1,5 +1,5 @@
 # Cluster add-ons, installed by k3s's Helm controller. Pinned versions;
-# Dependabot does not see these, so bump them by hand.
+# Dependabot does not see these; scripts/pins.sh does (ADR 0008).
 apiVersion: helm.cattle.io/v1
 kind: HelmChart
 metadata:
