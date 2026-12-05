@@ -16,6 +16,7 @@
 		total: number;
 		completed: number;
 		minutes: number;
+		nextTitle?: string | null;
 	};
 	let { course: c, href, locked = false }: { course: C; href: string; locked?: boolean } = $props();
 	const pct = $derived(c.total ? Math.round((c.completed / c.total) * 100) : 0);
@@ -47,6 +48,12 @@
 		{#if c.track}<span class="badge">{c.track.toUpperCase()} track</span>{/if}
 	</div>
 	<div class="mt-auto pt-5">
+		{#if !locked && c.nextTitle && c.completed > 0 && c.completed < c.total}<p
+				class="mb-2 truncate text-xs text-fg-2"
+			>
+				<span class="text-muted">Next:</span>
+				{c.nextTitle}
+			</p>{/if}
 		<div class="flex justify-between font-mono text-xs text-muted tabular-nums">
 			<span>{c.completed}/{c.total} done</span>
 			<span>{duration(c.minutes)}</span>
