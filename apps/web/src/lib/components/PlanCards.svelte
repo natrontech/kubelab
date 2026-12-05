@@ -2,6 +2,14 @@
 	import { Check } from '@lucide/svelte';
 	import { plans } from '#lib/plans.ts';
 	import { money } from '#lib/money.ts';
+	import { m } from '#lib/paraglide/messages.js';
+
+	// Plan names stay as they are; the tagline follows the page language.
+	const tagline: Record<string, () => string> = {
+		free: m.plan_free_tagline,
+		pro: m.plan_pro_tagline,
+		pass: m.plan_pass_tagline
+	};
 
 	type Price = { monthly?: number; yearly?: number; once?: number; currency: string };
 	let {
@@ -37,8 +45,7 @@
 		const j = await r.json().catch(() => ({}));
 		busy = '';
 		if (r.ok && j.url) location.href = j.url;
-		else
-			error = 'Checkout did not open. Try again. If it fails twice, write to support@kubelab.ch.';
+		else error = m.plan_checkout_failed();
 	}
 </script>
 
@@ -47,7 +54,7 @@
 		<div
 			class="inline-flex rounded-md bg-subtle p-1 text-sm font-medium"
 			role="radiogroup"
-			aria-label="Billing period"
+			aria-label={m.plan_period()}
 		>
 			<button
 				role="radio"
@@ -55,7 +62,7 @@
 				class="rounded-sm px-4 py-1.5 {!yearly ? 'bg-surface text-fg shadow-xs' : 'text-muted'}"
 				onclick={() => (yearly = false)}
 			>
-				Monthly
+				{m.plan_monthly()}
 			</button>
 			<button
 				role="radio"
@@ -63,10 +70,9 @@
 				class="rounded-sm px-4 py-1.5 {yearly ? 'bg-surface text-fg shadow-xs' : 'text-muted'}"
 				onclick={() => (yearly = true)}
 			>
-				Yearly {#if save}<span
-						class="ml-1 rounded-xs bg-success-50 px-1.5 text-xs text-success-600"
-					>
-						Save {save}%
+				{m.plan_yearly()}
+				{#if save}<span class="ml-1 rounded-xs bg-success-50 px-1.5 text-xs text-success-600">
+						{m.plan_save({ percent: save })}
 					</span>{/if}
 			</button>
 		</div>
@@ -82,7 +88,7 @@
 				: 'border border-line'}"
 		>
 			<h3 class="font-semibold">{p.name}</h3>
-			<p class="mt-1 text-sm text-muted">{p.tagline}</p>
+			<p class="mt-1 text-sm text-muted">{tagline[p.id]?.() ?? p.tagline}</p>
 			<p class="mt-5 flex items-baseline gap-1.5">
 				{#if p.id === 'free'}
 					<span class="text-4xl font-semibold tabular-nums">
@@ -91,32 +97,36 @@
 				{:else if p.id === 'pro' && price?.yearly && yearly}
 					<span class="text-4xl font-semibold tabular-nums">
 						{money(Math.round((price.yearly / 12) * 100) / 100, price.currency)}
-					</span><span class="text-sm text-muted">a month</span>
+					</span><span class="text-sm text-muted">{m.plan_a_month()}</span>
 				{:else if p.id === 'pro' && price?.monthly}
 					<span class="text-4xl font-semibold tabular-nums">
 						{money(price.monthly, price.currency)}
-					</span><span class="text-sm text-muted">a month</span>
+					</span><span class="text-sm text-muted">{m.plan_a_month()}</span>
 				{:else if price?.once}
 					<span class="text-4xl font-semibold tabular-nums">
 						{money(price.once, price.currency)}
-					</span><span class="text-sm text-muted">once</span>
+					</span><span class="text-sm text-muted">{m.plan_once()}</span>
 				{:else}
-					<span class="text-2xl font-semibold">Price at launch</span>
+					<span class="text-2xl font-semibold">{m.plan_price_at_launch()}</span>
 				{/if}
 			</p>
 			<p class="mt-1 h-5 text-sm text-muted">
-				{#if p.id === 'pro' && price?.yearly && yearly}Billed {money(price.yearly, price.currency)} a
-					year{:else if p.id === 'pass'}One-time payment, no subscription{:else if p.id === 'free'}No
-					credit card{/if}
+				{#if p.id === 'pro' && price?.yearly && yearly}
+					{m.plan_billed_yearly({ amount: money(price.yearly, price.currency) })}
+				{:else if p.id === 'pass'}
+					{m.plan_one_time()}
+				{:else if p.id === 'free'}
+					{m.plan_no_card()}
+				{/if}
 			</p>
 			{#if current === p.id}
-				<button class="mt-6 btn-secondary w-full" disabled>Current plan</button>
+				<button class="mt-6 btn-secondary w-full" disabled>{m.plan_current()}</button>
 			{:else if p.id === 'free'}
 				<a
 					class="plausible-event-name=Choose+plan plausible-event-plan=free mt-6 btn-secondary w-full"
 					href={signedIn ? '/app' : '/signup'}
 				>
-					{signedIn ? 'Open KubeLab' : 'Start free'}
+					{signedIn ? m.nav_open() : m.cta_start_free()}
 				</a>
 			{:else}
 				<!-- Plausible tagged event: the class carries the plan as a custom property. -->
@@ -127,7 +137,11 @@
 					disabled={busy !== '' || !price}
 					onclick={() => buy(p.id as 'pro' | 'pass')}
 				>
-					{busy === p.id ? 'Opening checkout' : p.id === 'pro' ? 'Get Pro' : 'Buy Exam Pass'}
+					{busy === p.id
+						? m.plan_opening_checkout()
+						: p.id === 'pro'
+							? m.plan_get_pro()
+							: m.plan_buy_pass()}
 				</button>
 			{/if}
 			{#if !compact}

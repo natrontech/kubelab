@@ -3,16 +3,58 @@
 	import Logo from '#lib/components/Logo.svelte';
 	import NewsletterForm from '#lib/components/NewsletterForm.svelte';
 	import { page } from '$app/state';
+	import { href, versions } from '#lib/i18n.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 
 	let { data, children } = $props();
 	let scrolled = $state(false);
 	let open = $state(false);
+	const v = $derived(versions(page.url.pathname));
+	// The other language of this page, when it has one. A full load switches the language.
+	const de = getLocale() === 'de';
+	const other = $derived(
+		v.de &&
+			(de
+				? { href: v.en, lang: 'en', label: 'English' }
+				: { href: v.de, lang: 'de', label: 'Deutsch' })
+	);
 	// Over the blue hero the header goes white until the page scrolls.
-	const onBlue = $derived(page.url.pathname === '/' && !scrolled && !open);
+	const onBlue = $derived(v.en === '/' && !scrolled && !open);
 	const links = [
-		{ href: '/courses', label: 'Courses' },
-		{ href: '/pricing', label: 'Pricing' },
-		{ href: '/workshops', label: 'Workshops' }
+		{ href: href('/courses'), label: m.nav_courses() },
+		{ href: href('/pricing'), label: m.nav_pricing() },
+		{ href: href('/workshops'), label: m.nav_workshops() }
+	];
+	const footer: [string, [string, string][]][] = [
+		[
+			m.footer_product(),
+			[
+				[m.nav_courses(), href('/courses')],
+				[m.nav_pricing(), href('/pricing')],
+				[m.nav_workshops(), href('/workshops')],
+				[m.nav_help(), href('/help')],
+				[m.nav_changelog(), href('/changelog')]
+			]
+		],
+		[
+			m.footer_company(),
+			[
+				['Natron Tech AG', 'https://natron.ch'],
+				[m.footer_contact(), 'mailto:hello@kubelab.ch'],
+				[m.footer_support(), 'mailto:support@kubelab.ch']
+			]
+		],
+		[
+			m.footer_legal(),
+			[
+				[m.footer_privacy(), '/legal/privacy'],
+				[m.footer_terms(), '/legal/terms'],
+				[m.footer_imprint(), '/legal/imprint'],
+				[m.footer_subprocessors(), '/legal/subprocessors']
+			]
+		],
+		[m.footer_source(), [['GitHub', 'https://github.com/natrontech/kubelab']]]
 	];
 	$effect(() => {
 		void page.url.pathname;
@@ -31,10 +73,10 @@
 		: ''} {onBlue ? 'on-dark text-white' : ''}"
 >
 	<div class="mx-auto flex h-topbar max-w-page items-center gap-8 px-4 md:px-8">
-		<Logo inverse={onBlue} />
+		<Logo href={href('/')} inverse={onBlue} />
 		<nav
 			class="hidden gap-6 text-sm font-medium md:flex {onBlue ? 'text-white' : 'text-fg-2'}"
-			aria-label="Main"
+			aria-label={m.nav_main()}
 		>
 			{#each links as l (l.href)}<a
 					href={l.href}
@@ -44,8 +86,18 @@
 				</a>{/each}
 		</nav>
 		<div class="ml-auto flex items-center gap-2">
+			{#if other}<a
+					href={other.href}
+					hreflang={other.lang}
+					lang={other.lang}
+					class="btn-ghost hidden btn-sm sm:inline-flex {onBlue
+						? 'text-white hover:bg-white/10 hover:text-white'
+						: ''}"
+				>
+					{other.label}
+				</a>{/if}
 			{#if data.user}
-				<a href="/app" class="btn-primary btn-sm">Open KubeLab</a>
+				<a href="/app" class="btn-primary btn-sm">{m.nav_open()}</a>
 			{:else}
 				<a
 					href="/login"
@@ -53,7 +105,7 @@
 						? 'text-white hover:bg-white/10 hover:text-white'
 						: ''}"
 				>
-					Log in
+					{m.nav_login()}
 				</a>
 				<a
 					href="/signup"
@@ -61,21 +113,21 @@
 						? 'btn bg-white text-accent-700 hover:bg-accent-50'
 						: 'btn-primary'} plausible-event-name=Start+free plausible-event-position=nav"
 				>
-					Start free
+					{m.cta_start_free()}
 				</a>
 			{/if}
 			<button
 				class="btn-ghost btn-sm md:hidden"
 				onclick={() => (open = !open)}
 				aria-expanded={open}
-				aria-label="Menu"
+				aria-label={m.nav_menu()}
 			>
 				{#if open}<X class="size-5" />{:else}<Menu class="size-5" />{/if}
 			</button>
 		</div>
 	</div>
 	{#if open}
-		<nav class="border-t border-line bg-surface px-4 py-3 md:hidden" aria-label="Mobile">
+		<nav class="border-t border-line bg-surface px-4 py-3 md:hidden" aria-label={m.nav_mobile()}>
 			{#each links as l (l.href)}<a
 					href={l.href}
 					class="block rounded-md px-3 py-2.5 font-medium hover:bg-subtle"
@@ -86,7 +138,15 @@
 					href="/login"
 					class="block rounded-md px-3 py-2.5 font-medium hover:bg-subtle"
 				>
-					Log in
+					{m.nav_login()}
+				</a>{/if}
+			{#if other}<a
+					href={other.href}
+					hreflang={other.lang}
+					lang={other.lang}
+					class="block rounded-md px-3 py-2.5 font-medium hover:bg-subtle"
+				>
+					{other.label}
 				</a>{/if}
 		</nav>
 	{/if}
@@ -97,12 +157,12 @@
 <footer class="mt-24 border-t border-line bg-surface">
 	<div class="mx-auto grid max-w-page gap-8 px-4 py-12 sm:grid-cols-2 md:grid-cols-6 md:px-8">
 		<div class="sm:col-span-2">
-			<Logo />
-			<p class="mt-6 text-sm font-medium">Newsletter</p>
-			<p class="mt-1 text-sm text-fg-2">New labs and one practice tip, at most once a month.</p>
+			<Logo href={href('/')} />
+			<p class="mt-6 text-sm font-medium">{m.footer_newsletter()}</p>
+			<p class="mt-1 text-sm text-fg-2">{m.footer_newsletter_text()}</p>
 			<div class="mt-3 max-w-sm"><NewsletterForm id="footer" captcha={data.captcha} /></div>
 		</div>
-		{#each [['Product', [['Courses', '/courses'], ['Pricing', '/pricing'], ['Workshops', '/workshops'], ['Help', '/help'], ['Changelog', '/changelog']]], ['Company', [['Natron Tech AG', 'https://natron.ch'], ['Contact', 'mailto:hello@kubelab.ch'], ['Support', 'mailto:support@kubelab.ch']]], ['Legal', [['Privacy', '/legal/privacy'], ['Terms', '/legal/terms'], ['Imprint', '/legal/imprint'], ['Subprocessors', '/legal/subprocessors']]], ['Source', [['GitHub', 'https://github.com/natrontech/kubelab']]]] as [title, items] (title)}
+		{#each footer as [title, items] (title)}
 			<div>
 				<p class="text-xs font-medium text-muted">{title}</p>
 				<ul class="mt-3 space-y-2 text-sm">
@@ -116,10 +176,12 @@
 	<div
 		class="mx-auto max-w-page space-y-1 border-t border-line px-4 py-6 text-xs text-muted md:px-8"
 	>
-		<p>© 2026 Natron Tech AG, Bern, Switzerland</p>
-		<p>
-			CKA, CKAD and CKS are trademarks of The Linux Foundation. KubeLab is not affiliated with The
-			Linux Foundation.
-		</p>
+		<p>{m.footer_copyright()}</p>
+		<p>{m.footer_trademark()}</p>
+		{#if other}<p>
+				<a href={other.href} hreflang={other.lang} lang={other.lang} class="underline">
+					{other.label}
+				</a>
+			</p>{/if}
 	</div>
 </footer>

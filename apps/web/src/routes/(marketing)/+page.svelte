@@ -20,65 +20,41 @@
 	import { duration } from '#lib/format.ts';
 	import Seo from '#lib/components/Seo.svelte';
 	import { faqPage, org } from '#lib/seo.ts';
+	import { href } from '#lib/i18n.ts';
+	import { m } from '#lib/paraglide/messages.js';
 
 	let { data } = $props();
 	const vmFacts: [typeof Server, string, string][] = [
-		[Server, 'Your own VM', 'Root access. No neighbours on your cluster.'],
-		[ShieldCheck, 'Clean every time', 'Rebuilt from a fresh image before the next learner.'],
-		[Lock, 'Saved on stop', 'Cluster state and home directory come back.']
+		[Server, m.landing_vm_own(), m.landing_vm_own_text()],
+		[ShieldCheck, m.landing_vm_clean(), m.landing_vm_clean_text()],
+		[Lock, m.landing_vm_saved(), m.landing_vm_saved_text()]
 	];
+	// A picture of the learner app, which is English for now (ADR 0013).
 	const progressFacts: [typeof Server, string, string][] = [
 		[ChartLine, 'Level 4', '340 of 500 XP'],
 		[Flame, '6 day streak', 'One exercise a day'],
 		[Award, 'Certificate', 'Kubernetes basics, completed']
 	];
 	const whereFacts: [typeof Server, string, string][] = [
-		[MapPin, 'Company', 'Natron Tech AG, Bern, Switzerland'],
-		[ShieldCheck, 'ISO 27001', 'Natron is certified, software development included'],
-		[ChartLine, 'Analytics', 'Plausible, no tracking cookies']
+		[MapPin, m.footer_company(), m.landing_swiss_company_text()],
+		[ShieldCheck, 'ISO 27001', m.landing_swiss_iso_text()],
+		[ChartLine, m.landing_swiss_analytics(), m.landing_swiss_analytics_text()]
 	];
 
 	const f = $derived(data.facts);
-	const faq: [string, string][] = $derived([
-		[
-			'Is this the official CKA, CKAD or CKS exam?',
-			'No. Exercises follow the public curricula. KubeLab is not affiliated with The Linux Foundation. Certificates confirm that you completed a course.'
-		],
-		[
-			'What happens when my lab hours run out?',
-			'Your lab stops and your progress stays. Paid hours reset on the 1st of every month, and paid plans can add hour packs that stay valid for 365 days. The free hours are a one-time trial.'
-		],
-		[
-			'Do I need Docker?',
-			'No. Every lab VM has Podman, which also answers to the docker command. You build and run containers in the lab, not on your laptop.'
-		],
-		[
-			'Is my lab saved between sessions?',
-			'Yes. When you stop a lab, we save your cluster and your home directory and restore them the next time you start.'
-		],
-		[
-			'What do I need?',
-			'A current browser. The terminal works best on screens at least 1024 pixels wide.'
-		],
-		[
-			'Where does my lab run?',
-			'On a VM of your own at Hetzner. Every VM is rebuilt from a clean image before anyone else uses it.'
-		],
-		[
-			'Can I cancel?',
-			'Yes, any time in Settings. Your plan runs to the end of the period you paid for. We do not refund payments.'
-		],
-		[
-			'Can my team learn together?',
-			'Yes. On the Team plan every seat gets Pro, and admins manage seats on one invoice. For a live session with a trainer, book a workshop.'
-		],
-		['Is the source code public?', 'Yes. KubeLab is open source on GitHub.']
-	]);
+	const faq: [string, string][] = (
+		['exam', 'hours', 'docker', 'saved', 'need', 'where', 'cancel', 'team', 'source'] as const
+	).map((k) => [m[`landing_faq_${k}`](), m[`landing_faq_${k}_a`]()]);
+	// Trusted messages from messages/*.json, with links in place of {ckad} and {cka}.
+	const curricula = m.landing_courses_curricula({
+		ckad: '<a class="underline" href="/ckad">CKAD</a>',
+		cka: '<a class="underline" href="/cka">CKA</a>'
+	});
 </script>
 
 <Seo
-	title="KubeLab: hands-on Kubernetes, container and Linux labs"
-	description="Hands-on Kubernetes, container and Linux labs in the browser. Your own VM with root, a terminal and checks that tell you what went wrong. {f.freeHours} free lab hours to try."
+	title={m.landing_seo_title()}
+	description={m.landing_seo_description({ hours: f.freeHours })}
 	ld={[
 		org(data.origin),
 		{
@@ -97,33 +73,32 @@
 	>
 		<div>
 			<p class="text-sm font-semibold text-accent-100">
-				{f.exercises} exercises · Linux, containers, CKAD and CKA
+				{m.landing_kicker({ exercises: f.exercises })}
 			</p>
 			<h1 class="mt-5 text-6xl leading-[0.88] font-extrabold tracking-[-0.05em] md:text-[8.5rem]">
-				<span class="block">Break a</span>
-				<span class="block">cluster.</span>
-				<span class="block">Fix it.</span>
+				<span class="block">{m.landing_hero_1()}</span>
+				<span class="block">{m.landing_hero_2()}</span>
+				<span class="block">{m.landing_hero_3()}</span>
 			</h1>
 			<p class="mt-8 max-w-md text-lg text-pretty text-accent-100 md:text-xl">
-				Every exercise boots your own VM with root, Podman and Kubernetes. Checks tell you what is
-				still broken.
+				{m.landing_hero_lead()}
 			</p>
 			<div class="mt-9 flex flex-wrap gap-3">
 				<a
 					href="/signup"
 					class="plausible-event-name=Start+free plausible-event-position=hero btn btn-lg bg-white text-accent-700 hover:bg-accent-50"
 				>
-					Start free
+					{m.cta_start_free()}
 				</a>
 				<a
-					href="/workshops"
+					href={href('/workshops')}
 					class="btn btn-lg text-white ring-2 ring-white ring-inset hover:bg-white/10"
 				>
-					Book a team workshop
+					{m.cta_workshop()}
 				</a>
 			</div>
 			<p class="mt-4 text-sm text-accent-100">
-				{f.freeHours} free lab hours to try. No credit card.
+				{m.landing_free_note({ hours: f.freeHours })}
 			</p>
 		</div>
 		<!-- The player runs past the right edge on purpose: the section crops it. -->
@@ -137,13 +112,10 @@
 	class="mx-auto grid max-w-page items-center gap-12 px-4 py-16 md:grid-cols-12 md:px-8 md:py-24"
 >
 	<div class="md:col-span-5">
-		<h2 class="text-3xl font-semibold md:text-4xl">Checks that point at the broken part</h2>
-		<p class="mt-4 text-lg text-fg-2">
-			Each exercise has named checks. A failing one shows the cluster's own output, so you fix the
-			task instead of guessing.
-		</p>
+		<h2 class="text-3xl font-semibold md:text-4xl">{m.landing_checks_title()}</h2>
+		<p class="mt-4 text-lg text-fg-2">{m.landing_checks_text()}</p>
 	</div>
-	<div class="space-y-2 card p-5 md:col-span-7" aria-hidden="true">
+	<div class="space-y-2 card p-5 md:col-span-7" aria-hidden="true" lang="en">
 		<p class="flex justify-between text-sm font-semibold">
 			Checks <span class="font-normal text-muted">1 of 2</span>
 		</p>
@@ -164,7 +136,7 @@
 <section
 	class="mx-auto grid max-w-page items-center gap-12 px-4 py-16 md:grid-cols-12 md:px-8 md:py-24"
 >
-	<div class="space-y-3 card p-5 md:order-1 md:col-span-7" aria-hidden="true">
+	<div class="space-y-3 card p-5 md:order-1 md:col-span-7" aria-hidden="true" lang="en">
 		<div class="rounded-lg border border-warning-200 bg-warning-50 px-4 py-3 text-sm">
 			<p class="font-medium text-warning-700">Hint 1</p>
 			<p class="mt-1 text-fg-2">
@@ -184,10 +156,8 @@
 		</p>
 	</div>
 	<div class="md:order-2 md:col-span-5">
-		<h2 class="text-3xl font-semibold md:text-4xl">Hints, one at a time</h2>
-		<p class="mt-4 text-lg text-fg-2">
-			The first hint nudges. The last one is the command. The solution explains why it works.
-		</p>
+		<h2 class="text-3xl font-semibold md:text-4xl">{m.landing_hints_title()}</h2>
+		<p class="mt-4 text-lg text-fg-2">{m.landing_hints_text()}</p>
 	</div>
 </section>
 
@@ -195,11 +165,8 @@
 	class="mx-auto grid max-w-page items-center gap-12 px-4 py-16 md:grid-cols-12 md:px-8 md:py-24"
 >
 	<div class="md:col-span-5">
-		<h2 class="text-3xl font-semibold md:text-4xl">k3s and Podman on your own VM</h2>
-		<p class="mt-4 text-lg text-fg-2">
-			Each learner gets a Debian VM with k3s, kubectl, Helm, Podman, jq and yq. Build an image and
-			run it in your cluster on the same machine.
-		</p>
+		<h2 class="text-3xl font-semibold md:text-4xl">{m.landing_vm_title()}</h2>
+		<p class="mt-4 text-lg text-fg-2">{m.landing_vm_text()}</p>
 	</div>
 	<div class="grid gap-3 sm:grid-cols-3 md:col-span-7">
 		{#each vmFacts as [Icon, t, d] (t)}
@@ -214,35 +181,37 @@
 
 <section class="mx-auto max-w-page px-4 py-16 md:px-8 md:py-24">
 	<h2 class="text-3xl font-semibold md:text-4xl">
-		{f.courses.length} courses, {f.exercises} exercises
+		{m.landing_courses_title({ courses: f.courses.length, exercises: f.exercises })}
 	</h2>
 	<p class="mt-3 max-w-2xl text-lg text-fg-2">
-		Start with the shell, build and run containers, then finish with cluster troubleshooting.
-		Kubernetes exercises follow the public
-		<a class="underline" href="/ckad">CKAD</a> and <a class="underline" href="/cka">CKA</a> curricula.
+		{m.landing_courses_text()}
+		<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+		{@html curricula}
 	</p>
 	<div class="mt-10 grid gap-5 md:grid-cols-2 xl:grid-cols-4">
 		{#each f.courses as c (c.id)}
 			<a href="/courses/{c.id}" class="group flex flex-col card p-6 hover:bg-accent-50">
-				<span class="badge w-fit capitalize">
+				<!-- Course text stays English (ADR 0013). -->
+				<span class="badge w-fit capitalize" lang="en">
 					{c.level}
 				</span>
-				<h3 class="mt-3 font-semibold group-hover:text-accent-600">{c.title}</h3>
-				<p class="mt-1 text-sm text-fg-2">{c.summary}</p>
+				<h3 class="mt-3 font-semibold group-hover:text-accent-600" lang="en">{c.title}</h3>
+				<p class="mt-1 text-sm text-fg-2" lang="en">{c.summary}</p>
 				<p class="mt-auto pt-5 text-sm text-muted">
-					{c.exercises} exercises · {duration(c.minutes)}
+					{m.courses_count({ exercises: c.exercises })} · {duration(c.minutes)}
 				</p>
 				{#if c.track}<p class="mt-1 text-sm text-muted">
-						Aligned with the {c.track.toUpperCase()} curriculum
+						{m.courses_track({ track: c.track.toUpperCase() })}
 					</p>{/if}
 			</a>
 		{/each}
 	</div>
 	<a
-		href="/courses"
+		href={href('/courses')}
 		class="mt-6 inline-flex items-center gap-1 text-sm font-medium text-accent-600 hover:underline"
 	>
-		Browse all exercises <ArrowRight class="size-4" />
+		{m.landing_courses_all()}
+		<ArrowRight class="size-4" />
 	</a>
 </section>
 
@@ -251,14 +220,11 @@
 >
 	<div class="md:col-span-5">
 		<h2 class="text-3xl font-semibold md:text-4xl">
-			XP, streaks and a certificate you can link to
+			{m.landing_progress_title()}
 		</h2>
-		<p class="mt-4 text-lg text-fg-2">
-			XP, levels and a daily streak show how far you got. Finish a course and get a completion
-			certificate with a public page anyone can check.
-		</p>
+		<p class="mt-4 text-lg text-fg-2">{m.landing_progress_text()}</p>
 	</div>
-	<div class="grid gap-3 sm:grid-cols-3 md:col-span-7" aria-hidden="true">
+	<div class="grid gap-3 sm:grid-cols-3 md:col-span-7" aria-hidden="true" lang="en">
 		{#each progressFacts as [Icon, t, d] (t)}
 			<div class="card p-5">
 				<Icon class="size-5 text-accent-600" />
@@ -270,46 +236,40 @@
 </section>
 
 <section id="teams" class="mx-auto max-w-page scroll-mt-20 px-4 py-16 md:px-8 md:py-24">
-	<h2 class="text-3xl font-semibold md:text-4xl">Workshops on real clusters</h2>
-	<p class="mt-3 max-w-2xl text-lg text-fg-2">
-		A trainer runs the session, remote or on site. Everyone joins with a code. The trainer sees who
-		is stuck and answers help requests live.
-	</p>
+	<h2 class="text-3xl font-semibold md:text-4xl">{m.landing_teams_title()}</h2>
+	<p class="mt-3 max-w-2xl text-lg text-fg-2">{m.landing_teams_text()}</p>
 	<div class="mt-10 grid gap-5 md:grid-cols-2">
 		<div class="card p-6">
 			<Presentation class="size-5 text-accent-600" />
-			<h3 class="mt-3 font-semibold">Workshops</h3>
-			<p class="mt-1 text-fg-2">
-				Half day, one day or two days. A live progress board and a help queue for the trainer.
-			</p>
-			<a href="/workshops" class="mt-5 btn-primary"> Book a team workshop </a>
+			<h3 class="mt-3 font-semibold">{m.nav_workshops()}</h3>
+			<p class="mt-1 text-fg-2">{m.landing_workshops_text()}</p>
+			<a href={href('/workshops')} class="mt-5 btn-primary">{m.cta_workshop()}</a>
 		</div>
 		<div class="card p-6">
 			<Users class="size-5 text-accent-600" />
-			<h3 class="mt-3 font-semibold">Team plan</h3>
-			<p class="mt-1 text-fg-2">
-				From 5 seats. Every engineer gets Pro. Admins manage seats and get one invoice.
-			</p>
-			<a href="/pricing#team" class="mt-5 btn-secondary"> See team pricing </a>
+			<h3 class="mt-3 font-semibold">{m.landing_team_plan()}</h3>
+			<p class="mt-1 text-fg-2">{m.landing_team_plan_text()}</p>
+			<a href="{href('/pricing')}#team" class="mt-5 btn-secondary">{m.landing_team_pricing()}</a>
 		</div>
 	</div>
 </section>
 
 <section class="mx-auto max-w-page px-4 py-16 md:px-8">
-	<h2 class="text-3xl font-semibold md:text-4xl">Free to start. Pay for more lab hours.</h2>
+	<h2 class="text-3xl font-semibold md:text-4xl">{m.landing_pricing_title()}</h2>
 	<div class="mt-10">
 		<PlanCards pricing={data.pricing} signedIn={Boolean(data.user)} compact />
 	</div>
 	<a
-		href="/pricing"
+		href={href('/pricing')}
 		class="mt-6 inline-flex items-center gap-1 text-sm font-medium text-accent-600 hover:underline"
 	>
-		Compare all plans <ArrowRight class="size-4" />
+		{m.landing_pricing_all()}
+		<ArrowRight class="size-4" />
 	</a>
 </section>
 
 <section class="mx-auto max-w-page px-4 py-16 md:px-8">
-	<h2 class="text-3xl font-semibold md:text-4xl">Made in Switzerland.</h2>
+	<h2 class="text-3xl font-semibold md:text-4xl">{m.landing_swiss_title()}</h2>
 	<ul class="mt-8 grid gap-5 md:grid-cols-3">
 		{#each whereFacts as [Icon, t, d] (t)}
 			<li class="flex gap-3">
@@ -324,7 +284,7 @@
 </section>
 
 <section class="mx-auto max-w-prose px-4 py-16 md:px-8">
-	<h2 class="text-3xl font-semibold md:text-4xl">Questions</h2>
+	<h2 class="text-3xl font-semibold md:text-4xl">{m.landing_faq_title()}</h2>
 	<div class="mt-8 divide-y divide-line border-y border-line">
 		{#each faq as [q, a] (q)}
 			<details class="group py-4">
@@ -340,10 +300,8 @@
 <section class="mx-auto max-w-page px-4 pb-16 md:px-8" aria-labelledby="newsletter">
 	<div class="grid gap-6 card p-6 md:grid-cols-2 md:items-center md:p-10">
 		<div>
-			<h2 id="newsletter" class="text-2xl font-semibold">New labs by email</h2>
-			<p class="mt-2 text-fg-2">
-				New courses and exercises, and one practice tip. At most once a month.
-			</p>
+			<h2 id="newsletter" class="text-2xl font-semibold">{m.landing_newsletter_title()}</h2>
+			<p class="mt-2 text-fg-2">{m.landing_newsletter_text()}</p>
 		</div>
 		<NewsletterForm id="landing" captcha={data.captcha} />
 	</div>
@@ -355,19 +313,19 @@
 	>
 		<div class="relative">
 			<h2 class="text-4xl font-extrabold tracking-tight md:text-6xl">
-				Your first lab is one click away
+				{m.landing_final_title()}
 			</h2>
 			<p class="mt-3 text-lg text-accent-100">
-				Free account, {f.freeHours} lab hours to try, no credit card.
+				{m.landing_final_text({ hours: f.freeHours })}
 			</p>
 			<div class="mt-8 flex flex-wrap justify-center gap-3">
 				<a
 					href="/signup"
 					class="plausible-event-name=Start+free plausible-event-position=final btn btn-lg bg-white text-accent-700 hover:bg-accent-50"
 				>
-					Start free
+					{m.cta_start_free()}
 				</a>
-				<a href="/workshops" class="btn-secondary btn-lg"> Book a team workshop </a>
+				<a href={href('/workshops')} class="btn-secondary btn-lg">{m.cta_workshop()}</a>
 			</div>
 		</div>
 	</div>
