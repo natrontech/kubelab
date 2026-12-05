@@ -10,17 +10,18 @@ The first release of KubeLab 2.0, rebuilt from scratch.
 
 - Every learner gets their own VM with k3s, kubectl, Helm, jq, yq, vim and nano. You are root.
 - Your shell survives a page reload and a dropped connection.
-- Stopping a lab saves your cluster and your home directory. The next start restores them.
+- Stopping a lab saves your cluster and your home directory. The next start restores them. **Start fresh** deletes the saved lab when it is broken.
 - Lab VMs run at Hetzner. Each one is rebuilt from a clean image before the next learner uses it.
 - Outgoing traffic from a lab goes through an allowlist and a bandwidth cap.
 
 ### Learning
 
-- 66 exercises in three courses: Linux basics, Kubernetes basics and Kubernetes advanced. CI runs every exercise's setup, checks and solution.
+- 80 exercises in three courses: Linux basics, Kubernetes basics and Kubernetes advanced. CI runs every exercise's setup, checks and solution.
+- Every exercise links the documentation page it needs, as in the real exam.
 - Named checks that show the cluster's own output when they fail.
 - Hints one at a time, and a solution that explains why it works.
 - XP, levels, daily streaks, badges and completion certificates with a public page.
-- Timed practice exams: ten random tasks in one lab, 60 minutes, no hints, a score at the end.
+- Timed practice exams: ten random tasks in one lab, 60 minutes, no hints, the Kubernetes docs allowed, a score at the end.
 - Pro and Team pick a bigger lab: up to 4 vCPU and 8 GB.
 - A welcome mail, a reminder before a streak ends and one before a workshop starts. Turn each off in Settings.
 
