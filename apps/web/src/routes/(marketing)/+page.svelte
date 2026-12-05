@@ -14,6 +14,7 @@
 		MapPin,
 		Lock
 	} from '@lucide/svelte';
+	import NewsletterForm from '#lib/components/NewsletterForm.svelte';
 	import PlanCards from '#lib/components/PlanCards.svelte';
 	import HeroPlayer from '#lib/components/HeroPlayer.svelte';
 	import { duration } from '#lib/format.ts';
@@ -332,6 +333,18 @@
 				<p class="mt-2 text-fg-2">{a}</p>
 			</details>
 		{/each}
+	</div>
+</section>
+
+<section class="mx-auto max-w-page px-4 pb-16 md:px-8" aria-labelledby="newsletter">
+	<div class="grid gap-6 card p-6 md:grid-cols-2 md:items-center md:p-10">
+		<div>
+			<h2 id="newsletter" class="text-2xl font-semibold">New labs by email</h2>
+			<p class="mt-2 text-fg-2">
+				New courses and exercises, and one practice tip. At most once a month.
+			</p>
+		</div>
+		<NewsletterForm id="landing" captcha={data.captcha} />
 	</div>
 </section>
 

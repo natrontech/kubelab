@@ -5,6 +5,7 @@ import { sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { layout, send } from '#lib/server/email.ts';
 import { track } from '#lib/server/events.ts';
+import { forgetUnconfirmed } from '#lib/server/newsletter.ts';
 
 const prefs = `${ORIGIN}/app/settings/notifications`;
 const footer = `\n\nChange which mails you get: ${prefs}`;
@@ -116,7 +117,7 @@ export function startMailJobs() {
 	// ponytail: in-process timer for one web replica; a second replica would race the dedupe.
 	if (timer) return;
 	const run = () =>
-		Promise.all([streakReminders(), workshopReminders()])
+		Promise.all([streakReminders(), workshopReminders(), forgetUnconfirmed()])
 			.then(([s, w]) => (s || w) && console.info(`mail jobs sent ${s} streak, ${w} workshop`))
 			.catch((e) => console.error('mail jobs failed', e));
 	timer = setInterval(run, 15 * 60_000);

@@ -11,11 +11,12 @@ KubeLab is run by Natron Tech AG, Bern, Switzerland ("we"). This page says which
 - **Lab contents:** files and cluster state in your lab. When you stop a lab, we save an archive so you can continue later.
 - **Payments:** handled by Stripe. We store your Stripe customer ID and plan, never your card number.
 - **Support and workshop requests:** emails you send to support, and what you enter in the workshop request form.
+- **Newsletter:** if you subscribe, your email address, when you asked and when you confirmed. We do not track opens or clicks.
 - **Analytics:** page views without cookies through Plausible, and product events (for example "check passed") in our own database.
 
 ## Why
 
-To run the service you signed up for (contract), to answer your support and workshop requests (legitimate interest), to prevent abuse of free labs (legitimate interest), and to send the emails you need to use your account. We do not sell data and we do not show ads.
+To run the service you signed up for (contract), to answer your support and workshop requests (legitimate interest), to prevent abuse of free labs (legitimate interest), and to send the emails you need to use your account. We send the newsletter only after you confirmed your address (consent). Every newsletter has a link to unsubscribe. We do not sell data and we do not show ads.
 
 ## How long
 
@@ -26,6 +27,7 @@ To run the service you signed up for (contract), to answer your support and work
 - Support and workshop requests: 12 months, or until you delete your account if that comes first.
 - Lab assignment log: 90 days, also after you delete your account.
 - Payment records: as long as Swiss law requires.
+- Newsletter: until you unsubscribe, which deletes your address. An address that is not confirmed within 7 days is deleted.
 
 ## Subprocessors
 
