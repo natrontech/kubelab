@@ -185,6 +185,7 @@ kind: Secret
 metadata: { name: kubelab-web, namespace: kubelab }
 stringData:
   BETTER_AUTH_SECRET: $(openssl rand -hex 32)
+  NEWSLETTER_SECRET: $(openssl rand -hex 32)
   LAB_INTERNAL_TOKEN: $internal
   LAB_TERMINAL_SECRET: $terminal
   ALTCHA_HMAC_KEY: $(openssl rand -hex 32)

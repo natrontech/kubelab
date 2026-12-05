@@ -17,6 +17,7 @@ secretGenerator:
   - name: kubelab-web
     literals:
       - BETTER_AUTH_SECRET=kind-only-secret-not-for-production-00
+      - NEWSLETTER_SECRET=kind-only-newsletter-secret-not-for-production
       - LAB_INTERNAL_TOKEN=kind-internal-token
       - LAB_TERMINAL_SECRET=kind-terminal-secret
       - ALTCHA_HMAC_KEY=kind-altcha-key
