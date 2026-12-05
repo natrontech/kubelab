@@ -11,6 +11,8 @@ export const load = ({ params }) => {
 			summary: c.summary,
 			level: c.level,
 			track: c.track ?? null,
+			icon: c.icon,
+			color: c.color,
 			minutes: c.minutes,
 			total: c.exercises.length,
 			first: c.exercises[0]?.id ?? null,

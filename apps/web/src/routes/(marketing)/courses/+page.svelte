@@ -1,4 +1,7 @@
 <script lang="ts">
+	import CourseGlyph from '#lib/components/CourseGlyph.svelte';
+	import CourseMark from '#lib/components/CourseMark.svelte';
+	import { hue } from '#lib/course-look.ts';
 	import { duration } from '#lib/format.ts';
 	import Seo from '#lib/components/Seo.svelte';
 	import { ogImage } from '#lib/og.ts';
@@ -38,15 +41,23 @@
 		{#each data.facts.courses as c (c.id)}
 			<a
 				href={href(`/courses/${c.id}`)}
-				class="group flex flex-col card p-6 hover:border-line-strong"
+				class="group relative isolate flex flex-col overflow-hidden card p-6 hover:border-line-strong"
+				style={hue(c.color)}
 			>
-				<!-- Course text stays English (ADR 0013); lang tells screen readers. -->
-				<span
-					class="w-fit rounded-xs bg-subtle px-2 text-xs font-medium text-fg-2 capitalize"
-					lang="en"
-				>
-					{c.level}
-				</span>
+				<CourseGlyph
+					icon={c.icon}
+					class="absolute -top-8 -right-8 -z-10 size-40 text-(--hue) opacity-[0.07] transition-transform duration-(--duration-slow) ease-(--ease-out) motion-safe:group-hover:-rotate-6"
+				/>
+				<div class="flex items-center gap-3">
+					<CourseMark icon={c.icon} color={c.color} />
+					<!-- Course text stays English (ADR 0013); lang tells screen readers. -->
+					<span
+						class="w-fit rounded-xs bg-subtle px-2 text-xs font-medium text-fg-2 capitalize"
+						lang="en"
+					>
+						{c.level}
+					</span>
+				</div>
 				<h2 class="mt-3 text-lg font-semibold group-hover:text-accent-600" lang="en">{c.title}</h2>
 				<p class="mt-1 text-sm text-fg-2" lang="en">{c.summary}</p>
 				<p class="mt-auto pt-5 text-sm text-muted">
