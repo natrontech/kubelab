@@ -93,7 +93,7 @@
 					role="alert"
 				>
 					<CircleAlert class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-					This workshop is full ({w.taken} of {w.seats}). Ask your trainer to add a seat.
+					This workshop is full ({w.taken} of {w.seats}). Tell your trainer.
 				</p>
 			{:else if data.state === 'member'}
 				<p class="flex gap-2 text-sm font-medium text-success-600" role="status">

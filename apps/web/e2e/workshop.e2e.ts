@@ -38,3 +38,17 @@ test('a participant asks the trainer a question, the trainer sees and resolves i
 	await expect(screen.getByText('Grace H.').first()).toBeVisible();
 	await expect(screen.getByText('Top score')).toBeVisible();
 });
+
+test('a workshop has at most as many seats as the team pays for', async ({ page }) => {
+	// scripts/seed.ts: the teacher's team has 12 seats.
+	await login(page, 'teacher@example.test');
+	await open(page, '/app/teach');
+	await expect(page.getByText('Up to 12, the seats of your team.')).toBeVisible();
+	await page.getByLabel('Title').fill(`Too big ${Date.now()}`);
+	await page.getByLabel('Seats').fill('13');
+	await page.getByRole('button', { name: 'Create workshop' }).click();
+	await expect(
+		page.getByText('Your team has 12 seats, so a workshop has up to 12.')
+	).toBeVisible();
+	await expect(page).toHaveURL(/\/app\/teach$/);
+});

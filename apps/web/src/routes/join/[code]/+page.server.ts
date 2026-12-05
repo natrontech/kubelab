@@ -61,7 +61,7 @@ export const actions = {
 		if (!(await isMember(w.id, u.id))) {
 			if (!(await takeSeat(w, u.id)))
 				return fail(409, {
-					error: `This workshop is full (${w.seats} of ${w.seats}). Ask your trainer to add a seat.`
+					error: `This workshop is full (${w.seats} of ${w.seats}). Tell your trainer.`
 				});
 			await track('workshop_join', u.id, { workshop: w.id });
 		}

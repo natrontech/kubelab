@@ -116,3 +116,75 @@ test('a paid hour pack is added once and ends when its payment is refunded', asy
 		await sql.end();
 	}
 });
+
+test('fewer team seats shrink the open workshops of the team', async ({ request }) => {
+	test.skip(
+		!process.env.STRIPE_SECRET_KEY || !process.env.STRIPE_WEBHOOK_SECRET,
+		'needs the Stripe env of make e2e'
+	);
+	const sql = postgres(process.env.DATABASE_URL!);
+	const t = Date.now();
+	const sub = `sub_seats_${t}`;
+	const [u] =
+		await sql`INSERT INTO "user" (id, name, email, email_verified, created_at, updated_at)
+		VALUES (${`e2e-seats-${t}`}, 'E2E Trainer', ${`e2e-seats-${t}@example.test`}, true, now(), now()) RETURNING id`;
+	const [org] = await sql`INSERT INTO organization (id, name, slug, created_at)
+		VALUES (${`org-seats-${t}`}, 'E2E Seats', ${`e2e-seats-${t}`}, now()) RETURNING id`;
+	const code = `S${String(t).slice(-3).replace(/[01]/g, '2')}-SEAT`;
+	const [ws] =
+		await sql`INSERT INTO workshop (organization_id, owner_id, title, code, course_id, seats, starts_at, ends_at)
+		VALUES (${org.id}, ${u.id}, 'E2E seats', ${code}, 'kubernetes-basics', 12, now() + interval '1 day', now() + interval '1 day 4 hours')
+		RETURNING id`;
+	await sql`INSERT INTO pool_reservation (workshop_id, size, count, starts_at, ends_at)
+		VALUES (${ws.id}, 'small', 12, now() + interval '1 day', now() + interval '1 day 4 hours')`;
+	const send = (n: number, type: string, status: string, quantity: number) => {
+		const body = JSON.stringify({
+			id: `evt_${sub}_${n}`,
+			object: 'event',
+			type,
+			created: Math.floor(t / 1000) - 60 + n,
+			data: {
+				object: {
+					id: sub,
+					object: 'subscription',
+					customer: 'cus_e2e',
+					status,
+					metadata: { user_id: u.id, organization_id: org.id, plan: 'team' },
+					items: {
+						data: [
+							{
+								quantity,
+								current_period_end: 2e9,
+								price: { lookup_key: 'team_seat_yearly' }
+							}
+						]
+					}
+				}
+			}
+		});
+		return request.post('/api/stripe/webhook', {
+			headers: { 'stripe-signature': sign(body), 'content-type': 'application/json' },
+			data: body
+		});
+	};
+	const seats = async () =>
+		(
+			await sql`SELECT w.seats, r.count FROM workshop w JOIN pool_reservation r ON r.workshop_id = w.id
+				WHERE w.id = ${ws.id}`
+		).map((r) => [r.seats, r.count]);
+	try {
+		expect((await send(0, 'customer.subscription.created', 'active', 12)).status()).toBe(200);
+		expect(await seats()).toEqual([[12, 12]]);
+		expect((await send(1, 'customer.subscription.updated', 'active', 5)).status()).toBe(200);
+		expect(await seats()).toEqual([[5, 5]]);
+		expect((await send(2, 'customer.subscription.deleted', 'canceled', 5)).status()).toBe(200);
+		expect(await seats()).toEqual([[0, 0]]);
+	} finally {
+		await sql`DELETE FROM workshop WHERE id = ${ws.id}`;
+		await sql`DELETE FROM subscription WHERE id = ${sub}`;
+		await sql`DELETE FROM organization WHERE id = ${org.id}`;
+		await sql`DELETE FROM "user" WHERE id = ${u.id}`;
+		await sql`DELETE FROM event WHERE user_id = ${u.id}`;
+		await sql.end();
+	}
+});
