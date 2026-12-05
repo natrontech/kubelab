@@ -7,6 +7,12 @@ import { BillingError, cancelForDeletion } from '#lib/server/billing.ts';
 import { db } from '#lib/server/db/index.ts';
 import { account, environment } from '#lib/server/db/schema.ts';
 import { activeEnv } from '#lib/server/lab.ts';
+import { wait as limited } from '#lib/server/limit.ts';
+
+// Form actions call auth.api, which skips Better Auth's rate limit: a stolen session
+// could guess the password here without end.
+const tooMany = (userId: string) => limited(`password:${userId}`, 10);
+const tryLater = (w: number) => `Too many tries. Try again in ${w} minute${w === 1 ? '' : 's'}.`;
 
 export const load = async ({ locals }) => {
 	const linked = await db
@@ -25,7 +31,9 @@ export const load = async ({ locals }) => {
 };
 
 export const actions = {
-	password: async ({ request }) => {
+	password: async ({ request, locals }) => {
+		const w = tooMany(locals.user!.id);
+		if (w) return fail(429, { password: { error: tryLater(w), saved: false } });
 		const f = await request.formData();
 		const currentPassword = String(f.get('current') ?? '');
 		const newPassword = String(f.get('new') ?? '');
@@ -50,6 +58,24 @@ export const actions = {
 		return { password: { error: '', saved: true } };
 	},
 
+	// For accounts that sign in by email or GitHub: /forgot-password is closed while signed in.
+	setPassword: async ({ request }) => {
+		const newPassword = String((await request.formData()).get('new') ?? '');
+		if (newPassword.length < 10 || newPassword.length > 128)
+			return fail(400, {
+				password: { error: 'Use 10 to 128 characters for the password.', saved: false }
+			});
+		try {
+			await auth.api.setPassword({ body: { newPassword }, headers: request.headers });
+		} catch (e) {
+			if (!(e instanceof APIError)) throw e;
+			return fail(400, {
+				password: { error: 'You have a password already. Reload the page.', saved: false }
+			});
+		}
+		return { password: { error: '', saved: true } };
+	},
+
 	unlink: async ({ request }) => {
 		const accountId = String((await request.formData()).get('account') ?? '');
 		try {
@@ -67,9 +93,28 @@ export const actions = {
 
 	delete: async ({ request, locals }) => {
 		const u = locals.user!;
-		const typed = String((await request.formData()).get('confirm') ?? '').trim();
+		const f = await request.formData();
+		const typed = String(f.get('confirm') ?? '').trim();
 		if (typed.toLowerCase() !== u.email.toLowerCase())
 			return fail(400, { del: { error: 'Type your email address exactly as shown.' } });
+		// A session alone must not be enough: whoever has the password confirms with it.
+		const [pw] = await db
+			.select({ id: account.id })
+			.from(account)
+			.where(and(eq(account.userId, u.id), eq(account.providerId, 'credential')));
+		if (pw) {
+			const w = tooMany(u.id);
+			if (w) return fail(429, { del: { error: tryLater(w) } });
+			try {
+				await auth.api.verifyPassword({
+					body: { password: String(f.get('password') ?? '') },
+					headers: request.headers
+				});
+			} catch (e) {
+				if (!(e instanceof APIError)) throw e;
+				return fail(400, { del: { error: 'Your password is not correct.' } });
+			}
+		}
 
 		// The lab goes first. Deleting the user removes its environment row, and a VM
 		// still attached to it would never be recycled.

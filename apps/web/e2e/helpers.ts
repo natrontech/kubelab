@@ -59,6 +59,13 @@ export async function captchaSolved(page: Page) {
 
 /** Signs up through the form and confirms the email. Ends on /app. */
 export async function signUp(page: Page, email: string, password: string) {
+	await signUpForm(page, email, password);
+	await page.goto(await verifyLink(email));
+	await page.waitForURL('**/app**');
+}
+
+/** Sends the sign-up form. Ends on /check-email, the address not confirmed. */
+export async function signUpForm(page: Page, email: string, password: string) {
 	await open(page, '/signup');
 	await page.getByLabel('Name').fill('E2E Learner');
 	await page.getByLabel('Work or personal email').fill(email);
@@ -67,8 +74,6 @@ export async function signUp(page: Page, email: string, password: string) {
 	await captchaSolved(page);
 	await page.getByRole('button', { name: 'Create account', exact: true }).click();
 	await page.waitForURL('**/check-email');
-	await page.goto(await verifyLink(email));
-	await page.waitForURL('**/app**');
 }
 
 /** RFC 6238 code (SHA-1, 30 s, 6 digits) for a base32 secret. */

@@ -5,8 +5,17 @@
 	import SocialButtons from '#lib/components/SocialButtons.svelte';
 	import { noAnswer } from '#lib/net.svelte.ts';
 	import { invite } from '#lib/plans.ts';
+	import { page } from '$app/state';
+	import { safeNext } from '#lib/next.ts';
 
 	let { data, form } = $props();
+	// Same target as the form action: a plan from /pricing, else ?next (a workshop invite).
+	const plan = $derived(page.url.searchParams.get('plan') ?? '');
+	const next = $derived(
+		/^(pro-(month|year)|pass|team)$/.test(plan)
+			? `/pricing?checkout=${plan}`
+			: safeNext(page.url.searchParams.get('next'))
+	);
 	let busy = $state(false);
 	let lost = $state('');
 </script>
@@ -19,7 +28,7 @@
 			A friend invited you. You both get {invite.hours} extra lab hours when you finish your first exercise.
 		</p>
 	{/if}
-	<SocialButtons providers={data.providers} next="/app" />
+	<SocialButtons providers={data.providers} {next} />
 	<!-- Plausible ignores clicks inside forms. It counts the submit of a tagged form. -->
 	<form
 		method="POST"

@@ -98,7 +98,12 @@ export const auth = betterAuth({
 		max: 30,
 		storage: 'memory',
 		// It checks a two-factor code for accounts that have one (hooks.before).
-		customRules: { '/passkey/verify-registration': { window: 10, max: 3 } }
+		customRules: {
+			'/passkey/verify-registration': { window: 10, max: 3 },
+			// Both take the password: a stolen session must not guess it at 30 a minute.
+			'/two-factor/enable': { window: 60, max: 5 },
+			'/two-factor/disable': { window: 60, max: 5 }
+		}
 	},
 	advanced: { ipAddress },
 	databaseHooks: {
@@ -233,6 +238,11 @@ export const auth = betterAuth({
 						code: 'ADMIN_KEEPS_TWO_FACTOR',
 						message: 'Admins keep two-factor sign-in on.'
 					});
+				// The password first: a typo must not use up a backup code.
+				await auth.api.verifyPassword({
+					headers: ctx.headers ?? new Headers(),
+					body: { password: String(ctx.body?.password ?? '') }
+				});
 				await requireCode(ctx.headers, String(ctx.body?.code ?? ''), s.user.id);
 			}
 			// A passkey counts as both factors, so a stolen session alone must not add one.

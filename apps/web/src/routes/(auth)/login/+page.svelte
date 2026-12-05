@@ -74,6 +74,7 @@
 			busy = false;
 			const lost = noAnswerError(err);
 			if (lost) return (error = lost);
+			if (err?.status === 429) return (error = 'Too many requests. Wait a minute, then try again.');
 			sessionStorage.setItem('kl_check', email);
 			return goto('/check-email?link=1');
 		}

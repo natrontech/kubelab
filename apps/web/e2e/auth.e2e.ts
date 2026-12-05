@@ -9,7 +9,9 @@ import {
 	login,
 	open,
 	signUp,
-	totp
+	signUpForm,
+	totp,
+	verifyLink
 } from './helpers.ts';
 
 const unique = (tag: string) => `e2e-${tag}-${Date.now()}@example.test`;
@@ -310,4 +312,29 @@ test('a passkey signs in on its own', async ({ page }) => {
 	await page.getByRole('button', { name: 'Remove', exact: true }).click();
 	await page.getByRole('button', { name: 'Remove Work laptop' }).click();
 	await expect(page.getByText('No passkeys yet.')).toBeVisible();
+});
+
+test('a sign-up with an unconfirmed address drops the earlier, unproven password', async ({
+	page
+}) => {
+	const t = Date.now();
+	const email = `e2e-squat-${t}@example.test`;
+	const sql = postgres(process.env.DATABASE_URL!);
+	const passwords = () => sql`SELECT 1 FROM account a JOIN "user" u ON u.id = a.user_id
+		WHERE u.email = ${email} AND a.provider_id = 'credential'`;
+	try {
+		// Someone else signs up first and never confirms; then the owner signs up.
+		await signUpForm(page, email, `squatter-${t}`);
+		expect(await passwords()).toHaveLength(1);
+		await signUpForm(page, email, `${PASSWORD}-${t}`);
+		expect(await passwords()).toHaveLength(0);
+		// The owner's link still signs them in; neither password works.
+		await page.goto(await verifyLink(email));
+		await page.waitForURL('**/app**');
+		await open(page, '/app/settings/account');
+		await expect(page.getByRole('button', { name: 'Set password' })).toBeVisible();
+	} finally {
+		await sql`DELETE FROM "user" WHERE email = ${email}`;
+		await sql.end();
+	}
 });
