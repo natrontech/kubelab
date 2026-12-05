@@ -1,7 +1,10 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { safeNext } from '#lib/next.ts';
+	import { codeOf, signInError } from '#lib/mfa.ts';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
+	import { KeyRound } from '@lucide/svelte';
 	import AuthShell from '#lib/components/AuthShell.svelte';
 	import SocialButtons from '#lib/components/SocialButtons.svelte';
 	import { authClient } from '#lib/auth-client.ts';
@@ -10,10 +13,50 @@
 	const next = $derived(safeNext(page.url.searchParams.get('next')));
 	let email = $state('');
 	let password = $state('');
-	let mode = $state<'password' | 'link'>('password');
+	let otp = $state('');
+	let mode = $state<'password' | 'link' | 'code'>('password');
+	let codeSent = $state(false);
 	let busy = $state(false);
-	let error = $state('');
+	let error = $state(signInError(page.url.searchParams.get('error')));
 	let unverified = $state(false);
+	let passkeys = $state(false);
+
+	const others = {
+		password: 'Use my password',
+		link: 'Email me a link',
+		code: 'Email me a code'
+	} as const;
+
+	const done = () => goto(next, { invalidateAll: true });
+
+	onMount(() => {
+		if (typeof PublicKeyCredential === 'undefined') return;
+		passkeys = true;
+		// Conditional UI: the browser offers saved passkeys in the email field's autofill.
+		PublicKeyCredential.isConditionalMediationAvailable?.().then(async (ok) => {
+			if (!ok) return;
+			const { error: err } = await authClient.signIn.passkey({ autoFill: true });
+			if (!err) done();
+		});
+	});
+
+	async function withPasskey() {
+		busy = true;
+		error = '';
+		const { error: err } = await authClient.signIn.passkey();
+		busy = false;
+		if (!err) return done();
+		error = ['AUTH_CANCELLED', 'ERROR_CEREMONY_ABORTED'].includes(codeOf(err))
+			? 'Passkey sign-in was cancelled. Try again or use another way.'
+			: 'That passkey did not work. Try again or use another way.';
+	}
+
+	function switchTo(m: typeof mode) {
+		mode = m;
+		error = '';
+		codeSent = false;
+		otp = '';
+	}
 
 	async function submit(e: SubmitEvent) {
 		e.preventDefault();
@@ -21,15 +64,45 @@
 		error = '';
 		unverified = false;
 		if (mode === 'link') {
-			await authClient.signIn.magicLink({ email, callbackURL: next });
+			await authClient.signIn.magicLink({ email, callbackURL: next, errorCallbackURL: '/login' });
 			busy = false;
 			sessionStorage.setItem('kl_check', email);
 			return goto('/check-email?link=1');
 		}
+		if (mode === 'code') {
+			if (!codeSent) {
+				const { error: err } = await authClient.emailOtp.sendVerificationOtp({
+					email,
+					type: 'sign-in'
+				});
+				busy = false;
+				if (err)
+					error =
+						err.status === 429
+							? 'Too many codes. Wait a minute, then try again.'
+							: 'We could not send a code. Try again.';
+				else codeSent = true;
+				return;
+			}
+			const { error: err } = await authClient.signIn.emailOtp({ email, otp });
+			busy = false;
+			if (!err) return done();
+			error =
+				codeOf(err) === 'TWO_FACTOR_REQUIRED'
+					? signInError('failed_to_create_session')
+					: err.status === 429
+						? 'Too many attempts. Wait a minute, then try again.'
+						: codeOf(err) === 'TOO_MANY_ATTEMPTS'
+							? 'Too many wrong codes. Send a new one.'
+							: 'That code is wrong or has expired.';
+			return;
+		}
 		// No callbackURL: Better Auth would add a full-page redirect that races goto.
-		const { error: err } = await authClient.signIn.email({ email, password });
+		const { data: res, error: err } = await authClient.signIn.email({ email, password });
 		busy = false;
-		if (!err) return goto(next, { invalidateAll: true });
+		if (res && 'twoFactorRedirect' in res && res.twoFactorRedirect)
+			return goto(`/two-factor?next=${encodeURIComponent(next)}`);
+		if (!err) return done();
 		unverified = err.status === 403;
 		error = unverified
 			? 'Confirm your email first. We can send the link again.'
@@ -43,12 +116,36 @@
 		sessionStorage.setItem('kl_check', email);
 		goto('/check-email');
 	}
+
+	const label = $derived(
+		mode === 'link'
+			? busy
+				? 'Sending link'
+				: 'Email me a sign-in link'
+			: mode === 'code'
+				? codeSent
+					? busy
+						? 'Signing in'
+						: 'Sign in with the code'
+					: busy
+						? 'Sending code'
+						: 'Email me a code'
+				: busy
+					? 'Signing in'
+					: 'Sign in'
+	);
 </script>
 
 <svelte:head><title>Sign in · KubeLab</title></svelte:head>
 
 <AuthShell title="Sign in" subtitle="Your lab is where you left it.">
 	<SocialButtons providers={data.providers} {next} />
+	{#if passkeys}
+		<button type="button" class="mb-6 btn-secondary w-full" disabled={busy} onclick={withPasskey}>
+			<KeyRound class="size-4" aria-hidden="true" />
+			Sign in with a passkey
+		</button>
+	{/if}
 	<form class="space-y-4" method="POST" onsubmit={submit}>
 		<div>
 			<label class="label" for="email">Email</label>
@@ -56,8 +153,9 @@
 				class="field"
 				id="email"
 				type="email"
-				autocomplete="email"
+				autocomplete="username webauthn"
 				required
+				readonly={codeSent}
 				bind:value={email}
 			/>
 		</div>
@@ -76,6 +174,27 @@
 					bind:value={password}
 				/>
 			</div>
+		{:else if mode === 'code' && codeSent}
+			<div>
+				<label class="label" for="otp">Code from the email</label>
+				<input
+					class="field font-mono tracking-widest"
+					id="otp"
+					inputmode="numeric"
+					autocomplete="one-time-code"
+					pattern={'[0-9]{6}'}
+					maxlength="6"
+					required
+					aria-describedby="otp-help"
+					bind:value={otp}
+				/>
+				<p id="otp-help" class="mt-1.5 text-sm text-muted">
+					We sent 6 digits to {email}. The code expires in 5 minutes.
+					<button type="button" class="underline" onclick={() => ((codeSent = false), (otp = ''))}>
+						Send a new code
+					</button>
+				</p>
+			</div>
 		{/if}
 		{#if error}
 			<div class="rounded-lg bg-danger-50 px-3 py-2 text-sm text-danger-600" role="alert">
@@ -85,22 +204,14 @@
 					</button>{/if}
 			</div>
 		{/if}
-		<button class="btn-primary w-full" disabled={busy}>
-			{mode === 'link'
-				? busy
-					? 'Sending link'
-					: 'Email me a sign-in link'
-				: busy
-					? 'Signing in'
-					: 'Sign in'}
-		</button>
-		<button
-			type="button"
-			class="btn-ghost w-full"
-			onclick={() => (mode = mode === 'link' ? 'password' : 'link')}
-		>
-			{mode === 'link' ? 'Use my password instead' : 'Use an email link instead'}
-		</button>
+		<button class="btn-primary w-full" disabled={busy} aria-busy={busy}>{label}</button>
+		<div class="grid grid-cols-2 gap-2">
+			{#each Object.entries(others).filter(([m]) => m !== mode) as [m, text] (m)}
+				<button type="button" class="btn-ghost w-full" onclick={() => switchTo(m as typeof mode)}>
+					{text}
+				</button>
+			{/each}
+		</div>
 	</form>
 	<p class="mt-6 text-center text-sm text-muted">
 		New to KubeLab? <a class="font-medium text-fg underline" href="/signup">

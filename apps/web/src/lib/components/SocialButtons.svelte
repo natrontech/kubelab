@@ -11,7 +11,11 @@
 				type="button"
 				class="btn-secondary w-full"
 				onclick={() =>
-					authClient.signIn.social({ provider: p as 'github' | 'google', callbackURL: next })}
+					authClient.signIn.social({
+						provider: p as 'github' | 'google',
+						callbackURL: next,
+						errorCallbackURL: '/login'
+					})}
 			>
 				Continue with {names[p] ?? p}
 			</button>

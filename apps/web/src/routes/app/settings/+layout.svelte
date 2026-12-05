@@ -1,11 +1,12 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { Bell, CreditCard, KeyRound, User, Users } from '@lucide/svelte';
+	import { Bell, CreditCard, KeyRound, ShieldCheck, User, Users } from '@lucide/svelte';
 
 	let { data, children } = $props();
 	const items = $derived([
 		{ href: '/app/settings/profile', label: 'Profile', icon: User },
 		{ href: '/app/settings/account', label: 'Account', icon: KeyRound },
+		{ href: '/app/settings/security', label: 'Security', icon: ShieldCheck },
 		{ href: '/app/settings/notifications', label: 'Notifications', icon: Bell },
 		{ href: '/app/settings/billing', label: 'Billing', icon: CreditCard },
 		...(data.teamAdmin ? [{ href: '/app/settings/team', label: 'Team', icon: Users }] : [])

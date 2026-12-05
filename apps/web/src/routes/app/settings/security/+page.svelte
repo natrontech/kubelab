@@ -1,0 +1,376 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { goto, invalidateAll } from '$app/navigation';
+	import { encode } from 'uqr';
+	import { authClient } from '#lib/auth-client.ts';
+	import { codeOf } from '#lib/mfa.ts';
+
+	let { data } = $props();
+
+	// Passkeys
+	let supported = $state(true);
+	let newName = $state('');
+	let editing = $state('');
+	let editName = $state('');
+	let removing = $state('');
+	let busy = $state('');
+	let keyError = $state('');
+	let keyStatus = $state('');
+
+	onMount(() => (supported = typeof PublicKeyCredential !== 'undefined'));
+
+	const fresh = 'Sign in again first. We ask for a recent sign-in before this change.';
+
+	async function addKey(e: SubmitEvent) {
+		e.preventDefault();
+		busy = 'add';
+		keyError = keyStatus = '';
+		const { error } = await authClient.passkey.addPasskey({ name: newName.trim() || undefined });
+		busy = '';
+		if (error) {
+			const c = codeOf(error);
+			keyError =
+				c === 'SESSION_NOT_FRESH'
+					? fresh
+					: c === 'ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED'
+						? 'This device already has a passkey for your account.'
+						: c === 'ERROR_CEREMONY_ABORTED' || c === 'AUTH_CANCELLED'
+							? 'Adding the passkey was cancelled.'
+							: 'We could not add the passkey. Try again.';
+			return;
+		}
+		newName = '';
+		keyStatus = 'Passkey added';
+		await invalidateAll();
+	}
+
+	async function rename(e: SubmitEvent, id: string) {
+		e.preventDefault();
+		busy = id;
+		keyError = keyStatus = '';
+		const { error } = await authClient.passkey.updatePasskey({ id, name: editName.trim() });
+		busy = '';
+		if (error) return (keyError = 'We could not rename the passkey. Try again.');
+		editing = '';
+		keyStatus = 'Passkey renamed';
+		await invalidateAll();
+	}
+
+	async function remove(id: string) {
+		busy = id;
+		keyError = keyStatus = '';
+		const { error } = await authClient.passkey.deletePasskey({ id });
+		busy = removing = '';
+		if (error) return (keyError = 'We could not remove the passkey. Try again.');
+		keyStatus = 'Passkey removed';
+		await invalidateAll();
+	}
+
+	// Two-factor
+	let step = $state<'' | 'password' | 'scan' | 'codes' | 'off'>('');
+	let password = $state('');
+	let code = $state('');
+	let uri = $state('');
+	let backupCodes = $state<string[]>([]);
+	let tfError = $state('');
+	let tfStatus = $state('');
+
+	const secret = $derived(uri ? (new URL(uri).searchParams.get('secret') ?? '') : '');
+	const qr = $derived.by(() => {
+		if (!uri) return null;
+		const { data: m, size } = encode(uri, { border: 2 });
+		let d = '';
+		m.forEach((row, y) => row.forEach((on, x) => on && (d += `M${x} ${y}h1v1h-1z`)));
+		return { d, size };
+	});
+
+	const wrongPassword = (status: number, c?: string) =>
+		c === 'SESSION_NOT_FRESH'
+			? fresh
+			: status === 429
+				? 'Too many attempts. Wait 10 seconds, then try again.'
+				: 'Your password is not correct.';
+
+	async function start(e: SubmitEvent) {
+		e.preventDefault();
+		busy = 'tf';
+		tfError = tfStatus = '';
+		const { data: res, error } = await authClient.twoFactor.enable({ password });
+		busy = '';
+		if (error || !res || !('totpURI' in res))
+			return (tfError = wrongPassword(error?.status ?? 400, codeOf(error)));
+		password = '';
+		uri = res.totpURI;
+		backupCodes = res.backupCodes;
+		step = 'scan';
+	}
+
+	async function verify(e: SubmitEvent) {
+		e.preventDefault();
+		busy = 'tf';
+		tfError = '';
+		const { error } = await authClient.twoFactor.verifyTotp({ code: code.trim() });
+		busy = '';
+		if (error)
+			return (tfError =
+				error.status === 429
+					? 'Too many attempts. Wait 10 seconds, then try again.'
+					: 'That code is wrong. Check the time on your phone and use the newest code.');
+		code = uri = '';
+		step = 'codes';
+	}
+
+	async function finish() {
+		if (data.adminRequired) return goto('/admin', { invalidateAll: true });
+		// Reload first, so the section never shows the old state.
+		await invalidateAll();
+		step = '';
+		backupCodes = [];
+		tfStatus = 'Two-factor sign-in is on';
+	}
+
+	async function turnOff(e: SubmitEvent) {
+		e.preventDefault();
+		busy = 'tf';
+		tfError = tfStatus = '';
+		const { error } = await authClient.twoFactor.disable({ password });
+		busy = '';
+		if (error) return (tfError = wrongPassword(error.status, codeOf(error)));
+		password = '';
+		await invalidateAll();
+		step = '';
+		tfStatus = 'Two-factor sign-in is off';
+	}
+
+	function cancel() {
+		step = '';
+		password = code = uri = tfError = '';
+		backupCodes = [];
+	}
+
+	const date = (d: Date | string | null) =>
+		d ? new Date(d).toLocaleDateString('en-GB', { dateStyle: 'medium' }) : 'unknown date';
+</script>
+
+<svelte:head><title>Security · Settings · KubeLab</title></svelte:head>
+
+<div class="space-y-6">
+	{#if data.adminRequired && !data.twoFactor}
+		<div class="rounded-lg bg-warning-50 px-4 py-3 text-sm text-warning-700" role="alert">
+			Admins need two-factor sign-in. Turn it on below to open the admin console.
+		</div>
+	{/if}
+
+	<section class="card p-5" aria-labelledby="pk-h">
+		<h2 id="pk-h" class="font-semibold">Passkeys</h2>
+		<p class="mt-0.5 text-sm text-muted">
+			A passkey signs you in with your fingerprint, face or device PIN. It replaces both the
+			password and the code.
+		</p>
+
+		{#if data.passkeys.length}
+			<ul class="mt-4 divide-y divide-line">
+				{#each data.passkeys as k (k.id)}
+					<li class="flex flex-wrap items-center justify-between gap-3 py-3">
+						{#if editing === k.id}
+							<form class="flex flex-1 items-end gap-2" onsubmit={(e) => rename(e, k.id)}>
+								<div class="flex-1">
+									<label class="label" for="rename-{k.id}">Passkey name</label>
+									<input
+										class="field"
+										id="rename-{k.id}"
+										maxlength="60"
+										required
+										bind:value={editName}
+									/>
+								</div>
+								<button class="btn-primary btn-sm" disabled={busy === k.id}>Save</button>
+								<button type="button" class="btn-ghost btn-sm" onclick={() => (editing = '')}>
+									Cancel
+								</button>
+							</form>
+						{:else}
+							<span class="text-sm">
+								<span class="font-medium">{k.name || 'Passkey'}</span>
+								<span class="ml-2 text-muted">Added {date(k.createdAt)}</span>
+							</span>
+							<span class="flex gap-2">
+								{#if removing === k.id}
+									<button
+										class="btn-danger btn-sm"
+										disabled={busy === k.id}
+										aria-busy={busy === k.id}
+										onclick={() => remove(k.id)}
+									>
+										Remove {k.name || 'passkey'}
+									</button>
+									<button class="btn-ghost btn-sm" onclick={() => (removing = '')}>Keep</button>
+								{:else}
+									<button
+										class="btn-secondary btn-sm"
+										onclick={() => ((editing = k.id), (editName = k.name ?? ''))}
+									>
+										Rename
+									</button>
+									<button class="btn-secondary btn-sm" onclick={() => (removing = k.id)}>
+										Remove
+									</button>
+								{/if}
+							</span>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		{:else}
+			<p class="mt-4 rounded-md bg-subtle px-3 py-2 text-sm text-muted">No passkeys yet.</p>
+		{/if}
+
+		{#if supported}
+			<form class="mt-4 flex items-end gap-2" onsubmit={addKey}>
+				<div class="flex-1">
+					<label class="label" for="pk-name">Name for the new passkey (optional)</label>
+					<input
+						class="field"
+						id="pk-name"
+						maxlength="60"
+						placeholder="For example: Work laptop"
+						bind:value={newName}
+					/>
+				</div>
+				<button class="btn-primary" disabled={busy === 'add'} aria-busy={busy === 'add'}>
+					{busy === 'add' ? 'Waiting for your device' : 'Add a passkey'}
+				</button>
+			</form>
+		{:else}
+			<p class="mt-4 text-sm text-muted">This browser does not support passkeys.</p>
+		{/if}
+		{#if keyError}
+			<p class="mt-2 text-sm text-danger-700" role="alert">{keyError}</p>
+		{:else if keyStatus}
+			<p class="mt-2 text-sm text-success-600" role="status">{keyStatus}</p>
+		{/if}
+	</section>
+
+	<section class="card p-5" aria-labelledby="tf-h">
+		<div class="flex items-center justify-between gap-3">
+			<h2 id="tf-h" class="font-semibold">Two-factor sign-in</h2>
+			<span
+				class="rounded-full px-2 py-0.5 text-xs font-medium {data.twoFactor
+					? 'bg-success-50 text-success-600'
+					: 'bg-subtle text-muted'}"
+			>
+				{data.twoFactor ? 'On' : 'Off'}
+			</span>
+		</div>
+		<p class="mt-0.5 text-sm text-muted">
+			After your password, we ask for a code from an authenticator app. With it on, email links,
+			email codes and connected accounts no longer sign you in. Passkeys still do.
+		</p>
+
+		{#if step === 'scan'}
+			<form class="mt-4 space-y-4" onsubmit={verify}>
+				<p class="text-sm">1. Scan this code with your authenticator app.</p>
+				{#if qr}
+					<svg
+						class="size-44 rounded-md bg-white"
+						viewBox="0 0 {qr.size} {qr.size}"
+						shape-rendering="crispEdges"
+						role="img"
+						aria-label="QR code for your authenticator app"
+					>
+						<path d={qr.d} fill="#000" />
+					</svg>
+				{/if}
+				<p class="text-sm text-muted">
+					No camera? Type this key instead:
+					<span class="font-mono break-all text-fg" data-testid="totp-secret">{secret}</span>
+				</p>
+				<div>
+					<label class="label" for="tf-code">2. Type the 6-digit code it shows</label>
+					<input
+						class="field font-mono tracking-widest"
+						id="tf-code"
+						inputmode="numeric"
+						autocomplete="one-time-code"
+						pattern={'[0-9]{6}'}
+						maxlength="6"
+						required
+						bind:value={code}
+					/>
+				</div>
+				<div class="flex gap-2">
+					<button class="btn-primary btn-sm" disabled={busy === 'tf'} aria-busy={busy === 'tf'}>
+						{busy === 'tf' ? 'Checking' : 'Turn on'}
+					</button>
+					<button type="button" class="btn-ghost btn-sm" onclick={cancel}>Cancel</button>
+				</div>
+			</form>
+		{:else if step === 'codes'}
+			<div class="mt-4 space-y-3">
+				<p class="text-sm font-medium" role="status">
+					Two-factor sign-in is on. Save these backup codes now.
+				</p>
+				<p class="text-sm text-muted">
+					Each code works once if you lose your phone. We show them only this time.
+				</p>
+				<ul
+					class="grid grid-cols-2 gap-1 rounded-md bg-subtle p-3 font-mono text-sm"
+					data-testid="backup-codes"
+				>
+					{#each backupCodes as c (c)}<li>{c}</li>{/each}
+				</ul>
+				<div class="flex gap-2">
+					<button
+						class="btn-secondary btn-sm"
+						onclick={() => navigator.clipboard?.writeText(backupCodes.join('\n'))}
+					>
+						Copy codes
+					</button>
+					<button class="btn-primary btn-sm" onclick={finish}>I saved them</button>
+				</div>
+			</div>
+		{:else if step === 'password' || step === 'off'}
+			<form class="mt-4 space-y-4" onsubmit={step === 'off' ? turnOff : start}>
+				<div>
+					<label class="label" for="tf-pw">Your password</label>
+					<input
+						class="field"
+						id="tf-pw"
+						type="password"
+						autocomplete="current-password"
+						required
+						bind:value={password}
+					/>
+				</div>
+				<div class="flex gap-2">
+					<button
+						class={step === 'off' ? 'btn-danger btn-sm' : 'btn-primary btn-sm'}
+						disabled={busy === 'tf'}
+						aria-busy={busy === 'tf'}
+					>
+						{busy === 'tf' ? 'Checking' : step === 'off' ? 'Turn off' : 'Continue'}
+					</button>
+					<button type="button" class="btn-ghost btn-sm" onclick={cancel}>Cancel</button>
+				</div>
+			</form>
+		{:else if !data.hasPassword}
+			<p class="mt-4 rounded-md bg-subtle px-3 py-2 text-sm text-muted">
+				Two-factor sign-in protects a password, and you have none yet.
+				<a class="underline" href="/forgot-password">Set a password</a> first, or add a passkey.
+			</p>
+		{:else if data.twoFactor}
+			<button class="mt-4 btn-secondary btn-sm" onclick={() => (step = 'off')}>
+				Turn off two-factor sign-in
+			</button>
+		{:else}
+			<button class="mt-4 btn-primary btn-sm" onclick={() => (step = 'password')}>
+				Turn on two-factor sign-in
+			</button>
+		{/if}
+		{#if tfError}
+			<p class="mt-2 text-sm text-danger-700" role="alert">{tfError}</p>
+		{:else if tfStatus}
+			<p class="mt-2 text-sm text-success-600" role="status">{tfStatus}</p>
+		{/if}
+	</section>
+</div>
