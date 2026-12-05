@@ -1,13 +1,18 @@
-import type { Handle } from '@sveltejs/kit/hooks';
+import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
 import { redirect } from '@sveltejs/kit';
 import { building } from '$app/env';
 import { ORIGIN } from '$app/env/private';
 import { auth } from '#lib/server/auth.ts';
 import { svelteKitHandler } from 'better-auth/svelte-kit';
 import { needsTwoFactorSetup } from '#lib/mfa.ts';
+import { startMailJobs } from '#lib/server/mail-jobs.ts';
 
 // Webhooks authenticate with signatures, not cookies.
 const WEBHOOKS = ['/api/stripe/webhook', '/api/inbound'];
+
+export const init: ServerInit = () => {
+	if (!building) startMailJobs();
+};
 
 export const handle: Handle = async ({ event, resolve }) => {
 	const path = event.url.pathname;

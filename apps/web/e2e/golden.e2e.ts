@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { PASSWORD, emailCode, login, open, verifyLink } from './helpers.ts';
+import { PASSWORD, emailCode, fromMail, login, open, verifyLink } from './helpers.ts';
 
 test('public pages render', async ({ page }) => {
 	await page.goto('/');
@@ -24,6 +24,7 @@ test('sign up, confirm the email, land on the dashboard', async ({ page }) => {
 	await page.goto(await verifyLink(email));
 	await page.waitForURL('**/app**');
 	await expect(page.getByRole('heading', { level: 1 })).toContainText('E2E');
+	expect(await fromMail(email, /(Start learning)/)).toBeTruthy();
 });
 
 test('a learner with progress sees streak, level and the next exercise', async ({ page }) => {

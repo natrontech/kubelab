@@ -17,6 +17,7 @@ import { getRequestEvent } from '$app/server';
 import { db } from '#lib/server/db/index.ts';
 import { send, layout } from '#lib/server/email.ts';
 import { track } from '#lib/server/events.ts';
+import { welcome } from '#lib/server/mail-jobs.ts';
 import { refusedSession, type Who } from '#lib/mfa.ts';
 import { and, eq, like } from 'drizzle-orm';
 import { verification } from '#lib/server/db/auth.schema.ts';
@@ -68,6 +69,7 @@ export const auth = betterAuth({
 	emailVerification: {
 		sendOnSignUp: true,
 		autoSignInAfterVerification: true,
+		afterEmailVerification: async (u) => welcome(u),
 		sendVerificationEmail: async ({ user, url }) => {
 			await send({
 				to: user.email,
@@ -95,6 +97,7 @@ export const auth = betterAuth({
 				}),
 				after: async (u) => {
 					await track('signup', u.id, {});
+					if (u.emailVerified) welcome(u); // a social provider confirmed the address
 				}
 			},
 			update: {
