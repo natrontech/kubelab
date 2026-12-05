@@ -123,10 +123,11 @@
 	<div class="relative mx-auto max-w-page px-4 pt-16 pb-12 text-center md:px-8 md:pt-24">
 		<p class="eyebrow">Pricing</p>
 		<h1 class="mt-3 text-4xl font-semibold text-balance md:text-5xl">
-			Pay for lab hours, not for content
+			Start free. Pay for more lab hours.
 		</h1>
 		<p class="mt-4 text-lg text-fg-2">
-			Every exercise is free. Plans add lab time and certificates.
+			The basics courses are free. Plans add lab hours, the advanced course, practice exams and
+			certificates.
 		</p>
 	</div>
 </section>
