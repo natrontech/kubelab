@@ -20,6 +20,7 @@
 		Play
 	} from '@lucide/svelte';
 	import Terminal from '#lib/components/Terminal.svelte';
+	import Select from '#lib/components/Select.svelte';
 	import { Env } from '#lib/env.svelte.ts';
 	import { net, request } from '#lib/net.svelte.ts';
 	import { badgeLabel, xpForLevel, level } from '#lib/plans.ts';
@@ -171,10 +172,24 @@
 		if (r.ok) solution = r.html;
 	}
 
+	// Paid plans pick a bigger machine; the choice sticks on this browser.
+	const SIZES: Record<string, string> = {
+		small: 'Small: 1 vCPU, 2 GB',
+		medium: 'Medium: 2 vCPU, 4 GB',
+		large: 'Large: 4 vCPU, 8 GB'
+	};
+	let size = $state('small');
+	const sizes = $derived(env.status?.plan.sizes ?? ['small']);
+	const startLab = () => {
+		localStorage.setItem('kl_size', size);
+		env.start(sizes.includes(size) ? size : 'small');
+	};
+
 	onMount(() => {
+		size = localStorage.getItem('kl_size') ?? 'small';
 		env.poll().then(() => {
 			if (env.state === 'none' && !env.status?.lastError && env.minutesLeft > 0 && data.verified)
-				env.start();
+				startLab();
 		});
 		// Capture phase: xterm swallows keys once the terminal has focus.
 		const onKey = (e: KeyboardEvent) => {
@@ -684,7 +699,16 @@
 									<p class="mt-2 text-sm">Your work is saved. {hoursLeft} this month.</p>
 								{/if}
 								{#if env.minutesLeft > 0}
-									<button class="mt-6 btn-primary" onclick={() => env.start()} disabled={env.busy}>
+									{#if sizes.length > 1}
+										<div class="mx-auto mt-6 w-60 text-left">
+											<Select
+												aria-label="Lab size"
+												bind:value={size}
+												items={sizes.map((s) => ({ value: s, label: SIZES[s] ?? s }))}
+											/>
+										</div>
+									{/if}
+									<button class="mt-6 btn-primary" onclick={startLab} disabled={env.busy}>
 										<Play class="size-4" />
 										{env.status?.lastError ? 'Try again' : 'Start lab'}
 									</button>

@@ -94,8 +94,6 @@
 				<a
 					href="#teams"
 					class="btn btn-lg text-white ring-2 ring-white ring-inset hover:bg-white/10"
-					data-event="cta_clicked"
-					data-cta="hero_workshop"
 				>
 					Book a team workshop
 				</a>
@@ -246,8 +244,8 @@
 <section id="teams" class="mx-auto max-w-page scroll-mt-20 px-4 py-16 md:px-8 md:py-24">
 	<h2 class="text-3xl font-semibold md:text-4xl">Workshops on real clusters</h2>
 	<p class="mt-3 max-w-2xl text-lg text-fg-2">
-		A trainer runs the session, remote or on site. Everyone joins with a code. The trainer sees
-		every terminal live.
+		A trainer runs the session, remote or on site. Everyone joins with a code. The trainer sees who
+		is stuck and answers help requests live.
 	</p>
 	<div class="mt-10 grid gap-5 md:grid-cols-2">
 		<div class="card p-6">
@@ -256,12 +254,7 @@
 			<p class="mt-1 text-fg-2">
 				Half day, one day or two days. A live progress board and a help queue for the trainer.
 			</p>
-			<a
-				href="mailto:hello@kubelab.ch?subject=KubeLab%20workshop"
-				class="mt-5 btn-primary"
-				data-event="cta_clicked"
-				data-cta="teams_workshop"
-			>
+			<a href="mailto:hello@kubelab.ch?subject=KubeLab%20workshop" class="mt-5 btn-primary">
 				Book a team workshop
 			</a>
 		</div>
@@ -271,14 +264,7 @@
 			<p class="mt-1 text-fg-2">
 				From 5 seats. Every engineer gets Pro. Admins manage seats and get one invoice.
 			</p>
-			<a
-				href="/pricing#team"
-				class="mt-5 btn-secondary"
-				data-event="cta_clicked"
-				data-cta="teams_pricing"
-			>
-				See team pricing
-			</a>
+			<a href="/pricing#team" class="mt-5 btn-secondary"> See team pricing </a>
 		</div>
 	</div>
 </section>

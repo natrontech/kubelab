@@ -51,12 +51,7 @@
 			<p class="mt-1 text-sm text-fg-2">
 				Your own cluster with root. Checks tell you when each task is done.
 			</p>
-			<a
-				href={start}
-				class="mt-5 btn-primary w-full"
-				data-event="cta_clicked"
-				data-cta="course_start"
-			>
+			<a href={start} class="mt-5 btn-primary w-full">
 				{data.user ? 'Open course' : 'Start free'}
 			</a>
 		</div>
