@@ -9,7 +9,7 @@ export const variables = defineEnvVars({
 
 	SMTP_URL: {
 		schema: (v) => v || 'smtp://127.0.0.1:51025',
-		description: 'SMTP for outgoing mail. Mailpit locally, Resend SMTP in production.'
+		description: 'SMTP for outgoing mail when RESEND_API_KEY is unset: Mailpit locally.'
 	},
 	MAIL_FROM: { schema: (v) => v || 'KubeLab <hello@kubelab.ch>' },
 	SUPPORT_ADDRESS: { schema: (v) => v || 'support@kubelab.ch' },
@@ -87,7 +87,7 @@ export const variables = defineEnvVars({
 	RESEND_API_KEY: {
 		schema: optional,
 		description:
-			'Resend API key with read access to received mail. Inbound webhooks carry no body.'
+			'Resend API key with full access: sends all mail over HTTPS and reads received mail (inbound webhooks carry no body). Unset: SMTP_URL.'
 	},
 
 	CONTENT_DIR: { schema: (v) => v || '../../content' },

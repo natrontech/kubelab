@@ -20,9 +20,9 @@ The switch from the legacy site to KubeLab 2.0. Work top to bottom. Each step na
 ## 2. Accounts and keys (owner)
 
 - Stripe: `apps/web/scripts/stripe-setup.ts` creates the five prices from `pricing.json`, the customer portal (Team seat changes, cancel at period end) and the webhook. Save the portal settings once in the dashboard, so a default exists. Then run the script with a test key, then with the live key and `CONFIRM=live`; the usage is in its header. More seats are charged at once, fewer seats take effect at renewal, and a team keeps Team for as many members as it has seats. It writes the webhook secret to `WEBHOOK_SECRET_FILE`. Then put the secret key and the webhook secret into the `kubelab-web` Secret, and delete the file. Promotion codes as wanted, in the dashboard.
-- Resend: domain verified, SMTP credentials, an inbound route for the support address, the webhook secret (`RESEND_WEBHOOK_SECRET`) and an API key that reads received mail (`RESEND_API_KEY`).
+- Resend: domain verified, an inbound route for the support address, the webhook secret (`RESEND_WEBHOOK_SECRET`) and one API key with full access (`RESEND_API_KEY`). The app sends all mail through Resend's HTTPS API with it and reads received mail; no SMTP.
 - Hetzner: the two production projects and their hcloud contexts (platform.md, "Production bootstrap").
-- GitHub and Google OAuth apps with the production callback URLs.
+- A GitHub OAuth app with the production callback URL `https://kubelab.ch/api/auth/callback/github`. Sign-in with GitHub only; other single sign-on comes with enterprise customers.
 - The age key for the platform Secrets.
 - Optional, not for launch: a Docker Hub account for the registry mirror. The mirror takes Docker Hub images from Google's cache `mirror.gcr.io` first and reaches Docker Hub only for images the cache lacks. Add the account when the mirror's log shows Docker Hub answering 429: one in no organization, with a "Public Repo Read-only" access token in the `kubelab-mirror-hub` Secret (platform.md, "Secrets"). A token that reads private repositories would let every learner pull them.
 - Plausible: the site, the goals `Start free`, `Choose plan`, `Sign up`, `Email verified`, `Upgrade` and `Buy hours`, and the custom properties `position`, `plan` and `method`.

@@ -1,7 +1,9 @@
 import nodemailer from 'nodemailer';
-import { SMTP_URL, MAIL_FROM } from '$app/env/private';
+import { MAIL_FROM, RESEND_API_KEY, SMTP_URL } from '$app/env/private';
+import { sendResend } from '#lib/server/resend.ts';
 
-const transport = nodemailer.createTransport(SMTP_URL);
+// Production sends through Resend's HTTPS API; without a key (local dev, e2e), SMTP to Mailpit.
+const transport = RESEND_API_KEY ? null : nodemailer.createTransport(SMTP_URL);
 
 export type Mail = {
 	to: string;
@@ -13,7 +15,8 @@ export type Mail = {
 };
 
 export async function send(m: Mail) {
-	await transport.sendMail({ from: MAIL_FROM, ...m });
+	if (transport) await transport.sendMail({ from: MAIL_FROM, ...m });
+	else await sendResend(RESEND_API_KEY!, { from: MAIL_FROM, ...m });
 }
 
 /** One plain address: no display name, no list, nothing a mailer would read as a second recipient. */
