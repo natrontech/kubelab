@@ -70,7 +70,7 @@
 		</a>
 	{/if}
 
-	<div class="relative flex flex-col card">
+	<div id="progress" class="relative flex scroll-mt-24 flex-col card">
 		<div class="p-5">
 			<p class="eyebrow">Level {data.level}</p>
 			<p class="mt-2 flex items-baseline gap-1.5">
@@ -82,17 +82,14 @@
 				<span class="font-mono text-xs text-muted tabular-nums">/ {lvlTo} XP</span>
 			</p>
 			<div
-				class="mt-3 h-1.5 overflow-hidden rounded-full bg-white"
+				class="mt-3 meter"
 				role="progressbar"
 				aria-label="XP to level {data.level + 1}"
 				aria-valuenow={lvlPct}
 				aria-valuemin={0}
 				aria-valuemax={100}
 			>
-				<div
-					class="h-full origin-left rounded-full bg-accent-500 transition-[width] duration-(--duration-slow)"
-					style="width: {lvlPct}%"
-				></div>
+				<div class="bg-accent-500" style="width: {lvlPct}%"></div>
 			</div>
 			<p class="mt-2 text-xs text-muted">{lvlTo - data.xp} XP to level {data.level + 1}</p>
 		</div>
@@ -101,9 +98,17 @@
 				<p class="eyebrow">Lab time</p>
 				<p class="font-mono text-xs text-muted tabular-nums">{labText} left</p>
 			</div>
-			<div class="mt-3 h-1.5 overflow-hidden rounded-full bg-white">
+			<div
+				class="mt-3 meter"
+				role="progressbar"
+				aria-label="Lab time left"
+				aria-valuenow={labLeft}
+				aria-valuemin={0}
+				aria-valuemax={data.lab.total}
+				aria-valuetext="{labText} left"
+			>
 				<div
-					class="h-full rounded-full {labLeft < 60 ? 'bg-warning-500' : 'bg-fg'}"
+					class={labLeft < 60 ? 'bg-warning-500' : 'bg-success-600'}
 					style="width: {Math.round((labLeft / data.lab.total) * 100)}%"
 				></div>
 			</div>
