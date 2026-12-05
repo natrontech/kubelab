@@ -1,6 +1,6 @@
 // Sign-in strength rules. Better Auth asks for the second factor only after a
 // password sign-in. Email links, email codes and social sign-in would skip it,
-// so accounts with two-factor on may not use them (ADR 0010).
+// so accounts with two-factor on may not use them (ADR 0011).
 
 const ONE_FACTOR = ['/magic-link/verify', '/sign-in/email-otp', '/sign-in/social', '/callback/'];
 
