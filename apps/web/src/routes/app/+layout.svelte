@@ -54,13 +54,18 @@
 				<a
 					href="/app#progress"
 					class="hidden h-8 items-center gap-2.5 rounded-full border border-line py-1 pr-3 pl-1 text-xs font-medium text-fg-2 transition-colors hover:border-accent-200 hover:bg-accent-50 hover:text-fg sm:inline-flex"
-					aria-label="Level {data.level}, {lvlPct}% to the next level, streak {data.streak} {data.streak === 1 ? 'day' : 'days'}"
+					aria-label="Level {data.level}, {lvlPct}% to the next level, streak {data.streak} {data.streak ===
+					1
+						? 'day'
+						: 'days'}"
 				>
 					<span
 						class="grid size-6 place-items-center rounded-full font-mono text-[11px] font-semibold text-accent-700"
 						style="background: radial-gradient(var(--color-surface) 58%, transparent 60%), conic-gradient(var(--color-accent-500) {lvlPct}%, var(--color-accent-100) 0)"
-						aria-hidden="true">{data.level}</span
+						aria-hidden="true"
 					>
+						{data.level}
+					</span>
 					<span class="flex items-center gap-1 tabular-nums" aria-hidden="true">
 						<Flame class="size-3.5 {data.streak ? 'text-warning-500' : 'text-faint'}" />
 						{data.streak}

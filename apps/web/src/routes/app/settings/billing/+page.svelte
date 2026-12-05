@@ -173,11 +173,7 @@
 			aria-valuetext="{usedH} of {totalH} hours"
 		>
 			<div
-				class={pct >= 100
-					? 'bg-danger-600'
-					: pct >= 90
-						? 'bg-warning-500'
-						: 'bg-accent-500'}
+				class={pct >= 100 ? 'bg-danger-600' : pct >= 90 ? 'bg-warning-500' : 'bg-accent-500'}
 				style="width: {pct}%"
 			></div>
 		</div>
