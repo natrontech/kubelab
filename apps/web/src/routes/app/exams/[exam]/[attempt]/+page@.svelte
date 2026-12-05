@@ -366,7 +366,14 @@
 				</article>
 
 				<p class="mt-8 text-sm text-muted">
-					The checks run when you finish. Hints and solutions are off during the exam.
+					The checks run when you finish. Hints and solutions are off during the exam. As in the
+					real exam, the
+					<a
+						href="https://kubernetes.io/docs/"
+						target="_blank"
+						rel="noopener noreferrer"
+						class="underline underline-offset-2">Kubernetes docs</a
+					> are allowed.
 				</p>
 			</div>
 
