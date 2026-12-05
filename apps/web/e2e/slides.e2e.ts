@@ -15,7 +15,7 @@ test('a teacher opens course slides, one PDF page per slide', async ({ page }) =
 	await expect(page.getByText(`${slides} / ${slides}`)).toBeVisible();
 	// Theory with diagrams, and one QR card per exercise that links to it.
 	expect(await page.locator('[data-kind=concept] figure[role=img] svg').count()).toBeGreaterThan(
-		15
+		45
 	);
 	await expect(page.locator('.cards a[href*="/app/learn/"]')).toHaveCount(
 		course.exercises.length
