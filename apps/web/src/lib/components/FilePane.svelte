@@ -50,7 +50,9 @@
 	const api = (q: Record<string, string>) => '/api/env/files?' + new URLSearchParams(q);
 
 	async function list(path: string) {
-		const d = (dirs[path] ??= { entries: null, error: '', open: true, truncated: false });
+		// Read back through the state proxy: `??=` returns the raw object, which is not reactive.
+		dirs[path] ??= { entries: null, error: '', open: true, truncated: false };
+		const d = dirs[path];
 		d.error = '';
 		const r = await request(api({ op: 'list', path }));
 		if (!r.ok) {
@@ -58,7 +60,8 @@
 			return null;
 		}
 		const real: string = r.data.listing.path;
-		const nd = (dirs[real] ??= { entries: null, error: '', open: true, truncated: false });
+		dirs[real] ??= { entries: null, error: '', open: true, truncated: false };
+		const nd = dirs[real];
 		nd.entries = r.data.listing.entries;
 		nd.truncated = r.data.listing.truncated;
 		nd.open = true;

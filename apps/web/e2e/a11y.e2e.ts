@@ -27,6 +27,9 @@ for (const path of [
 	'/courses/kubernetes-basics',
 	'/courses/kubernetes-basics/first-steps/run-pod',
 	'/help',
+	'/help/getting-started',
+	'/join',
+	'/forgot-password',
 	'/changelog',
 	'/login',
 	'/signup',
@@ -40,10 +43,26 @@ test('the learner app has no axe violations', async ({ page }) => {
 	for (const path of [
 		'/app',
 		'/app/courses',
+		'/app/courses/kubernetes-basics',
 		'/app/exams',
+		'/app/exams/kubernetes',
 		'/app/settings/account',
 		'/app/settings/billing',
-		'/app/settings/profile'
+		'/app/settings/profile',
+		'/app/settings/security',
+		'/app/settings/notifications'
 	])
 		await audit(page, path);
+});
+
+test('the trainer pages have no axe violations', async ({ page }) => {
+	await login(page, 'teacher@example.test');
+	await audit(page, '/app/settings/team');
+	await audit(page, '/app/teach');
+	// The seeded workshop's console: a long participant table that scrolls.
+	const console = await page
+		.locator('a[href^="/app/teach/"]:not([href*="/slides/"])')
+		.first()
+		.getAttribute('href');
+	await audit(page, console!);
 });

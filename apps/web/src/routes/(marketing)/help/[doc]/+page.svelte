@@ -30,7 +30,7 @@
 	<article class="prose mt-6 max-w-none prose-kubelab">{@html d.html}</article>
 	<p class="mt-12 border-t border-line pt-6 text-sm text-fg-2">
 		Still stuck? Write to <a
-			class="text-accent-600 hover:underline"
+			class="text-accent-600 underline underline-offset-2"
 			href="mailto:support@kubelab.ch"
 		>
 			support@kubelab.ch
