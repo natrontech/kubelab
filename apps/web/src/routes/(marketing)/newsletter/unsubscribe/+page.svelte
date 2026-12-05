@@ -18,6 +18,11 @@
 	{:else if !data.valid || form?.error}
 		<h1 class="text-3xl font-semibold">This link does not work</h1>
 		<p class="mt-3 text-fg-2" role="alert">{form?.error ?? 'This link is not valid.'}</p>
+		<p class="mt-3 text-fg-2">
+			Still stuck? Write to <a class="underline" href="mailto:privacy@kubelab.ch"
+				>privacy@kubelab.ch</a
+			> and we remove or confirm your address by hand.
+		</p>
 		<a href="/newsletter" class="mt-8 btn-secondary">Go to the newsletter</a>
 	{:else}
 		<h1 class="text-3xl font-semibold">Unsubscribe from the newsletter</h1>

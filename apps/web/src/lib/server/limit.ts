@@ -13,6 +13,13 @@ export const client = (e: RequestEvent) =>
 	e.getClientAddress();
 
 /** Allows `max` hits per key and window. Returns the minutes to wait, or 0 (and counts the hit). */
+/** One key per inbox: mail providers ignore case, +tags, dots in the local part and a trailing dot. */
+export function inbox(email: string) {
+	const at = email.lastIndexOf('@');
+	const local = email.slice(0, at).toLowerCase().split('+')[0].replaceAll('.', '');
+	return `${local}@${email.slice(at + 1).toLowerCase().replace(/\.+$/, '')}`;
+}
+
 export function wait(key: string, max: number, window = HOUR, now = Date.now()) {
 	// Keys nobody used for a day go once the map is big, so rotating keys cannot fill memory.
 	if (hits.size > 10_000)

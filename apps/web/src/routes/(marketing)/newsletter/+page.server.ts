@@ -1,8 +1,8 @@
 import { dev } from '$app/env';
 import { fail } from '@sveltejs/kit';
 import { captchaEnabled, captchaPassed } from '#lib/server/altcha.ts';
-import { isAddress } from '#lib/server/email.ts';
-import { client, DAY, wait } from '#lib/server/limit.ts';
+import { isAddress, mailError } from '#lib/server/email.ts';
+import { client, DAY, inbox, wait } from '#lib/server/limit.ts';
 import { subscribe } from '#lib/server/newsletter.ts';
 
 export const load = () => ({ captcha: captchaEnabled });
@@ -27,8 +27,8 @@ export const actions = {
 				error: `Too many sign-ups right now. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`
 			});
 		// Same answer for every address, so the form tells nobody who is subscribed.
-		if (dev || !wait(`newsletter-to:${email}`, 3, DAY))
-			void subscribe(email).catch((e) => console.error('newsletter confirmation failed', e));
+		if (dev || !wait(`newsletter-to:${inbox(email)}`, 3, DAY))
+			void subscribe(email).catch((e) => console.error('newsletter confirmation failed', mailError(e)));
 		return { sent: true };
 	}
 };

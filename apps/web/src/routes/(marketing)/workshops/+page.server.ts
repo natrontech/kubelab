@@ -3,7 +3,7 @@ import { fail } from '@sveltejs/kit';
 import { captchaEnabled, captchaPassed } from '#lib/server/altcha.ts';
 import { db } from '#lib/server/db/index.ts';
 import { supportMessage } from '#lib/server/db/schema.ts';
-import { isAddress, layout, send } from '#lib/server/email.ts';
+import { isAddress, layout, mailError, send } from '#lib/server/email.ts';
 import { client, DAY, wait } from '#lib/server/limit.ts';
 import { pricing } from '#lib/server/marketing.ts';
 import { plans } from '#lib/plans.ts';
@@ -89,7 +89,7 @@ export const actions = {
 				'We got your workshop request',
 				'Thanks for your request. We reply by email with dates and an offer. If you did not send this request, ignore this mail.'
 			)
-		}).catch((e) => console.error('workshop confirmation mail failed', e));
+		}).catch((e) => console.error('workshop confirmation mail failed', mailError(e)));
 		return { sent: true };
 	}
 };

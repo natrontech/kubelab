@@ -17,8 +17,15 @@ export async function send(m: Mail) {
 }
 
 /** One plain address: no display name, no list, nothing a mailer would read as a second recipient. */
+/** What to log of a failed send: the code, not the message, which can name the recipient. */
+export const mailError = (e: unknown) =>
+	(e as { code?: string; responseCode?: number })?.code ??
+	(e as { responseCode?: number })?.responseCode ??
+	'unknown';
+
 export const isAddress = (s: string) =>
 	s.length <= 254 &&
+	!s.endsWith('.') &&
 	/^[^\s@,;:<>"'()[\]\\]+@[^\s@,;:<>"'()[\]\\]+\.[^\s@,;:<>"'()[\]\\]+$/.test(s);
 
 /** A plain, accessible HTML mail with one button. Blank lines in `body` start new paragraphs. */

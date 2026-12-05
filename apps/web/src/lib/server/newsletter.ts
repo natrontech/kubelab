@@ -4,14 +4,17 @@ import { BETTER_AUTH_SECRET, ORIGIN } from '$app/env/private';
 import { and, eq, gt, isNotNull, isNull, lt, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { subscriber } from '#lib/server/db/schema.ts';
-import { layout, send } from '#lib/server/email.ts';
+import { layout, mailError, send } from '#lib/server/email.ts';
 import { signId, verifyId } from '#lib/server/token.ts';
 
 const DAYS = 7;
 const expiry = sql.raw(`interval '${DAYS} days'`);
-const sign = (id: string) => signId(BETTER_AUTH_SECRET, 'newsletter', id);
-export const idFrom = (token: string) => verifyId(BETTER_AUTH_SECRET, 'newsletter', token);
-const link = (path: string, id: string) => `${ORIGIN}/newsletter/${path}?t=${sign(id)}`;
+// Each link signs its own purpose: a confirm link cannot unsubscribe and the other way round.
+type Purpose = 'confirm' | 'unsubscribe';
+export const idFrom = (purpose: Purpose, token: string) =>
+	verifyId(BETTER_AUTH_SECRET, `newsletter-${purpose}`, token);
+const link = (purpose: Purpose, id: string) =>
+	`${ORIGIN}/newsletter/${purpose}?t=${signId(BETTER_AUTH_SECRET, `newsletter-${purpose}`, id)}`;
 
 /**
  * Sends a confirmation unless the address is confirmed or got one in the last 10 minutes.
@@ -95,16 +98,23 @@ export function sendIssue(to: string, id: string | null, subject: string, body: 
 	});
 }
 
+let sending = false;
+
 /**
- * Sends an issue to every confirmed address, one after the other.
- * ponytail: in the request; a job queue once the list takes more than a minute.
+ * Sends an issue to every confirmed address, one after the other. Null while another send runs.
+ * ponytail: in the request, locked per process; a job queue once the list takes more than a minute.
  */
 export async function sendToAll(subject: string, body: string) {
+	if (sending) return null;
+	sending = true;
 	let sent = 0;
-	for (const s of await confirmed()) {
-		await sendIssue(s.email, s.id, subject, body)
-			.then(() => sent++)
-			.catch((e) => console.error('newsletter mail failed', e));
+	try {
+		for (const s of await confirmed())
+			await sendIssue(s.email, s.id, subject, body)
+				.then(() => sent++)
+				.catch((e) => console.error('newsletter mail failed', mailError(e)));
+	} finally {
+		sending = false;
 	}
 	return sent;
 }

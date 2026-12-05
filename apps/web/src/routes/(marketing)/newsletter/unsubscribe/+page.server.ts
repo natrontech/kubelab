@@ -1,7 +1,7 @@
 import { fail } from '@sveltejs/kit';
 import { idFrom, unsubscribe } from '#lib/server/newsletter.ts';
 
-const id = (url: URL) => idFrom(url.searchParams.get('t') ?? '');
+const id = (url: URL) => idFrom('unsubscribe', url.searchParams.get('t') ?? '');
 
 // GET only shows a button: mail scanners open links, people press buttons.
 export const load = ({ url }) => ({ valid: Boolean(id(url)) });

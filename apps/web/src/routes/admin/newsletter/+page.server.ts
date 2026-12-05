@@ -35,6 +35,7 @@ export const actions = {
 		if (!i.subject || !i.body) return fail(400, { ...i, error: 'Write a subject and a text.' });
 		if (!i.sure) return fail(400, { ...i, error: 'Send a test first, then tick the box.' });
 		const sent = await sendToAll(i.subject, i.body);
+		if (sent === null) return fail(409, { ...i, error: 'A send is already running.' });
 		await track('newsletter_issue', admin.id, { sent });
 		return { done: `Sent to ${sent} subscriber${sent === 1 ? '' : 's'}.` };
 	}

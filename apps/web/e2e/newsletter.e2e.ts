@@ -29,7 +29,7 @@ test('subscribe in the footer, confirm, unsubscribe', async ({ page }) => {
 	await open(page, link.replace(/t=./, 't=0'));
 	await expect(page.getByRole('heading', { name: 'This link does not work' })).toBeVisible();
 
-	const t = signId(process.env.BETTER_AUTH_SECRET!, 'newsletter', row.id);
+	const t = signId(process.env.BETTER_AUTH_SECRET!, 'newsletter-unsubscribe', row.id);
 	await open(page, `/newsletter/unsubscribe?t=${t}`);
 	await page.getByRole('button', { name: 'Unsubscribe' }).click();
 	await expect(page.getByRole('heading', { name: 'You are unsubscribed' })).toBeVisible();
