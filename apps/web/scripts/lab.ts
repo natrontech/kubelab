@@ -17,8 +17,19 @@ const TOKEN = env('LAB_INTERNAL_TOKEN', 'dev-internal-token');
 
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+// Test users only: these scripts also run against the platform database through tunnels
+// (deploy/platform.sh), where a real learner's environment must stay out of reach.
+const TEST_DOMAIN = '@test.kubelab.ch';
+async function testUser(envId: string): Promise<string> {
+	const [e] = await sql`SELECT u.id FROM environment e JOIN "user" u ON u.id = e.user_id
+		WHERE e.id = ${envId} AND u.email LIKE ${'%' + TEST_DOMAIN}`;
+	if (!e) throw new Error(`environment ${envId} does not belong to a test user`);
+	return e.id as string;
+}
+
 export type Res = { exit_code: number; stdout: string; stderr: string };
 export async function run(envId: string, script: string, timeout = 60): Promise<Res> {
+	await testUser(envId);
 	const r = await fetch(`${GW}/internal/exec`, {
 		method: 'POST',
 		headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' },
@@ -32,7 +43,7 @@ export async function run(envId: string, script: string, timeout = 60): Promise<
 export async function newEnv(prefix: string) {
 	const user = `${prefix}-${randomBytes(4).toString('hex')}`;
 	await sql`INSERT INTO "user" (id, name, email, email_verified, created_at, updated_at)
-		VALUES (${user}, 'Content test', ${user + '@test.kubelab.ch'}, true, now(), now())`;
+		VALUES (${user}, 'Content test', ${user + TEST_DOMAIN}, true, now(), now())`;
 	const [{ id: envId }] =
 		await sql`INSERT INTO environment (user_id, persist, idle_minutes, expires_at)
 		VALUES (${user}, false, 120, now() + interval '3 hours') RETURNING id`;
@@ -56,10 +67,8 @@ export async function newEnv(prefix: string) {
 
 /** Stops the environment; the user row goes once the orchestrator has released it. */
 export async function dropEnv(envId: string) {
-	const [e] = await sql`UPDATE environment SET state = 'stopping'
-		WHERE id = ${envId} AND state <> 'stopped' RETURNING user_id`;
-	const user = e?.user_id as string | undefined;
-	if (!user) return;
+	const user = await testUser(envId);
+	await sql`UPDATE environment SET state = 'stopping' WHERE id = ${envId} AND state <> 'stopped'`;
 	for (let i = 0; i < 30; i++) {
 		const [{ n }] = await sql`SELECT count(*)::int AS n FROM environment
 			WHERE user_id = ${user} AND state <> 'stopped'`;
