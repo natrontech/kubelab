@@ -23,7 +23,7 @@ The same overlay on a throwaway node, with real learner VMs, all in the `kubelab
 1. `make snapshot VERSION=dev-1` once (needs `HCLOUD_TOKEN` of the `kubelab` project).
 2. `make platform-up`: node, firewalls and SSH key (`~/.ssh/kubelab-dev`).
 3. `make deploy`: builds the images on the node from this tree, applies `deploy/dev`, waits and runs the smoke checks. On failure it rolls the apps back.
-4. `make platform-test`: one exercise in a real learner VM.
+4. `make platform-test`: one exercise in a real learner VM. `MIN_POOL=small=1 make deploy` keeps one warm VM, to test pooling; dev runs without a pool by default.
 5. `./deploy/platform.sh mail dev` opens Mailpit on localhost:8025. `./deploy/platform.sh ssh dev k3s kubectl get pods -A` runs kubectl on the node.
 6. `make platform-down` when done: the node costs money every started hour.
 

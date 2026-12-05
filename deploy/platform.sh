@@ -125,11 +125,14 @@ deploy() {
 	fi
 	[ -n "$image" ] || { echo "no learner snapshot in context $lab_ctx: make snapshot" >&2; exit 1; }
 
+	# Dev only: warm pool size, off by default (MIN_POOL=small=1 to test pooling).
+	pool=${MIN_POOL:-small=0}
+	[[ $pool =~ ^[a-z]+=[0-9]+(,[a-z]+=[0-9]+)*$ ]] || { echo "MIN_POOL must look like small=1" >&2; exit 2; }
 	out=$(mktemp)
 	trap 'rm -f "$out" "$out.log"' EXIT
 	kustomize build "deploy/$( [ "$env" = dev ] && echo dev || echo platform )" |
 		sed -e "s/@HOST@/$host/g" -e "s/@IPV4@/$IPV4/g" -e "s/@GATEWAY6@/$GATEWAY6/g" -e "s/@EGRESS6@/$EGRESS6/g" \
-			-e "s/@HCLOUD_IMAGE@/$image/g" -e "s/@HCLOUD_FIREWALL@/$fw/g" -e "s/TAG-PLACEHOLDER/$tag/g" >"$out"
+			-e "s/@HCLOUD_IMAGE@/$image/g" -e "s/@HCLOUD_FIREWALL@/$fw/g" -e "s/TAG-PLACEHOLDER/$tag/g" -e "s/@MIN_POOL@/$pool/g" >"$out"
 	if grep -nE '@[A-Z0-9_]+@|TAG-PLACEHOLDER' "$out"; then echo "unfilled placeholders" >&2; exit 1; fi
 
 	if [ "$env" = dev ]; then
