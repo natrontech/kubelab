@@ -379,9 +379,39 @@
 		font-weight: 500;
 		font-size: 0.86em;
 	}
+	/* File paths in the task open in the lab editor. */
+	& button.file-link {
+		font: inherit;
+		cursor: pointer;
+		border-radius: var(--radius-xs);
+	}
+	& button.file-link code {
+		color: var(--color-accent-600);
+		text-decoration: underline dotted;
+		text-underline-offset: 3px;
+	}
+	& button.file-link:hover code {
+		border-color: var(--color-accent-200);
+		background: var(--color-accent-50);
+	}
 }
 
 /* Components */
+/* Where a dragged pane can land (the learn page). */
+@utility drop-zone {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	border: 2px dashed var(--color-accent-500);
+	border-radius: var(--radius-lg);
+	background: color-mix(in srgb, var(--color-accent-50) 85%, transparent);
+	color: var(--color-accent-700);
+	font-size: var(--text-sm);
+	font-weight: 500;
+	&:hover {
+		background: var(--color-accent-100);
+	}
+}
 @utility card {
 	@apply rounded-2xl bg-subtle;
 }
