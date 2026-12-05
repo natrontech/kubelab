@@ -1,0 +1,68 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test } from '@playwright/test';
+import postgres from 'postgres';
+import { login, open } from './helpers.ts';
+
+// scripts/seed.ts: the learner holds a Linux basics certificate for "Grace Hopper".
+async function certId() {
+	const sql = postgres(process.env.DATABASE_URL!);
+	const [c] = await sql`SELECT c.id FROM certificate c JOIN "user" u ON u.id = c.user_id
+		WHERE u.email = 'learner@example.test' AND c.course_id = 'linux-basics'`;
+	await sql.end();
+	return c.id as string;
+}
+
+test('the owner shares a certificate and copies its badge', async ({ page }) => {
+	const id = await certId();
+	await login(page, 'learner@example.test');
+	await open(page, `/c/${id}`);
+	const base = new URL(page.url()).origin;
+
+	// A shared link previews with the name and the course's card.
+	await expect(page.locator('meta[property="og:title"]')).toHaveAttribute(
+		'content',
+		'Grace Hopper: Linux basics certificate · KubeLab'
+	);
+	await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
+		'content',
+		`${base}/og/course-linux-basics.png`
+	);
+	await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex');
+	await expect(page.getByRole('link', { name: 'Post on LinkedIn' })).toHaveAttribute(
+		'href',
+		`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(`${base}/c/${id}`)}`
+	);
+
+	const badge = page.getByRole('img', { name: 'KubeLab: Linux basics completed' });
+	await expect
+		.poll(() => badge.evaluate((i: HTMLImageElement) => i.naturalWidth))
+		.toBeGreaterThan(100);
+	expect(await page.getByLabel('Markdown').inputValue()).toBe(
+		`[![KubeLab: Linux basics completed](${base}/c/${id}/badge.svg)](${base}/c/${id})`
+	);
+
+	const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+	expect(violations.map((v) => v.id)).toEqual([]);
+});
+
+test('anyone gets the badge, without a name, and a visitor gets no share buttons', async ({
+	page,
+	request
+}) => {
+	const id = await certId();
+	const r = await request.get(`/c/${id}/badge.svg`);
+	expect(r.status()).toBe(200);
+	expect(r.headers()['content-type']).toContain('image/svg+xml');
+	const svg = await r.text();
+	expect(svg).toContain('Linux basics completed');
+	expect(svg).not.toContain('Grace');
+	expect((await request.get('/c/00000000-0000-4000-8000-000000000000/badge.svg')).status()).toBe(
+		404
+	);
+	expect((await request.get('/c/nope/badge.svg')).status()).toBe(404);
+
+	await open(page, `/c/${id}`);
+	await expect(page.getByRole('heading', { name: 'Linux basics' })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Post on LinkedIn' })).toHaveCount(0);
+	await expect(page.getByLabel('Markdown')).toHaveCount(0);
+});

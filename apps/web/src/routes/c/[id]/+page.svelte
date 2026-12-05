@@ -1,6 +1,8 @@
 <script lang="ts">
-	import { Link, Printer, Share2 } from '@lucide/svelte';
+	import { Award, Link, Printer, Send, Share2 } from '@lucide/svelte';
 	import Logo from '#lib/components/Logo.svelte';
+	import Seo from '#lib/components/Seo.svelte';
+	import { goal } from '#lib/goals.ts';
 	let { data } = $props();
 	const c = $derived(data.cert);
 	const date = $derived(
@@ -11,7 +13,16 @@
 		})
 	);
 	const issued = $derived(new Date(c.issuedAt));
-	let copied = $state(false);
+	let copied = $state('');
+	async function copy(what: 'link' | 'badge', text: string) {
+		await navigator.clipboard.writeText(text);
+		copied = what;
+		goal('Share certificate', { via: what });
+	}
+	const post = $derived(
+		'https://www.linkedin.com/sharing/share-offsite/?' + new URLSearchParams({ url: c.url })
+	);
+	const markdown = $derived(`[![KubeLab: ${data.course.title} completed](${c.badge})](${c.url})`);
 	const linkedin = $derived(
 		'https://www.linkedin.com/profile/add?' +
 			new URLSearchParams({
@@ -26,8 +37,15 @@
 	);
 </script>
 
+<Seo
+	title="{c.name}: {data.course.title} certificate · KubeLab"
+	description="{c.name} completed {data.course
+		.exercises} hands-on exercises in the KubeLab course {data.course
+		.title}. Certificate ID {c.short}."
+	image={data.course.image}
+	imageAlt="KubeLab course {data.course.title}"
+/>
 <svelte:head>
-	<title>{data.course.title} certificate · KubeLab</title>
 	<meta name="robots" content="noindex" />
 </svelte:head>
 
@@ -58,18 +76,27 @@
 				<button class="btn-secondary btn-sm" onclick={() => print()}>
 					<Printer class="size-4" /> Save as PDF
 				</button>
-				<a class="btn-secondary btn-sm" href={linkedin} target="_blank" rel="noopener">
-					<Share2 class="size-4" /> Add to LinkedIn
-				</a>
-				<button
+				<a
 					class="btn-secondary btn-sm"
-					onclick={async () => {
-						await navigator.clipboard.writeText(c.url);
-						copied = true;
-					}}
+					href={linkedin}
+					target="_blank"
+					rel="noopener"
+					onclick={() => goal('Share certificate', { via: 'linkedin-profile' })}
 				>
-					<Link class="size-4" />
-					{copied ? 'Link copied' : 'Copy link'}
+					<Share2 class="size-4" aria-hidden="true" /> Add to LinkedIn
+				</a>
+				<a
+					class="btn-secondary btn-sm"
+					href={post}
+					target="_blank"
+					rel="noopener"
+					onclick={() => goal('Share certificate', { via: 'linkedin-post' })}
+				>
+					<Send class="size-4" aria-hidden="true" /> Post on LinkedIn
+				</a>
+				<button class="btn-secondary btn-sm" onclick={() => copy('link', c.url)}>
+					<Link class="size-4" aria-hidden="true" />
+					{copied === 'link' ? 'Link copied' : 'Copy link'}
 				</button>
 			</div>
 		{/if}
@@ -105,6 +132,25 @@
 			</div>
 		</article>
 		<aside class="space-y-4 text-sm print:hidden">
+			{#if data.owner && !c.revokedAt}
+				<div class="card p-5">
+					<p class="flex items-center gap-2 font-semibold">
+						<Award class="size-4 text-accent-600" aria-hidden="true" /> Badge
+					</p>
+					<p class="mt-1 text-fg-2">For your GitHub profile or a README. It links here.</p>
+					<img class="mt-3" src={c.badge} alt="KubeLab: {data.course.title} completed" />
+					<label class="mt-3 block text-xs font-medium text-fg-2" for="badge-md">Markdown</label>
+					<textarea
+						id="badge-md"
+						class="mt-1 field h-24 resize-none font-mono text-xs"
+						readonly
+						value={markdown}
+						onfocus={(e) => e.currentTarget.select()}></textarea>
+					<button class="mt-2 btn-secondary btn-sm" onclick={() => copy('badge', markdown)}>
+						{copied === 'badge' ? 'Markdown copied' : 'Copy Markdown'}
+					</button>
+				</div>
+			{/if}
 			<div class="card p-5">
 				<p class="font-semibold">Issued by</p>
 				<p class="mt-1 text-fg-2">KubeLab, operated by Natron Tech AG, Bern, Switzerland.</p>

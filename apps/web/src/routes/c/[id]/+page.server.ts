@@ -4,6 +4,7 @@ import { ORIGIN } from '$app/env/private';
 import { db } from '#lib/server/db/index.ts';
 import { certificate } from '#lib/server/db/schema.ts';
 import { courseById } from '#lib/server/catalog.ts';
+import { ogImage } from '#lib/og.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -19,14 +20,18 @@ export const load = async ({ params, locals }) => {
 			name: c.name,
 			issuedAt: c.issuedAt.toISOString(),
 			revokedAt: c.revokedAt?.toISOString() ?? null,
-			url: `${ORIGIN}/c/${c.id}`
+			url: `${ORIGIN}/c/${c.id}`,
+			badge: `${ORIGIN}/c/${c.id}/badge.svg`
 		},
 		course: {
 			id: c.courseId,
 			title: course?.title ?? c.courseId,
 			exercises: course?.exercises.length ?? 0,
-			track: course?.track ?? null
+			track: course?.track ?? null,
+			// Shared links show the course's preview card. Private courses have none.
+			image: course?.visibility === 'public' ? ogImage(`course-${c.courseId}`) : '/og.png'
 		},
+		origin: ORIGIN,
 		owner: locals.user?.id === c.userId
 	};
 };

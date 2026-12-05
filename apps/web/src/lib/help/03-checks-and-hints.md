@@ -26,6 +26,6 @@ The solution shows the commands and explains why they work. If you open it befor
 
 ## Certificates
 
-Finish every exercise of a course and you get a certificate, if your plan includes certificates. {{pro.name}}, {{pass.name}}, {{team.name}} and workshops include them. The certificate has a public page you can link to or add to LinkedIn.
+Finish every exercise of a course and you get a certificate, if your plan includes certificates. {{pro.name}}, {{pass.name}}, {{team.name}} and workshops include them. The certificate has a public page. From there you add it to your LinkedIn profile, post it on LinkedIn, or copy a badge for your GitHub README. The badge shows the course, not your name.
 
 A certificate says "completed", never "verified". Checks run inside your own VM, where you are root, so they cannot prove how a result came about. A certificate is not an official CKA, CKAD or CKS certification.
