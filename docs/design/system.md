@@ -217,12 +217,12 @@ Full before and after copy: `docs/design/copy.md`.
 
 Jan picked direction A (`docs/design/directions/a-blue-field.png`). Rolled out:
 
-- Landing hero is a full blue field with a white Bricolage headline and tilted `tile` objects. The header turns white over it.
+- Landing hero is a full blue field with a white Bricolage headline and the animated player mock (`HeroPlayer`, from `directions/a5-player-mock.html`), cropped by the right edge. The header turns white over it.
 - Canvas is white. Cards are blue-tinted fills (`bg-subtle`, `rounded-2xl`) without borders.
 - Buttons are pills. Primary is blue.
 - `eyebrow` is a blue sentence-case label, no mono. `badge` is a blue pill.
-- Removed: `grid-dots`, `grain`, `glow-accent`, `HeroWindow`.
-- Pop colors `pop-yellow` and `pop-coral` exist for tiles on blue only.
+- Removed: `grid-dots`, `grain`, `glow-accent`, `HeroWindow`, `tile`, `pop-coral`.
+- Pop color `pop-yellow` is for the XP pill, the flask and checkmarks on blue only.
 
 Shots: `docs/design/shots/dirA-*.png`. ADR 0007 covers the font.
 

@@ -15,6 +15,7 @@
 		Lock
 	} from '@lucide/svelte';
 	import PlanCards from '#lib/components/PlanCards.svelte';
+	import HeroPlayer from '#lib/components/HeroPlayer.svelte';
 	import { duration } from '#lib/format.ts';
 
 	let { data } = $props();
@@ -105,30 +106,9 @@
 				{f.freeHours} lab hours a month free. No credit card.
 			</p>
 		</div>
-		<div class="relative hidden h-[34rem] lg:block" aria-hidden="true">
-			<div class="absolute top-8 left-[8%] tile size-36 -rotate-12 bg-pop-yellow text-4xl text-fg">
-				pod
-			</div>
-			<div
-				class="absolute top-0 right-[6%] tile size-48 rotate-[9deg] bg-white text-5xl text-accent-600"
-			>
-				k8s
-			</div>
-			<div
-				class="absolute top-64 left-[14%] tile h-28 w-64 -rotate-[4deg] bg-term-bg font-mono text-3xl text-term-success"
-			>
-				✓ Ready
-			</div>
-			<div
-				class="absolute right-0 bottom-4 tile size-40 rotate-[14deg] bg-pop-coral text-5xl text-white"
-			>
-				+20
-			</div>
-			<div
-				class="absolute bottom-0 left-[4%] tile size-32 -rotate-[8deg] bg-accent-200 text-4xl text-accent-700"
-			>
-				svc
-			</div>
+		<!-- The player runs past the right edge on purpose: the section crops it. -->
+		<div class="relative hidden lg:block">
+			<div class="absolute top-24 left-0"><HeroPlayer /></div>
 		</div>
 	</div>
 </section>

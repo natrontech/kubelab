@@ -35,9 +35,8 @@
 	--color-accent-600: #2557d6; /* links, focus ring, text on white (6.0:1) */
 	--color-accent-700: #1d46b0; /* hover and pressed, text on accent-50 */
 
-	/* Pop colors: tiles and stickers on the blue field only, never text on white */
+	/* Pop color: the XP pill, the flask and checkmarks on the blue field, never text on white */
 	--color-pop-yellow: #ffd23f;
-	--color-pop-coral: #ff6b4a;
 
 	/* Semantic. Green is reserved for success: a passing check. */
 	--color-success-50: #ebf8f0;
@@ -353,11 +352,6 @@
 	@apply btn bg-danger-600 text-white hover:bg-danger-700;
 }
 
-/* Tilted tile with a hard drop shadow: the signature object on the blue field */
-@utility tile {
-	@apply grid place-items-center rounded-[28px] font-display font-extrabold;
-	box-shadow: 0 14px 0 rgb(0 0 0 / 0.22);
-}
 /* Check pass burst: eight dots fly out of the icon once */
 @utility burst {
 	&::after {
