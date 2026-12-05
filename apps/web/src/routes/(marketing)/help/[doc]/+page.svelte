@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { ArrowLeft } from '@lucide/svelte';
 	import Seo from '#lib/components/Seo.svelte';
+	import { ogImage } from '#lib/og.ts';
 	import { breadcrumbs } from '#lib/seo.ts';
 	let { data } = $props();
 	const d = $derived(data.doc);
@@ -10,6 +11,8 @@
 	title="{d.title} · KubeLab help"
 	description={d.summary}
 	type="article"
+	image={ogImage('help')}
+	imageAlt="KubeLab help"
 	ld={[
 		breadcrumbs(data.origin, [
 			['Help', '/help'],

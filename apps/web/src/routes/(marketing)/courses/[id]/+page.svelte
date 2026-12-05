@@ -2,6 +2,7 @@
 	import { ArrowLeft, Circle } from '@lucide/svelte';
 	import { duration } from '#lib/format.ts';
 	import Seo from '#lib/components/Seo.svelte';
+	import { ogImage } from '#lib/og.ts';
 	import { breadcrumbs, org } from '#lib/seo.ts';
 	let { data } = $props();
 	const c = $derived(data.course);
@@ -15,6 +16,8 @@
 <Seo
 	title="{c.title} · KubeLab"
 	description="{c.summary} {c.total} exercises with automatic checks."
+	image={ogImage(`course-${c.id}`)}
+	imageAlt="{c.title}: a KubeLab course"
 	ld={[
 		{
 			'@type': 'Course',

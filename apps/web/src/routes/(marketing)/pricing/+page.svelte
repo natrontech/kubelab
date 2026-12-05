@@ -6,6 +6,7 @@
 	import { plans } from '#lib/plans.ts';
 	import { money } from '#lib/money.ts';
 	import Seo from '#lib/components/Seo.svelte';
+	import { ogImage } from '#lib/og.ts';
 
 	let { data } = $props();
 	let teamBusy = $state(false);
@@ -102,6 +103,8 @@
 	title="Pricing · KubeLab"
 	description="Start free with {plans.free
 		.hoursPerMonth} lab hours a month. Pro, Exam Pass and Team plans when you need more."
+	image={ogImage('pricing')}
+	imageAlt="KubeLab pricing"
 	ld={offers.length
 		? [
 				{

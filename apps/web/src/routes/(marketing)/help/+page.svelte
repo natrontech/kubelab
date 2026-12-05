@@ -1,12 +1,15 @@
 <script lang="ts">
 	import { ArrowRight } from '@lucide/svelte';
 	import Seo from '#lib/components/Seo.svelte';
+	import { ogImage } from '#lib/og.ts';
 	let { data } = $props();
 </script>
 
 <Seo
 	title="Help · KubeLab"
 	description="How KubeLab works: your first lab, the terminal, checks and hints, lab hours, workshops and your account."
+	image={ogImage('help')}
+	imageAlt="KubeLab help"
 />
 
 <section class="mx-auto max-w-page px-4 pt-16 md:px-8">

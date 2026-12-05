@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { ArrowLeft } from '@lucide/svelte';
 	import Seo from '#lib/components/Seo.svelte';
+	import { ogImage } from '#lib/og.ts';
 	import { breadcrumbs, org } from '#lib/seo.ts';
 	let { data } = $props();
 	const c = $derived(data.course);
@@ -13,6 +14,8 @@
 	title="{e.title} · {c.title} · KubeLab"
 	description="{e.summary} Solve it in your own cluster with automatic checks."
 	type="article"
+	image={ogImage(`course-${c.id}`)}
+	imageAlt="{c.title}: a KubeLab course"
 	ld={[
 		{
 			'@type': 'LearningResource',
