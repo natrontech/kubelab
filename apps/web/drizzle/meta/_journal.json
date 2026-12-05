@@ -43,6 +43,13 @@
       "when": 1796442553535,
       "tag": "0005_exam_simulator",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796443392374,
+      "tag": "0006_hardening_indexes",
+      "breakpoints": true
     }
   ]
 }

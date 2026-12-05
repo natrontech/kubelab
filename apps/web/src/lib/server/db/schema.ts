@@ -334,6 +334,7 @@ export const event = pgTable(
 // Inbound support mail (Resend webhook). Read by the support agent.
 export const supportMessage = pgTable('support_message', {
 	id: uuid('id').primaryKey().defaultRandom(),
+	resendId: text('resend_id').unique(), // Resend's email_id: a retried webhook stores nothing twice
 	fromAddress: text('from_address').notNull(),
 	subject: text('subject').notNull(),
 	text: text('text').notNull(),

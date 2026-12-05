@@ -20,15 +20,18 @@ export const POST = async ({ request }) => {
 	const from = address(String(evt.data.from ?? ''));
 	let subject = String(evt.data.subject ?? '');
 	let text = '';
-	// ponytail: a Resend retry stores the mail twice; dedupe on email_id with a column if it happens.
+	// A retried webhook carries the same email_id: store it once.
+	const id = evt.data.email_id;
+	const [seen] = await db
+		.select({ id: supportMessage.id })
+		.from(supportMessage)
+		.where(eq(supportMessage.resendId, id));
+	if (seen) return json({ stored: false });
 	if (RESEND_API_KEY) {
-		const r = await fetch(
-			`https://api.resend.com/emails/receiving/${encodeURIComponent(evt.data.email_id)}`,
-			{
-				headers: { authorization: `Bearer ${RESEND_API_KEY}` },
-				signal: AbortSignal.timeout(10_000)
-			}
-		);
+		const r = await fetch(`https://api.resend.com/emails/receiving/${encodeURIComponent(id)}`, {
+			headers: { authorization: `Bearer ${RESEND_API_KEY}` },
+			signal: AbortSignal.timeout(10_000)
+		});
 		// A failed fetch makes Resend retry the webhook later.
 		if (!r.ok) error(502, 'Could not fetch the mail from Resend.');
 		const mail = (await r.json()) as { subject?: string; text?: string | null; html?: string };
@@ -39,11 +42,15 @@ export const POST = async ({ request }) => {
 	const [known] = from
 		? await db.select({ id: user.id }).from(user).where(eq(user.email, from))
 		: [];
-	await db.insert(supportMessage).values({
-		fromAddress: from || '(unknown)',
-		subject: subject.slice(0, 300) || '(no subject)',
-		text: text.slice(0, 50_000),
-		userId: known?.id ?? null
-	});
+	await db
+		.insert(supportMessage)
+		.values({
+			resendId: id,
+			fromAddress: from || '(unknown)',
+			subject: subject.slice(0, 300) || '(no subject)',
+			text: text.slice(0, 50_000),
+			userId: known?.id ?? null
+		})
+		.onConflictDoNothing();
 	return json({ stored: true });
 };

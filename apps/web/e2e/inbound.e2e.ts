@@ -42,6 +42,12 @@ test('inbound support mail is stored only with a valid signature', async ({ requ
 		headers: { 'content-type': 'application/json', ...signed(body) }
 	});
 	expect(ok.status()).toBe(200);
+	// Resend retries with the same email_id: stored once.
+	const again = await request.post('/api/inbound', {
+		data: body,
+		headers: { 'content-type': 'application/json', ...signed(body) }
+	});
+	expect(again.status()).toBe(200);
 
 	const sql = postgres(process.env.DATABASE_URL!);
 	const rows =

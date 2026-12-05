@@ -1,5 +1,13 @@
 import { relations } from 'drizzle-orm';
-import { pgTable, text, timestamp, boolean, integer, index } from 'drizzle-orm/pg-core';
+import {
+	pgTable,
+	text,
+	timestamp,
+	boolean,
+	integer,
+	index,
+	uniqueIndex
+} from 'drizzle-orm/pg-core';
 
 export const user = pgTable('user', {
 	id: text('id').primaryKey(),
@@ -94,8 +102,8 @@ export const twoFactor = pgTable(
 		lockedUntil: timestamp('locked_until')
 	},
 	(table) => [
-		index('twoFactor_secret_idx').on(table.secret),
-		index('twoFactor_userId_idx').on(table.userId)
+		// One enrollment per user: concurrent enables could create two (security review).
+		uniqueIndex('twoFactor_userId_idx').on(table.userId)
 	]
 );
 
@@ -118,7 +126,8 @@ export const passkey = pgTable(
 	},
 	(table) => [
 		index('passkey_userId_idx').on(table.userId),
-		index('passkey_credentialID_idx').on(table.credentialID)
+		// WebAuthn: a credential id is registered once; the plugin does not check.
+		uniqueIndex('passkey_credentialID_idx').on(table.credentialID)
 	]
 );
 
