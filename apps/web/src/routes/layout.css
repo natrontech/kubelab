@@ -193,6 +193,24 @@
 	--duration-slow: 320ms;
 }
 
+/* Course hues: one per course, picked in course.yaml (src/lib/course-look.ts).
+   Only the course mark, its top bar, its header and its watermark use them.
+   The fill carries a white glyph at 3:1 or more. Never text.
+   Static: the names are built at runtime, so Tailwind cannot see them in use. */
+@theme static {
+	--color-course-ink: #121211;
+	--color-course-ink-soft: #f1f1ec;
+	--color-course-ink-glyph: #ffd23f; /* a yellow prompt on black */
+	--color-course-teal: #0f8a7e;
+	--color-course-teal-soft: #e6f5f2;
+	--color-course-indigo: #4b4fd8;
+	--color-course-indigo-soft: #eeeffd;
+	--color-course-violet: #7a3fd8;
+	--color-course-violet-soft: #f3edfd;
+	--color-course-slate: #4a5468;
+	--color-course-slate-soft: #eef0f4;
+}
+
 /* XP count-up without JS: animate an integer custom property, print it with counter(). */
 @property --xp {
 	syntax: '<integer>';

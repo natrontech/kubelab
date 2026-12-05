@@ -1,6 +1,9 @@
 <script lang="ts">
 	import { Award, Link, Printer, Send, Share2 } from '@lucide/svelte';
+	import CourseGlyph from '#lib/components/CourseGlyph.svelte';
+	import CourseMark from '#lib/components/CourseMark.svelte';
 	import Logo from '#lib/components/Logo.svelte';
+	import { hue } from '#lib/course-look.ts';
 	import Seo from '#lib/components/Seo.svelte';
 	import { goal } from '#lib/goals.ts';
 	let { data } = $props();
@@ -104,16 +107,24 @@
 
 	<div class="mt-8 grid gap-6 lg:grid-cols-[1fr_16rem] print:mt-0 print:block">
 		<article
-			class="relative aspect-[1.414] overflow-hidden rounded-xl border border-line bg-surface p-8 md:p-12 {c.revokedAt
+			class="relative isolate aspect-[1.414] overflow-hidden rounded-xl border border-line bg-surface p-8 [print-color-adjust:exact] md:p-12 {c.revokedAt
 				? 'opacity-50 grayscale'
 				: ''}"
+			style={hue(data.course.color)}
 			aria-label="Certificate"
 		>
-			<div class="absolute inset-x-0 top-0 h-1.5 bg-accent-500"></div>
+			<div class="absolute inset-x-0 top-0 h-1.5 bg-(--hue)"></div>
+			<CourseGlyph
+				icon={data.course.icon}
+				class="absolute -right-[6%] -bottom-[12%] -z-10 w-[42%] text-(--hue) opacity-[0.06]"
+			/>
 			<div class="flex items-start justify-between">
 				<Logo href="" /><span class="font-mono text-xs text-muted">{c.short}</span>
 			</div>
-			<p class="mt-[8%] eyebrow">Certificate of completion</p>
+			<div class="mt-[6%] flex items-center gap-3">
+				<CourseMark icon={data.course.icon} color={data.course.color} />
+				<p class="eyebrow">Certificate of completion</p>
+			</div>
 			<p class="mt-4 text-3xl font-semibold md:text-4xl">{c.name}</p>
 			<p class="mt-3 text-lg text-fg-2">
 				completed <strong class="font-semibold text-fg">
@@ -157,7 +168,9 @@
 			</div>
 			<div class="card p-5">
 				<p class="font-semibold">Course</p>
-				<p class="mt-1 text-fg-2">{data.course.exercises} exercises on k3s.</p>
+				<p class="mt-1 text-fg-2">
+					{data.course.exercises} hands-on exercises, each in a VM of its own.
+				</p>
 				<a class="mt-3 inline-block font-medium text-accent-600" href="/courses/{data.course.id}">
 					View course
 				</a>

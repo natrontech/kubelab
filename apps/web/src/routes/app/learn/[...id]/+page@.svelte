@@ -21,6 +21,7 @@
 		Play
 	} from '@lucide/svelte';
 	import Terminal from '#lib/components/Terminal.svelte';
+	import CourseMark from '#lib/components/CourseMark.svelte';
 	import Select from '#lib/components/Select.svelte';
 	import { Env } from '#lib/env.svelte.ts';
 	import { net, request } from '#lib/net.svelte.ts';
@@ -326,8 +327,9 @@
 		<nav class="flex min-w-0 items-center gap-1.5 text-sm" aria-label="Breadcrumb">
 			<a
 				href="/app/courses/{data.course.id}"
-				class="hidden truncate text-muted hover:text-fg md:inline"
+				class="hidden items-center gap-2 truncate text-muted hover:text-fg md:inline-flex"
 			>
+				<CourseMark icon={data.course.icon} color={data.course.color} size="sm" />
 				{data.course.title}
 			</a>
 			<span class="hidden text-faint md:inline" aria-hidden="true">/</span>

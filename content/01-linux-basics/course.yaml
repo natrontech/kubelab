@@ -2,3 +2,5 @@ title: Linux basics
 summary: "The shell skills every Kubernetes engineer needs: files, editors, YAML, permissions, processes, ports, text tools and shell scripts."
 level: beginner
 certificate: true
+icon: terminal
+color: ink

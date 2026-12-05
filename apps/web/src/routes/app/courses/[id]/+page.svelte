@@ -8,6 +8,9 @@
 		Lock,
 		Award
 	} from '@lucide/svelte';
+	import CourseGlyph from '#lib/components/CourseGlyph.svelte';
+	import CourseMark from '#lib/components/CourseMark.svelte';
+	import { hue } from '#lib/course-look.ts';
 	import { duration } from '#lib/format.ts';
 	let { data } = $props();
 	const c = $derived(data.course);
@@ -21,13 +24,23 @@
 </a>
 
 <div class="mt-4 grid gap-8 lg:grid-cols-[1fr_300px]">
-	<div>
-		<div class="flex items-center gap-2 text-xs">
-			<span class="badge capitalize">{c.level}</span>
-			{#if c.track}<span class="badge text-accent-700">{c.track.toUpperCase()} track</span>{/if}
-		</div>
-		<h1 class="mt-3 text-2xl font-semibold">{c.title}</h1>
-		<p class="mt-2 max-w-2xl text-muted">{c.summary}</p>
+	<div class="min-w-0">
+		<header
+			class="relative isolate overflow-hidden rounded-lg bg-(--hue-soft) p-6"
+			style={hue(c.color)}
+		>
+			<CourseGlyph
+				icon={c.icon}
+				class="absolute -right-6 -bottom-10 -z-10 size-48 text-(--hue) opacity-10"
+			/>
+			<CourseMark icon={c.icon} color={c.color} size="lg" />
+			<h1 class="mt-4 text-2xl font-semibold">{c.title}</h1>
+			<p class="mt-2 max-w-2xl text-fg-2">{c.summary}</p>
+			<div class="mt-4 flex items-center gap-2 text-xs">
+				<span class="badge capitalize">{c.level}</span>
+				{#if c.track}<span class="badge">{c.track.toUpperCase()} track</span>{/if}
+			</div>
+		</header>
 
 		{#each data.modules as m, mi (m.id)}
 			<section class="mt-8">
