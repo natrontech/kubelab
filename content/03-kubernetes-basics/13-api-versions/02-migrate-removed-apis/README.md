@@ -4,4 +4,4 @@ Kubernetes removes beta API versions some releases after the stable version ship
 
 - Namespace: `legacy-{{app}}` (it already exists)
 - Fix the file itself, so the next `kubectl apply -f` works too.
-- Keep every setting: the PodDisruptionBudget keeps 1 pod available, the HorizontalPodAutoscaler scales from 2 to {{max}} replicas at {{cpu}}% CPU, and the CronJob keeps its schedule `0 3 * * *`.
+- Keep every setting. The PodDisruptionBudget keeps 1 pod available. The HorizontalPodAutoscaler scales from 2 to {{max}} replicas at {{cpu}}% CPU. The CronJob keeps its schedule `0 3 * * *`.

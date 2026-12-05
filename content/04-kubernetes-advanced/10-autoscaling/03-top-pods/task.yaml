@@ -1,5 +1,5 @@
 version: 1
-title: Find the busiest pods with kubectl top
+title: Find the busiest Pods with kubectl top
 difficulty: intermediate
 minutes: 5
 xp: 30

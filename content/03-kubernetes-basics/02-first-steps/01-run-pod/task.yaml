@@ -1,5 +1,5 @@
 version: 1
-title: Run a pod with kubectl run
+title: Run a Pod with kubectl run
 difficulty: beginner
 minutes: 5
 xp: 20
