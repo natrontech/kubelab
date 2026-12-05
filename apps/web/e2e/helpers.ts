@@ -51,13 +51,20 @@ export async function fromMail(to: string, re: RegExp, since = 0) {
 
 export const verifyLink = (to: string) => fromMail(to, /(https?:\/\/\S+verify-email\S+)/);
 
+/** With ALTCHA_HMAC_KEY set, a form submits only after the widget solved its challenge. */
+export async function captchaSolved(page: Page) {
+	if (await page.locator('altcha-widget').count())
+		await page.getByRole('checkbox', { name: 'Verified' }).waitFor();
+}
+
 /** Signs up through the form and confirms the email. Ends on /app. */
 export async function signUp(page: Page, email: string, password: string) {
 	await open(page, '/signup');
 	await page.getByLabel('Name').fill('E2E Learner');
 	await page.getByLabel('Work or personal email').fill(email);
 	await page.getByLabel('Password').fill(password);
-	await page.getByRole('checkbox').check();
+	await page.getByRole('checkbox', { name: /I accept the terms/ }).check();
+	await captchaSolved(page);
 	await page.getByRole('button', { name: 'Create account', exact: true }).click();
 	await page.waitForURL('**/check-email');
 	await page.goto(await verifyLink(email));

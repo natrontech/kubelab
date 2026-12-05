@@ -1,16 +1,13 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { onMount } from 'svelte';
 	import AuthShell from '#lib/components/AuthShell.svelte';
+	import Captcha from '#lib/components/Captcha.svelte';
 	import SocialButtons from '#lib/components/SocialButtons.svelte';
 	import { noAnswer } from '#lib/net.svelte.ts';
 
 	let { data, form } = $props();
 	let busy = $state(false);
 	let lost = $state('');
-	onMount(() => {
-		if (data.captcha) import('altcha');
-	});
 </script>
 
 <svelte:head><title>Create your account · KubeLab</title></svelte:head>
@@ -89,13 +86,7 @@
 				<a class="text-fg underline" href="/legal/privacy">privacy policy</a>.
 			</span>
 		</label>
-		{#if data.captcha}<altcha-widget
-				challengeurl="/api/altcha"
-				auto="onload"
-				hidefooter
-				hidelogo
-				style="--altcha-max-width:100%"
-			></altcha-widget>{/if}
+		<Captcha enabled={data.captcha} />
 		{#if lost || form?.error}<p
 				class="rounded-lg bg-danger-50 px-3 py-2 text-sm text-danger-600"
 				role="alert"

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import postgres from 'postgres';
-import { PASSWORD, fromMail, login, open, signUp, verifyLink } from './helpers.ts';
+import { captchaSolved, PASSWORD, fromMail, login, open, signUp, verifyLink } from './helpers.ts';
 
 test('public pages render', async ({ page }) => {
 	await page.goto('/');
@@ -17,7 +17,8 @@ test('sign up, confirm the email, land on the dashboard', async ({ page }) => {
 	await page.getByLabel('Name').fill('E2E Learner');
 	await page.getByLabel('Work or personal email').fill(email);
 	await page.getByLabel('Password').fill(`${PASSWORD}-${Date.now()}`);
-	await page.getByRole('checkbox').check();
+	await page.getByRole('checkbox', { name: /I accept the terms/ }).check();
+	await captchaSolved(page);
 	await page.getByRole('button', { name: 'Create account', exact: true }).click();
 	await page.waitForURL('**/check-email');
 	await expect(page.getByText(email)).toBeVisible();
