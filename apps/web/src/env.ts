@@ -67,7 +67,12 @@ export const variables = defineEnvVars({
 	},
 	RESEND_WEBHOOK_SECRET: {
 		schema: optional,
-		description: 'Svix secret for inbound mail webhooks.'
+		description: 'Signing secret (whsec_...) of the Resend webhook for inbound mail.'
+	},
+	RESEND_API_KEY: {
+		schema: optional,
+		description:
+			'Resend API key with read access to received mail. Inbound webhooks carry no body.'
 	},
 
 	CONTENT_DIR: { schema: (v) => v || '../../content' },

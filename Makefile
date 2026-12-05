@@ -19,6 +19,7 @@ export LAB_MAX_VMS ?= 4
 export STRIPE_SECRET_KEY ?= sk_test_123
 export STRIPE_API_BASE ?= http://127.0.0.1:12111
 export STRIPE_WEBHOOK_SECRET ?= whsec_dev
+export RESEND_WEBHOOK_SECRET ?= whsec_ZGV2LWluYm91bmQtc2VjcmV0
 export SMTP_URL ?= smtp://127.0.0.1:51025
 export S3_ENDPOINT ?= http://127.0.0.1:59000
 export S3_ACCESS_KEY ?= dev
