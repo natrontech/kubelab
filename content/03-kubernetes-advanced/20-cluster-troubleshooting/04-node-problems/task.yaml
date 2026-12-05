@@ -1,0 +1,92 @@
+version: 1
+title: Find out why a node refuses pods
+difficulty: intermediate
+minutes: 10
+xp: 40
+topology: k3s
+objectives:
+  - Read the scheduler's reason for a Pending pod from its events
+  - Check a node for a cordon and taints, and make it schedulable again
+concepts:
+  - k8s.troubleshoot.node
+params:
+  app: { pick: [ledger, invoices, payroll] }
+  cause: { pick: [cordon, taint] }
+  taint: { pick: [maintenance-window, disk-replacement, kernel-upgrade] }
+  replicas: { int: [2, 4] }
+namespaces: ['node-repair-{{app}}']
+setup:
+  script: |
+    # Undo an earlier run: the cordon and every taint this task sets.
+    kubectl uncordon kubelab >/dev/null
+    for k in maintenance-window disk-replacement kernel-upgrade; do
+      kubectl taint nodes kubelab "$k-" >/dev/null 2>&1 || true
+    done
+    if [ "{{cause}}" = cordon ]; then
+      kubectl cordon kubelab >/dev/null
+    else
+      kubectl taint nodes kubelab {{taint}}=planned:NoSchedule >/dev/null
+    fi
+    # Created after the node changed, so its pods have nowhere to go.
+    kubectl apply -f - >/dev/null <<'YAML'
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: {{app}}
+      namespace: node-repair-{{app}}
+    spec:
+      replicas: {{replicas}}
+      selector:
+        matchLabels:
+          app: {{app}}
+      template:
+        metadata:
+          labels:
+            app: {{app}}
+        spec:
+          terminationGracePeriodSeconds: 1
+          containers:
+          - name: {{app}}
+            image: nginx:1.29-alpine
+            ports:
+            - containerPort: 80
+    YAML
+checks:
+  - id: node-schedulable
+    title: The node kubelab accepts new pods
+    k8s: { kind: node, name: kubelab }
+    expect: >-
+      exists && !object.spec.?unschedulable.orValue(false) &&
+      !object.spec.?taints.orValue([]).exists(t, t.effect in ['NoSchedule', 'NoExecute'])
+    fail: 'The node kubelab still refuses new pods. unschedulable: {{object.spec.unschedulable}}, taints: {{object.spec.taints}}.'
+    within: 30s
+  - id: deployment-unchanged
+    title: The Deployment {{app}} keeps {{replicas}} replicas and has no tolerations or node name
+    k8s: { kind: deployment, name: '{{app}}', namespace: 'node-repair-{{app}}' }
+    expect: >-
+      exists && object.spec.replicas == params.replicas &&
+      object.spec.template.spec.?tolerations.orValue([]).size() == 0 &&
+      object.spec.template.spec.?nodeName.orValue('') == '' &&
+      object.spec.template.spec.?nodeSelector.orValue({}).size() == 0
+    fail: 'Fix the node, not the Deployment. {{app}} asks for {{object.spec.replicas}} replicas with the tolerations {{object.spec.template.spec.tolerations}} and the node name {{object.spec.template.spec.nodeName}}. Expected {{replicas}} replicas and neither of the others.'
+  - id: pods-running
+    title: All {{replicas}} pods of {{app}} are ready
+    k8s: { kind: deployment, name: '{{app}}', namespace: 'node-repair-{{app}}' }
+    expect: exists && object.status.?readyReplicas.orValue(0) == params.replicas
+    fail: '{{object.status.readyReplicas}} of {{replicas}} pods of {{app}} are ready.'
+    within: 90s
+hints:
+  - 'Start with one of the Pending pods: the events at the end of `kubectl describe pod -n node-repair-{{app}}` show why the scheduler found no place for it. Then look at the node the message talks about.'
+  - '`node(s) were unschedulable` means the node is cordoned. `had untolerated taint(s)` means the node has a taint the pods do not tolerate. `kubectl describe node kubelab` shows both in the fields `Unschedulable` and `Taints`.'
+  - |
+    A cordoned node takes pods again after `kubectl uncordon`. A taint goes away with the same `kubectl taint` command plus a trailing dash:
+
+    ```bash
+    kubectl uncordon kubelab
+    kubectl taint nodes kubelab <key>:NoSchedule-
+    ```
+solution:
+  run: |
+    kubectl uncordon kubelab
+    kubectl taint nodes kubelab {{taint}}:NoSchedule- 2>/dev/null || true
+    kubectl -n node-repair-{{app}} rollout status deployment {{app}} --timeout=120s

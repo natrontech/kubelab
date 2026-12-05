@@ -1,0 +1,171 @@
+version: 1
+title: Route traffic with the Gateway API
+difficulty: intermediate
+minutes: 15
+xp: 50
+topology: k3s
+objectives:
+  - Create a Gateway with a listener for the cluster's Gateway controller
+  - Route requests for one host name to a Service with an HTTPRoute
+concepts:
+  - k8s.gateway-api
+params:
+  site: { pick: [shop, blog, wiki] }
+  gateway: { pick: [edge, entry, front] }
+  port: { int: [8081, 8089] }
+namespaces: ['gateway-{{site}}']
+setup:
+  manifests: |
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: {{site}}-web
+      namespace: gateway-{{site}}
+    spec:
+      replicas: 1
+      selector:
+        matchLabels:
+          app: {{site}}-web
+      template:
+        metadata:
+          labels:
+            app: {{site}}-web
+        spec:
+          terminationGracePeriodSeconds: 1
+          containers:
+          - name: web
+            image: busybox:1.37
+            command: ["sh", "-c", "mkdir -p /www && echo '{{site}}-web answers through the Gateway' > /www/index.html && exec httpd -f -p 8080 -h /www"]
+            ports:
+            - containerPort: 8080
+            readinessProbe:
+              tcpSocket:
+                port: 8080
+              periodSeconds: 2
+    ---
+    apiVersion: v1
+    kind: Service
+    metadata:
+      name: {{site}}-web
+      namespace: gateway-{{site}}
+    spec:
+      selector:
+        app: {{site}}-web
+      ports:
+      - name: http
+        port: {{port}}
+        targetPort: 8080
+  script: |
+    # k3s ships the Gateway API CRDs, but Traefik serves them only with its
+    # kubernetesGateway provider. Turning it on is idempotent: the same values do
+    # not upgrade the chart again.
+    kubectl apply -f - >/dev/null <<'YAML'
+    apiVersion: helm.cattle.io/v1
+    kind: HelmChartConfig
+    metadata:
+      name: traefik
+      namespace: kube-system
+    spec:
+      valuesContent: |-
+        providers:
+          kubernetesGateway:
+            enabled: true
+    YAML
+    for _ in $(seq 120); do
+      [ "$(kubectl get gatewayclass traefik -o jsonpath='{.status.conditions[?(@.type=="Accepted")].status}' 2>/dev/null)" = True ] && break
+      sleep 1
+    done
+    [ "$(kubectl get gatewayclass traefik -o jsonpath='{.status.conditions[?(@.type=="Accepted")].status}' 2>/dev/null)" = True ] || { echo "Traefik did not accept the GatewayClass traefik" >&2; exit 1; }
+    kubectl -n kube-system rollout status deployment traefik --timeout=90s >/dev/null
+checks:
+  - id: gateway
+    title: The Gateway {{gateway}} uses the class traefik and is programmed
+    k8s: { kind: gateways.gateway.networking.k8s.io, name: '{{gateway}}', namespace: 'gateway-{{site}}' }
+    expect: >-
+      exists && object.spec.gatewayClassName == 'traefik' &&
+      object.status.?conditions.orValue([]).exists(c, c.type == 'Programmed' && c.status == 'True')
+    fail: 'The Gateway {{gateway}} has the class {{object.spec.gatewayClassName}}, and its first listener reports: {{object.status.listeners.0.conditions.0.message}}. Expected the class traefik and an HTTP listener on port 8000.'
+  - id: route
+    title: An HTTPRoute attaches to {{gateway}} and sends traffic to {{site}}-web
+    k8s: { kind: httproutes.gateway.networking.k8s.io, namespace: 'gateway-{{site}}' }
+    expect: >-
+      objects.exists(r,
+        r.spec.?rules.orValue([]).exists(x, x.?backendRefs.orValue([]).exists(b, b.name == params.site + '-web')) &&
+        r.status.?parents.orValue([]).exists(p, p.parentRef.name == params.gateway &&
+          p.conditions.exists(c, c.type == 'Accepted' && c.status == 'True') &&
+          p.conditions.exists(c, c.type == 'ResolvedRefs' && c.status == 'True')))
+    fail: 'No HTTPRoute in gateway-{{site}} is accepted by the Gateway {{gateway}} with a backend it can resolve. The first route reports: {{object.status.parents.0.conditions}}'
+  - id: reachable
+    title: Requests for {{site}}.kubelab.test reach {{site}}-web through Traefik
+    http: { service: traefik, namespace: kube-system, port: 80, path: /, host: '{{site}}.kubelab.test' }
+    expect: status == 200 && body.contains(params.site + '-web answers')
+    fail: 'Traefik answered {{status}} for the host {{site}}.kubelab.test: {{body}}'
+    within: 60s
+  - id: host-only
+    title: Requests for other host names do not reach {{site}}-web
+    http: { service: traefik, namespace: kube-system, port: 80, path: /, host: 'other.kubelab.test' }
+    expect: status == 404
+    fail: 'Traefik answered {{status}} for the host other.kubelab.test. Only {{site}}.kubelab.test may reach {{site}}-web.'
+hints:
+  - '`kubectl get gatewayclass` shows which controller serves Gateways in this cluster. Traefik opens a Gateway listener only on a port where it already has an entry point: look at `kubectl get gateway -n kube-system traefik-gateway -o yaml` for the one it uses for HTTP.'
+  - 'You need two objects in `gateway-{{site}}`. The Gateway `{{gateway}}` has `gatewayClassName: traefik` and one listener with `protocol: HTTP` and `port: 8000`. The HTTPRoute has `parentRefs` with the Gateway, `hostnames` with `{{site}}.kubelab.test`, and a rule with `backendRefs` to the Service `{{site}}-web` on port {{port}}. `kubectl describe gateway` and `kubectl describe httproute` show their status.'
+  - |
+    ```yaml
+    apiVersion: gateway.networking.k8s.io/v1
+    kind: Gateway
+    metadata:
+      name: {{gateway}}
+      namespace: gateway-{{site}}
+    spec:
+      gatewayClassName: traefik
+      listeners:
+      - name: http
+        protocol: HTTP
+        port: 8000
+    ---
+    apiVersion: gateway.networking.k8s.io/v1
+    kind: HTTPRoute
+    metadata:
+      name: {{site}}
+      namespace: gateway-{{site}}
+    spec:
+      parentRefs:
+      - name: {{gateway}}
+      hostnames:
+      - {{site}}.kubelab.test
+      rules:
+      - backendRefs:
+        - name: {{site}}-web
+          port: {{port}}
+    ```
+solution:
+  run: |
+    kubectl apply -f - <<'YAML'
+    apiVersion: gateway.networking.k8s.io/v1
+    kind: Gateway
+    metadata:
+      name: {{gateway}}
+      namespace: gateway-{{site}}
+    spec:
+      gatewayClassName: traefik
+      listeners:
+      - name: http
+        protocol: HTTP
+        port: 8000
+    ---
+    apiVersion: gateway.networking.k8s.io/v1
+    kind: HTTPRoute
+    metadata:
+      name: {{site}}
+      namespace: gateway-{{site}}
+    spec:
+      parentRefs:
+      - name: {{gateway}}
+      hostnames:
+      - {{site}}.kubelab.test
+      rules:
+      - backendRefs:
+        - name: {{site}}-web
+          port: {{port}}
+    YAML
+    kubectl -n gateway-{{site}} rollout status deployment {{site}}-web --timeout=90s

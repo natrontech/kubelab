@@ -1,0 +1,134 @@
+version: 1
+title: Connect pods across namespaces
+difficulty: intermediate
+minutes: 12
+xp: 50
+topology: k3s
+objectives:
+  - Find the IP address of a pod and test a TCP connection to it from another pod
+  - Find the NetworkPolicy that blocks traffic between namespaces and fix the cause
+concepts:
+  - k8s.network
+  - k8s.networkpolicy
+params:
+  server: { pick: [podnet-ledger, podnet-billing, podnet-orders] }
+  client: { pick: [podnet-reports, podnet-audit, podnet-export] }
+  team: { pick: [finance, analytics, controlling] }
+  port: { int: [5000, 5099] }
+namespaces: ['{{server}}', '{{client}}']
+setup:
+  # api listens on {{port}}. probe is the client that must get in, scanner must stay out.
+  manifests: |
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: api
+      namespace: {{server}}
+      labels:
+        app: api
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+      - name: api
+        image: busybox:1.37
+        command: ["sh", "-c", "mkdir -p /www && echo api > /www/index.html && exec httpd -f -p {{port}} -h /www"]
+        ports:
+        - containerPort: {{port}}
+    ---
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: scanner
+      namespace: {{server}}
+      labels:
+        app: scanner
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+      - name: scanner
+        image: busybox:1.37
+        command: ["sleep", "infinity"]
+    ---
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: probe
+      namespace: {{client}}
+      labels:
+        app: probe
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+      - name: probe
+        image: busybox:1.37
+        command: ["sleep", "infinity"]
+    ---
+    apiVersion: networking.k8s.io/v1
+    kind: NetworkPolicy
+    metadata:
+      name: api-ingress
+      namespace: {{server}}
+    spec:
+      podSelector:
+        matchLabels:
+          app: api
+      policyTypes:
+      - Ingress
+      ingress:
+      - from:
+        - namespaceSelector:
+            matchLabels:
+              team: {{team}}
+        ports:
+        - protocol: TCP
+          port: {{port}}
+  script: |
+    # The client namespace carries the team under the wrong key.
+    kubectl label namespace {{client}} owner={{team}} --overwrite >/dev/null
+    rm -f /root/exercise/api-ip
+checks:
+  - id: ip-file
+    title: /root/exercise/api-ip holds the IP address of the pod api
+    command:
+      run: |
+        ips=$(kubectl get pod api -n {{server}} -o jsonpath='{.status.podIPs[*].ip}' 2>/dev/null)
+        [ -n "$ips" ] || { echo "The pod api in {{server}} has no IP address. Run the setup again."; exit 1; }
+        [ -f /root/exercise/api-ip ] || { echo "/root/exercise/api-ip does not exist."; exit 1; }
+        got=$(tr -d '[:space:]' < /root/exercise/api-ip)
+        for ip in $ips; do [ "$got" = "$ip" ] && exit 0; done
+        echo "/root/exercise/api-ip holds '$got', but api has the address $ips."; exit 1
+    fail: '{{stdout}}'
+  - id: connected
+    title: probe in {{client}} connects to api on TCP port {{port}}
+    command:
+      run: |
+        ip=$(kubectl get pod api -n {{server}} -o jsonpath='{.status.podIP}' 2>/dev/null)
+        [ -n "$ip" ] || { echo "The pod api in {{server}} is not running. Run the setup again."; exit 1; }
+        kubectl exec probe -n {{client}} -- true 2>/dev/null || { echo "The pod probe in {{client}} is not running. Run the setup again."; exit 1; }
+        kubectl exec probe -n {{client}} -- nc -z -w 2 "$ip" {{port}} 2>/dev/null || { echo "probe in {{client}} cannot connect to api at $ip on port {{port}}."; exit 1; }
+    fail: '{{stdout}}'
+    within: 90s
+  - id: still-protected
+    title: scanner in {{server}} still cannot connect to api
+    command:
+      run: |
+        ip=$(kubectl get pod api -n {{server}} -o jsonpath='{.status.podIP}' 2>/dev/null)
+        [ -n "$ip" ] || { echo "The pod api in {{server}} is not running. Run the setup again."; exit 1; }
+        kubectl exec scanner -n {{server}} -- true 2>/dev/null || { echo "The pod scanner in {{server}} is not running. Run the setup again."; exit 1; }
+        ! kubectl exec scanner -n {{server}} -- nc -z -w 1 "$ip" {{port}} 2>/dev/null || { echo "scanner connects to api as well. Keep the NetworkPolicy api-ingress and only let {{client}} in."; exit 1; }
+    fail: '{{stdout}}'
+    within: 90s
+hints:
+  - '`kubectl get pod -o wide` shows the IP address of a pod. The busybox image has `nc`: `nc -z -w 2 <ip> <port>` tries a TCP connection. Run it from `probe`, then from inside `api` against `127.0.0.1`. If only the second one works, the application is fine and something between the pods blocks the traffic.'
+  - 'A NetworkPolicy protects the pods in its own namespace, so look in the namespace of `api`. `kubectl describe networkpolicy -n {{server}}` shows which namespaces may connect. A `namespaceSelector` matches the labels of the namespace. Compare it with `kubectl get namespace {{client}} --show-labels`.'
+  - |
+    ```bash
+    kubectl get pod api -n {{server}} -o jsonpath='{.status.podIP}' > /root/exercise/api-ip
+    kubectl label namespace {{client}} team={{team}}
+    kubectl exec -n {{client}} probe -- nc -z -w 2 $(cat /root/exercise/api-ip) {{port}} && echo connected
+    ```
+solution:
+  run: |
+    kubectl wait pod/api -n {{server}} --for=condition=Ready --timeout=90s >/dev/null
+    kubectl get pod api -n {{server}} -o jsonpath='{.status.podIP}' > /root/exercise/api-ip
+    kubectl label namespace {{client}} team={{team}} --overwrite

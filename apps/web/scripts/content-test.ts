@@ -24,11 +24,13 @@ const tail = (s: string, n = 300) => s.slice(-n);
 async function testOne(envId: string, e: Exercise): Promise<string | null> {
 	if (!e.task) return `task.yaml: ${e.taskError}`;
 	let setup = '';
+	let solution = '';
 	let last = '';
 	for (const seed of ['content-test-a', 'content-test-b']) {
 		const r = renderExercise(e, seed);
 		const at = `seed ${seed} ${JSON.stringify(r.params)}`;
 		setup = r.setup;
+		solution = r.solutionScript;
 		last = seed;
 		const s = await run(envId, setup, 180);
 		if (s.exit_code !== 0)
@@ -47,6 +49,10 @@ async function testOne(envId: string, e: Exercise): Promise<string | null> {
 	if (again.exit_code !== 0) return `setup is not idempotent: exited ${again.exit_code}`;
 	if ((await checks(envId, e, last)).every((c) => c.passed))
 		return 'all checks pass after setup ran again: setup does not reset the task';
+	// Leave the cluster working for the next exercise in this environment
+	// (some setups break CoreDNS or cordon the node).
+	const clean = await run(envId, solution, 240);
+	if (clean.exit_code !== 0) return `solution after the last setup exited ${clean.exit_code}`;
 	return null;
 }
 

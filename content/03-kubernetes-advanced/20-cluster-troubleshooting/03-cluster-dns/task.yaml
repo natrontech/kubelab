@@ -1,0 +1,153 @@
+version: 1
+title: Repair the cluster DNS
+difficulty: advanced
+minutes: 15
+xp: 70
+topology: k3s
+objectives:
+  - Find a failing cluster add-on in kube-system from the symptoms in a pod
+  - Read the logs of a crashing CoreDNS and repair its configuration
+concepts:
+  - k8s.troubleshoot.control-plane
+  - k8s.dns
+params:
+  svc: { pick: [catalog, billing, reviews] }
+  corp: { pick: [corp.internal, office.internal, hq.internal] }
+  octet: { int: [10, 99] }
+namespaces: ['coredns-{{svc}}']
+setup:
+  manifests: |
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: client
+      namespace: coredns-{{svc}}
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+      - name: client
+        image: busybox:1.37
+        command: ["sleep", "infinity"]
+    ---
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: {{svc}}
+      namespace: coredns-{{svc}}
+    spec:
+      replicas: 1
+      selector:
+        matchLabels:
+          app: {{svc}}
+      template:
+        metadata:
+          labels:
+            app: {{svc}}
+        spec:
+          terminationGracePeriodSeconds: 1
+          containers:
+          - name: {{svc}}
+            image: busybox:1.37
+            command: ["sh", "-c", "mkdir -p /www && echo {{svc}} > /www/index.html && exec httpd -f -p 8080 -h /www"]
+            ports:
+            - containerPort: 8080
+    ---
+    apiVersion: v1
+    kind: Service
+    metadata:
+      name: {{svc}}
+      namespace: coredns-{{svc}}
+    spec:
+      selector:
+        app: {{svc}}
+      ports:
+      - port: 80
+        targetPort: 8080
+  script: |
+    # Restore what k3s deployed: its Corefile, the CoreDNS Deployment and the kube-dns Service.
+    m=/var/lib/rancher/k3s/server/manifests/coredns.yaml
+    corefile=$(yq 'select(.kind == "ConfigMap" and .metadata.name == "coredns") | .data.Corefile' "$m")
+    kubectl -n kube-system patch configmap coredns --type merge -p "$(jq -n --arg c "$corefile" '{data: {Corefile: $c}}')" >/dev/null
+    yq 'select(.kind == "Deployment" or .kind == "Service")' "$m" | kubectl apply -f - >/dev/null
+    # Then break it: a hosts block in an .override file lands in the main server
+    # block next to k3s' own hosts plugin, and CoreDNS refuses to start.
+    kubectl -n kube-system delete configmap coredns-custom --ignore-not-found >/dev/null
+    kubectl apply -f - >/dev/null <<'YAML'
+    apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: coredns-custom
+      namespace: kube-system
+    data:
+      registry.override: |
+        hosts {
+            10.20.30.{{octet}} registry.{{corp}}
+            fallthrough
+        }
+    YAML
+    kubectl -n kube-system scale deployment coredns --replicas=0 >/dev/null
+    kubectl -n kube-system wait --for=delete pod -l k8s-app=kube-dns --timeout=60s >/dev/null 2>&1 || true
+    kubectl -n kube-system scale deployment coredns --replicas=1 >/dev/null
+checks:
+  - id: services-resolve
+    title: The pod client resolves the Service {{svc}} to its ClusterIP
+    command:
+      run: |
+        ip=$(kubectl get service {{svc}} -n coredns-{{svc}} -o jsonpath='{.spec.clusterIP}' 2>/dev/null)
+        [ -n "$ip" ] || { echo "The Service {{svc}} is gone. Run the setup again."; exit 1; }
+        kubectl exec client -n coredns-{{svc}} -- true 2>/dev/null || { echo "The pod client in coredns-{{svc}} is not running. Run the setup again."; exit 1; }
+        out=$(kubectl exec client -n coredns-{{svc}} -- nslookup -timeout=2 -retry=1 {{svc}}.coredns-{{svc}}.svc.cluster.local 2>&1)
+        echo "$out" | grep -qx "Address: $ip" && exit 0
+        echo "client cannot resolve {{svc}}.coredns-{{svc}}.svc.cluster.local: $(echo "$out" | grep -m1 -E "can't find|timed out|no servers" | sed 's/^[*; ]*//')"; exit 1
+    fail: '{{stdout}}'
+    within: 120s
+  - id: registry-resolves
+    title: The pod client resolves registry.{{corp}} to 10.20.30.{{octet}}
+    command:
+      run: |
+        kubectl exec client -n coredns-{{svc}} -- true 2>/dev/null || { echo "The pod client in coredns-{{svc}} is not running. Run the setup again."; exit 1; }
+        out=$(kubectl exec client -n coredns-{{svc}} -- nslookup -timeout=2 -retry=1 registry.{{corp}} 2>&1)
+        echo "$out" | grep -qx "Address: 10.20.30.{{octet}}" && exit 0
+        echo "client cannot resolve registry.{{corp}} to 10.20.30.{{octet}}: $(echo "$out" | grep -m1 -E "can't find|timed out|no servers|Address: [0-9]" | sed 's/^[*; ]*//')"; exit 1
+    fail: '{{stdout}}'
+    within: 120s
+hints:
+  - 'Pods send every DNS query to the Service `kube-dns` in `kube-system`: `/etc/resolv.conf` in a pod shows its address. Look at the pods behind that Service, their status and their logs.'
+  - 'The log names a plugin that is used twice. The k3s Corefile in the ConfigMap `coredns` already has a `hosts` block, and it imports every `*.override` key of the ConfigMap `coredns-custom` into that same server block. A `*.server` key starts a server block of its own, for its own zone, where a `hosts` block is allowed. CoreDNS reads the ConfigMaps when it starts, so restart it after the change.'
+  - |
+    Replace the `.override` key with a `.server` key:
+
+    ```yaml
+    apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: coredns-custom
+      namespace: kube-system
+    data:
+      {{corp}}.server: |
+        {{corp}}:53 {
+            hosts {
+                10.20.30.{{octet}} registry.{{corp}}
+            }
+        }
+    ```
+
+    Apply it with `kubectl apply -f`, then run `kubectl -n kube-system rollout restart deployment coredns`.
+solution:
+  run: |
+    kubectl apply -f - <<'YAML'
+    apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: coredns-custom
+      namespace: kube-system
+    data:
+      {{corp}}.server: |
+        {{corp}}:53 {
+            hosts {
+                10.20.30.{{octet}} registry.{{corp}}
+            }
+        }
+    YAML
+    kubectl -n kube-system rollout restart deployment coredns
+    kubectl -n kube-system rollout status deployment coredns --timeout=120s
