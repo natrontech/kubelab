@@ -126,7 +126,7 @@
 <section class="mt-8" aria-labelledby="orgs-title">
 	<h2 id="orgs-title" class="text-base font-semibold">Organizations</h2>
 	{#if data.orgs.length}
-		<ul class="mt-3 divide-y divide-line card text-sm">
+		<ul class="mt-3 card-list text-sm">
 			{#each data.orgs as o (o.id)}
 				<li class="flex justify-between gap-4 px-5 py-3">
 					<a href="/admin/orgs/{o.id}" class="font-medium text-accent-600 hover:underline">
