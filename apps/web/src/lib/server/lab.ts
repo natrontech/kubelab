@@ -1,7 +1,21 @@
 // Web side of the lab plane: plans, environments, terminal tokens, scripts.
-import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
+import {
+	and,
+	desc,
+	eq,
+	gt,
+	gte,
+	inArray,
+	isNotNull,
+	isNull,
+	lt,
+	notLike,
+	or,
+	sql
+} from 'drizzle-orm';
 import { LAB_GATEWAY_API, LAB_INTERNAL_TOKEN, LAB_TERMINAL_SECRET } from '$app/env/private';
 import { db } from '#lib/server/db/index.ts';
+import { settleReferrals } from '#lib/server/referral.ts';
 import {
 	environment,
 	labPack,
@@ -111,6 +125,7 @@ export async function packsOf(userId: string, now = new Date()) {
 	const since = new Date(now.getTime() - 2 * hourPack.days * 86_400_000);
 	const packs = await db
 		.select({
+			id: labPack.id,
 			minutes: labPack.minutes,
 			boughtAt: labPack.boughtAt,
 			expiresAt: labPack.expiresAt
@@ -144,6 +159,7 @@ export async function packsBoughtThisMonth(userId: string) {
 		.where(
 			and(
 				eq(labPack.userId, userId),
+				notLike(labPack.id, 'referral:%'),
 				sql`${labPack.boughtAt} >= date_trunc('month', now(), 'UTC')`
 			)
 		);
@@ -215,6 +231,7 @@ export async function startEnv(
 ) {
 	const existing = await activeEnv(userId);
 	if (existing) return existing;
+	await settleReferrals(userId);
 	const { plan, used, planTotal, packs } = await quota(userId);
 	if (!plan.sizes.includes(size)) throw new LabError(`The ${size} size needs a paid plan.`);
 	const planLeft = Math.max(0, planTotal - used);
@@ -222,7 +239,7 @@ export async function startEnv(
 	if (left < 1)
 		throw new LabError(
 			plan.once
-				? 'You used your free lab hours. Upgrade to keep going.'
+				? 'You used your free lab hours. Upgrade to keep going, or invite a friend under Settings → Billing.'
 				: `You used your ${planTotal / 60} lab hours this month.${hourPack.plans.includes(plan.id) ? ` Add ${hourPack.hours} hours under Billing, or wait for the 1st.` : ''}`
 		);
 	const minutes = Math.min(plan.sessionMinutes, left);

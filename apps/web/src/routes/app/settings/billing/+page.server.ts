@@ -2,11 +2,26 @@ import { PRICING } from '$app/env/private';
 import { currentSub, customerOf, stripeAccount } from '#lib/server/billing.ts';
 import { packsBoughtThisMonth, quota } from '#lib/server/lab.ts';
 import { hourPack, hoursLabel } from '#lib/plans.ts';
+import { codeOf, inviteMinutes, isInvitePack, settleReferrals } from '#lib/server/referral.ts';
 
-export const load = async ({ locals }) => {
+export const load = async ({ locals, url }) => {
 	const id = locals.user!.id;
-	const [{ plan, source, used, bonus, planTotal, packList }, bought, sub, customer] =
-		await Promise.all([quota(id), packsBoughtThisMonth(id), currentSub(id), customerOf(id)]);
+	await settleReferrals(id);
+	const [
+		{ plan, source, used, bonus, planTotal, packList },
+		bought,
+		sub,
+		customer,
+		code,
+		gifted
+	] = await Promise.all([
+		quota(id),
+		packsBoughtThisMonth(id),
+		currentSub(id),
+		customerOf(id),
+		codeOf(id),
+		inviteMinutes(id)
+	]);
 	const recurring = sub && !sub.id.startsWith('pass_') ? sub.id : undefined;
 	return {
 		plan: {
@@ -17,7 +32,12 @@ export const load = async ({ locals }) => {
 			label: hoursLabel(plan)
 		},
 		extraHours: bonus / 60,
-		packs: packList.map((p) => ({ minutes: p.left, expiresAt: p.expiresAt })),
+		packs: packList.map((p) => ({
+			minutes: p.left,
+			expiresAt: p.expiresAt,
+			invite: isInvitePack(p.id)
+		})),
+		invite: { url: `${url.origin}/r/${code}`, hours: gifted / 60 },
 		pack: hourPack.plans.includes(plan.id)
 			? {
 					hours: hourPack.hours,

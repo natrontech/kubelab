@@ -3,13 +3,20 @@
 	import { refreshAll } from '$app/navigation';
 	import { CircleAlert, CircleCheck, ExternalLink, Receipt } from '@lucide/svelte';
 	import { money } from '#lib/money.ts';
-	import { hoursLabel, plans } from '#lib/plans.ts';
+	import { hourPack, hoursLabel, invite, plans } from '#lib/plans.ts';
+	import { goal } from '#lib/goals.ts';
 	import { toStripe } from '../stripe.ts';
 
 	let { data } = $props();
 	let interval = $state<'month' | 'year'>('year');
 	let busy = $state('');
 	let error = $state('');
+	let copied = $state(false);
+	async function copyInvite() {
+		await navigator.clipboard.writeText(data.invite.url);
+		copied = true;
+		goal('Copy invite link');
+	}
 
 	const day = (d: Date) =>
 		d.toLocaleDateString('en-CH', {
@@ -266,7 +273,11 @@
 				</p>
 				<ul class="mt-1 space-y-0.5 text-sm text-muted tabular-nums">
 					{#each data.packs as p, i (i)}
-						<li>{hours(p.minutes)} h valid until {day(new Date(p.expiresAt))}</li>
+						<li>
+							{hours(p.minutes)} h{p.invite ? ' from an invite,' : ''} valid until {day(
+								new Date(p.expiresAt)
+							)}
+						</li>
 					{/each}
 				</ul>
 			</div>
@@ -292,6 +303,35 @@
 				</button>
 			</div>
 		{/if}
+	</section>
+
+	<section class="card p-5" aria-labelledby="invite-h">
+		<h2 id="invite-h" class="font-semibold">Invite a friend</h2>
+		<p class="mt-1 text-sm text-fg-2">
+			When a friend signs up with your link and finishes their first exercise, you both get {invite.hours}
+			lab hours. They count after your plan's hours and stay valid for {hourPack.days} days. An account
+			gets up to {invite.cap} hours from invites.
+		</p>
+		<div class="mt-3 flex gap-2">
+			<label class="sr-only" for="invite-link">Your invite link</label>
+			<input
+				id="invite-link"
+				class="field font-mono text-sm"
+				readonly
+				value={data.invite.url}
+				onfocus={(e) => e.currentTarget.select()}
+			/>
+			<button class="btn-secondary btn-sm shrink-0" onclick={copyInvite}>
+				{copied ? 'Link copied' : 'Copy link'}
+			</button>
+		</div>
+		<p class="mt-2 text-sm text-muted tabular-nums">
+			{#if data.invite.hours >= invite.cap}
+				You got the most hours invites give. Your friends still get theirs.
+			{:else}
+				{data.invite.hours} of {invite.cap} h received from invites.
+			{/if}
+		</p>
 	</section>
 
 	<section class="card" aria-labelledby="inv-h">

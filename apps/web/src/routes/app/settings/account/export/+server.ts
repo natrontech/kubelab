@@ -62,6 +62,15 @@ export const GET = async (ev) => {
 		helpRequests: await own(t.helpRequest),
 		subscriptions: await own(t.subscription),
 		hourPacks: await own(t.labPack),
+		// Who invited you stays out: that is the other account's data.
+		invite: await db
+			.select({
+				code: t.referral.code,
+				invited: sql<boolean>`${t.referral.referredBy} is not null`,
+				createdAt: t.referral.createdAt
+			})
+			.from(t.referral)
+			.where(eq(t.referral.userId, id)),
 		// Hours support added, as 'lab_bonus:<user>:<month>' keys.
 		labHours: await db
 			.select({ key: t.setting.key, minutes: t.setting.value, at: t.setting.updatedAt })

@@ -16,7 +16,7 @@ Your lab is for learning. Do not use it to attack other systems, send spam, mine
 
 ## Payments
 
-Paid plans renew until you cancel. You can cancel any time in Settings; the plan stays active until the end of the paid period. We do not refund payments, also not for unused time. The Exam Pass ends after 90 days and does not renew. Extra lab hours stay valid for 365 days from the purchase, also when your plan changes or ends. Your lab uses the monthly hours of your plan first. Extra hours you do not use within the 365 days expire.
+Paid plans renew until you cancel. You can cancel any time in Settings; the plan stays active until the end of the paid period. We do not refund payments, also not for unused time. The Exam Pass ends after 90 days and does not renew. Extra lab hours stay valid for 365 days from the purchase, also when your plan changes or ends. Your lab uses the monthly hours of your plan first. Extra hours you do not use within the 365 days expire. Hours from invites work like extra hours and have no cash value. We remove them if accounts were created only to collect them.
 
 ## Certificates
 

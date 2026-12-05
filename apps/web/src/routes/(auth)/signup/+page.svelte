@@ -4,6 +4,7 @@
 	import Captcha from '#lib/components/Captcha.svelte';
 	import SocialButtons from '#lib/components/SocialButtons.svelte';
 	import { noAnswer } from '#lib/net.svelte.ts';
+	import { invite } from '#lib/plans.ts';
 
 	let { data, form } = $props();
 	let busy = $state(false);
@@ -13,6 +14,11 @@
 <svelte:head><title>Create your account · KubeLab</title></svelte:head>
 
 <AuthShell title="Create your account" subtitle="2 free lab hours to try. No credit card.">
+	{#if data.invited}
+		<p class="mb-6 rounded-md border border-accent-200 bg-accent-50 p-3 text-sm text-accent-700">
+			A friend invited you. You both get {invite.hours} extra lab hours when you finish your first exercise.
+		</p>
+	{/if}
 	<SocialButtons providers={data.providers} next="/app" />
 	<!-- Plausible ignores clicks inside forms. It counts the submit of a tagged form. -->
 	<form

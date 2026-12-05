@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { packBalance } from './plans.ts';
+import { inviteGrant, packBalance } from './plans.ts';
 
 const d = (s: string) => new Date(`${s}T00:00:00Z`);
 const pack = (bought: string, expires: string, minutes = 1200) => ({
@@ -45,4 +45,11 @@ describe('packBalance', () => {
 		);
 		expect(left(r)).toEqual([0, 70]);
 	});
+});
+
+describe('inviteGrant', () => {
+	it('gives 2 hours', () => expect(inviteGrant(0)).toBe(120));
+	it('fills up to the 10 hour cap', () => expect(inviteGrant(540)).toBe(60));
+	it('gives nothing at the cap', () => expect(inviteGrant(600)).toBe(0));
+	it('gives nothing past the cap', () => expect(inviteGrant(660)).toBe(0));
 });

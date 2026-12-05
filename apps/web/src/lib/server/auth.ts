@@ -18,6 +18,7 @@ import { db } from '#lib/server/db/index.ts';
 import { send, layout } from '#lib/server/email.ts';
 import { track } from '#lib/server/events.ts';
 import { welcome } from '#lib/server/mail-jobs.ts';
+import { recordReferral, REF_COOKIE } from '#lib/server/referral.ts';
 import { CODE_HEADER, needsTwoFactorSetup, refusedSession, type Who } from '#lib/mfa.ts';
 import { and, count, eq, gt, like, lte } from 'drizzle-orm';
 import { verification } from '#lib/server/db/auth.schema.ts';
@@ -113,6 +114,10 @@ export const auth = betterAuth({
 					// A social provider confirms the address at sign-up.
 					const method = u.emailVerified ? 'social' : 'email';
 					await track('signup', u.id, { method });
+					// The form action and the social callback both carry the invite cookie.
+					const { cookies } = getRequestEvent();
+					await recordReferral(u.id, cookies.get(REF_COOKIE));
+					cookies.delete(REF_COOKIE, { path: '/' });
 					if (u.emailVerified) {
 						await track('email_verified', u.id, { method });
 						welcome(u);

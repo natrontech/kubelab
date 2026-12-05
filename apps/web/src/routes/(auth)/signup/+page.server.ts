@@ -7,8 +7,12 @@ import { isDisposable } from '#lib/server/disposable.ts';
 import { safeNext } from '#lib/next.ts';
 import { mark } from '#lib/goals.ts';
 import { client, wait as limited } from '#lib/server/limit.ts';
+import { REF_COOKIE } from '#lib/server/referral.ts';
 
-export const load = () => ({ captcha: captchaEnabled });
+export const load = ({ cookies }) => ({
+	captcha: captchaEnabled,
+	invited: !!cookies.get(REF_COOKIE)
+});
 
 export const actions = {
 	default: async (event) => {
