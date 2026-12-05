@@ -79,7 +79,7 @@
 						onclick={() => (toggled[m.id] = !open)}
 					>
 						<span class="min-w-0 flex-1">{m.title}</span>
-						{#if done === m.exercises.length}<span
+						{#if m.exercises.length && done === m.exercises.length}<span
 								class="inline-flex items-center gap-1 text-xs font-medium text-success-600"
 							>
 								<Check class="size-3.5" aria-hidden="true" /> Done

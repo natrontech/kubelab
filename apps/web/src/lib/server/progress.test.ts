@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { earnedXp, streakFromDays } from './streak-xp.ts';
+import { earnedXp, streakFromDays } from '#lib/streak-xp.ts';
 
 describe('earnedXp', () => {
 	it('gives full XP without help', () => expect(earnedXp(30, 0, false)).toBe(30));

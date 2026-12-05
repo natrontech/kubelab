@@ -25,7 +25,9 @@ export const GET = async ({ locals }) => {
 				text: norm([c.summary, c.track ?? '', ...c.modules.map((m) => m.title)].join(' ')),
 				href: `/app/courses/${c.id}`,
 				minutes: c.minutes,
-				done: c.exercises.every((e) => s.progress.get(e.id)?.completedAt),
+				done:
+					c.exercises.length > 0 &&
+					c.exercises.every((e) => s.progress.get(e.id)?.completedAt),
 				...look
 			},
 			...c.modules.flatMap((m) =>
