@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { parse } from 'yaml';
 import {
 	badNamespace,
+	checkSpec,
 	fill,
 	renderParams,
 	setupScript,
@@ -242,6 +243,14 @@ function lintTask(e: Exercise): string[] {
 				if (badNamespace(ns)) errs.push(`${e.id}: namespace ${ns} is not allowed`);
 			}
 		}
+	// Every value of every param, not only three seeds: an int range can run past a valid port.
+	for (const [k, p] of Object.entries(t.params))
+		for (const v of 'pick' in p ? p.pick : p.int)
+			try {
+				checkSpec(t, { ...renderParams(t, e.id, 'a'), [k]: v });
+			} catch (x) {
+				errs.push(`${e.id}: ${k}=${v}: ${(x as Error).message}`);
+			}
 	const ids = t.checks.map((c) => c.id);
 	if (new Set(ids).size !== ids.length) errs.push(`${e.id}: duplicate check ids`);
 	const left = /\{\{\s*([a-zA-Z][a-zA-Z0-9]*)\s*\}\}/;
@@ -261,6 +270,12 @@ function lintTask(e: Exercise): string[] {
 			r.solutionScript,
 			...r.checks.map((c) => c.title)
 		];
+		try {
+			checkSpec(t, r.params);
+		} catch (x) {
+			errs.push(`${e.id}: ${(x as Error).message}`);
+			break;
+		}
 		const m = texts.map((x) => left.exec(x)?.[1]).find(Boolean);
 		if (m) {
 			errs.push(`${e.id}: {{${m}}} is not a param`);

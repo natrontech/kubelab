@@ -65,7 +65,7 @@ Each check has exactly one source. Its CEL `expect` sees these variables:
 |---|---|---|---|
 | `k8s` | kind, name, namespace, selector | `exists`, `object`, `objects` | `exists` |
 | `file` | path | `exists`, `content`, `mode`, `dir` | `exists` |
-| `http` | url, or service + namespace + port + path | `status`, `body`, `json` | `status == 200` |
+| `http` | url, or service + namespace + port + path; `host` sets the Host header (Ingress, Gateway routes); `port` may be a `{{param}}` | `status`, `body`, `json` | `status == 200` |
 | `command` | run | `exit`, `stdout`, `stderr` | `exit == 0` |
 | `script` | (the bash itself) | `exit`, `stdout`, `stderr` | `exit == 0` |
 

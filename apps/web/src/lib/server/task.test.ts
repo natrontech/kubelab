@@ -63,6 +63,24 @@ describe('task format v3', () => {
 		expect(s).toContain('"namespace":"alpha"');
 	});
 
+	it('renders an http port from a param and refuses one that is not a port', () => {
+		const t = (port: number | string, pick: string[]) =>
+			taskSchema.parse({
+				...task,
+				params: { ...task.params, p: { pick } },
+				checks: [
+					{ id: 'h', title: 'H', http: { service: 'web', port, host: '{{p}}.test' } }
+				]
+			});
+		const spec = checkSpec(t('{{p}}', ['8080']), { ns: 'alpha', n: 2, p: '8080' });
+		expect(spec.checks[0].http).toMatchObject({ port: 8080, host: '8080.test' });
+		expect(checkSpec(t(80, ['x']), { ns: 'alpha', n: 2, p: 'x' }).checks[0].http?.port).toBe(
+			80
+		);
+		expect(() => checkSpec(t('{{p}}', ['web']), { ns: 'alpha', n: 2, p: 'web' })).toThrow();
+		expect(() => t('8080', ['x'])).toThrow();
+	});
+
 	it('treats VM output as hostile', () => {
 		const one = (stdout: string) => parseCheckOutput(task, stdout, 'why')[0];
 		expect(one('[{"id":"a","passed":"true"}]').passed).toBe(false);

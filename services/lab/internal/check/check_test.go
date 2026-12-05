@@ -3,6 +3,8 @@ package check
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -116,5 +118,18 @@ func TestRunWaitDelay(t *testing.T) {
 	}
 	if v["exit"] != int64(0) || !strings.Contains(v["stdout"].(string), "started") {
 		t.Fatalf("exit = %v, stdout = %q", v["exit"], v["stdout"])
+	}
+}
+
+func TestHTTPHostHeader(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(r.Host))
+	}))
+	defer srv.Close()
+	res, err := Eval(context.Background(), Spec{Checks: []Check{
+		{ID: "host", HTTP: &HTTP{URL: srv.URL, Host: "shop.kubelab.test"}, Expect: `status == 200 && body == "shop.kubelab.test"`},
+	}})
+	if err != nil || !res[0].Passed {
+		t.Fatalf("%+v %v", res, err)
 	}
 }

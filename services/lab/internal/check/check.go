@@ -61,6 +61,7 @@ type HTTP struct {
 	Namespace string `json:"namespace,omitempty"`
 	Port      int    `json:"port,omitempty"`
 	Path      string `json:"path,omitempty"`
+	Host      string `json:"host,omitempty"` // the Host header, for routes by host name
 }
 
 type Command struct {
@@ -290,6 +291,9 @@ func getHTTP(ctx context.Context, h HTTP) (map[string]any, error) {
 	req, err := http.NewRequestWithContext(cctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
+	}
+	if h.Host != "" {
+		req.Host = h.Host
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {

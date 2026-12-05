@@ -46,8 +46,20 @@ const check = z
 				url: z.string().optional(),
 				service: z.string().optional(),
 				namespace: z.string().optional(),
-				port: z.number().int().optional(),
-				path: z.string().optional()
+				port: z
+					.union([
+						z.number().int().min(1).max(65535),
+						z
+							.string()
+							.regex(
+								/^\{\{\s*[a-z][a-zA-Z0-9]*\s*\}\}$/,
+								'port is a number or one {{param}}'
+							)
+					])
+					.optional(),
+				path: z.string().optional(),
+				/** Sent as the Host header, for Ingress and Gateway routes by host name. */
+				host: templated.optional()
 			})
 			.strict()
 			.optional(),
@@ -187,6 +199,13 @@ export function checkSpec(task: Task, params: Params, wait = false) {
 		(Object.fromEntries(
 			Object.entries(o).map(([k, v]) => [k, typeof v === 'string' ? r(v) : v])
 		) as T);
+	const port = (p?: number | string) => {
+		if (p === undefined) return undefined;
+		const n = Number(r(String(p)));
+		if (!Number.isInteger(n) || n < 1 || n > 65535)
+			throw new Error(`http port ${p} renders to ${n}, not a port`);
+		return n;
+	};
 	return {
 		params,
 		wait,
@@ -194,7 +213,7 @@ export function checkSpec(task: Task, params: Params, wait = false) {
 			id: c.id,
 			k8s: obj(c.k8s),
 			file: obj(c.file),
-			http: obj(c.http),
+			http: c.http && { ...obj(c.http), port: port(c.http.port) },
 			command: obj(c.command),
 			script: r(c.script),
 			expect: c.expect,
