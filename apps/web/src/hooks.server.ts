@@ -1,13 +1,14 @@
 import { sequence, type Handle, type ServerInit } from '@sveltejs/kit/hooks';
 import { paraglideMiddleware } from '#lib/paraglide/server.js';
 import { redirect } from '@sveltejs/kit';
-import { building } from '$app/env';
+import { building, dev } from '$app/env';
 import { ORIGIN } from '$app/env/private';
 import { auth } from '#lib/server/auth.ts';
 import { svelteKitHandler } from 'better-auth/svelte-kit';
 import { needsTwoFactorSetup } from '#lib/mfa.ts';
 import { startMailJobs } from '#lib/server/mail-jobs.ts';
 import { startRetentionJob } from '#lib/server/account.ts';
+import { crossSiteForm } from '#lib/server/csrf.ts';
 
 // Webhooks authenticate with signatures, not cookies.
 const WEBHOOKS = ['/api/stripe/webhook', '/api/inbound'];
@@ -19,6 +20,15 @@ export const init: ServerInit = () => {
 	startMailJobs();
 	startRetentionJob();
 };
+
+// SvelteKit's form origin check with the one-click unsubscribe exception (csrf.ts).
+// Like SvelteKit, it skips the dev server.
+const origin: Handle = ({ event, resolve }) =>
+	!dev && crossSiteForm(event.request, event.url)
+		? new Response(`Cross-site ${event.request.method} form submissions are forbidden`, {
+				status: 403
+			})
+		: resolve(event);
 
 // Sets the language for the request from the URL and writes it into <html lang>.
 const language: Handle = ({ event, resolve }) =>
@@ -95,4 +105,4 @@ const app: Handle = async ({ event, resolve }) => {
 	return response;
 };
 
-export const handle = sequence(language, app);
+export const handle = sequence(origin, language, app);

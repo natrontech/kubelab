@@ -1,0 +1,11 @@
+KubeLab
+Copyright 2026 Natron Tech AG
+
+Code up to and including the tag `apache-final` (commit bcfbc52) is licensed
+under the Apache License 2.0. That license still applies to those versions,
+and to the contributions of everyone who wrote them. See the git history for
+authors.
+
+Later code is licensed under the Functional Source License 1.1 with Apache
+2.0 as the future license (LICENSE.md). The exercises in `content/` are
+licensed under CC BY-NC-SA 4.0 (content/LICENSE and content/LICENSING.md).

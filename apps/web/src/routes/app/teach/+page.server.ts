@@ -101,7 +101,7 @@ export const actions = {
 			return bad(
 				'seats',
 				limit < MAX_SEATS
-					? `Your team has ${limit} seats, so a workshop has up to ${limit}. Add seats under Billing.`
+					? `Your team has ${limit} seats, so a workshop has up to ${limit}. Add seats under Settings, Team.`
 					: `Seats must be a number from 1 to ${MAX_SEATS}.`
 			);
 		if (!startsAt) return bad('starts', 'Enter a start date and time.');

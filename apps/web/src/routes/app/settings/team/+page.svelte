@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
-	import { CircleAlert, CircleCheck, Users } from '@lucide/svelte';
+	import { CircleAlert, Users } from '@lucide/svelte';
+	import CheckoutDone from '#lib/components/CheckoutDone.svelte';
 	import { money } from '#lib/money.ts';
 	import { toStripe } from '../stripe.ts';
 
@@ -39,15 +40,7 @@
 <svelte:head><title>Team · Settings · KubeLab</title></svelte:head>
 
 <div class="space-y-6">
-	{#if checkout === 'done'}
-		<p
-			class="flex items-start gap-2 rounded-md border border-success-200 bg-success-50 p-3 text-sm text-success-600"
-			role="status"
-		>
-			<CircleCheck class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-			Thanks. Your seats appear within a few seconds. Reload if they do not.
-		</p>
-	{/if}
+	{#if checkout === 'done'}<CheckoutDone plan="team" />{/if}
 	{#if error}
 		<p
 			class="flex items-start gap-2 rounded-md border border-danger-200 bg-danger-50 p-3 text-sm text-danger-700"
@@ -143,10 +136,10 @@
 						aria-busy={busy === 'seats'}
 						onclick={() => go('seats', '/api/billing/portal', { seats: true })}
 					>
-						{busy === 'seats' ? 'Opening Stripe' : 'Add seats'}
+						{busy === 'seats' ? 'Opening Stripe' : 'Change seats'}
 					</button>
 				{:else}
-					<p class="text-sm text-muted">The team owner adds seats.</p>
+					<p class="text-sm text-muted">The team owner changes seats.</p>
 				{/if}
 			</div>
 		</section>

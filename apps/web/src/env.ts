@@ -24,7 +24,8 @@ export const variables = defineEnvVars({
 				.split(',')
 				.map((s) => s.trim().toLowerCase())
 				.filter(Boolean),
-		description: 'Comma-separated emails that get the admin role on sign-up.'
+		description:
+			'Comma-separated emails that get the admin role on sign-up and the workshop request alerts.'
 	},
 
 	LAB_GATEWAY_API: {

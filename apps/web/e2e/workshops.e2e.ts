@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
 import postgres from 'postgres';
-import { captchaSolved, MAILPIT, open } from './helpers.ts';
+import { captchaSolved, fromMail, MAILPIT, open } from './helpers.ts';
 
-test('a workshop request lands in support and mails nobody', async ({ page }) => {
+test('a workshop request lands in support and alerts only the admins', async ({ page }) => {
 	const since = Date.now();
 	const email = `team-${since}@example.test`;
 	const company = `Acme ${since}`;
@@ -29,7 +29,20 @@ test('a workshop request lands in support and mails nobody', async ({ page }) =>
 	expect(rows[0].text).toContain('Team size: 7 to 12 people');
 	expect(rows[0].text).toContain('<b>Helm</b> and RBAC');
 
-	// The form mails nobody: it cannot send mail to an address of the sender's choice.
+	// The admins (ADMIN_EMAILS) get an alert with the fixed choices and none of the
+	// requester's text.
+	const alert = await fromMail('admin@example.test', /(waiting in \S+\/admin\/support)/, since);
+	expect(alert).toMatch(/\/admin\/support$/);
+	const inbox = await fetch(
+		`${MAILPIT}/api/v1/search?query=${encodeURIComponent('to:"admin@example.test"')}`
+	);
+	const latest = (await inbox.json()).messages.find(
+		(m: { Created: string }) => Date.parse(m.Created) >= since
+	);
+	expect(latest.Subject).toBe('Workshop request: One day, 7 to 12 people, Remote');
+	expect(latest.Snippet).not.toContain(company);
+
+	// The form cannot send mail to an address of the sender's choice.
 	const mails = await fetch(
 		`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:${email}`)}`
 	);
