@@ -118,7 +118,7 @@ test('hour packs count after the plan, expire after a year and show what is left
 		day: 'numeric',
 		month: 'long',
 		year: 'numeric',
-		timeZone: 'UTC'
+		timeZone: 'Europe/Zurich'
 	});
 	await expect(page.getByText('18.5 h left in hour packs')).toBeVisible();
 	await expect(page.getByText(`18.5 h valid until ${until}`)).toBeVisible();

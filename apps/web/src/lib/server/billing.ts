@@ -2,7 +2,7 @@
 // Entitlements come only from webhooks (billing-events.ts maps them).
 import Stripe from 'stripe';
 import { json } from '@sveltejs/kit';
-import { and, desc, eq, gt, inArray, lte, max, ne, notLike, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, gte, inArray, lte, max, ne, notLike, sql } from 'drizzle-orm';
 import {
 	ORIGIN,
 	STRIPE_API_BASE,
@@ -25,6 +25,7 @@ import { hourPack, passLoss, plans } from '#lib/plans.ts';
 import { changeFromEvent, type Change } from '#lib/server/billing-events.ts';
 import { packsBoughtThisMonth, planFor } from '#lib/server/lab.ts';
 import { clampWorkshops } from '#lib/server/workshop.ts';
+import { takeBackCertificates } from '#lib/server/progress.ts';
 
 export class BillingError extends Error {}
 
@@ -434,6 +435,30 @@ async function endDisputedSubscription(paymentIntent: string) {
 	if (s.status !== 'canceled') await stripe().subscriptions.cancel(id);
 }
 
+/** A later pass started where this one ends: it moves back by the time this one loses. */
+export async function pullLaterPasses(tx: Pick<Tx, 'update'>, userId: string, end: Date, at: Date) {
+	const lost = passLoss(end, at);
+	if (lost > 0)
+		await tx
+			.update(subscription)
+			.set({
+				currentPeriodEnd: sql`${subscription.currentPeriodEnd} - make_interval(secs => ${lost / 1000})`
+			})
+			.where(
+				and(
+					eq(subscription.userId, userId),
+					eq(subscription.plan, 'pass'),
+					eq(subscription.status, 'paid'),
+					// Only passes queued behind this one. Two checkouts applied at once can both
+					// start now; the other one then keeps its own days.
+					gte(
+						subscription.currentPeriodEnd,
+						new Date(end.getTime() + (plans.pass.passDays ?? 90) * 86_400_000)
+					)
+				)
+			);
+}
+
 async function apply(tx: Tx, c: Change) {
 	if (!c) return;
 	if (c.kind === 'hours') {
@@ -522,22 +547,8 @@ async function apply(tx: Tx, c: Change) {
 				target: subscription.id,
 				set: { status: 'refunded', updatedAt: c.at }
 			});
-		// A later pass started where this one ends: it moves back by the time this one loses.
-		const lost = was?.status === 'paid' && was.end ? passLoss(was.end, c.at) : 0;
-		if (lost > 0 && was?.end)
-			await tx
-				.update(subscription)
-				.set({
-					currentPeriodEnd: sql`${subscription.currentPeriodEnd} - make_interval(secs => ${lost / 1000})`
-				})
-				.where(
-					and(
-						eq(subscription.userId, userId),
-						eq(subscription.plan, 'pass'),
-						eq(subscription.status, 'paid'),
-						gt(subscription.currentPeriodEnd, was.end)
-					)
-				);
+		if (was?.status === 'paid' && was.end) await pullLaterPasses(tx, userId, was.end, c.at);
+		await takeBackCertificates(userId, `pass_${s.id}`, tx);
 		return;
 	}
 	if (c.kind === 'cancel') {
