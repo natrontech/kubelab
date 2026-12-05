@@ -5,6 +5,8 @@
 	import { ogImage } from '#lib/og.ts';
 	import { EXAM_PAGES } from '#lib/curriculum.ts';
 	import { breadcrumbs, org } from '#lib/seo.ts';
+	import { href } from '#lib/i18n.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	let { data } = $props();
 	const c = $derived(data.course);
 	const start = $derived(
@@ -16,15 +18,16 @@
 
 <Seo
 	title="{c.title} · KubeLab"
-	description="{c.summary} {c.total} exercises with automatic checks."
+	description={m.course_seo_description({ summary: c.summary, exercises: c.total })}
 	image={ogImage(`course-${c.id}`)}
-	imageAlt="{c.title}: a KubeLab course"
+	imageAlt={m.course_image_alt({ title: c.title })}
 	ld={[
 		{
 			'@type': 'Course',
 			name: c.title,
 			description: c.summary,
-			url: `${data.origin}/courses/${c.id}`,
+			url: `${data.origin}${href(`/courses/${c.id}`)}`,
+			// The exercises are English on both pages.
 			inLanguage: 'en',
 			educationalLevel: c.level,
 			provider: org(data.origin),
@@ -33,19 +36,23 @@
 			hasCourseInstance: [
 				{ '@type': 'CourseInstance', courseMode: 'Online', courseWorkload: `PT${c.minutes}M` }
 			],
-			syllabusSections: data.modules.map((m) => ({ '@type': 'Syllabus', name: m.title }))
+			syllabusSections: data.modules.map((s) => ({ '@type': 'Syllabus', name: s.title }))
 		},
 		breadcrumbs(data.origin, [
-			['Courses', '/courses'],
-			[c.title, `/courses/${c.id}`]
+			[m.courses_title(), href('/courses')],
+			[c.title, href(`/courses/${c.id}`)]
 		])
 	]}
 />
 
 <section class="mx-auto grid max-w-page gap-10 px-4 pt-12 md:px-8 lg:grid-cols-[1fr_20rem]">
 	<div>
-		<a href="/courses" class="inline-flex items-center gap-1 text-sm text-muted hover:text-fg">
-			<ArrowLeft class="size-4" /> Courses
+		<a
+			href={href('/courses')}
+			class="inline-flex items-center gap-1 text-sm text-muted hover:text-fg"
+		>
+			<ArrowLeft class="size-4" />
+			{m.courses_title()}
 		</a>
 		<div class="mt-4 flex gap-2 text-xs">
 			<span class="rounded-xs bg-subtle px-2 font-medium text-fg-2 capitalize">{c.level}</span>
@@ -53,23 +60,27 @@
 					href={(EXAM_PAGES as readonly string[]).includes(c.track) ? `/${c.track}` : undefined}
 					class="rounded-xs bg-accent-50 px-2 font-medium text-accent-700 hover:underline"
 				>
-					Aligned with the {c.track.toUpperCase()} curriculum
+					{m.courses_track({ track: c.track.toUpperCase() })}
 				</a>{/if}
 		</div>
 		<h1 class="mt-3 text-4xl font-semibold">{c.title}</h1>
 		<p class="mt-3 text-lg text-fg-2">{c.summary}</p>
 		<p class="mt-3 text-sm text-muted">
-			{c.total} exercises · {data.modules.length} modules · {duration(c.minutes)}
+			{m.course_meta({
+				exercises: c.total,
+				modules: data.modules.length,
+				duration: duration(c.minutes)
+			})}
 		</p>
 
-		{#each data.modules as m, i (m.id)}
+		{#each data.modules as mod, i (mod.id)}
 			<section class="mt-8">
 				<h2 class="text-sm font-semibold">
-					<span class="text-muted">Module {i + 1} ·</span>
-					{m.title}
+					<span class="text-muted">{m.course_module({ n: i + 1 })}</span>
+					{mod.title}
 				</h2>
 				<ol class="mt-3 divide-y divide-line card">
-					{#each m.exercises as e (e.id)}
+					{#each mod.exercises as e (e.id)}
 						<li>
 							<a
 								href="/courses/{e.id}"
@@ -88,20 +99,16 @@
 	</div>
 	<aside class="lg:sticky lg:top-20 lg:self-start">
 		<div class="card p-5">
-			<p class="font-semibold">Start this course</p>
-			<p class="mt-1 text-sm text-fg-2">
-				Your own VM with root. Checks tell you when each task is done.
-			</p>
-			<p class="mt-3 text-sm text-muted">
-				{c.free ? 'Included in the Free plan.' : 'Included in Pro, Exam Pass and Team.'}
-			</p>
+			<p class="font-semibold">{m.course_start_title()}</p>
+			<p class="mt-1 text-sm text-fg-2">{m.course_start_text()}</p>
+			<p class="mt-3 text-sm text-muted">{c.free ? m.course_free() : m.course_paid()}</p>
 			<a href={start} class="mt-5 btn-primary w-full">
-				{data.user ? 'Open course' : 'Start free'}
+				{data.user ? m.course_open() : m.cta_start_free()}
 			</a>
 		</div>
 		<div class="mt-4 card p-5 text-sm text-fg-2">
-			<p class="font-semibold text-fg">What you need</p>
-			<p class="mt-1">A browser. Your lab: a VM with k3s, single node.</p>
+			<p class="font-semibold text-fg">{m.course_need()}</p>
+			<p class="mt-1">{m.course_need_text()}</p>
 		</div>
 	</aside>
 </section>

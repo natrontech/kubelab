@@ -3,6 +3,7 @@
 	import Seo from '#lib/components/Seo.svelte';
 	import { ogImage } from '#lib/og.ts';
 	import { breadcrumbs } from '#lib/seo.ts';
+	import { href } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	let { data } = $props();
 </script>
@@ -14,7 +15,7 @@
 		exercises: data.facts.exercises
 	})}
 	image={ogImage('courses')}
-	imageAlt="KubeLab courses"
+	imageAlt={m.courses_image_alt()}
 	ld={[
 		{
 			'@type': 'ItemList',
@@ -24,7 +25,7 @@
 				url: `${data.origin}/courses/${c.id}`
 			}))
 		},
-		breadcrumbs(data.origin, [['Courses', '/courses']])
+		breadcrumbs(data.origin, [[m.courses_title(), href('/courses')]])
 	]}
 />
 
@@ -35,7 +36,10 @@
 	</p>
 	<div class="mt-10 grid gap-5 md:grid-cols-2">
 		{#each data.facts.courses as c (c.id)}
-			<a href="/courses/{c.id}" class="group flex flex-col card p-6 hover:border-line-strong">
+			<a
+				href={href(`/courses/${c.id}`)}
+				class="group flex flex-col card p-6 hover:border-line-strong"
+			>
 				<!-- Course text stays English (ADR 0013); lang tells screen readers. -->
 				<span
 					class="w-fit rounded-xs bg-subtle px-2 text-xs font-medium text-fg-2 capitalize"

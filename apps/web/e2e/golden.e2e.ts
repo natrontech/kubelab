@@ -8,7 +8,7 @@ test('public pages render', async ({ page }) => {
 		'Your own Kubernetes cluster'
 	);
 	await page.goto('/pricing');
-	await expect(page.getByRole('heading', { level: 1 })).toContainText('lab hours');
+	await expect(page.getByRole('heading', { level: 1 })).toContainText('Start free');
 	await page.goto('/courses');
 	await expect(page.getByRole('heading', { name: 'Courses' })).toBeVisible();
 });

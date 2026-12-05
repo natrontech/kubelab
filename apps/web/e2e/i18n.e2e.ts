@@ -8,11 +8,14 @@ test('German pages live under /de, English stays at /', async ({ page }) => {
 		'href',
 		'/de/courses'
 	);
-	// Pricing has no German page yet: the link stays English.
 	await expect(page.getByRole('banner').getByRole('link', { name: 'Preise' })).toHaveAttribute(
 		'href',
-		'/pricing'
+		'/de/pricing'
 	);
+	// Help has no German page: the link stays English.
+	await expect(
+		page.getByRole('contentinfo').getByRole('link', { name: 'Hilfe' })
+	).toHaveAttribute('href', '/help');
 
 	// The language switch opens the same page in English, text and lang attribute included.
 	await page.getByRole('banner').getByRole('link', { name: 'English' }).click();
@@ -36,7 +39,7 @@ test('the German home page links its English twin for search engines', async ({ 
 	await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', /\/de$/);
 
 	// An English-only page offers no switch and no alternates.
-	await page.goto('/pricing');
+	await page.goto('/help');
 	await expect(page.getByRole('link', { name: 'Deutsch' })).toHaveCount(0);
 	await expect(page.locator('link[rel="alternate"][hreflang]')).toHaveCount(0);
 });
@@ -45,12 +48,16 @@ test('the sitemap lists both languages with alternates', async ({ request }) => 
 	const xml = await (await request.get('/sitemap.xml')).text();
 	expect(xml).toMatch(/<loc>[^<]+\/de<\/loc><xhtml:link rel="alternate" hreflang="en"/);
 	expect(xml).toMatch(/<loc>[^<]+\/de\/courses<\/loc>/);
-	expect(xml).not.toContain('/de/pricing');
+	expect(xml).toMatch(/<loc>[^<]+\/de\/pricing<\/loc>/);
+	expect(xml).toMatch(/<loc>[^<]+\/de\/courses\/linux-basics<\/loc>/);
+	expect(xml).not.toContain('/de/help');
+	expect(xml).not.toMatch(/\/de\/courses\/[^/<]+\/[^<]+<\/loc>/);
 });
 
 test('/de reaches no page without a German version', async ({ request }) => {
 	for (const path of [
-		'/de/pricing',
+		'/de/help',
+		'/de/courses/linux-basics/shell-basics/navigate',
 		'/de/admin',
 		'/de/app',
 		'/de/api/feedback',
@@ -59,4 +66,26 @@ test('/de reaches no page without a German version', async ({ request }) => {
 		expect((await request.get(path, { maxRedirects: 0 })).status(), path).toBe(404);
 	const post = await request.post('/de/api/feedback', { data: 'x', maxRedirects: 0 });
 	expect(post.status()).toBe(404);
+});
+
+test('German pricing, workshops and course pages', async ({ page }) => {
+	await page.goto('/de/pricing');
+	await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+	await expect(page.getByRole('link', { name: 'English' }).first()).toHaveAttribute(
+		'href',
+		'/pricing'
+	);
+
+	// The form keeps posting the English values the server knows.
+	await page.goto('/de/workshops');
+	await expect(page.locator('input[name="format"][value="One day"]')).toHaveCount(1);
+	await expect(
+		page.locator('label', { has: page.locator('input[value="On site in Switzerland"]') })
+	).not.toHaveText(/On site/);
+
+	await page.goto('/de/courses/linux-basics');
+	await expect(page.getByRole('link', { name: 'Kurse' }).first()).toHaveAttribute(
+		'href',
+		'/de/courses'
+	);
 });
