@@ -1,5 +1,5 @@
 import { error, redirect } from '@sveltejs/kit';
-import { and, eq, isNotNull } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { exerciseProgress } from '#lib/server/db/schema.ts';
 import {
@@ -21,16 +21,19 @@ export const load = async ({ params, locals }) => {
 	// No exercises, hints or solutions while an exam runs.
 	const exam = await runningAttempt(locals.user!.id);
 	if (exam) redirect(303, `/app/exams/${exam.examId}/${exam.id}`);
-	const [progress] = await db
+	const course = courseById(ex.courseId)!;
+	const mod = course.modules.find((m) => m.id === ex.moduleId);
+	// One query for the whole module: the outline and this exercise's own progress.
+	const rows = await db
 		.select()
 		.from(exerciseProgress)
 		.where(
 			and(
 				eq(exerciseProgress.userId, locals.user!.id),
-				eq(exerciseProgress.exerciseId, ex.id)
+				inArray(exerciseProgress.exerciseId, mod?.exercises.map((e) => e.id) ?? [ex.id])
 			)
 		);
-	const course = courseById(ex.courseId)!;
+	const progress = rows.find((r) => r.exerciseId === ex.id);
 	const rendered = renderExercise(ex, locals.user!.id);
 	const [anyDone] = await db
 		.select({ id: exerciseProgress.exerciseId })
@@ -45,7 +48,16 @@ export const load = async ({ params, locals }) => {
 	return {
 		exercise: publicExercise(ex, locals.user!.id),
 		course: { id: course.id, title: course.title, icon: course.icon, color: course.color },
-		module: course.modules.find((m) => m.id === ex.moduleId)?.title ?? '',
+		module: mod?.title ?? '',
+		outline: (mod?.exercises ?? []).map((e) => {
+			const p = rows.find((r) => r.exerciseId === e.id);
+			return {
+				id: e.id,
+				title: e.title,
+				minutes: e.minutes,
+				status: p?.completedAt ? 'done' : p ? 'started' : 'new'
+			} as const;
+		}),
 		nav: neighbours(ex),
 		progress: progress
 			? {

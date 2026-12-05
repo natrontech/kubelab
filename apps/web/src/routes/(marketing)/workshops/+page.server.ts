@@ -1,9 +1,10 @@
 import { dev } from '$app/env';
 import { fail } from '@sveltejs/kit';
+import { ADMIN_EMAILS, ORIGIN } from '$app/env/private';
 import { captchaEnabled, captchaPassed } from '#lib/server/altcha.ts';
 import { db } from '#lib/server/db/index.ts';
 import { supportMessage } from '#lib/server/db/schema.ts';
-import { isAddress } from '#lib/server/email.ts';
+import { isAddress, mailError, send } from '#lib/server/email.ts';
 import { client, wait } from '#lib/server/limit.ts';
 import { pricing } from '#lib/server/marketing.ts';
 import { plans } from '#lib/plans.ts';
@@ -29,8 +30,8 @@ const pick = (f: FormData, k: string, allowed: readonly string[]) => {
 };
 
 // A public form: the text is untrusted. It is stored as plain text and only ever
-// rendered as text (admin/support). It sends no mail, so nobody can use it to mail
-// an address of their choice.
+// rendered as text (admin/support). The only mail goes to the admins (alert below),
+// so nobody can use the form to mail an address of their choice.
 export const actions = {
 	default: async (event) => {
 		const f = await event.request.formData();
@@ -76,6 +77,14 @@ export const actions = {
 			].join('\n'),
 			userId: event.locals.user?.id ?? null
 		});
+		// Alert the admins, not the support address: mail to it comes back in as a second
+		// support message. Only the fixed choices go out, never the requester's own text.
+		for (const to of ADMIN_EMAILS)
+			void send({
+				to,
+				subject: `Workshop request: ${values.format}, ${values.size}, ${values.place}`,
+				text: `A new workshop request is waiting in ${ORIGIN}/admin/support`
+			}).catch((e) => console.error('workshop alert failed', mailError(e)));
 		return { sent: true };
 	}
 };
