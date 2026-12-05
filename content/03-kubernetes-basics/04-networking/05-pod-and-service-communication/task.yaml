@@ -80,4 +80,9 @@ hints:
 solution:
   run: |
     kubectl wait --for=condition=Ready pod/server pod/client -n {{ns}} --timeout=120s
-    kubectl exec client -n {{ns}} -- wget -qO- http://server:{{port}} > /root/output.txt
+    # Right after a reset, traffic to the Service can take a few seconds to flow.
+    # busybox wget has no timeout of its own, so give it one and try again.
+    for i in $(seq 20); do
+      kubectl exec client -n {{ns}} -- wget -T 3 -qO- http://server:{{port}} > /root/output.txt && break
+      sleep 2
+    done
