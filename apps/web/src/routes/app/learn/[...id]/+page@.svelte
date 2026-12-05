@@ -851,6 +851,18 @@
 									View your certificate
 								</a>
 							</p>{/if}
+						{#if !data.nav.next && data.nextCourse}<p class="mt-3 flex items-center gap-2">
+								<CourseMark icon={data.nextCourse.icon} color={data.nextCourse.color} size="sm" />
+								<span>
+									Next in your path:
+									<a
+										class="font-medium text-accent-600 underline"
+										href="/app/courses/{data.nextCourse.id}"
+									>
+										{data.nextCourse.title}
+									</a>
+								</span>
+							</p>{/if}
 					</div>
 				{/if}
 
@@ -988,6 +1000,12 @@
 							href="/app/learn/{data.nav.next}"
 						>
 							Next exercise <ArrowRight class="size-4" />
+						</a>{:else if data.nextCourse}<a
+							bind:this={nextBtn}
+							class="ml-auto btn-primary"
+							href="/app/courses/{data.nextCourse.id}"
+						>
+							Next course <ArrowRight class="size-4" />
 						</a>{:else}<a
 							bind:this={nextBtn}
 							class="ml-auto btn-primary"

@@ -5,6 +5,7 @@ import { exerciseProgress } from '#lib/server/db/schema.ts';
 import {
 	courseById,
 	exerciseById,
+	following,
 	mayOpen,
 	md,
 	neighbours,
@@ -59,6 +60,10 @@ export const load = async ({ params, locals }) => {
 			} as const;
 		}),
 		nav: neighbours(ex),
+		// The last exercise points to the next course on the learning path.
+		nextCourse: neighbours(ex).next
+			? null
+			: ((await following(locals.user!.id, course.id))[0] ?? null),
 		progress: progress
 			? {
 					completed: Boolean(progress.completedAt),

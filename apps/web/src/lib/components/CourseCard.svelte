@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Lock, Award } from '@lucide/svelte';
+	import { Lock, Award, Route } from '@lucide/svelte';
 	import CourseGlyph from '#lib/components/CourseGlyph.svelte';
 	import CourseProgress from '#lib/components/CourseProgress.svelte';
 	import { hue, type CourseColor, type CourseIcon } from '#lib/course-look.ts';
@@ -18,7 +18,12 @@
 		minutes: number;
 		nextTitle?: string | null;
 	};
-	let { course: c, href, locked = false }: { course: C; href: string; locked?: boolean } = $props();
+	let {
+		course: c,
+		href,
+		locked = false,
+		recommended = false
+	}: { course: C; href: string; locked?: boolean; recommended?: boolean } = $props();
 </script>
 
 <a
@@ -38,6 +43,8 @@
 				class="inline-flex h-6 items-center gap-1 rounded-full bg-success-50 px-2.5 text-xs font-semibold text-success-600"
 			>
 				<Award class="size-3.5" /> Completed
+			</span>{:else if recommended}<span class="badge">
+				<Route class="size-3.5" aria-hidden="true" /> Next in your path
 			</span>{/if}
 	</div>
 	<h3 class="mt-4 font-semibold">{c.title}</h3>

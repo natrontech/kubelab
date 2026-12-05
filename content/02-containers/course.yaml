@@ -4,3 +4,4 @@ level: beginner
 certificate: true
 icon: container
 color: teal
+after: [linux-basics]

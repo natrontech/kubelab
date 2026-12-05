@@ -5,3 +5,4 @@ certificate: true
 track: cka
 icon: cluster
 color: violet
+after: [kubernetes-basics]
