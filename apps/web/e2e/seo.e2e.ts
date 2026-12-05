@@ -99,13 +99,14 @@ test('a course page has a canonical link and social preview tags', async ({ page
 	await expect(page.locator('meta[property="og:url"]')).toHaveAttribute('content', url);
 	await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
 		'content',
-		`${baseURL}/og.png`
+		`${baseURL}/og/course-kubernetes-basics.png`
 	);
 	await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute(
 		'content',
 		'summary_large_image'
 	);
-	expect((await page.request.get('/og.png')).headers()['content-type']).toBe('image/png');
+	for (const img of ['/og.png', '/og/course-kubernetes-basics.png'])
+		expect((await page.request.get(img)).headers()['content-type']).toBe('image/png');
 });
 
 test('help pages render with plan numbers filled in', async ({ page }) => {

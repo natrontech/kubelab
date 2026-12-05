@@ -87,6 +87,10 @@ check-fast: ## Lint, types and unit tests (under 2 min)
 check: check-fast content-lint ## Everything except e2e and content runs
 	pnpm --filter web lint
 
+.PHONY: og
+og: ## Render the link preview images (apps/web/static/og) and the GitHub preview (assets/social-preview.png)
+	cd apps/web && node og/render.ts
+
 .PHONY: content-lint content-test content-gaps
 content-gaps: ## Which CKAD, CKA and CKS competencies no task covers
 	pnpm --filter web exec node scripts/content-gaps.ts

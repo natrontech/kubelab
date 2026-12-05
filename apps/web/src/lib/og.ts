@@ -1,0 +1,73 @@
+// Link preview images: one card per public page and per course. `make og` renders
+// them to static/og/<name>.png (og/render.ts). Pages point at them with ogImage().
+import type { Course } from '#lib/server/content.ts';
+import { plans } from '#lib/plans.ts';
+
+export type Card = {
+	eyebrow: string;
+	title: string;
+	sub: string;
+	/** Rows of the dark check card on the right. */
+	rows: string[];
+};
+
+export const ogImage = (name: string) => `/og/${name}.png`;
+
+const MAX_ROWS = 5;
+const clip = (rows: string[], noun: string) =>
+	rows.length > MAX_ROWS
+		? [...rows.slice(0, MAX_ROWS - 1), `${rows.length - MAX_ROWS + 1} more ${noun}`]
+		: rows;
+
+export function cards(courses: Course[]): Record<string, Card> {
+	const exercises = courses.reduce((n, c) => n + c.exercises.length, 0);
+	const { free, pro, pass, team } = plans;
+	return {
+		courses: {
+			eyebrow: `${courses.length} courses · ${exercises} exercises`,
+			title: 'Kubernetes and Linux, hands-on',
+			sub: 'Every exercise runs in a cluster of your own and checks your work.',
+			rows: clip(
+				courses.map((c) => c.title),
+				'courses'
+			)
+		},
+		pricing: {
+			eyebrow: 'Pricing',
+			title: 'Pay for lab hours, not for content',
+			sub: `Start free with ${free.hoursPerMonth} lab hours a month. No credit card.`,
+			rows: [
+				`${free.name}: ${free.hoursPerMonth} lab hours a month`,
+				`${pro.name}: ${pro.hoursPerMonth} hours, every course`,
+				`${pass.name}: ${pass.passDays} days, pay once`,
+				`${team.name}: from ${team.minSeats} seats, one invoice`
+			]
+		},
+		help: {
+			eyebrow: 'Help',
+			title: 'How KubeLab works',
+			sub: 'Labs, checks, hints, lab hours, workshops and your account.',
+			rows: ['Start a lab', 'Run the checks', 'Take a hint', 'Stop and resume']
+		},
+		changelog: {
+			eyebrow: 'Changelog',
+			title: 'What changed in KubeLab',
+			sub: 'Every release, from the commits that made it.',
+			rows: []
+		},
+		...Object.fromEntries(
+			courses.map((c) => [
+				`course-${c.id}`,
+				{
+					eyebrow: `Course · ${c.exercises.length} exercises · ${c.level}`,
+					title: c.title,
+					sub: c.summary,
+					rows: clip(
+						c.modules.map((m) => m.title),
+						'modules'
+					)
+				}
+			])
+		)
+	};
+}

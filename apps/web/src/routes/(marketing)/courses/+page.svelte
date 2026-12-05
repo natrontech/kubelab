@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { duration } from '#lib/format.ts';
 	import Seo from '#lib/components/Seo.svelte';
+	import { ogImage } from '#lib/og.ts';
 	import { breadcrumbs } from '#lib/seo.ts';
 	let { data } = $props();
 </script>
@@ -9,6 +10,8 @@
 	title="Kubernetes and Linux courses with hands-on labs · KubeLab"
 	description="{data.facts.courses.length} hands-on courses with {data.facts
 		.exercises} exercises, from shell basics to cluster troubleshooting. Every exercise runs in your own cluster."
+	image={ogImage('courses')}
+	imageAlt="KubeLab courses"
 	ld={[
 		{
 			'@type': 'ItemList',
