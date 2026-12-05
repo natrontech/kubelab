@@ -20,6 +20,7 @@ const teachable = (s: { admin: boolean; orgIds: string[] }) =>
 	);
 const MAX_HOURS = 12;
 const OPEN_MAX = 3;
+const CAPPED = 'capped';
 
 export const load = async ({ locals }) => {
 	const u = locals.user!;
@@ -95,22 +96,6 @@ export const actions = {
 			ends: String(f.get('ends') ?? '')
 		};
 		const bad = (field: string, error: string) => fail(400, { ...values, field, error });
-		// Each workshop keeps warm VMs: cap what one trainer can reserve. Site admins run public workshops.
-		const [open] = await db
-			.select({ n: count() })
-			.from(workshop)
-			.where(
-				and(
-					eq(workshop.ownerId, u.id),
-					isNull(workshop.endedAt),
-					gt(workshop.endsAt, new Date())
-				)
-			);
-		if (!scope.admin && open.n >= OPEN_MAX)
-			return bad(
-				'title',
-				`You have ${OPEN_MAX} upcoming workshops. Create the next one when one has ended, or write to us.`
-			);
 		if (!title) return bad('title', 'Give the workshop a title.');
 		const course = teachable(scope).find((c) => c.id === courseId);
 		if (!course) return bad('course', 'Pick a course.');
@@ -134,6 +119,22 @@ export const actions = {
 		for (let i = 0; i < 5 && !id; i++) {
 			try {
 				id = await db.transaction(async (tx) => {
+					// Each workshop keeps warm VMs: cap what one trainer can reserve. Site admins
+					// run public workshops. The lock keeps parallel requests from passing together.
+					if (!scope.admin) {
+						await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${u.id}))`);
+						const [open] = await tx
+							.select({ n: count() })
+							.from(workshop)
+							.where(
+								and(
+									eq(workshop.ownerId, u.id),
+									isNull(workshop.endedAt),
+									gt(workshop.endsAt, new Date())
+								)
+							);
+						if (open.n >= OPEN_MAX) return CAPPED;
+					}
 					const [w] = await tx
 						.insert(workshop)
 						.values({
@@ -167,6 +168,11 @@ export const actions = {
 				if (!unique(e)) throw e; // a code collision: try another code
 			}
 		}
+		if (id === CAPPED)
+			return bad(
+				'title',
+				`Trainers keep up to ${OPEN_MAX} upcoming workshops. Create the next one when one has ended, or write to us.`
+			);
 		if (!id) return bad('title', 'Could not create the workshop. Try again.');
 		await track('workshop_create', u.id, { workshop: id, seats });
 		redirect(303, `/app/teach/${id}`);
