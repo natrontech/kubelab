@@ -157,3 +157,7 @@ release: ## Tag the next CalVer version (yy.m.index, or VERSION=26.12.1) and pus
 .PHONY: kind-test
 kind-test: ## Deploy the Kustomize base to a kind cluster and smoke test it
 	./deploy/kind-test.sh
+
+.PHONY: restore-rehearsal
+restore-rehearsal: ## Back up and restore Postgres with the production manifests in a throwaway kind cluster
+	./deploy/restore-rehearsal.sh
