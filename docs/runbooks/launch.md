@@ -36,7 +36,18 @@ The switch from the legacy site to KubeLab 2.0. Work top to bottom. Each step na
 5. Sign up with a real address, confirm it, finish the first exercise, buy Pro with a real card, refund it in Stripe (**owner**).
 6. Every admin signs in with an email code and turns on two-factor at once (ADR 0011). Then `SELECT email FROM "user" WHERE role = 'admin' AND NOT coalesce(two_factor_enabled, false)` returns no rows.
 7. DNS for the apex and `www` to the platform node (**owner**). Keep the old record's TTL low the day before.
-8. Switch `main` to v2 (**owner**).
+8. The rate limits see client addresses. Sign-in allows 3 tries per 10 s per address, and a client's own `X-Forwarded-For` must not change that:
+
+   ```bash
+   for fam in -4 -6; do for xff in 203.0.113.1 203.0.113.2 203.0.113.3 203.0.113.4 '203.0.113.5, 198.51.100.5'; do
+     curl $fam -s -m 10 -o /dev/null -w "$fam %{remote_ip} %{http_code}\n" -X POST https://kubelab.ch/api/auth/sign-in/email \
+       -H 'content-type: application/json' -H 'origin: https://kubelab.ch' -H "x-forwarded-for: $xff" \
+       --data '{"email":"probe-nobody@example.test","password":"not-a-password-123"}'
+   done; done
+   ```
+
+   Proof: each family answers `401 401 401 429 429`, and the `-6` lines show an IPv6 address, not `::ffff:`. A `401` in fourth place means Traefik trusts the client's header. A `-6` run that starts with `429` means both families share one bucket: the app sees no client address and logs "Rate limiting could not determine a client IP".
+9. Switch `main` to v2 (**owner**).
 
 ## 4. Rollback
 
