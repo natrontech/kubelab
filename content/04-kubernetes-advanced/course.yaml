@@ -3,3 +3,5 @@ summary: "Cluster management and troubleshooting puzzles in the style of the CKA
 level: advanced
 certificate: true
 track: cka
+icon: cluster
+color: violet

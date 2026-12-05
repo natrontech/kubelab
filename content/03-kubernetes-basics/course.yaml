@@ -3,3 +3,5 @@ summary: "Pods, Deployments, Services, storage, Jobs, ConfigMaps, RBAC and Helm,
 level: beginner
 certificate: true
 track: ckad
+icon: helm
+color: indigo
