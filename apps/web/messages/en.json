@@ -1,0 +1,9 @@
+{
+	"$schema": "https://inlang.com/schema/inlang-message-format",
+	"courses_seo_title": "Kubernetes, container and Linux courses with hands-on labs · KubeLab",
+	"courses_seo_description": "{courses} hands-on courses with {exercises} exercises, from shell basics and containers to cluster troubleshooting. Every exercise runs on a VM of your own.",
+	"courses_title": "Courses",
+	"courses_intro": "{exercises} hands-on exercises in {courses} courses. Every exercise runs on a VM of your own and has automatic checks.",
+	"courses_count": "{exercises} exercises",
+	"courses_track": "Aligned with the {track} curriculum"
+}

@@ -4,7 +4,7 @@
 	import { LAB_GATEWAY_WS, PUBLIC_PLAUSIBLE_DOMAIN } from '$app/env/public';
 	import Feedback from '#lib/components/Feedback.svelte';
 	import ImpersonationBanner from '#lib/components/ImpersonationBanner.svelte';
-	import { afterNavigate, onNavigate, replaceState } from '$app/navigation';
+	import { afterNavigate, beforeNavigate, onNavigate, replaceState } from '$app/navigation';
 	import { goal, urlGoals } from '#lib/goals.ts';
 	import { navigating, page } from '$app/state';
 	import { WifiOff } from '@lucide/svelte';
@@ -19,6 +19,15 @@
 		if (!navigating.to) return void (slow = false);
 		const t = setTimeout(() => (slow = true), 150);
 		return () => clearTimeout(t);
+	});
+
+	// The language comes from the URL during server rendering only (ADR 0013). A link to the
+	// other language loads the page fresh, so its text and <html lang> follow.
+	const german = (u: URL) => /^\/de(\/|$)/.test(u.pathname);
+	beforeNavigate(({ to, from, cancel, willUnload }) => {
+		if (willUnload || !to?.url || !from?.url || german(to.url) === german(from.url)) return;
+		cancel();
+		location.href = to.url.href;
 	});
 
 	// Funnel goals that a redirect marked in the URL (welcome=…, plan=…), counted once.
