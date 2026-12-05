@@ -92,3 +92,36 @@ test('a team plan covers as many members as it has seats, earliest first', async
 	await sql`DELETE FROM "user" WHERE id = ${org}`;
 	await sql.end();
 });
+
+test('hour packs count after the plan, expire after a year and show what is left', async ({
+	page
+}) => {
+	const t = Date.now();
+	const email = `e2e-pack-${t}@example.test`;
+	await signUp(page, email, `${PASSWORD}-${t}`);
+	const sql = postgres(process.env.DATABASE_URL!);
+	const [me] = await sql`SELECT id FROM "user" WHERE email = ${email}`;
+	const day = 86400_000;
+	await sql`INSERT INTO subscription (id, user_id, stripe_customer_id, plan, status, seats, current_period_end)
+		VALUES (${'sub_' + t}, ${me.id}, 'cus_e2e', 'pro', 'active', 1, now() + interval '30 days')`;
+	const bought = new Date(t - 10 * day);
+	await sql`INSERT INTO lab_pack (id, user_id, minutes, bought_at, expires_at) VALUES
+		(${'cs_old_' + t}, ${me.id}, 1200, ${new Date(t - 400 * day)}, ${new Date(t - 35 * day)}),
+		(${'cs_new_' + t}, ${me.id}, 1200, ${bought}, ${new Date(bought.getTime() + 365 * day)})`;
+	// A lab that ran 90 minutes with no plan minutes left drew 90 minutes from the pack.
+	await sql`INSERT INTO environment (user_id, state, ready_at, stopped_at, expires_at, plan_left, plan_until)
+		VALUES (${me.id}, 'stopped', ${new Date(t - 3 * 3600_000)}, ${new Date(t - 1.5 * 3600_000)},
+			${new Date(t - 1.5 * 3600_000)}, 0, now() + interval '1 day')`;
+
+	await open(page, '/app/settings/billing');
+	const until = new Date(bought.getTime() + 365 * day).toLocaleDateString('en-CH', {
+		day: 'numeric',
+		month: 'long',
+		year: 'numeric',
+		timeZone: 'UTC'
+	});
+	await expect(page.getByText('18.5 h left in hour packs')).toBeVisible();
+	await expect(page.getByText(`18.5 h valid until ${until}`)).toBeVisible();
+	await expect(page.getByText(/valid until/)).toHaveCount(1);
+	await sql.end();
+});

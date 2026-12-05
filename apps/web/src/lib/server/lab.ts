@@ -4,6 +4,7 @@ import { LAB_GATEWAY_API, LAB_INTERNAL_TOKEN, LAB_TERMINAL_SECRET } from '$app/e
 import { db } from '#lib/server/db/index.ts';
 import {
 	environment,
+	labPack,
 	member,
 	setting,
 	subscription,
@@ -11,7 +12,15 @@ import {
 	workshopMember
 } from '#lib/server/db/schema.ts';
 import { signTerminalToken } from '#lib/server/token.ts';
-import { better, hourPack, plans, type Plan, type PlanId, type Size } from '#lib/plans.ts';
+import {
+	better,
+	hourPack,
+	packBalance,
+	plans,
+	type Plan,
+	type PlanId,
+	type Size
+} from '#lib/plans.ts';
 
 export const ACTIVE = ['requested', 'provisioning', 'ready', 'stopping'] as const;
 
@@ -96,31 +105,73 @@ export async function bonusMinutes(userId: string) {
 	return Math.max(0, Number.parseInt(r?.v ?? '0', 10) || 0);
 }
 
-// Hour packs live in `setting` as 'lab_pack:<user>:<YYYY-MM>:<checkout session>' =
-// minutes. One row per purchase, so a repeated webhook cannot add a pack twice.
-export const packPrefix = (userId: string) => `lab_pack:${userId}:`;
-export const packKey = (userId: string, session: string, at: Date) =>
-	`${packPrefix(userId)}${at.toISOString().slice(0, 7)}:${session}`;
-
-/** Minutes from hour packs bought this month. */
-export async function packMinutes(userId: string) {
-	const month = packPrefix(userId) + new Date().toISOString().slice(0, 7) + ':';
-	const [r] = await db
-		.select({ m: sql<number>`coalesce(sum(${setting.value}::int), 0)::int` })
-		.from(setting)
-		.where(sql`starts_with(${setting.key}, ${month})`);
-	return r?.m ?? 0;
+/** Hour packs not yet expired, with the minutes left in each. */
+export async function packsOf(userId: string, now = new Date()) {
+	// A draw counts against the packs valid when it happened: read one validity further back.
+	const since = new Date(now.getTime() - 2 * hourPack.days * 86_400_000);
+	const [packs, draws] = await Promise.all([
+		db
+			.select({
+				minutes: labPack.minutes,
+				boughtAt: labPack.boughtAt,
+				expiresAt: labPack.expiresAt
+			})
+			.from(labPack)
+			.where(and(eq(labPack.userId, userId), gt(labPack.expiresAt, since))),
+		db
+			.select({
+				at: environment.readyAt,
+				minutes: sql<number>`greatest(0, extract(epoch from (least(coalesce(${environment.stoppedAt}, now()), coalesce(${environment.planUntil}, 'infinity'::timestamptz)) - ${environment.readyAt})) / 60 - ${environment.planLeft})::int`
+			})
+			.from(environment)
+			.where(
+				and(
+					eq(environment.userId, userId),
+					isNotNull(environment.planLeft),
+					gt(environment.readyAt, since)
+				)
+			)
+	]);
+	const used = draws.flatMap((d) =>
+		d.at && d.minutes > 0 ? [{ at: d.at, minutes: d.minutes }] : []
+	);
+	return packBalance(packs, used).filter((p) => p.expiresAt > now);
 }
 
-/** The plan, its lab minutes (plan, this month's admin bonus and hour packs) and minutes used. */
+/** Hour packs bought this calendar month (UTC), for the purchase cap. */
+export async function packsBoughtThisMonth(userId: string) {
+	const [r] = await db
+		.select({ n: sql<number>`count(*)::int` })
+		.from(labPack)
+		.where(
+			and(eq(labPack.userId, userId), sql`${labPack.boughtAt} >= date_trunc('month', now())`)
+		);
+	return r?.n ?? 0;
+}
+
+/**
+ * The plan and its lab minutes: the plan with this month's admin bonus
+ * (`planTotal`), then hour packs. `total - used` is what is left.
+ */
 export async function quota(userId: string) {
-	const [{ plan, source }, bonus, packs] = await Promise.all([
+	const [{ plan, source }, bonus, packList] = await Promise.all([
 		planFor(userId),
 		bonusMinutes(userId),
-		packMinutes(userId)
+		packsOf(userId)
 	]);
 	const used = await minutesUsed(userId, plan.once);
-	return { plan, source, used, bonus, packs, total: plan.hours * 60 + bonus + packs };
+	const planTotal = plan.hours * 60 + bonus;
+	const packs = packList.reduce((s, p) => s + p.left, 0);
+	return {
+		plan,
+		source,
+		used,
+		bonus,
+		planTotal,
+		packs,
+		packList: packList.filter((p) => p.left > 0),
+		total: Math.max(used, planTotal) + packs
+	};
 }
 
 export async function activeEnv(userId: string) {
@@ -163,16 +214,18 @@ export async function startEnv(
 ) {
 	const existing = await activeEnv(userId);
 	if (existing) return existing;
-	const { plan, used, total } = await quota(userId);
+	const { plan, used, planTotal, packs } = await quota(userId);
 	if (!plan.sizes.includes(size)) throw new LabError(`The ${size} size needs a paid plan.`);
-	const left = total - used;
+	const planLeft = Math.max(0, planTotal - used);
+	const left = planLeft + packs;
 	if (left < 1)
 		throw new LabError(
 			plan.once
 				? 'You used your free lab hours. Upgrade to keep going.'
-				: `You used your ${total / 60} lab hours this month.${hourPack.plans.includes(plan.id) ? ` Add ${hourPack.hours} hours under Billing, or wait for the 1st.` : ''}`
+				: `You used your ${planTotal / 60} lab hours this month.${hourPack.plans.includes(plan.id) ? ` Add ${hourPack.hours} hours under Billing, or wait for the 1st.` : ''}`
 		);
 	const minutes = Math.min(plan.sessionMinutes, left);
+	const now = new Date();
 	if (fresh) await discardLab(userId);
 	try {
 		const [e] = await db
@@ -183,7 +236,12 @@ export async function startEnv(
 				persist: plan.persist,
 				idleMinutes: plan.idleMinutes,
 				workshopId,
-				expiresAt: new Date(Date.now() + minutes * 60_000)
+				expiresAt: new Date(now.getTime() + minutes * 60_000),
+				planLeft,
+				// Minutes after the month ends come from the next month's plan, not from packs.
+				planUntil: plan.once
+					? null
+					: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1))
 			})
 			.returning();
 		return e;

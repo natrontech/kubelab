@@ -1,10 +1,10 @@
-import { eq, or, sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
 import { requireUser } from '#lib/server/api.ts';
 import { db } from '#lib/server/db/index.ts';
 import { account, member, passkey, session, user } from '#lib/server/db/auth.schema.ts';
 import * as t from '#lib/server/db/schema.ts';
-import { bonusPrefix, packPrefix } from '#lib/server/lab.ts';
+import { bonusPrefix } from '#lib/server/lab.ts';
 
 // Everything we hold about the signed-in user, as JSON (nFADP and GDPR access right).
 // Secrets stay out: password hashes, OAuth and session tokens, passkey keys, 2FA secrets.
@@ -61,16 +61,12 @@ export const GET = async (ev) => {
 		workshops: await own(t.workshopMember),
 		helpRequests: await own(t.helpRequest),
 		subscriptions: await own(t.subscription),
-		// Bought hour packs and hours support added, as 'lab_pack:…' and 'lab_bonus:…' keys.
+		hourPacks: await own(t.labPack),
+		// Hours support added, as 'lab_bonus:<user>:<month>' keys.
 		labHours: await db
 			.select({ key: t.setting.key, minutes: t.setting.value, at: t.setting.updatedAt })
 			.from(t.setting)
-			.where(
-				or(
-					sql`starts_with(${t.setting.key}, ${packPrefix(id)})`,
-					sql`starts_with(${t.setting.key}, ${bonusPrefix(id)})`
-				)
-			),
+			.where(sql`starts_with(${t.setting.key}, ${bonusPrefix(id)})`),
 		environments: await own(t.environment),
 		labAssignments: await own(t.vmAssignment),
 		supportMessages: await own(t.supportMessage),

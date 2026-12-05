@@ -1,15 +1,12 @@
 import { PRICING } from '$app/env/private';
 import { currentSub, customerOf, stripeAccount } from '#lib/server/billing.ts';
-import { quota } from '#lib/server/lab.ts';
+import { packsBoughtThisMonth, quota } from '#lib/server/lab.ts';
 import { hourPack, hoursLabel } from '#lib/plans.ts';
 
 export const load = async ({ locals }) => {
 	const id = locals.user!.id;
-	const [{ plan, source, used, bonus, packs }, sub, customer] = await Promise.all([
-		quota(id),
-		currentSub(id),
-		customerOf(id)
-	]);
+	const [{ plan, source, used, bonus, planTotal, packList }, bought, sub, customer] =
+		await Promise.all([quota(id), packsBoughtThisMonth(id), currentSub(id), customerOf(id)]);
 	const recurring = sub && !sub.id.startsWith('pass_') ? sub.id : undefined;
 	return {
 		plan: {
@@ -20,11 +17,12 @@ export const load = async ({ locals }) => {
 			label: hoursLabel(plan)
 		},
 		extraHours: bonus / 60,
-		packHours: packs / 60,
+		packs: packList.map((p) => ({ minutes: p.left, expiresAt: p.expiresAt })),
 		pack: hourPack.plans.includes(plan.id)
 			? {
 					hours: hourPack.hours,
-					left: Math.max(0, hourPack.perMonth - Math.floor(packs / (hourPack.hours * 60)))
+					days: hourPack.days,
+					left: Math.max(0, hourPack.perMonth - bought)
 				}
 			: null,
 		source,
@@ -35,7 +33,8 @@ export const load = async ({ locals }) => {
 			end: sub.currentPeriodEnd,
 			team: !!sub.organizationId
 		},
-		usedMinutes: used,
+		// Plan hours only: minutes past them came out of hour packs.
+		usedMinutes: Math.min(used, planTotal),
 		prices: {
 			pro: PRICING.pro ?? null,
 			pass: PRICING.pass ?? null,

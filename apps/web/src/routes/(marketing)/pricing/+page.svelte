@@ -58,7 +58,7 @@
 		[
 			'Learning',
 			[
-				['Linux and Kubernetes basics', () => true],
+				['Linux, containers and Kubernetes basics', () => true],
 				['Advanced course', (p) => p.allCourses],
 				['Checks, hints, solutions', () => true],
 				['Timed practice exams', (p) => p.exams]
@@ -111,7 +111,7 @@
 				{
 					'@type': 'Product',
 					name: 'KubeLab',
-					description: 'Hands-on Kubernetes and Linux labs in the browser.',
+					description: 'Hands-on Linux, container and Kubernetes labs in the browser.',
 					brand: { '@type': 'Brand', name: 'KubeLab' },
 					offers
 				}
@@ -226,9 +226,9 @@
 		Exam Pass limits apply for 90 days. Team values are per seat.
 	</p>
 	<p id="hours" class="mt-2 text-sm text-muted">
-		Out of hours before the month ends? Paid plans add {hourPack.hours} lab hours{data.pricing.hours
-			?.once
+		Need more hours? Paid plans add {hourPack.hours} lab hours{data.pricing.hours?.once
 			? ` for ${money(data.pricing.hours.once, data.pricing.hours.currency)}`
-			: ''} under Settings → Billing. They count until the end of that month.
+			: ''} under Settings → Billing. A pack stays valid for {hourPack.days} days and counts after the
+		plan's monthly hours.
 	</p>
 </section>

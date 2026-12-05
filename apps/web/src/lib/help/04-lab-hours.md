@@ -8,9 +8,11 @@ Lab hours count while your lab runs, from the moment it is ready until it stops.
 
 Paid hours reset on the 1st of each month. Free hours do not reset. **Settings → Billing** shows how many you used. When you run out, your lab stops and your progress stays.
 
-## More hours this month
+## More hours
 
-On {{pro.name}}, {{pass.name}} and {{team.name}} you can add {{pack.hours}} lab hours under **Settings → Billing**. You pay once through Stripe and get an invoice. The hours count right away and until the end of the month you buy them in. Unused hours do not carry over. You can buy up to {{pack.perMonth}} packs a month.
+On {{pro.name}}, {{pass.name}} and {{team.name}} you can add {{pack.hours}} lab hours under **Settings → Billing**. You pay once through Stripe and get an invoice. The hours count right away and stay valid for {{pack.days}} days from the purchase. Your lab uses the hours of your plan first and the pack after them, the pack that expires first before a newer one. **Settings → Billing** shows what is left in each pack and until when. You can buy up to {{pack.perMonth}} packs a calendar month.
+
+Packs stay valid when your plan changes or ends.
 
 {{free.name}} and workshop accounts cannot buy hours. Upgrade instead, or ask your trainer.
 

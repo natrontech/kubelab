@@ -20,6 +20,7 @@ for (const p of Object.values(plans)) {
 }
 planFacts.set('pack.hours', String(hourPack.hours));
 planFacts.set('pack.perMonth', String(hourPack.perMonth));
+planFacts.set('pack.days', String(hourPack.days));
 
 export function fillPlans(src: string) {
 	return src.replace(/\{\{([\w.]+)\}\}/g, (_, key: string) => {

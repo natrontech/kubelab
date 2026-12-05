@@ -22,7 +22,8 @@
 
 	const checkout = $derived(page.url.searchParams.get('checkout'));
 	const usedH = $derived(hours(data.usedMinutes));
-	const totalH = $derived(data.plan.hours + data.extraHours + data.packHours);
+	const totalH = $derived(data.plan.hours + data.extraHours);
+	const packH = $derived(hours(data.packs.reduce((s, p) => s + p.minutes, 0)));
 	const pct = $derived(Math.min(100, Math.round((data.usedMinutes / 60 / totalH) * 100)));
 	const now = new Date();
 	const resets = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
@@ -30,8 +31,6 @@
 	const pro = $derived(data.prices.pro);
 	const pass = $derived(data.prices.pass);
 	const packPrice = $derived(data.prices.hours?.once);
-	const lastDay = new Date(resets.getTime() - 86_400_000);
-	const daysLeft = Math.ceil((resets.getTime() - now.getTime()) / 86_400_000);
 
 	$effect(() => {
 		// The webhook usually lands a few seconds after Stripe sends the buyer back.
@@ -236,9 +235,6 @@
 			<span class="font-medium">{usedH} of {totalH} h used</span>
 			{#if !data.plan.once}<span class="text-muted">this month</span>{/if}
 		</p>
-		{#if data.packHours}
-			<p class="mt-1 text-sm text-muted">Includes {data.packHours} h from hour packs.</p>
-		{/if}
 		{#if data.extraHours}
 			<p class="mt-1 text-sm text-muted">
 				Includes {data.extraHours} h our support team added for this month.
@@ -262,6 +258,19 @@
 				style="width: {pct}%"
 			></div>
 		</div>
+		{#if data.packs.length}
+			<div class="mt-5 border-t border-line pt-4">
+				<p class="text-sm tabular-nums">
+					<span class="font-medium">{packH} h left in hour packs</span>
+					<span class="text-muted">used after your plan's hours</span>
+				</p>
+				<ul class="mt-1 space-y-0.5 text-sm text-muted tabular-nums">
+					{#each data.packs as p, i (i)}
+						<li>{hours(p.minutes)} h valid until {day(new Date(p.expiresAt))}</li>
+					{/each}
+				</ul>
+			</div>
+		{/if}
 		{#if data.pack && !data.pack.left}
 			<p class="mt-5 border-t border-line pt-4 text-sm text-fg-2">
 				You added the most extra hours we sell this month. You can add more on {day(resets)}.
@@ -269,12 +278,9 @@
 		{:else if data.pack}
 			<div class="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
 				<p class="text-sm text-fg-2">
-					Need more this month? Add {data.pack.hours} hours{packPrice && data.prices.hours
+					Need more? Add {data.pack.hours} hours{packPrice && data.prices.hours
 						? ` for ${money(packPrice, data.prices.hours.currency)}`
-						: ''}. They count until {day(lastDay)}.
-					{#if daysLeft <= 3}<strong class="font-medium text-warning-700">
-							Only {daysLeft === 1 ? 'today' : `${daysLeft} days`} left.
-						</strong>{/if}
+						: ''}. They stay valid for {data.pack.days} days and count after your plan's hours.
 				</p>
 				<button
 					class="btn-primary btn-sm"

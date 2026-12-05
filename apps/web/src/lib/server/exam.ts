@@ -117,7 +117,7 @@ export async function startExam(userId: string, examId: string) {
 		const left = q.total - q.used;
 		if (left < def.minutes)
 			throw new LabError(
-				`The exam takes ${def.minutes} min of lab time. You have ${Math.max(0, left)} min left this month.`
+				`The exam takes ${def.minutes} min of lab time. You have ${Math.max(0, left)} min left.`
 			);
 	}
 

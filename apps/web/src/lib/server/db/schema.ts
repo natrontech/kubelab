@@ -42,7 +42,11 @@ export const environment = pgTable(
 		expiresAt: ts('expires_at').notNull(),
 		stoppedAt: ts('stopped_at'),
 		updatedAt: ts('updated_at').notNull().defaultNow(),
-		error: text('error')
+		error: text('error'),
+		// Plan minutes left at the start and when they end (month end; null for a
+		// once plan). Running past them draws on hour packs (lab.ts packsOf).
+		planLeft: integer('plan_left'),
+		planUntil: ts('plan_until')
 	},
 	(t) => [
 		// One active environment per learner.
@@ -359,6 +363,21 @@ export const userPref = pgTable('user_pref', {
 });
 
 // Operational switches. 'labs_paused' = 'true' stops new labs (the orchestrator reads it).
+/** Bought hour packs, one row per checkout session. expires_at is fixed at purchase. */
+export const labPack = pgTable(
+	'lab_pack',
+	{
+		id: text('id').primaryKey(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		minutes: integer('minutes').notNull(),
+		boughtAt: ts('bought_at').notNull(),
+		expiresAt: ts('expires_at').notNull()
+	},
+	(t) => [index('lab_pack_user').on(t.userId, t.boughtAt)]
+);
+
 export const setting = pgTable('setting', {
 	key: text('key').primaryKey(),
 	value: text('value').notNull(),

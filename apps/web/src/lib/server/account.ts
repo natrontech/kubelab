@@ -8,7 +8,7 @@ import { db } from '#lib/server/db/index.ts';
 import { event, setting, supportMessage } from '#lib/server/db/schema.ts';
 import { layout, send } from '#lib/server/email.ts';
 import { track } from '#lib/server/events.ts';
-import { ACTIVE, bonusPrefix, packPrefix } from '#lib/server/lab.ts';
+import { ACTIVE, bonusPrefix } from '#lib/server/lab.ts';
 import { DAY, INACTIVE_DAYS, NOTICE_DAYS, retention } from '#lib/server/retention.ts';
 
 /** Deletes the user and their data. Billing must be settled first (cancelForDeletion). */
@@ -21,7 +21,6 @@ export async function purgeAccount(userId: string) {
 	await (await auth.$context).internalAdapter.deleteUser(userId);
 	// Lab hours an admin added are keyed by user id, without a foreign key.
 	await db.delete(setting).where(sql`starts_with(${setting.key}, ${bonusPrefix(userId)})`);
-	await db.delete(setting).where(sql`starts_with(${setting.key}, ${packPrefix(userId)})`);
 }
 
 const RUNNING = sql`('active', 'trialing', 'past_due', 'unpaid', 'incomplete')`;

@@ -13,9 +13,9 @@ import {
 import { db } from '#lib/server/db/index.ts';
 import {
 	event,
+	labPack,
 	member,
 	organization,
-	setting,
 	stripeEvent,
 	subscription,
 	user
@@ -23,7 +23,7 @@ import {
 import { auth } from '#lib/server/auth.ts';
 import { hourPack, plans } from '#lib/plans.ts';
 import { changeFromEvent, type Change } from '#lib/server/billing-events.ts';
-import { packKey, packMinutes, packPrefix, planFor } from '#lib/server/lab.ts';
+import { packsBoughtThisMonth, planFor } from '#lib/server/lab.ts';
 
 export class BillingError extends Error {}
 
@@ -144,17 +144,17 @@ async function liveSub(plan: 'pro' | 'team', userId: string, orgId?: string) {
 	return s ?? null;
 }
 
-/** An hour pack for this month, only on a plan that has one. */
+/** An hour pack, valid for hourPack.days, only on a plan that has one. */
 async function hoursCheckout(u: Buyer) {
 	const { plan } = await planFor(u.id);
 	if (!hourPack.plans.includes(plan.id))
 		throw new BillingError('Hour packs are for Pro, Exam Pass and Team. Upgrade first.');
-	if ((await packMinutes(u.id)) >= hourPack.perMonth * hourPack.hours * 60)
+	if ((await packsBoughtThisMonth(u.id)) >= hourPack.perMonth)
 		throw new BillingError(
 			`You added ${hourPack.perMonth * hourPack.hours} hours this month, the most we sell. Write to ${SUPPORT_ADDRESS} if you need more.`
 		);
 	const now = new Date();
-	const end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0));
+	const until = new Date(now.getTime() + hourPack.days * 86_400_000);
 	const back = `${ORIGIN}/app/settings/billing`;
 	const session = await stripe().checkout.sessions.create({
 		mode: 'payment',
@@ -164,11 +164,11 @@ async function hoursCheckout(u: Buyer) {
 		// No promotion codes: a workshop or launch code must not make packs cheaper.
 		metadata: { user_id: u.id, plan: 'hours' },
 		invoice_creation: { enabled: true },
-		// Stripe's shortest expiry. A session paid much later could land in the next month or on another plan.
+		// Stripe's shortest expiry. A session paid much later could land on another plan.
 		expires_at: Math.floor(now.getTime() / 1000) + 30 * 60,
 		custom_text: {
 			submit: {
-				message: `The ${hourPack.hours} lab hours count until ${end.toLocaleDateString('en-CH', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}. Unused hours expire.`
+				message: `The ${hourPack.hours} lab hours are valid until ${until.toLocaleDateString('en-CH', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}. Your plan's monthly hours are used first.`
 			}
 		},
 		success_url: `${back}?checkout=done&plan=hours`,
@@ -346,21 +346,18 @@ async function apply(tx: Tx, c: Change) {
 	if (c.kind === 'hours') {
 		if (!(await tx.select({ id: user.id }).from(user).where(eq(user.id, c.userId))).length)
 			return;
-		// One pack per checkout session, whatever month its events arrive in.
-		const suffix = `:${c.session}`;
-		const [seen] = await tx
-			.select({ key: setting.key })
-			.from(setting)
-			.where(
-				sql`starts_with(${setting.key}, ${packPrefix(c.userId)}) and right(${setting.key}, ${suffix.length}) = ${suffix}`
-			)
-			.limit(1);
-		if (seen) return;
+		// One pack per checkout session: the session id is the key, so a retried event adds nothing.
 		const added = await tx
-			.insert(setting)
-			.values({ key: packKey(c.userId, c.session, c.at), value: String(c.minutes) })
+			.insert(labPack)
+			.values({
+				id: c.session,
+				userId: c.userId,
+				minutes: c.minutes,
+				boughtAt: c.at,
+				expiresAt: new Date(c.at.getTime() + hourPack.days * 86_400_000)
+			})
 			.onConflictDoNothing()
-			.returning({ key: setting.key });
+			.returning({ id: labPack.id });
 		if (added.length)
 			await tx.insert(event).values({
 				name: 'hours',
