@@ -42,8 +42,9 @@ type O struct {
 	inflight   sync.Map // env id -> struct{}
 	activating sync.Map // env id -> context.CancelFunc, so a stop interrupts activation
 	http       *http.Client
-	fwOK       atomic.Bool // learner firewall rules confirmed (driver.Guard)
-	fwTried    time.Time   // last guard attempt; Run's goroutine only
+	fwOK       atomic.Bool          // learner firewall rules confirmed (driver.Guard)
+	fwTried    time.Time            // last guard attempt; Run's goroutine only
+	silent     map[string]time.Time // warm VM id -> first seen silent; Run's goroutine only
 	m          *meters
 }
 
@@ -60,7 +61,7 @@ func New(cfg Config) *O {
 	if cfg.Metrics == nil {
 		cfg.Metrics = prometheus.NewRegistry()
 	}
-	o := &O{cfg: cfg, http: &http.Client{Timeout: 15 * time.Minute}}
+	o := &O{cfg: cfg, http: &http.Client{Timeout: 15 * time.Minute}, silent: map[string]time.Time{}}
 	o.m = newMeters(cfg.Metrics, o)
 	return o
 }
@@ -191,8 +192,11 @@ func (o *O) claim(ctx context.Context, env, size string) (bool, error) {
 		return false, err
 	}
 	defer tx.Rollback(ctx)
+	// A warm VM whose agent the gateway has not seen for three pings is likely
+	// gone at the provider: never hand it out (reap deletes it).
 	rows, err := tx.Query(ctx, `SELECT id::text, state, paid_until FROM vm
 		WHERE size = $1 AND env_id IS NULL AND state IN ('creating','booting','ready')
+		  AND (state <> 'ready' OR last_seen_at > now() - interval '75 seconds')
 		FOR UPDATE SKIP LOCKED`, size)
 	if err != nil {
 		return false, err
@@ -515,7 +519,32 @@ func (o *O) pool(ctx context.Context) error {
 	return nil
 }
 
-// reap deletes VMs that never came up or never finished a rebuild, and retries stuck deletes.
+// silentGrace is how long a warm VM must stay silent after reap first notices
+// it. Agents back off to 30 s between reconnects, so after a gateway outage
+// they all come back well within it.
+var silentGrace = 2 * time.Minute
+
+// due returns the silent VMs whose grace ran out and remembers when it first
+// saw the others. A VM missing from ids spoke again and is forgotten.
+func (o *O) due(ids []string, now time.Time) map[string]bool {
+	out, still := map[string]bool{}, map[string]time.Time{}
+	for _, id := range ids {
+		first, ok := o.silent[id]
+		if !ok {
+			first = now
+		}
+		if now.Sub(first) >= silentGrace {
+			out[id] = true
+			continue
+		}
+		still[id] = first
+	}
+	o.silent = still
+	return out
+}
+
+// reap deletes VMs that never came up or never finished a rebuild, idle VMs
+// whose agent went silent, and retries stuck deletes.
 func (o *O) reap(ctx context.Context) error {
 	rows, err := o.cfg.DB.Query(ctx, `SELECT id::text, coalesce(provider_id,''), coalesce(env_id::text,'') FROM vm
 		WHERE (state IN ('creating','booting','rebuilding') AND updated_at < now() - interval '15 minutes')
@@ -530,6 +559,38 @@ func (o *O) reap(ctx context.Context) error {
 	})
 	if err != nil {
 		return err
+	}
+	// Silent warm VMs. Silence only means something while the gateway is up,
+	// which an agent seen in the last minute proves. With the gateway down,
+	// nothing counts as silent and nothing gets reaped.
+	rows, err = o.cfg.DB.Query(ctx, `SELECT id::text, coalesce(provider_id,'') FROM vm
+		WHERE state = 'ready' AND env_id IS NULL AND last_seen_at < now() - interval '3 minutes'
+		  AND EXISTS (SELECT 1 FROM vm v WHERE v.last_seen_at > now() - interval '1 minute')`)
+	if err != nil {
+		return err
+	}
+	silent, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (s, error) {
+		var x s
+		return x, r.Scan(&x.id, &x.pid)
+	})
+	if err != nil {
+		return err
+	}
+	ids := make([]string, len(silent))
+	for i, x := range silent {
+		ids[i] = x.id
+	}
+	due := o.due(ids, time.Now())
+	for _, x := range silent {
+		if !due[x.id] {
+			continue
+		}
+		// Only if nobody claimed it since the select.
+		tag, err := o.cfg.DB.Exec(ctx, `UPDATE vm SET state = 'deleting', updated_at = now()
+			WHERE id = $1::uuid AND state = 'ready' AND env_id IS NULL`, x.id)
+		if err == nil && tag.RowsAffected() == 1 {
+			stuck = append(stuck, x)
+		}
 	}
 	for _, x := range stuck {
 		slog.Warn("reaping stuck VM", "vm", x.id)

@@ -174,6 +174,9 @@ func addrIn(addr, ip string) bool {
 	return err == nil && want.Unmap() == a
 }
 
+// agentPing is how often the gateway pings an agent and records it as seen.
+var agentPing = 20 * time.Second
+
 func (s *Server) agentConnect(w http.ResponseWriter, r *http.Request) {
 	vm, key := r.Header.Get("X-Kubelab-Vm"), bearer(r)
 	// Before the database: a flood from one source costs a map lookup.
@@ -203,7 +206,8 @@ func (s *Server) agentConnect(w http.ResponseWriter, r *http.Request) {
 	var issued string
 	switch {
 	case v.agentHash != "" && subtle.ConstantTimeCompare([]byte(h), []byte(v.agentHash)) == 1:
-		// Reconnect of a known agent.
+		// Reconnect of a known agent. Seen now, not only at the first ping.
+		s.cfg.DB.Exec(r.Context(), `UPDATE vm SET last_seen_at = now() WHERE id = $1::uuid`, vm)
 	case v.state == "booting" && subtle.ConstantTimeCompare([]byte(h), []byte(v.bootHash)) == 1:
 		issued = token.Random(32)
 		tag, err := s.cfg.DB.Exec(r.Context(), `UPDATE vm SET agent_key_hash = $2, state = 'ready', ready_at = now(),
@@ -235,17 +239,33 @@ func (s *Server) agentConnect(w http.ResponseWriter, r *http.Request) {
 	s.mu.Unlock()
 	slog.Info("agent connected", "vm", vm, "new", issued != "")
 
-	ctx := r.Context()
-	last := time.Time{}
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+	// A VM that dies without closing its socket (deleted at the provider)
+	// leaves the read below blocked: our own pings find it. last_seen_at tells
+	// the orchestrator which warm VMs are alive (claim, reap).
+	go func() {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(agentPing):
+			}
+			pctx, pc := context.WithTimeout(ctx, 10*time.Second)
+			err := c.Ping(pctx)
+			pc()
+			if err != nil {
+				c.CloseNow()
+				return
+			}
+			s.cfg.DB.Exec(ctx, `UPDATE vm SET last_seen_at = now() WHERE id = $1::uuid`, vm)
+		}
+	}()
 	for {
 		// Agents send nothing but pings (handled by the library); a read
 		// error means the socket is gone.
 		if _, _, err := c.Read(ctx); err != nil {
 			break
-		}
-		if time.Since(last) > 30*time.Second {
-			last = time.Now()
-			s.cfg.DB.Exec(ctx, `UPDATE vm SET last_seen_at = now() WHERE id = $1::uuid`, vm)
 		}
 	}
 	s.mu.Lock()
