@@ -14,7 +14,12 @@ test('the hit over the limit waits until the oldest hit leaves the window', () =
 
 test('one inbox, one key: case, +tags, dots and a trailing dot do not count', () => {
 	const key = inbox('ana@example.com');
-	for (const v of ['Ana@Example.com', 'ana+news@example.com', 'a.n.a@example.com', 'ana@example.com.'])
+	for (const v of [
+		'Ana@Example.com',
+		'ana+news@example.com',
+		'a.n.a@example.com',
+		'ana@example.com.'
+	])
 		expect(inbox(v)).toBe(key);
 	expect(inbox('bob@example.com')).not.toBe(key);
 });

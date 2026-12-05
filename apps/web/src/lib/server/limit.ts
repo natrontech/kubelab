@@ -17,7 +17,10 @@ export const client = (e: RequestEvent) =>
 export function inbox(email: string) {
 	const at = email.lastIndexOf('@');
 	const local = email.slice(0, at).toLowerCase().split('+')[0].replaceAll('.', '');
-	return `${local}@${email.slice(at + 1).toLowerCase().replace(/\.+$/, '')}`;
+	return `${local}@${email
+		.slice(at + 1)
+		.toLowerCase()
+		.replace(/\.+$/, '')}`;
 }
 
 export function wait(key: string, max: number, window = HOUR, now = Date.now()) {

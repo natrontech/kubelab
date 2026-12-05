@@ -28,7 +28,9 @@ export const actions = {
 			});
 		// Same answer for every address, so the form tells nobody who is subscribed.
 		if (dev || !wait(`newsletter-to:${inbox(email)}`, 3, DAY))
-			void subscribe(email).catch((e) => console.error('newsletter confirmation failed', mailError(e)));
+			void subscribe(email).catch((e) =>
+				console.error('newsletter confirmation failed', mailError(e))
+			);
 		return { sent: true };
 	}
 };
