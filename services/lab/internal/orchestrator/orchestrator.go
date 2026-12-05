@@ -487,26 +487,29 @@ func (o *O) pool(ctx context.Context) error {
 			}
 		}
 		// Paid-hour boundary: extend or drop (sched.AtBoundary).
-		rows, err := o.cfg.DB.Query(ctx, `SELECT id::text, env_id IS NOT NULL, coalesce(provider_id,''), paid_until FROM vm
+		// A warm VM silent at its boundary is dropped, never extended: when no
+		// agent is left to prove the gateway up, reap cannot judge it.
+		rows, err := o.cfg.DB.Query(ctx, `SELECT id::text, env_id IS NOT NULL, coalesce(provider_id,''), paid_until,
+			env_id IS NULL AND state = 'ready' AND last_seen_at < now() - interval '75 seconds' FROM vm
 			WHERE size = $1 AND state IN ('booting','ready') AND paid_until < now() + $2::interval ORDER BY paid_until`,
 			size, fmt.Sprintf("%d seconds", int(sched.DeleteMargin.Seconds())))
 		if err != nil {
 			return err
 		}
 		type b struct {
-			id, pid  string
-			assigned bool
-			paid     time.Time
+			id, pid          string
+			assigned, silent bool
+			paid             time.Time
 		}
 		due, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (b, error) {
 			var x b
-			return x, r.Scan(&x.id, &x.assigned, &x.pid, &x.paid)
+			return x, r.Scan(&x.id, &x.assigned, &x.pid, &x.paid, &x.silent)
 		})
 		if err != nil {
 			return err
 		}
 		for _, x := range due {
-			if sched.AtBoundary(x.assigned, avail, target) == sched.Drop || (o.cfg.Paused() && !x.assigned) {
+			if x.silent || sched.AtBoundary(x.assigned, avail, target) == sched.Drop || (o.cfg.Paused() && !x.assigned) {
 				if err := o.deleteVM(ctx, x.id, x.pid); err != nil {
 					return err
 				}
