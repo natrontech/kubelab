@@ -145,6 +145,12 @@ async function liveSub(plan: 'pro' | 'team', userId: string, orgId?: string) {
 	return s ?? null;
 }
 
+// Checkout offers the card the customer already pays with ('limited' is how
+// Stripe saves the card of a subscription or a one-time payment).
+const reuseCards: Stripe.Checkout.SessionCreateParams.SavedPaymentMethodOptions = {
+	allow_redisplay_filters: ['always', 'limited']
+};
+
 /** An hour pack, valid for hourPack.days, only on a plan that has one. */
 async function hoursCheckout(u: Buyer) {
 	const { plan } = await planFor(u.id);
@@ -170,6 +176,7 @@ async function hoursCheckout(u: Buyer) {
 		// No promotion codes: a workshop or launch code must not make packs cheaper.
 		metadata: { user_id: u.id, plan: 'hours' },
 		invoice_creation: { enabled: true },
+		saved_payment_method_options: reuseCards,
 		// Stripe's shortest expiry. A session paid much later could land on another plan.
 		expires_at: Math.floor(now.getTime() / 1000) + 30 * 60,
 		custom_text: {
@@ -198,27 +205,45 @@ export async function checkout(u: Buyer, plan: Paid, interval: Interval = 'year'
 
 	const metadata: Record<string, string> = { user_id: u.id, plan };
 	let quantity = 1;
+	let note: string | undefined;
 	if (plan === 'team') {
 		quantity = Math.min(1000, Math.max(p.minSeats ?? 1, Math.floor(seats) || 0));
 		metadata.organization_id = await teamOrgFor(u);
 		if (await liveSub('team', u.id, metadata.organization_id))
-			throw new BillingError('Your team already has a plan. Add seats under Team.');
-	}
+			throw new BillingError('Your team already has a plan. Change seats under Team.');
+		// Team includes Pro for the buyer: their own Pro stops renewing once Team is paid.
+		const pro = await liveSub('pro', u.id);
+		if (pro) {
+			metadata.replaces = pro.id;
+			note =
+				'Team includes Pro for you. Your Pro subscription stops renewing and runs until its paid period ends.';
+		}
+	} else if ((await planFor(u.id)).source === 'team')
+		throw new BillingError(`Your team plan already includes everything in ${p.name}.`);
 	if (plan === 'pro' && (await liveSub('pro', u.id)))
 		throw new BillingError('You already have Pro. Change it under Manage billing.');
 
 	const back = `${ORIGIN}/app/settings/${plan === 'team' ? 'team' : 'billing'}`;
+	const customer = await customerFor(u);
 	const session = await stripe().checkout.sessions.create({
 		mode: plan === 'pass' ? 'payment' : 'subscription',
-		customer: await customerFor(u),
+		customer,
 		client_reference_id: u.id,
 		line_items: [{ price: await priceId(key), quantity }],
 		// Codes are created in the Stripe dashboard (workshops, launch offers).
 		allow_promotion_codes: true,
 		metadata,
+		saved_payment_method_options: reuseCards,
 		...(plan === 'pass'
 			? { invoice_creation: { enabled: true } }
 			: { subscription_data: { metadata } }),
+		// Companies need their name, address and VAT number on the invoice.
+		...(plan === 'team' && {
+			billing_address_collection: 'required' as const,
+			tax_id_collection: { enabled: true },
+			customer_update: { name: 'auto' as const, address: 'auto' as const }
+		}),
+		...(note && { custom_text: { submit: { message: note } } }),
 		// plan= lets the page count the upgrade in Plausible (goals.ts); it holds no personal data.
 		success_url: `${back}?checkout=done&plan=${plan}`,
 		cancel_url: `${back}?checkout=canceled`
@@ -234,8 +259,17 @@ export async function portal(userId: string, subscriptionId?: string) {
 	const params = { customer, return_url: `${ORIGIN}/app/settings/billing` };
 	if (subscriptionId) {
 		try {
+			// Seat changes have their own portal configuration (stripe-setup.ts). The
+			// default one allows no plan changes, so Pro never turns into a Team seat there.
+			const configs = await stripe().billingPortal.configurations.list({
+				active: true,
+				limit: 100
+			});
+			const seats = configs.data.find((c) => c.metadata?.kubelab === 'team_seats');
+			if (!seats) throw new Error('no team_seats portal configuration: run stripe-setup.ts');
 			const s = await stripe().billingPortal.sessions.create({
 				...params,
+				configuration: seats.id,
 				return_url: `${ORIGIN}/app/settings/team`,
 				flow_data: {
 					type: 'subscription_update',
@@ -244,7 +278,7 @@ export async function portal(userId: string, subscriptionId?: string) {
 			});
 			return s.url;
 		} catch (e) {
-			// The portal configuration may not allow quantity changes: open the plain portal.
+			// No seat configuration yet: open the plain portal.
 			console.warn('portal flow', e);
 		}
 	}
@@ -374,11 +408,47 @@ async function apply(tx: Tx, c: Change) {
 		return;
 	}
 	if (c.kind === 'revoke') {
-		// ponytail: packs only. A refunded Exam Pass keeps running, as before.
-		await tx
+		const packs = await tx
 			.update(labPack)
 			.set({ expiresAt: c.at })
-			.where(and(eq(labPack.paymentIntent, c.paymentIntent), gt(labPack.expiresAt, c.at)));
+			.where(and(eq(labPack.paymentIntent, c.paymentIntent), gt(labPack.expiresAt, c.at)))
+			.returning({ id: labPack.id });
+		if (packs.length) return;
+		// An Exam Pass row is keyed by its checkout session, so ask Stripe which one it was.
+		const [s] = (
+			await stripe().checkout.sessions.list({ payment_intent: c.paymentIntent, limit: 1 })
+		).data;
+		const userId = s?.metadata?.user_id;
+		const customer = typeof s?.customer === 'string' ? s.customer : s?.customer?.id;
+		if (s?.metadata?.plan !== 'pass' || !userId || !customer) return;
+		if (!(await tx.select({ id: user.id }).from(user).where(eq(user.id, userId))).length)
+			return;
+		// The row may not exist yet: a dispute can arrive before the checkout event.
+		// Refunded is final, so the checkout event cannot revive it (see the upsert below).
+		await tx
+			.insert(subscription)
+			.values({
+				id: `pass_${s.id}`,
+				userId,
+				organizationId: null,
+				stripeCustomerId: customer,
+				plan: 'pass',
+				status: 'refunded',
+				seats: 1,
+				currentPeriodEnd: c.at,
+				updatedAt: c.at
+			})
+			.onConflictDoUpdate({
+				target: subscription.id,
+				set: { status: 'refunded', updatedAt: c.at }
+			});
+		return;
+	}
+	if (c.kind === 'cancel') {
+		// A Stripe error rolls back and Stripe retries; an ended Pro needs nothing.
+		const s = await stripe().subscriptions.retrieve(c.id);
+		if (s.status !== 'canceled' && !s.cancel_at_period_end)
+			await stripe().subscriptions.update(c.id, { cancel_at_period_end: true });
 		return;
 	}
 	if (c.kind === 'status') {
@@ -439,7 +509,10 @@ async function apply(tx: Tx, c: Change) {
 				currentPeriodEnd: row.currentPeriodEnd,
 				updatedAt: row.updatedAt
 			},
-			setWhere: lte(subscription.updatedAt, row.updatedAt)
+			setWhere: and(
+				lte(subscription.updatedAt, row.updatedAt),
+				ne(subscription.status, 'refunded')
+			)
 		})
 		// xmax = 0: this statement inserted the row, so the plan is new.
 		.returning({ fresh: sql<boolean>`xmax = 0` });

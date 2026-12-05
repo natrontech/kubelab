@@ -1,6 +1,6 @@
-// Creates what billing needs in a Stripe account: the five prices by lookup key,
-// the customer portal (Team seat changes, cancel at period end) and the webhook
-// endpoint. Safe to run again: it changes only what differs. Run it in test mode
+// Creates what billing needs in a Stripe account: the products, the five prices by
+// lookup key, two customer portal configurations (billing, Team seat changes) and
+// the webhook endpoint. Safe to run again: it changes only what differs. Run it in test mode
 // first, then in live mode (docs/runbooks/launch.md, "Accounts and keys"). Save
 // the portal settings once in the Dashboard first: the script updates that default.
 //
@@ -49,32 +49,52 @@ const lookup = (id: PlanId, field: 'monthly' | 'yearly' | 'once') => {
 	if (!k) throw new Error(`plans.ts has no Stripe lookup key for ${id} ${field}`);
 	return k;
 };
-// [lookup key, product id, product name, pricing.json plan and field, interval]
-const wanted: [string, string, string, string, string, 'month' | 'year' | null][] = [
-	[lookup('pro', 'monthly'), 'kubelab_pro', 'KubeLab Pro', 'pro', 'monthly', 'month'],
-	[lookup('pro', 'yearly'), 'kubelab_pro', 'KubeLab Pro', 'pro', 'yearly', 'year'],
-	[lookup('pass', 'once'), 'kubelab_exam_pass', 'KubeLab Exam Pass', 'pass', 'once', null],
-	[
-		lookup('team', 'yearly'),
-		'kubelab_team_seat',
-		'KubeLab Team, per seat',
-		'team',
-		'yearly',
-		'year'
-	],
-	[hourPack.stripe, 'kubelab_hours', `KubeLab ${hourPack.hours} lab hours`, 'hours', 'once', null]
-];
-
-async function product(id: string, name: string) {
-	try {
-		return await stripe.products.retrieve(id);
-	} catch (e) {
-		if ((e as { statusCode?: number }).statusCode !== 404) throw e;
-		return stripe.products.create({ id, name });
+// Name, description and unit show in Checkout, the portal and on invoices.
+const products: (Stripe.ProductCreateParams & { id: string })[] = [
+	{ id: 'kubelab_pro', name: 'KubeLab Pro', description: plans.pro.tagline },
+	{ id: 'kubelab_exam_pass', name: 'KubeLab Exam Pass', description: plans.pass.tagline },
+	{
+		id: 'kubelab_team_seat',
+		name: 'KubeLab Team',
+		description: plans.team.tagline,
+		unit_label: 'seat'
+	},
+	{
+		id: 'kubelab_hours',
+		name: `KubeLab ${hourPack.hours} lab hours`,
+		description: `Extra lab hours on a paid plan, valid for ${hourPack.days} days.`
 	}
+];
+for (const p of products) {
+	const current = await stripe.products.retrieve(p.id).catch((e) => {
+		if ((e as { statusCode?: number }).statusCode !== 404) throw e;
+		return null;
+	});
+	if (!current) {
+		await stripe.products.create(p);
+		console.log(`created  product ${p.id}`);
+	} else if (
+		current.name !== p.name ||
+		current.description !== p.description ||
+		(current.unit_label ?? undefined) !== p.unit_label ||
+		!current.active
+	) {
+		const { id, ...fields } = p;
+		await stripe.products.update(id, { ...fields, active: true });
+		console.log(`changed  product ${id}`);
+	} else console.log(`ok       product ${p.id}`);
 }
 
-for (const [lk, productId, name, planId, field, interval] of wanted) {
+// [lookup key, product id, pricing.json plan and field, interval]
+const wanted: [string, string, string, string, 'month' | 'year' | null][] = [
+	[lookup('pro', 'monthly'), 'kubelab_pro', 'pro', 'monthly', 'month'],
+	[lookup('pro', 'yearly'), 'kubelab_pro', 'pro', 'yearly', 'year'],
+	[lookup('pass', 'once'), 'kubelab_exam_pass', 'pass', 'once', null],
+	[lookup('team', 'yearly'), 'kubelab_team_seat', 'team', 'yearly', 'year'],
+	[hourPack.stripe, 'kubelab_hours', 'hours', 'once', null]
+];
+
+for (const [lk, productId, planId, field, interval] of wanted) {
 	const amount = Number(pricing[planId]?.[field]);
 	const currency = String(pricing[planId]?.currency ?? '').toLowerCase();
 	if (!(amount > 0) || !currency)
@@ -92,7 +112,7 @@ for (const [lk, productId, name, planId, field, interval] of wanted) {
 		continue;
 	}
 	await stripe.prices.create({
-		product: (await product(productId, name)).id,
+		product: productId,
 		unit_amount: unit,
 		currency,
 		lookup_key: lk,
@@ -104,25 +124,48 @@ for (const [lk, productId, name, planId, field, interval] of wanted) {
 	);
 }
 
-// Portal: invoices, payment method, cancel at period end (no refunds), and seat
-// changes for Team. More seats are charged at once, so a seat added in March is not
-// free until renewal. Fewer seats wait for the renewal: no credit for seats in use.
+// Portal: invoices, payment method, billing details and cancel at period end (no
+// refunds). The default configuration allows no plan changes: Stripe would let a
+// Pro subscription switch to any listed price, Team seats included.
+const business_profile = {
+	headline: 'Manage your KubeLab plan, invoices and payment method.',
+	privacy_policy_url: `${origin}/legal/privacy`,
+	terms_of_service_url: `${origin}/legal/terms`
+};
+const features: Stripe.BillingPortal.ConfigurationCreateParams.Features = {
+	invoice_history: { enabled: true },
+	payment_method_update: { enabled: true },
+	customer_update: { enabled: true, allowed_updates: ['name', 'email', 'address', 'tax_id'] },
+	subscription_cancel: { enabled: true, mode: 'at_period_end' },
+	subscription_update: { enabled: false }
+};
+// The app opens portal sessions without a configuration id, so the default counts.
+const [config] = (await stripe.billingPortal.configurations.list({ is_default: true, limit: 1 }))
+	.data;
+if (!config)
+	throw new Error(
+		'no default portal configuration: save the portal settings once in the Dashboard, then run again'
+	);
+await stripe.billingPortal.configurations.update(config.id, {
+	business_profile,
+	default_return_url: `${origin}/app/settings/billing`,
+	features
+});
+console.log('ok       customer portal');
+
+// Seat changes: a second configuration, only for the Team page's seat flow (billing.ts
+// finds it by metadata). More seats are charged at once, so a seat added in March is
+// not free until renewal. Fewer seats wait for the renewal: no credit for seats in use.
 // Every active Team price is listed, so teams on an older price keep the seat flow.
 const teamPrices = (
 	await stripe.prices.list({ product: 'kubelab_team_seat', active: true, limit: 100 })
 ).data.map((p) => p.id);
-const portal: Stripe.BillingPortal.ConfigurationUpdateParams = {
-	business_profile: {
-		privacy_policy_url: `${origin}/legal/privacy`,
-		terms_of_service_url: `${origin}/legal/terms`
-	},
-	default_return_url: `${origin}/app/settings/billing`,
+const seatConfig: Stripe.BillingPortal.ConfigurationCreateParams = {
+	business_profile: { ...business_profile, headline: 'Change the seats of your KubeLab team.' },
+	default_return_url: `${origin}/app/settings/team`,
+	metadata: { kubelab: 'team_seats' },
 	features: {
-		invoice_history: { enabled: true },
-		payment_method_update: { enabled: true },
-		customer_update: { enabled: true, allowed_updates: ['email', 'address', 'tax_id'] },
-		subscription_cancel: { enabled: true, mode: 'at_period_end' },
-		subscription_pause: { enabled: false },
+		...features,
 		subscription_update: {
 			enabled: true,
 			default_allowed_updates: ['quantity'],
@@ -142,15 +185,12 @@ const portal: Stripe.BillingPortal.ConfigurationUpdateParams = {
 		}
 	}
 };
-// The app opens portal sessions without a configuration id, so only the default counts.
-const [config] = (await stripe.billingPortal.configurations.list({ is_default: true, limit: 1 }))
-	.data;
-if (!config)
-	throw new Error(
-		'no default portal configuration: save the portal settings once in the Dashboard, then run again'
-	);
-await stripe.billingPortal.configurations.update(config.id, portal);
-console.log('ok       customer portal');
+const seats = (
+	await stripe.billingPortal.configurations.list({ active: true, limit: 100 })
+).data.find((c) => c.metadata?.kubelab === 'team_seats');
+if (seats) await stripe.billingPortal.configurations.update(seats.id, seatConfig);
+else await stripe.billingPortal.configurations.create(seatConfig);
+console.log(`${seats ? 'ok      ' : 'created '} portal for seat changes`);
 
 // Webhook: the events billing-events.ts handles.
 const url = `${origin}/api/stripe/webhook`;

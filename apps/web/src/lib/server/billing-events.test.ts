@@ -90,7 +90,10 @@ describe('changeFromEvent', () => {
 	it('ends the hour pack of a refunded or disputed payment', () => {
 		const at = new Date(1_800_000_000 * 1000);
 		for (const [type, object] of [
-			['charge.refunded', { id: 'ch_1', object: 'charge', payment_intent: 'pi_h' }],
+			[
+				'charge.refunded',
+				{ id: 'ch_1', object: 'charge', payment_intent: 'pi_h', refunded: true }
+			],
 			['charge.dispute.created', { id: 'dp_1', object: 'dispute', payment_intent: 'pi_h' }]
 		] as const)
 			expect(changeFromEvent(signed(type, object))).toEqual({
@@ -99,7 +102,9 @@ describe('changeFromEvent', () => {
 				at
 			});
 		expect(
-			changeFromEvent(signed('charge.refunded', { id: 'ch_2', payment_intent: null }))
+			changeFromEvent(
+				signed('charge.refunded', { id: 'ch_2', payment_intent: null, refunded: true })
+			)
 		).toBeNull();
 	});
 
@@ -145,14 +150,56 @@ describe('changeFromEvent', () => {
 		});
 	});
 
-	it('marks the subscription past due when a payment fails', () => {
+	it('marks the subscription past due when a renewal fails, not a seat upgrade', () => {
+		const failed = (billing_reason: string) =>
+			changeFromEvent(
+				signed('invoice.payment_failed', {
+					id: 'in_1',
+					billing_reason,
+					parent: { subscription_details: { subscription: 'sub_1' } }
+				})
+			);
+		expect(failed('subscription_cycle')).toMatchObject({
+			kind: 'status',
+			id: 'sub_1',
+			status: 'past_due'
+		});
+		expect(failed('subscription_update')).toBeNull();
+	});
+
+	it('keeps the purchase on a partial refund', () => {
+		expect(
+			changeFromEvent(
+				signed('charge.refunded', { id: 'ch_3', payment_intent: 'pi_h', refunded: false })
+			)
+		).toBeNull();
+	});
+
+	it('grants a pass bought with a 100% code', () => {
 		const c = changeFromEvent(
-			signed('invoice.payment_failed', {
-				id: 'in_1',
-				parent: { subscription_details: { subscription: 'sub_1' } }
+			signed('checkout.session.completed', {
+				id: 'cs_free',
+				mode: 'payment',
+				payment_status: 'no_payment_required',
+				customer: 'cus_1',
+				metadata: { plan: 'pass', user_id: 'u1' }
 			})
 		);
-		expect(c).toMatchObject({ kind: 'status', id: 'sub_1', status: 'past_due' });
+		expect(c).toMatchObject({ kind: 'upsert', row: { id: 'pass_cs_free', plan: 'pass' } });
+	});
+
+	it('stops the Pro that a paid Team checkout replaces', () => {
+		const team = (payment_status: string) =>
+			changeFromEvent(
+				signed('checkout.session.completed', {
+					id: 'cs_t',
+					mode: 'subscription',
+					payment_status,
+					metadata: { plan: 'team', user_id: 'u1', replaces: 'sub_pro' }
+				})
+			);
+		expect(team('paid')).toEqual({ kind: 'cancel', id: 'sub_pro' });
+		expect(team('unpaid')).toBeNull();
 	});
 
 	it('skips subscriptions without a known user or plan', () => {
