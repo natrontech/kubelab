@@ -94,3 +94,80 @@ Backups: WAL continuously, a base backup daily at 03:00 UTC, kept 30 days, in th
 5. Scale the web app up, then the orchestrator. The orchestrator's sweeper deletes lab servers without a live row, so check `SELECT count(*) FROM vm WHERE state <> 'deleted'` against the lab project's server list first.
 
 Test this restore once before launch, into a throwaway cluster, and write the date here.
+
+## Metrics
+
+The orchestrator and the gateway serve Prometheus metrics on the pod's loopback: orchestrator `127.0.0.1:9090`, gateway `127.0.0.1:9091` (`LAB_METRICS_ADDR`, `off` turns them off). No Service, Ingress, other pod or learner VM reaches them. The gateway's public listener (8081) has no `/metrics`, and the smoke test checks that `https://gateway.<host>/metrics` answers 404.
+
+```sh
+./deploy/platform.sh metrics prod | grep '^kubelab_'          # orchestrator
+./deploy/platform.sh metrics prod gateway | grep '^kubelab_'
+```
+
+The command port-forwards on the node, reads `/metrics` once and closes the forward. It changes nothing, so prod needs no `CONFIRM`. Locally, `make dev` serves the same on `localhost:9090` and `localhost:9091`.
+
+Nothing scrapes them yet. A Prometheus server, Grafana or any other new component needs an ADR and the owner. A scraper would also need `LAB_METRICS_ADDR=:9090` and a NetworkPolicy that admits only the scraper. The web app has no `/metrics`: its logs and the lab plane's metrics cover launch.
+
+| Metric | Labels | Meaning |
+|---|---|---|
+| `kubelab_vms` | state, size | VMs that are not deleted |
+| `kubelab_pool_ready`, `kubelab_pool_target` | size | Idle ready VMs, and what the pool aims for |
+| `kubelab_environments` | state | Requested, provisioning, ready and stopping environments |
+| `kubelab_environment_ready_seconds` | | Histogram: request to ready |
+| `kubelab_environment_failures_total` | reason | `no_capacity`, `cluster_start`, `assignment_log`, `restore` |
+| `kubelab_provider_errors_total` | op | `create`, `rebuild`, `delete`, `list`, `firewall` |
+| `kubelab_reconcile_errors_total` | step | Failed reconcile steps |
+| `kubelab_sweeper_deleted_total`, `kubelab_vms_reaped_total` | | Orphan servers deleted; VMs that never came up |
+| `kubelab_learner_firewall_ok`, `kubelab_labs_paused` | | 0 or 1. Either one stops new VMs |
+| `kubelab_gateway_agents`, `kubelab_gateway_terminals` | | Open agent connections and browser terminals |
+| `kubelab_gateway_scripts_total` | kind, result | kind: `check`, `setup`, `wait`, `archive`, `restore`, `other`. result: `ok`, `failed` (non-zero exit, e.g. a check that did not pass), `offline`, `error` |
+| `kubelab_gateway_script_duration_seconds` | kind | Histogram: internal API request to the script's end |
+| `kubelab_gateway_agent_rejected_total` | reason | `rate_source`, `rate_vm`, `bad_request`, `unknown_vm`, `address`, `bad_key`, `claim` |
+
+Label values are fixed strings or plan sizes. A user, VM, environment, address or anything an agent sends never becomes a label, so a learner VM cannot create series. The orchestrator reads the VM, pool and environment counts from Postgres when `/metrics` is read. Counters and histograms start at zero when a pod restarts.
+
+Alert ideas, for when a scraper exists:
+
+- `kubelab_learner_firewall_ok == 0` for 5 minutes: no VM is created or rebuilt.
+- `increase(kubelab_environment_failures_total{reason="no_capacity"}[1h]) > 0`: a learner waited 10 minutes and got no lab.
+- `kubelab_pool_ready < kubelab_pool_target` for 15 minutes while `kubelab_labs_paused == 0`: the pool does not fill (VM cap, provider errors).
+- `histogram_quantile(0.95, rate(kubelab_environment_ready_seconds_bucket[1h])) > 180`.
+- `increase(kubelab_provider_errors_total[15m]) > 5`, or any `kubelab_reconcile_errors_total` increase over 10 minutes.
+- `kubelab_vms{state="deleting"} > 0` for 10 minutes: a delete hangs and the server keeps costing money.
+- `sum(kubelab_vms)` at `LAB_MAX_VMS`: new learners queue.
+- `kubelab_gateway_agents == 0` while `sum(kubelab_vms{state="ready"}) > 0` for 5 minutes: agents cannot reach the gateway.
+- `kubelab_gateway_scripts_total` with result `offline` or `error` above 5 % of all over 15 minutes.
+- A jump in `kubelab_gateway_agent_rejected_total{reason=~"bad_key|address|unknown_vm"}`: someone probes the agent endpoint.
+- `increase(kubelab_sweeper_deleted_total[1d]) > 0`: an orphan server existed. Find out why.
+- `kubelab_labs_paused == 1` for an hour: the kill switch is still on.
+
+## Load test
+
+`make load-test` seeds load learners (`load-<n>@example.test`, local databases only) and runs `loadtest/k6.js` against the stack at `ORIGIN`. It uses k6 if installed, else the `grafana/k6` image. Web VUs sign in once, then loop: dashboard, an exercise page, five `/api/env` polls 1.5 s apart. Lab VUs (`LAB_VUS`) start a small lab, poll until it is ready, prepare the exercise, run its checks three times and stop the lab.
+
+Lab VUs need an orchestrator and a gateway of their own. Never start a second orchestrator against a database another one uses: both would claim the same VM rows. A separate database on the local Postgres works:
+
+```sh
+psql postgres://kubelab:kubelab@127.0.0.1:55433/kubelab -c 'CREATE DATABASE kubelab_load'
+DATABASE_URL=postgres://kubelab:kubelab@127.0.0.1:55433/kubelab_load pnpm --filter web exec node scripts/migrate.ts
+# web (node build) on 5185, gateway on 127.0.0.1:8185, orchestrator with LAB_OWNER=kubelab-load,
+# LAB_GATEWAY_PUBLIC=http://host.docker.internal:8185 and its own LAB_KILL_FILE, then:
+make load-test ORIGIN=http://localhost:5185 DATABASE_URL=postgres://kubelab:kubelab@127.0.0.1:55433/kubelab_load VUS=20 LAB_VUS=2
+```
+
+Run on 2026-12-05 on an M2 Pro laptop (Docker Desktop with 6 CPUs and 12 GB): the web app's production build (`node build`), gateway and orchestrator from this tree, the docker driver, `LAB_MAX_VMS=3`, `LAB_MIN_POOL=small=1`, the local Postgres. 20 web VUs and 2 lab VUs for 2 minutes made 1,725 requests (13 per second). None failed, and all 1,716 k6 assertions passed.
+
+| Request | p95 | max |
+|---|---|---|
+| Sign-in | 415 ms | 418 ms |
+| Dashboard (`/app`) | 86 ms | 90 ms |
+| Exercise page | 31 ms | 39 ms |
+| `GET /api/env` | 35 ms | 172 ms |
+| `POST /api/env` (start a lab) | 67 ms | 67 ms |
+| `POST /api/exercise/check` | 25 ms | 27 ms |
+| Lab ready, start to ready (polled every 1.5 s) | 14.5 s | 15.2 s |
+
+- Sign-in is the slowest request: Better Auth checks the password with scrypt, and all 22 sign-ins came in the first second.
+- One lab claimed the warm pool VM and was ready 0.6 s after the claim. The other got a new container and took 14 s. Hetzner VMs boot slower than containers, so production start times are longer.
+- The checks did not pass (nobody solved the exercise). They measure the round trip from the web app through the gateway to the agent: 4.5 ms per script at the gateway.
+- The gateway refused one agent connect with `bad_key`: the old agent of a VM that was being rebuilt into the pool.

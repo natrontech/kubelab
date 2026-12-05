@@ -64,7 +64,7 @@ export async function startExercise(userId: string, exerciseId: string) {
 		.values({ userId, exerciseId, checksTotal: ex.checks.length })
 		.onConflictDoNothing();
 	if (ex.setup) {
-		const r = await exec(env.id, ex.setup, 180);
+		const r = await exec(env.id, ex.setup, 180, 'setup');
 		if (r.exit_code !== 0)
 			throw new LabError(
 				'The exercise could not be prepared. Reset your environment and try again.'
@@ -80,7 +80,7 @@ export async function runChecks(userId: string, exerciseId: string) {
 	if (!env || env.state !== 'ready') throw new LabError('Your environment is not ready.');
 	const results: CheckResult[] = [];
 	for (const c of ex.checks) {
-		const r = await exec(env.id, c.script, 30);
+		const r = await exec(env.id, c.script, 30, 'check');
 		results.push({
 			id: c.id,
 			title: c.title,

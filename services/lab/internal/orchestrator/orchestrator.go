@@ -17,6 +17,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/natrontech/kubelab/services/lab/internal/driver"
 	"github.com/natrontech/kubelab/services/lab/internal/sched"
@@ -29,10 +30,11 @@ type Config struct {
 	GatewayPublic string // URL agents dial
 	GatewayAPI    string // internal URL for archive and restore
 	InternalToken string
-	MinPool       map[string]int // idle VMs per size, at least
-	MaxVMs        int            // hard cap across all sizes
-	Boot          time.Duration  // expected cold boot time, for the pool target
-	Paused        func() bool    // kill switch: no new VMs while true
+	MinPool       map[string]int        // idle VMs per size, at least
+	MaxVMs        int                   // hard cap across all sizes
+	Boot          time.Duration         // expected cold boot time, for the pool target
+	Paused        func() bool           // kill switch: no new VMs while true
+	Metrics       prometheus.Registerer // nil: metrics are kept but never served
 }
 
 type O struct {
@@ -42,6 +44,7 @@ type O struct {
 	http       *http.Client
 	fwOK       atomic.Bool // learner firewall rules confirmed (driver.Guard)
 	fwTried    time.Time   // last guard attempt; Run's goroutine only
+	m          *meters
 }
 
 func New(cfg Config) *O {
@@ -54,7 +57,12 @@ func New(cfg Config) *O {
 	if cfg.Paused == nil {
 		cfg.Paused = func() bool { return false }
 	}
-	return &O{cfg: cfg, http: &http.Client{Timeout: 15 * time.Minute}}
+	if cfg.Metrics == nil {
+		cfg.Metrics = prometheus.NewRegistry()
+	}
+	o := &O{cfg: cfg, http: &http.Client{Timeout: 15 * time.Minute}}
+	o.m = newMeters(cfg.Metrics, o)
+	return o
 }
 
 func (o *O) Run(ctx context.Context) error {
@@ -93,6 +101,7 @@ func (o *O) guard(ctx context.Context) {
 	err := g.EnsureFirewall(c)
 	o.fwTried = time.Now() // after the call: a stalled one must not cause back-to-back retries
 	if err != nil {
+		o.m.providerErrors.WithLabelValues("firewall").Inc()
 		slog.Error("learner firewall not confirmed, no new VMs", "err", err)
 	}
 	o.fwOK.Store(err == nil)
@@ -117,6 +126,7 @@ func (o *O) Tick(ctx context.Context) {
 		{"reap", o.reap},
 	} {
 		if err := step.fn(ctx); err != nil {
+			o.m.reconcileErrors.WithLabelValues(step.name).Inc()
 			slog.Error("reconcile step failed", "step", step.name, "err", err)
 		}
 	}
@@ -139,9 +149,10 @@ func (o *O) expire(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	_, err = o.cfg.DB.Exec(ctx, `
+	tag, err := o.cfg.DB.Exec(ctx, `
 		UPDATE environment SET state = 'failed', error = 'no capacity', updated_at = now()
 		WHERE state = 'requested' AND requested_at < now() - interval '10 minutes'`)
+	o.m.failures.WithLabelValues("no_capacity").Add(float64(tag.RowsAffected()))
 	return err
 }
 
@@ -254,6 +265,7 @@ func (o *O) createVM(ctx context.Context, size, env string) (string, error) {
 	}
 	pid, ip, err := o.cfg.Driver.Create(ctx, size, driver.Boot{VMID: id, GatewayURL: o.cfg.GatewayPublic, BootKey: key})
 	if err != nil {
+		o.m.providerErrors.WithLabelValues("create").Inc()
 		o.cfg.DB.Exec(ctx, `UPDATE vm SET state = 'deleted', error = $2, deleted_at = now(), updated_at = now() WHERE id = $1::uuid`, id, err.Error())
 		if env != "" {
 			o.cfg.DB.Exec(ctx, `UPDATE environment SET vm_id = NULL, state = 'requested', updated_at = now()
@@ -322,6 +334,7 @@ func (o *O) activate(ctx context.Context) error {
 				SELECT EXISTS (SELECT 1 FROM ins) OR EXISTS (SELECT 1 FROM vm_assignment
 					WHERE environment_id = $1::uuid AND vm_id = $2::uuid AND ended_at IS NULL)`, e.env, e.vm).Scan(&logged)
 			if err != nil {
+				o.m.failures.WithLabelValues("assignment_log").Inc()
 				slog.Error("assignment log failed, stopping environment", "env", e.env, "err", err)
 				o.cfg.DB.Exec(ctx, `UPDATE environment SET state = 'stopping', error = 'assignment log failed', updated_at = now()
 					WHERE id = $1::uuid AND state = 'provisioning'`, e.env)
@@ -336,20 +349,25 @@ func (o *O) activate(ctx context.Context) error {
 						return
 					}
 					// Never archive over state we failed to restore.
+					o.m.failures.WithLabelValues("restore").Inc()
 					slog.Error("restore failed, environment starts fresh", "env", e.env, "err", err)
 					o.cfg.DB.Exec(ctx, `UPDATE environment SET persist = false, error = 'restore failed' WHERE id = $1::uuid`, e.env)
 				}
 			}
-			if _, err := o.gateway(ctx, "/internal/exec", map[string]any{"vm_id": e.vm, "script": waitScript, "timeout": 180}); err != nil {
+			if _, err := o.gateway(ctx, "/internal/exec", map[string]any{"vm_id": e.vm, "script": waitScript, "timeout": 180, "kind": "wait"}); err != nil {
 				if ctx.Err() != nil {
 					return
 				}
+				o.m.failures.WithLabelValues("cluster_start").Inc()
 				slog.Error("cluster did not start, stopping environment", "env", e.env, "err", err)
 				o.cfg.DB.Exec(ctx, `UPDATE environment SET state = 'stopping', persist = false, error = 'cluster did not start', updated_at = now() WHERE id = $1::uuid`, e.env)
 				return
 			}
-			o.cfg.DB.Exec(ctx, `UPDATE environment SET state = 'ready', ready_at = now(), last_activity_at = now(), updated_at = now()
-				WHERE id = $1::uuid AND state = 'provisioning'`, e.env)
+			var waited float64
+			if o.cfg.DB.QueryRow(ctx, `UPDATE environment SET state = 'ready', ready_at = now(), last_activity_at = now(), updated_at = now()
+				WHERE id = $1::uuid AND state = 'provisioning' RETURNING extract(epoch FROM now() - requested_at)::float8`, e.env).Scan(&waited) == nil {
+				o.m.ready.Observe(waited)
+			}
 			slog.Info("environment ready", "env", e.env, "vm", e.vm)
 		})
 	}
@@ -414,6 +432,7 @@ func (o *O) recycle(ctx context.Context, e envVM) error {
 		}
 		pid, err := o.cfg.Driver.Rebuild(ctx, e.providerID, driver.Boot{VMID: e.vm, GatewayURL: o.cfg.GatewayPublic, BootKey: key})
 		if err != nil {
+			o.m.providerErrors.WithLabelValues("rebuild").Inc()
 			return o.deleteVM(ctx, e.vm, e.providerID)
 		}
 		_, err = o.cfg.DB.Exec(ctx, `UPDATE vm SET state = 'booting', env_id = NULL, provider_id = $2, updated_at = now()
@@ -428,6 +447,7 @@ func (o *O) deleteVM(ctx context.Context, id, providerID string) error {
 	o.cfg.DB.Exec(ctx, `UPDATE vm SET state = 'deleting', agent_key_hash = NULL, updated_at = now() WHERE id = $1::uuid`, id)
 	if providerID != "" {
 		if err := o.cfg.Driver.Delete(ctx, providerID); err != nil {
+			o.m.providerErrors.WithLabelValues("delete").Inc()
 			return err // stays 'deleting'; the sweeper and reap retry
 		}
 	}
@@ -513,6 +533,7 @@ func (o *O) reap(ctx context.Context) error {
 	}
 	for _, x := range stuck {
 		slog.Warn("reaping stuck VM", "vm", x.id)
+		o.m.reaped.Inc()
 		if x.env != "" {
 			o.cfg.DB.Exec(ctx, `UPDATE environment SET vm_id = NULL, state = 'requested', updated_at = now()
 				WHERE id = $1::uuid AND state = 'provisioning'`, x.env)
@@ -536,6 +557,7 @@ func (o *O) Sweep(ctx context.Context) int {
 	o.cfg.DB.Exec(ctx, `DELETE FROM vm WHERE state = 'deleted' AND deleted_at < now() - interval '90 days'`)
 	servers, err := o.cfg.Driver.List(ctx)
 	if err != nil {
+		o.m.providerErrors.WithLabelValues("list").Inc()
 		slog.Error("sweep list failed", "err", err)
 		return 0
 	}
@@ -547,10 +569,12 @@ func (o *O) Sweep(ctx context.Context) int {
 			continue
 		}
 		if err := o.cfg.Driver.Delete(ctx, s.ID); err != nil {
+			o.m.providerErrors.WithLabelValues("delete").Inc()
 			slog.Error("sweep delete failed", "server", s.ID, "err", err)
 			continue
 		}
 		n++
+		o.m.swept.Inc()
 		slog.Warn("swept orphan server", "server", s.ID, "vm", s.VMID)
 	}
 	return n

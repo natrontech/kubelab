@@ -1,4 +1,6 @@
 # Creates, recycles and deletes lab VMs. Exactly one may run: no leader lock.
+# Metrics listen on 127.0.0.1:9090 inside the pod, with no Service:
+# `deploy/platform.sh metrics ENV`.
 apiVersion: apps/v1
 kind: Deployment
 metadata:

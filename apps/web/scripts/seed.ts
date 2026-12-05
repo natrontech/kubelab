@@ -7,6 +7,8 @@
 //                          part of Kubernetes basics done
 //   new@example.test       Free, nothing done yet: empty states and first lab
 //   teacher@example.test   runs a live workshop (join code DEMO-2026) that learner joined
+//   load-<n>@example.test  Free, nothing done: SEED_LEARNERS=<count> of them for
+//                          the load test (loadtest/k6.js, `make load-test`)
 import { randomUUID } from 'node:crypto';
 import { hashPassword } from 'better-auth/crypto';
 import postgres from 'postgres';
@@ -18,6 +20,8 @@ if (!/@(127\.0\.0\.1|localhost)[:/]/.test(url)) {
 	process.exit(1);
 }
 const password = process.env.DEMO_PASSWORD ?? 'kubelab-demo-pass';
+// One hash for every account: scrypt per account would make many learners slow.
+const hash = await hashPassword(password);
 const sql = postgres(url, { onnotice: () => {} });
 const courses = loadContent(process.env.CONTENT_DIR ?? '../../content');
 const course = (id: string) => {
@@ -35,7 +39,6 @@ async function account(email: string, name: string, role: string | null = null) 
 			two_factor_enabled = false
 		RETURNING id`;
 	await sql`DELETE FROM two_factor WHERE user_id = ${u.id}`;
-	const hash = await hashPassword(password);
 	await sql`DELETE FROM account WHERE user_id = ${u.id} AND provider_id = 'credential'`;
 	await sql`INSERT INTO account (id, account_id, provider_id, user_id, password, created_at, updated_at)
 		VALUES (${randomUUID()}, ${u.id}, 'credential', ${u.id}, ${hash}, now(), now())`;
@@ -96,5 +99,10 @@ const [ws] = await sql<{ id: string }[]>`
 await sql`INSERT INTO workshop_member (workshop_id, user_id, role) VALUES
 	(${ws.id}, ${teacher}, 'instructor'), (${ws.id}, ${learner}, 'learner') ON CONFLICT DO NOTHING`;
 
+const load = Number(process.env.SEED_LEARNERS ?? 0);
+for (let i = 1; i <= load; i++) await account(`load-${i}@example.test`, `Load Learner ${i}`);
+
 await sql.end();
-console.log(`seeded: admin ${admin.slice(0, 8)}, learner, new, teacher; workshop DEMO-2026`);
+console.log(
+	`seeded: admin ${admin.slice(0, 8)}, learner, new, teacher; workshop DEMO-2026; ${load} load learners`
+);

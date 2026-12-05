@@ -179,14 +179,20 @@ export async function stopEnv(userId: string) {
 
 export type ExecResult = { exit_code: number; stdout: string; stderr: string; truncated: boolean };
 
-export async function exec(envId: string, script: string, timeout = 60): Promise<ExecResult> {
+/** kind labels the gateway's script metrics. */
+export async function exec(
+	envId: string,
+	script: string,
+	timeout = 60,
+	kind?: 'setup' | 'check'
+): Promise<ExecResult> {
 	const r = await fetch(`${LAB_GATEWAY_API}/internal/exec`, {
 		method: 'POST',
 		headers: {
 			authorization: `Bearer ${LAB_INTERNAL_TOKEN}`,
 			'content-type': 'application/json'
 		},
-		body: JSON.stringify({ env_id: envId, script, timeout }),
+		body: JSON.stringify({ env_id: envId, script, timeout, kind }),
 		signal: AbortSignal.timeout((timeout + 30) * 1000)
 	});
 	if (!r.ok)

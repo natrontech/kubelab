@@ -1,5 +1,7 @@
 # Terminals and agent tunnels. Expose only /term and /agent/ publicly:
 # /internal/ is for the web app and the orchestrator (token-protected anyway).
+# Metrics listen on 127.0.0.1:9091 inside the pod, so on purpose there is no
+# port for them here: read them with `deploy/platform.sh metrics ENV gateway`.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
