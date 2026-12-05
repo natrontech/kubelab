@@ -474,8 +474,32 @@ func (o *O) poolState(ctx context.Context, size string) (avail, target int, err 
 	return avail, sched.Target(lambda, o.cfg.Boot, o.cfg.MinPool[size]) + reserved, err
 }
 
+// poolSizes returns the sizes with a minimum, a live VM or a reservation. The
+// boundary in pool is the only place a VM's paid hour ends, so it must see every
+// size, not only those in LAB_MIN_POOL.
+func (o *O) poolSizes(ctx context.Context) (map[string]bool, error) {
+	sizes := map[string]bool{}
+	for s := range o.cfg.MinPool {
+		sizes[s] = true
+	}
+	rows, err := o.cfg.DB.Query(ctx, `SELECT size FROM vm WHERE state IN ('creating','booting','ready','rebuilding')
+		UNION SELECT size FROM pool_reservation WHERE ends_at > now()`)
+	if err != nil {
+		return nil, err
+	}
+	more, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	for _, s := range more {
+		sizes[s] = true
+	}
+	return sizes, err
+}
+
 func (o *O) pool(ctx context.Context) error {
-	for size := range o.cfg.MinPool {
+	sizes, err := o.poolSizes(ctx)
+	if err != nil {
+		return err
+	}
+	for size := range sizes {
 		avail, target, err := o.poolState(ctx, size)
 		if err != nil {
 			return err
@@ -488,28 +512,30 @@ func (o *O) pool(ctx context.Context) error {
 		}
 		// Paid-hour boundary: extend or drop (sched.AtBoundary).
 		// A warm VM silent at its boundary is dropped, never extended: when no
-		// agent is left to prove the gateway up, reap cannot judge it.
+		// agent is left to prove the gateway up, reap cannot judge it. So is a VM
+		// whose environment is gone (account deleted): nobody would ever stop it.
 		rows, err := o.cfg.DB.Query(ctx, `SELECT id::text, env_id IS NOT NULL, coalesce(provider_id,''), paid_until,
-			env_id IS NULL AND state = 'ready' AND last_seen_at < now() - interval '75 seconds' FROM vm
+			(env_id IS NULL AND state = 'ready' AND last_seen_at < now() - interval '75 seconds')
+			OR (env_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM environment e WHERE e.id = vm.env_id)) FROM vm
 			WHERE size = $1 AND state IN ('booting','ready') AND paid_until < now() + $2::interval ORDER BY paid_until`,
 			size, fmt.Sprintf("%d seconds", int(sched.DeleteMargin.Seconds())))
 		if err != nil {
 			return err
 		}
 		type b struct {
-			id, pid          string
-			assigned, silent bool
-			paid             time.Time
+			id, pid        string
+			assigned, drop bool
+			paid           time.Time
 		}
 		due, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (b, error) {
 			var x b
-			return x, r.Scan(&x.id, &x.assigned, &x.pid, &x.paid, &x.silent)
+			return x, r.Scan(&x.id, &x.assigned, &x.pid, &x.paid, &x.drop)
 		})
 		if err != nil {
 			return err
 		}
 		for _, x := range due {
-			if x.silent || sched.AtBoundary(x.assigned, avail, target) == sched.Drop || (o.cfg.Paused() && !x.assigned) {
+			if x.drop || sched.AtBoundary(x.assigned, avail, target) == sched.Drop || (o.cfg.Paused() && !x.assigned) {
 				if err := o.deleteVM(ctx, x.id, x.pid); err != nil {
 					return err
 				}
@@ -628,7 +654,11 @@ func (o *O) Sweep(ctx context.Context) int {
 	n := 0
 	for _, s := range servers {
 		var live bool
-		o.cfg.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM vm WHERE provider_id = $1 AND state NOT IN ('deleted'))`, s.ID).Scan(&live)
+		// A failed lookup is never "orphan": with the database down, every server would go.
+		if err := o.cfg.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM vm WHERE provider_id = $1 AND state NOT IN ('deleted'))`, s.ID).Scan(&live); err != nil {
+			slog.Error("sweep stopped: vm lookup failed", "server", s.ID, "err", err)
+			return n
+		}
 		if live || time.Since(s.Created) < 2*time.Minute {
 			continue
 		}
