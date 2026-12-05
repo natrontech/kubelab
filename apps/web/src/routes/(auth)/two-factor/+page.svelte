@@ -77,10 +77,15 @@
 				/>
 			{/if}
 		</div>
-		<label class="flex items-center gap-2 text-sm">
-			<input type="checkbox" bind:checked={trustDevice} />
-			Trust this browser for 30 days
-		</label>
+		<div>
+			<label class="flex items-center gap-2 text-sm">
+				<input type="checkbox" aria-describedby="trust-help" bind:checked={trustDevice} />
+				Trust this browser for 30 days
+			</label>
+			<p id="trust-help" class="mt-1 ml-6 text-xs text-muted">
+				Admin accounts always ask for a code.
+			</p>
+		</div>
 		{#if error}
 			<div class="rounded-lg bg-danger-50 px-3 py-2 text-sm text-danger-600" role="alert">
 				{error}

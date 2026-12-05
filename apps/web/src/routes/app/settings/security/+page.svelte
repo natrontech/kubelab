@@ -133,10 +133,17 @@
 		e.preventDefault();
 		busy = 'tf';
 		tfError = tfStatus = '';
-		const { error } = await authClient.twoFactor.disable({ password });
+		// The server also wants a current code here (auth.ts), which the typed client lacks.
+		const { error } = await authClient.$fetch('/two-factor/disable', {
+			method: 'POST',
+			body: { password, code: code.trim() }
+		});
 		busy = '';
-		if (error) return (tfError = wrongPassword(error.status, codeOf(error)));
-		password = '';
+		if (error)
+			return (tfError = ['INVALID_CODE', 'INVALID_BACKUP_CODE'].includes(codeOf(error))
+				? 'That code is wrong or already used.'
+				: wrongPassword(error.status, codeOf(error)));
+		password = code = '';
 		await invalidateAll();
 		step = '';
 		tfStatus = 'Two-factor sign-in is off';
@@ -331,6 +338,13 @@
 			</div>
 		{:else if step === 'password' || step === 'off'}
 			<form class="mt-4 space-y-4" onsubmit={step === 'off' ? turnOff : start}>
+				{#if step === 'password' && data.passkeys.length}
+					<div class="rounded-md bg-warning-50 px-3 py-2 text-sm text-warning-700" role="note">
+						Your passkeys sign in without a code:
+						{data.passkeys.map((k) => k.name || 'Passkey').join(', ')}. Remove any you did not add
+						in <a class="underline" href="#pk-h">Passkeys</a> above.
+					</div>
+				{/if}
 				<div>
 					<label class="label" for="tf-pw">Your password</label>
 					<input
@@ -342,6 +356,23 @@
 						bind:value={password}
 					/>
 				</div>
+				{#if step === 'off'}
+					<div>
+						<label class="label" for="tf-off-code">Code from your authenticator app</label>
+						<input
+							class="field font-mono"
+							id="tf-off-code"
+							autocomplete="one-time-code"
+							spellcheck="false"
+							required
+							aria-describedby="tf-off-help"
+							bind:value={code}
+						/>
+						<p id="tf-off-help" class="mt-1.5 text-sm text-muted">
+							Lost your phone? A backup code works too.
+						</p>
+					</div>
+				{/if}
 				<div class="flex gap-2">
 					<button
 						class={step === 'off' ? 'btn-danger btn-sm' : 'btn-primary btn-sm'}
@@ -357,6 +388,10 @@
 			<p class="mt-4 rounded-md bg-subtle px-3 py-2 text-sm text-muted">
 				Two-factor sign-in protects a password, and you have none yet.
 				<a class="underline" href="/forgot-password">Set a password</a> first, or add a passkey.
+			</p>
+		{:else if data.twoFactor && data.admin}
+			<p class="mt-4 rounded-md bg-subtle px-3 py-2 text-sm text-muted">
+				Admins keep two-factor sign-in on.
 			</p>
 		{:else if data.twoFactor}
 			<button class="mt-4 btn-secondary btn-sm" onclick={() => (step = 'off')}>

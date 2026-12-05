@@ -19,6 +19,7 @@ export const load = async ({ locals, url }) => {
 	return {
 		passkeys,
 		twoFactor: !!u.twoFactorEnabled,
+		admin: u.role === 'admin',
 		hasPassword: pw.length > 0,
 		adminRequired: url.searchParams.get('required') === 'admin' && u.role === 'admin'
 	};

@@ -22,10 +22,12 @@ Better Auth ships plugins for all three: `@better-auth/passkey`, `twoFactor` and
 ### 2. Two-factor sign-in
 
 - TOTP from an authenticator app plus ten single-use backup codes. Settings shows a QR code (rendered with `uqr`, no other QR library), checks one code before it turns on and shows the backup codes once.
-- Turning it on or off asks for the password. Accounts without a password set one first or use a passkey.
+- Turning it on asks for the password. Accounts without a password set one first or use a passkey.
+- Turning it off asks for the password and a current code or a backup code. A stolen session plus a leaked password cannot strip it. Admins cannot turn it off.
+- The enrollment step lists the account's passkeys. A passkey added earlier by an email-only session would count as both factors, so the user removes any they do not know.
 - With two-factor on, only two paths sign in: password plus code, or a passkey. A session hook allows a fixed list of auth paths for these accounts and refuses every other one, also from plugins added later (`src/lib/mfa.ts`). Redirect flows land on `/login` with an explanation; the email code form shows it inline. A refused social sign-in does not link the provider either.
 - Turning two-factor on ends every other session and forgets every trusted browser. Turning it off or resetting the password forgets trusted browsers too, and a password reset ends all sessions.
-- "Trust this browser for 30 days" skips the code on that browser.
+- "Trust this browser for 30 days" skips the code on that browser. Admins never get a trusted browser, and becoming an admin forgets the old ones.
 - An impersonating admin only looks. Every write answers 403 except stopping the impersonation and signing out, and the auth API answers only `get-session`. So no sign-in method, OAuth token, setting, team or bill changes. The impersonation session ends after one hour, also when Better Auth would refresh it.
 
 ### 3. Admins

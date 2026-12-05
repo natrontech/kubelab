@@ -74,8 +74,13 @@ test('an admin turns on two-factor, then needs a code to sign in', async ({ page
 	while (window() === used) await page.waitForTimeout(1_000);
 	await login(page, email, password, '**/two-factor**');
 	await page.getByLabel('Authentication code').fill(totp(secret));
+	// Admins get no trusted browser: the box does nothing for them.
+	await page.getByLabel('Trust this browser for 30 days').check();
 	await page.getByRole('button', { name: 'Continue' }).click();
 	await page.waitForURL('**/app');
+	expect((await page.context().cookies()).some((c) => c.name.endsWith('trust_device'))).toBe(
+		false
+	);
 	await page.goto('/admin');
 	await expect(page).toHaveURL(/\/admin$/);
 	await page.waitForLoadState('networkidle');
@@ -88,10 +93,55 @@ test('an admin turns on two-factor, then needs a code to sign in', async ({ page
 	await page.getByRole('button', { name: 'Continue' }).click();
 	await page.waitForURL('**/app');
 
+	// Admins keep two-factor on: no button, and the API refuses.
+	await open(page, '/app/settings/security');
+	await expect(page.getByText('Admins keep two-factor sign-in on.')).toBeVisible();
+	const status = await page.evaluate(
+		async ([password, code]) =>
+			(
+				await fetch('/api/auth/two-factor/disable', {
+					method: 'POST',
+					headers: { 'content-type': 'application/json' },
+					body: JSON.stringify({ password, code })
+				})
+			).status,
+		[password, totp(secret)]
+	);
+	expect(status).toBe(403);
+
 	// One-factor email sign-in no longer works for this account.
 	await page.context().clearCookies();
 	await emailCode(page, email);
 	await expect(page.getByRole('alert')).toContainText('uses two-factor sign-in');
+});
+
+test('turning two-factor off needs a current code', async ({ page }) => {
+	const password = `${PASSWORD}-${Date.now()}`;
+	await signUp(page, unique('tf-off'), password);
+	await open(page, '/app/settings/security');
+	await page.getByRole('button', { name: 'Turn on two-factor sign-in' }).click();
+	await page.getByLabel('Your password').fill(password);
+	await page.getByRole('button', { name: 'Continue' }).click();
+	const secret = (await page.getByTestId('totp-secret').textContent())!.trim();
+	await page.getByLabel(/6-digit code/).fill(totp(secret));
+	await page.getByRole('button', { name: 'Turn on', exact: true }).click();
+	await page.getByRole('button', { name: 'I saved them' }).click();
+
+	await page.getByRole('button', { name: 'Turn off two-factor sign-in' }).click();
+	await page.getByLabel('Your password').fill(password);
+	const code = page.getByLabel('Code from your authenticator app');
+	const off = page.getByRole('button', { name: 'Turn off', exact: true });
+	// /two-factor/* allows 3 calls per 10 s, so retry on the limit.
+	await code.fill('not-a-code');
+	await expect(async () => {
+		await off.click();
+		await expect(page.getByRole('alert')).toContainText('code is wrong', { timeout: 2_000 });
+	}).toPass({ intervals: [5_000], timeout: 30_000 });
+	await code.fill(totp(secret));
+	await expect(async () => {
+		await off.click();
+		await expect(page.getByRole('status')).toContainText('is off', { timeout: 2_000 });
+	}).toPass({ intervals: [5_000], timeout: 30_000 });
 });
 
 test('a passkey signs in on its own', async ({ page }) => {

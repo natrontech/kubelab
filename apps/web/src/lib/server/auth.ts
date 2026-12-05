@@ -9,7 +9,7 @@ import {
 } from '$app/env/private';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { APIError } from 'better-auth/api';
+import { APIError, createAuthMiddleware, getSessionFromCtx } from 'better-auth/api';
 import { admin, emailOTP, magicLink, organization, twoFactor } from 'better-auth/plugins';
 import { passkey } from '@better-auth/passkey';
 import { sveltekitCookies } from 'better-auth/svelte-kit';
@@ -110,8 +110,10 @@ export const auth = betterAuth({
 					}
 					if (ctx?.path === '/two-factor/disable') await forgetTrustedBrowsers(u.id);
 					// A new admin proves the mailbox again: older sessions may rest on a leaked password.
-					if (ctx?.path === '/admin/set-role' && needsTwoFactorSetup(u as Who))
+					if (ctx?.path === '/admin/set-role' && needsTwoFactorSetup(u as Who)) {
 						await ctx.context.internalAdapter.deleteUserSessions(u.id);
+						await forgetTrustedBrowsers(u.id);
+					}
 				}
 			}
 		},
@@ -131,6 +133,16 @@ export const auth = betterAuth({
 				after: async (a, ctx) => {
 					if (ctx?.path === '/reset-password' && a.userId)
 						await forgetTrustedBrowsers(a.userId);
+				}
+			}
+		},
+		verification: {
+			create: {
+				// Admins never skip the code: no "trust this browser" for them.
+				before: async (v, ctx) => {
+					if (!v.identifier.startsWith('trust-device-') || !ctx) return;
+					const u = await ctx.context.internalAdapter.findUserById(v.value);
+					if ((u as Who | null)?.role === 'admin') return false;
 				}
 			}
 		},
@@ -158,6 +170,28 @@ export const auth = betterAuth({
 				}
 			}
 		}
+	},
+	hooks: {
+		// Admins keep two-factor on. Everyone else turns it off with the password and a
+		// current code (or a backup code), so a stolen session plus password cannot strip it.
+		before: createAuthMiddleware(async (ctx) => {
+			if (ctx.path !== '/two-factor/disable') return;
+			const s = await getSessionFromCtx(ctx);
+			if ((s?.user as Who | undefined)?.role === 'admin')
+				throw new APIError('FORBIDDEN', {
+					code: 'ADMIN_KEEPS_TWO_FACTOR',
+					message: 'Admins keep two-factor sign-in on.'
+				});
+			const code = String(ctx.body?.code ?? '').trim();
+			if (!code)
+				throw new APIError('BAD_REQUEST', {
+					code: 'CODE_REQUIRED',
+					message: 'Type a code from your authenticator app or a backup code.'
+				});
+			const opts = { headers: ctx.headers ?? new Headers() };
+			if (/^\d{6}$/.test(code)) await auth.api.verifyTOTP({ ...opts, body: { code } });
+			else await auth.api.verifyBackupCode({ ...opts, body: { code, disableSession: true } });
+		})
 	},
 	plugins: [
 		magicLink({
@@ -196,8 +230,8 @@ export const auth = betterAuth({
 				}).catch((e) => console.error('sign-in code mail failed', e));
 			}
 		}),
-		// Turning it on or off needs the password, so passwordless accounts set
-		// one first. Ten backup codes by default.
+		// Turning it on needs the password, so passwordless accounts set one first.
+		// Turning it off needs the password and a code (hooks.before). Ten backup codes.
 		twoFactor({ issuer: 'KubeLab' }),
 		passkey({
 			rpID: site.hostname,
