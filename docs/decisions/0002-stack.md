@@ -9,7 +9,7 @@
 - **Web:** SvelteKit (Svelte 5, Tailwind 4) in `apps/web` serves marketing pages, the learner app, the instructor console, admin and the HTTP API. Better Auth for accounts (email and password, magic link, GitHub, Google). Drizzle owns the Postgres schema and every migration.
 - **Lab plane:** one Go binary `lab` in `services/lab` with subcommands `orchestrator`, `gateway` and `agent`. pgx with plain SQL.
 - **Integration:** Postgres is the shared state. The web app writes environment requests; the orchestrator reconciles them. The web app calls the gateway's internal API to run setup and check scripts. Browsers open terminals on the gateway with short-lived HMAC tokens minted by the web app.
-- **Email:** SMTP for sending (Mailpit locally, Resend in production). Resend webhooks for inbound support mail.
+- **Email:** Resend's HTTPS API in production (owner, 2026-12-05: no SMTP), SMTP to Mailpit locally. Resend webhooks for inbound support mail.
 - **Payments:** Stripe Checkout, Billing and Customer Portal. Local tests against stripe-mock.
 - **Bot protection:** ALTCHA proof of work, self-hosted.
 - **Analytics:** Plausible on marketing pages. Product events go to Postgres.

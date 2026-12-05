@@ -4,7 +4,7 @@ Manage your sign-in, download your data or delete your account in Settings.
 
 ## Sign-in and security
 
-- **Settings → Account:** change your password, connect or disconnect GitHub and Google. To change your email address, write to [support@kubelab.ch](mailto:support@kubelab.ch).
+- **Settings → Account:** change your password, connect or disconnect GitHub. To change your email address, write to [support@kubelab.ch](mailto:support@kubelab.ch).
 - **Settings → Security:** add passkeys and turn on two-factor sign-in.
 - **Settings → Notifications:** choose which emails you get.
 

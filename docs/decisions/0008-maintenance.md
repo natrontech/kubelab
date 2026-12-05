@@ -1,6 +1,6 @@
 # 0008: Maintenance by an agent
 
-Status: accepted
+Status: accepted. The responder (point 2) is replaced by ADR 0014: no model runs in CI.
 
 ## Context
 

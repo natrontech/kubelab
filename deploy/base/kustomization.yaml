@@ -2,9 +2,9 @@
 # network policies. Expected objects, created by the overlay:
 #   Secret kubelab-db-app (key uri)   Postgres URL, the CNPG <cluster>-app secret
 #   Secret kubelab-web                BETTER_AUTH_SECRET, LAB_INTERNAL_TOKEN, LAB_TERMINAL_SECRET,
-#                                     SMTP_URL, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET,
+#                                     RESEND_API_KEY, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET,
 #                                     ALTCHA_HMAC_KEY, RESEND_WEBHOOK_SECRET; optional ADMIN_EMAILS,
-#                                     PRICING, GITHUB_CLIENT_ID/SECRET, GOOGLE_CLIENT_ID/SECRET
+#                                     PRICING, GITHUB_CLIENT_ID/SECRET
 #   Secret kubelab-gateway            LAB_INTERNAL_TOKEN, LAB_TERMINAL_SECRET, S3_ACCESS_KEY, S3_SECRET_KEY
 #   Secret kubelab-orchestrator       LAB_INTERNAL_TOKEN, HCLOUD_TOKEN
 # LAB_INTERNAL_TOKEN is the same in all three, LAB_TERMINAL_SECRET in web and gateway.
