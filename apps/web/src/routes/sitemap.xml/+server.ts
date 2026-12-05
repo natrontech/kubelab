@@ -8,6 +8,7 @@ export const GET = () => {
 	const paths = [
 		'/',
 		'/pricing',
+		'/workshops',
 		'/courses',
 		...catalog().flatMap((c) => [
 			`/courses/${c.id}`,

@@ -16,7 +16,7 @@ import {
 	workshop,
 	workshopMember
 } from '#lib/server/db/schema.ts';
-import { courseById, exerciseById } from '#lib/server/catalog.ts';
+import { allCourses, courseById, exerciseById } from '#lib/server/catalog.ts';
 import { ACTIVE } from '#lib/server/lab.ts';
 import { CODE_ALPHABET } from '#lib/workshop.ts';
 
@@ -50,6 +50,15 @@ export async function teachScope(u: Who) {
 }
 
 export const mayTeach = async (u: Who) => (await teachScope(u)).allowed;
+
+/** Public courses, plus the private packs of the trainer's organizations. Site admins get all. */
+export const teachable = (s: { admin: boolean; orgIds: string[] }) =>
+	allCourses().filter(
+		(c) =>
+			c.visibility === 'public' ||
+			s.admin ||
+			s.orgIds.some((o) => c.visibility === `org:${o}`)
+	);
 
 /** The owner, an admin of the workshop's organization, or a site admin. */
 export async function canManage(u: Who, w: Pick<Workshop, 'ownerId' | 'organizationId'>) {
@@ -313,6 +322,7 @@ export async function consoleData(w: Workshop) {
 			id: w.id,
 			title: w.title,
 			code: w.code,
+			courseId: w.courseId,
 			course: courseById(w.courseId)?.title ?? w.courseId,
 			seats: w.seats,
 			startsAt: w.startsAt.getTime(),

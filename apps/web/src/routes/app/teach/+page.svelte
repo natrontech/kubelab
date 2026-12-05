@@ -82,6 +82,17 @@
 				<p class="mt-1 text-sm text-muted">Create one with the form. You get a join code.</p>
 			</div>
 		{/if}
+		<h2 id="slides" class="mt-10 text-base font-semibold">Slides</h2>
+		<p class="mt-1 text-sm text-muted">
+			One slide per module and exercise. Present them full screen or save them as a PDF.
+		</p>
+		<ul class="mt-3 flex flex-wrap gap-2">
+			{#each data.courses as c (c.id)}<li>
+					<a class="btn-secondary btn-sm" href="/app/teach/slides/{c.id}">
+						<Presentation class="size-4" aria-hidden="true" />{c.title}
+					</a>
+				</li>{/each}
+		</ul>
 	</section>
 
 	<section aria-labelledby="new" class="self-start card p-5">

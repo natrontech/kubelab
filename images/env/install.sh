@@ -57,6 +57,23 @@ cat > /etc/rancher/k3s/config.yaml <<'CFG'
 write-kubeconfig-mode: "0644"
 node-name: kubelab
 CFG
+# Traefik serves the Gateway API from the first boot. Turning it on later
+# upgrades the chart and restarts Traefik, which took minutes in CI. Lab
+# archives leave server/manifests out, so a restored lab keeps this file.
+install -d -m 0700 /var/lib/rancher/k3s/server
+mkdir -p /var/lib/rancher/k3s/server/manifests
+cat > /var/lib/rancher/k3s/server/manifests/traefik-config.yaml <<'YAML'
+apiVersion: helm.cattle.io/v1
+kind: HelmChartConfig
+metadata:
+  name: traefik
+  namespace: kube-system
+spec:
+  valuesContent: |-
+    providers:
+      kubernetesGateway:
+        enabled: true
+YAML
 
 cat >> /root/.bashrc <<'RC'
 export KUBECONFIG=/etc/rancher/k3s/k3s.yaml

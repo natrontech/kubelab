@@ -34,7 +34,7 @@ export function cards(courses: Course[]): Record<string, Card> {
 		},
 		pricing: {
 			eyebrow: 'Pricing',
-			title: 'Pay for lab hours, not for content',
+			title: 'Start free. Pay for more lab hours.',
 			sub: `Try it free with ${free.hours} lab hours. No credit card.`,
 			rows: [
 				`${free.name}: ${free.hours} lab hours to try`,
@@ -42,6 +42,12 @@ export function cards(courses: Course[]): Record<string, Card> {
 				`${pass.name}: ${pass.passDays} days, pay once`,
 				`${team.name}: from ${team.minSeats} seats, one invoice`
 			]
+		},
+		workshops: {
+			eyebrow: 'Workshops',
+			title: 'Kubernetes workshops on real clusters',
+			sub: 'A trainer, a cluster for every participant, remote or on site.',
+			rows: ['Half day', 'One day', 'Two days']
 		},
 		help: {
 			eyebrow: 'Help',

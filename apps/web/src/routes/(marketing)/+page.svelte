@@ -14,6 +14,7 @@
 		MapPin,
 		Lock
 	} from '@lucide/svelte';
+	import NewsletterForm from '#lib/components/NewsletterForm.svelte';
 	import PlanCards from '#lib/components/PlanCards.svelte';
 	import HeroPlayer from '#lib/components/HeroPlayer.svelte';
 	import { duration } from '#lib/format.ts';
@@ -63,6 +64,14 @@
 			'Where does my lab run?',
 			'On a VM of your own at Hetzner. Every VM is rebuilt from a clean image before anyone else uses it.'
 		],
+		[
+			'Can I cancel?',
+			'Yes, any time in Settings. Your plan runs to the end of the period you paid for. We do not refund payments.'
+		],
+		[
+			'Can my team learn together?',
+			'Yes. On the Team plan every seat gets Pro, and admins manage seats on one invoice. For a live session with a trainer, book a workshop.'
+		],
 		['Is the source code public?', 'Yes. KubeLab is open source on GitHub.']
 	]);
 </script>
@@ -107,7 +116,7 @@
 					Start free
 				</a>
 				<a
-					href="#teams"
+					href="/workshops"
 					class="btn btn-lg text-white ring-2 ring-white ring-inset hover:bg-white/10"
 				>
 					Book a team workshop
@@ -272,9 +281,7 @@
 			<p class="mt-1 text-fg-2">
 				Half day, one day or two days. A live progress board and a help queue for the trainer.
 			</p>
-			<a href="mailto:hello@kubelab.ch?subject=KubeLab%20workshop" class="mt-5 btn-primary">
-				Book a team workshop
-			</a>
+			<a href="/workshops" class="mt-5 btn-primary"> Book a team workshop </a>
 		</div>
 		<div class="card p-6">
 			<Users class="size-5 text-accent-600" />
@@ -329,13 +336,25 @@
 	</div>
 </section>
 
+<section class="mx-auto max-w-page px-4 pb-16 md:px-8" aria-labelledby="newsletter">
+	<div class="grid gap-6 card p-6 md:grid-cols-2 md:items-center md:p-10">
+		<div>
+			<h2 id="newsletter" class="text-2xl font-semibold">New labs by email</h2>
+			<p class="mt-2 text-fg-2">
+				New courses and exercises, and one practice tip. At most once a month.
+			</p>
+		</div>
+		<NewsletterForm id="landing" captcha={data.captcha} />
+	</div>
+</section>
+
 <section class="mx-auto max-w-page px-4 md:px-8">
 	<div
 		class="on-dark relative overflow-hidden rounded-[2rem] bg-accent-600 px-6 py-20 text-center text-white"
 	>
 		<div class="relative">
 			<h2 class="text-4xl font-extrabold tracking-tight md:text-6xl">
-				Your cluster is 20 seconds away
+				Your first lab is one click away
 			</h2>
 			<p class="mt-3 text-lg text-accent-100">
 				Free account, {f.freeHours} lab hours to try, no credit card.
@@ -347,9 +366,7 @@
 				>
 					Start free
 				</a>
-				<a href="mailto:hello@kubelab.ch?subject=KubeLab%20workshop" class="btn-secondary btn-lg">
-					Book a team workshop
-				</a>
+				<a href="/workshops" class="btn-secondary btn-lg"> Book a team workshop </a>
 			</div>
 		</div>
 	</div>

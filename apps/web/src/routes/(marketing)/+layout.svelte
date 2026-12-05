@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Menu, X } from '@lucide/svelte';
 	import Logo from '#lib/components/Logo.svelte';
+	import NewsletterForm from '#lib/components/NewsletterForm.svelte';
 	import { page } from '$app/state';
 
 	let { data, children } = $props();
@@ -11,7 +12,7 @@
 	const links = [
 		{ href: '/courses', label: 'Courses' },
 		{ href: '/pricing', label: 'Pricing' },
-		{ href: '/#teams', label: 'Teams' }
+		{ href: '/workshops', label: 'Workshops' }
 	];
 	$effect(() => {
 		void page.url.pathname;
@@ -94,9 +95,14 @@
 <main>{@render children()}</main>
 
 <footer class="mt-24 border-t border-line bg-surface">
-	<div class="mx-auto grid max-w-page gap-8 px-4 py-12 sm:grid-cols-2 md:grid-cols-5 md:px-8">
-		<div class="md:col-span-1"><Logo /></div>
-		{#each [['Product', [['Courses', '/courses'], ['Pricing', '/pricing'], ['Teams', '/#teams'], ['Help', '/help'], ['Changelog', '/changelog']]], ['Company', [['Natron Tech AG', 'https://natron.ch'], ['Contact', 'mailto:hello@kubelab.ch'], ['Support', 'mailto:support@kubelab.ch']]], ['Legal', [['Privacy', '/legal/privacy'], ['Terms', '/legal/terms'], ['Imprint', '/legal/imprint'], ['Subprocessors', '/legal/subprocessors']]], ['Source', [['GitHub', 'https://github.com/natrontech/kubelab']]]] as [title, items] (title)}
+	<div class="mx-auto grid max-w-page gap-8 px-4 py-12 sm:grid-cols-2 md:grid-cols-6 md:px-8">
+		<div class="sm:col-span-2">
+			<Logo />
+			<p class="mt-6 text-sm font-medium">Newsletter</p>
+			<p class="mt-1 text-sm text-fg-2">New labs and one practice tip, at most once a month.</p>
+			<div class="mt-3 max-w-sm"><NewsletterForm id="footer" captcha={data.captcha} /></div>
+		</div>
+		{#each [['Product', [['Courses', '/courses'], ['Pricing', '/pricing'], ['Workshops', '/workshops'], ['Help', '/help'], ['Changelog', '/changelog']]], ['Company', [['Natron Tech AG', 'https://natron.ch'], ['Contact', 'mailto:hello@kubelab.ch'], ['Support', 'mailto:support@kubelab.ch']]], ['Legal', [['Privacy', '/legal/privacy'], ['Terms', '/legal/terms'], ['Imprint', '/legal/imprint'], ['Subprocessors', '/legal/subprocessors']]], ['Source', [['GitHub', 'https://github.com/natrontech/kubelab']]]] as [title, items] (title)}
 			<div>
 				<p class="text-xs font-medium text-muted">{title}</p>
 				<ul class="mt-3 space-y-2 text-sm">

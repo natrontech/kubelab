@@ -85,7 +85,7 @@
 	const terms = { monthly: 'monthly', yearly: 'yearly', once: '' } as const;
 	const offers = $derived(
 		Object.entries(data.pricing).flatMap(([id, p]) =>
-			id in plans
+			cols.some((c) => c.id === id)
 				? (Object.keys(terms) as (keyof typeof terms)[])
 						.filter((k) => p[k] != null)
 						.map((k) => ({
@@ -123,10 +123,11 @@
 	<div class="relative mx-auto max-w-page px-4 pt-16 pb-12 text-center md:px-8 md:pt-24">
 		<p class="eyebrow">Pricing</p>
 		<h1 class="mt-3 text-4xl font-semibold text-balance md:text-5xl">
-			Pay for lab hours, not for content
+			Start free. Pay for more lab hours.
 		</h1>
 		<p class="mt-4 text-lg text-fg-2">
-			Every exercise is free. Plans add lab time and certificates.
+			The basics courses are free. Plans add lab hours, the advanced course, practice exams and
+			certificates.
 		</p>
 	</div>
 </section>
@@ -168,9 +169,7 @@
 				Half day, one day or two days with a Natron trainer, remote or on site. Every participant
 				gets a lab and the trainer sees all of them live.
 			</p>
-			<a class="mt-5 btn-secondary" href="mailto:hello@kubelab.ch?subject=KubeLab%20workshop">
-				Book a workshop
-			</a>
+			<a class="mt-5 btn-secondary" href="/workshops"> Book a workshop </a>
 		</div>
 	</div>
 	{#if error}<p class="mt-4 text-center text-sm text-danger-600" role="alert">{error}</p>{/if}

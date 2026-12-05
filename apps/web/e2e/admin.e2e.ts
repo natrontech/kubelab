@@ -6,6 +6,7 @@ import {
 	emailCode,
 	enableTwoFactor,
 	fromMail,
+	MAILPIT,
 	open,
 	signUp
 } from './helpers.ts';
@@ -121,6 +122,37 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 			page.getByRole('heading', { name: 'E2E Unconfirmed', level: 1 })
 		).toBeVisible();
 		await expect(page.getByRole('complementary', { name: 'Impersonation' })).toHaveCount(0);
+	});
+
+	await test.step('send a newsletter issue with an unsubscribe link', async () => {
+		const to = `e2e-news-${Date.now()}@example.test`;
+		const sql = postgres(process.env.DATABASE_URL!);
+		await sql`INSERT INTO newsletter_subscriber (email, confirmed_at) VALUES (${to}, now())`;
+		await open(page, '/admin/newsletter');
+		const since = Date.now() - 1_000;
+		await page.getByLabel('Subject').fill(`E2E issue ${since}`);
+		await page.getByLabel('Text').fill('First paragraph.\n\nSecond paragraph.');
+		await page.getByRole('button', { name: 'Send a test to me' }).click();
+		await expect(page.getByText(`Sent a test to ${ADMIN}.`)).toBeVisible();
+		await page.getByRole('button', { name: 'Send to all' }).click();
+		await expect(page.getByText('Send a test first, then tick the box.')).toBeVisible();
+		await page.getByRole('checkbox', { name: /The test looks right/ }).check();
+		await page.getByRole('button', { name: 'Send to all' }).click();
+		await expect(page.getByText(/^Sent to \d+ subscribers?\.$/)).toBeVisible();
+
+		const unsubscribe = await fromMail(to, /Unsubscribe: (\S+)/, since);
+		const { messages } = await (
+			await fetch(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:"${to}"`)}`)
+		).json();
+		const headers = await (
+			await fetch(`${MAILPIT}/api/v1/message/${messages[0].ID}/headers`)
+		).json();
+		expect(headers['List-Unsubscribe']).toEqual([`<${unsubscribe}>`]);
+		await open(page, unsubscribe);
+		await page.getByRole('button', { name: 'Unsubscribe' }).click();
+		await expect(page.getByRole('heading', { name: 'You are unsubscribed' })).toBeVisible();
+		expect(await sql`SELECT 1 FROM newsletter_subscriber WHERE email = ${to}`).toHaveLength(0);
+		await sql.end();
 	});
 
 	await test.step('a new admin signs in again', async () => {

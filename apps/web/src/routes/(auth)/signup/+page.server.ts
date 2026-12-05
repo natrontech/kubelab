@@ -1,22 +1,12 @@
 import { dev } from '$app/env';
 import { fail, redirect } from '@sveltejs/kit';
-import { APIError, getIP } from 'better-auth/api';
+import { APIError } from 'better-auth/api';
 import { auth } from '#lib/server/auth.ts';
 import { captchaEnabled, captchaPassed } from '#lib/server/altcha.ts';
 import { isDisposable } from '#lib/server/disposable.ts';
 import { safeNext } from '#lib/next.ts';
 import { mark } from '#lib/goals.ts';
-
-// ponytail: per-process limit; move to Postgres if we run more than one replica.
-const recent = new Map<string, number[]>();
-/** Five sign-ups per address and hour. Returns the minutes to wait, or 0. */
-function signupWait(ip: string, now = Date.now()) {
-	const hits = (recent.get(ip) ?? []).filter((t) => now - t < 3600_000);
-	recent.set(ip, hits);
-	if (hits.length >= 5) return Math.ceil((hits[0] + 3600_000 - now) / 60_000);
-	hits.push(now);
-	return 0;
-}
+import { client, wait as limited } from '#lib/server/limit.ts';
 
 export const load = () => ({ captcha: captchaEnabled });
 
@@ -48,9 +38,7 @@ export const actions = {
 				error: 'The spam check did not pass. Wait a second and try again.'
 			});
 		// Dev and e2e sign up from one address many times an hour.
-		const wait = dev
-			? 0
-			: signupWait(getIP(event.request.headers, auth.options) ?? event.getClientAddress());
+		const wait = dev ? 0 : limited(`signup:${client(event)}`, 5);
 		if (wait)
 			return fail(429, {
 				...values,

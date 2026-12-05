@@ -57,8 +57,9 @@ setup:
         targetPort: 8080
   script: |
     # k3s ships the Gateway API CRDs, but Traefik serves them only with its
-    # kubernetesGateway provider. Turning it on is idempotent: the same values do
-    # not upgrade the chart again.
+    # kubernetesGateway provider. The learner image turns it on at boot
+    # (images/env/install.sh); this covers a lab restored from an older image.
+    # The same values do not upgrade the chart again.
     kubectl apply -f - >/dev/null <<'YAML'
     apiVersion: helm.cattle.io/v1
     kind: HelmChartConfig
@@ -71,11 +72,18 @@ setup:
           kubernetesGateway:
             enabled: true
     YAML
-    for _ in $(seq 120); do
+    # Usually 30 s, longer on a busy machine. Setup as a whole has 180 s.
+    for _ in $(seq 150); do
       [ "$(kubectl get gatewayclass traefik -o jsonpath='{.status.conditions[?(@.type=="Accepted")].status}' 2>/dev/null)" = True ] && break
       sleep 1
     done
-    [ "$(kubectl get gatewayclass traefik -o jsonpath='{.status.conditions[?(@.type=="Accepted")].status}' 2>/dev/null)" = True ] || { echo "Traefik did not accept the GatewayClass traefik" >&2; exit 1; }
+    [ "$(kubectl get gatewayclass traefik -o jsonpath='{.status.conditions[?(@.type=="Accepted")].status}' 2>/dev/null)" = True ] || {
+      echo "Traefik did not accept the GatewayClass traefik" >&2
+      kubectl -n kube-system get job/helm-install-traefik >&2 || true
+      kubectl -n kube-system get pods -l app.kubernetes.io/name=traefik >&2 || true
+      kubectl -n kube-system logs job/helm-install-traefik --tail=20 >&2 || true
+      exit 1
+    }
     kubectl -n kube-system rollout status deployment traefik --timeout=90s >/dev/null
 checks:
   - id: gateway
