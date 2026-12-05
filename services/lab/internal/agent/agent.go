@@ -142,6 +142,8 @@ func (a *agent) stream(ctx context.Context, o proto.Open) error {
 		return runPTY(ctx, c, o)
 	case proto.KindExec:
 		return runExec(ctx, c, o)
+	case proto.KindFS:
+		return runFS(ctx, c, o)
 	}
 	return errors.New("unknown kind " + o.Kind)
 }

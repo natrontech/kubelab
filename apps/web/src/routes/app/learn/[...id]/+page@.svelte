@@ -24,11 +24,16 @@
 		RotateCcw,
 		Search,
 		Square,
-		Play
+		Play,
+		FileCode,
+		GripVertical,
+		LayoutPanelTop
 	} from '@lucide/svelte';
 	import Terminal from '#lib/components/Terminal.svelte';
 	import SearchPalette from '#lib/components/SearchPalette.svelte';
 	import CourseMark from '#lib/components/CourseMark.svelte';
+	import FilePane from '#lib/components/FilePane.svelte';
+	import Splitter from '#lib/components/Splitter.svelte';
 	import Select from '#lib/components/Select.svelte';
 	import { Popover } from 'bits-ui';
 	import { Env } from '#lib/env.svelte.ts';
@@ -71,7 +76,94 @@
 	let solutionBtn = $state<HTMLButtonElement>();
 	let completed = $state(false);
 	let termState = $state<'connecting' | 'open' | 'closed'>('connecting');
-	let tab = $state<'task' | 'terminal'>('task');
+	let tab = $state<'task' | 'terminal' | 'files'>('task');
+	let filesOpen = $state(false); // wide screens: the editor above the terminal
+	let files = $state<FilePane>();
+	// Wide screens: drag handles size the task pane and the editor (px, kept per browser).
+	let taskW = $state(416);
+	let editorH = $state(360);
+	let editorW = $state(520);
+	let rowW = $state(0);
+	let labH = $state(0);
+	let labW = $state(0);
+	// Wide screens: where the editor sits next to the terminal, and the task's side.
+	// Dragged by the grips (drop zones appear) or picked in the Layout menu.
+	type Dock = 'top' | 'bottom' | 'left' | 'right';
+	let dock = $state<Dock>('top');
+	let taskSide = $state<'left' | 'right'>('left');
+	let dragging = $state<'editor' | 'task' | null>(null);
+	let layoutOpen = $state(false);
+	const editorRow = $derived(dock === 'left' || dock === 'right');
+	const labDir: Record<Dock, string> = {
+		top: 'lg:flex-col',
+		bottom: 'lg:flex-col-reverse',
+		left: 'lg:flex-row',
+		right: 'lg:flex-row-reverse'
+	};
+	onMount(() => {
+		try {
+			const l = JSON.parse(localStorage.getItem('kubelab:layout') ?? '{}');
+			if (l.dock in labDir) dock = l.dock;
+			if (l.taskSide === 'right') taskSide = 'right';
+		} catch {
+			// no storage: defaults
+		}
+	});
+	function setLayout(d: Dock, side: 'left' | 'right') {
+		[dock, taskSide] = [d, side];
+		try {
+			localStorage.setItem('kubelab:layout', JSON.stringify({ dock, taskSide }));
+		} catch {
+			// no storage
+		}
+	}
+	function grip(what: 'editor' | 'task') {
+		return (e: DragEvent) => {
+			e.dataTransfer?.setData('text/plain', what);
+			if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+			// After the drag image is taken, or the overlay would be in it.
+			setTimeout(() => (dragging = what));
+		};
+	}
+	const dropOn = (fn: () => void) => ({
+		ondragover: (e: DragEvent) => e.preventDefault(),
+		ondrop: (e: DragEvent) => {
+			e.preventDefault();
+			fn();
+			dragging = null;
+		}
+	});
+	const filesReady = $derived(env.state === 'ready' && !!env.terminal);
+
+	/** File paths in the task text, like `~/exercise/pod.yaml`, open in the editor. */
+	const filePath = /^(~|\/)[\w.@+-]*(\/[\w.@+-]+)*\/?$/;
+	function linkPaths(node: HTMLElement) {
+		const run = () => {
+			for (const c of node.querySelectorAll<HTMLElement>(':not(pre) > code')) {
+				const p = c.textContent?.trim() ?? '';
+				if (p.length < 3 || !filePath.test(p) || c.parentElement?.dataset.path) continue;
+				const b = document.createElement('button');
+				b.type = 'button';
+				b.className = 'file-link';
+				b.dataset.path = p;
+				b.title = `Open ${p} in the editor`;
+				c.replaceWith(b);
+				b.append(c);
+			}
+		};
+		run();
+		const mo = new MutationObserver(run);
+		mo.observe(node, { childList: true, subtree: true });
+		const click = (e: MouseEvent) => {
+			const b = (e.target as HTMLElement).closest<HTMLElement>('button.file-link');
+			if (!b?.dataset.path) return;
+			filesOpen = true;
+			tab = 'files';
+			files?.open(b.dataset.path);
+		};
+		node.addEventListener('click', click);
+		return { destroy: () => (mo.disconnect(), node.removeEventListener('click', click)) };
+	}
 	let tabMoves = $state(false);
 	let palette = $state<SearchPalette>();
 	let announce = $state('');
@@ -591,29 +683,57 @@
 		role="tablist"
 		aria-label="View"
 	>
-		{#each [['task', 'Task'], ['terminal', 'Terminal']] as [id, label] (id)}
+		{#each [['task', 'Task'], ['terminal', 'Terminal'], ['files', 'Files']] as [id, label] (id)}
 			<button
 				role="tab"
 				aria-selected={tab === id}
 				class="flex-1 rounded-md py-1.5 text-sm font-medium {tab === id
 					? 'bg-subtle text-fg'
 					: 'text-muted'}"
-				onclick={() => (tab = id as 'task' | 'terminal')}
+				onclick={() => (tab = id as typeof tab)}
 			>
 				{label}
 			</button>
 		{/each}
 	</div>
 
-	<div class="flex min-h-0 flex-1">
+	<div
+		class="relative flex min-h-0 flex-1 {taskSide === 'right' ? 'lg:flex-row-reverse' : ''}"
+		bind:clientWidth={rowW}
+		style="--task-w: {taskW}px"
+	>
+		{#if dragging === 'task'}
+			<div class="absolute inset-0 z-30 hidden grid-cols-2 gap-2 bg-fg/10 p-2 lg:grid">
+				{#each ['left', 'right'] as const as side (side)}
+					<div
+						role="region"
+						aria-label="Put the task on the {side}"
+						class="drop-zone"
+						{...dropOn(() => setLayout(dock, side))}
+					>
+						Task on the {side}
+					</div>
+				{/each}
+			</div>
+		{/if}
 		<section
 			id="task"
-			class="min-h-0 flex-col border-line bg-surface lg:flex lg:w-taskpane lg:shrink-0 lg:border-r {tab ===
+			class="relative min-h-0 flex-col border-line bg-surface lg:flex lg:w-(--task-w) lg:shrink-0 {tab ===
 			'task'
 				? 'flex w-full'
 				: 'hidden'}"
 			aria-label="Task"
 		>
+			<span
+				draggable="true"
+				role="presentation"
+				title="Drag to move the task"
+				class="absolute top-2 right-2 z-10 hidden cursor-grab rounded-sm p-1 text-faint hover:bg-subtle hover:text-fg lg:block"
+				ondragstart={grip('task')}
+				ondragend={() => (dragging = null)}
+			>
+				<GripVertical class="size-4" aria-hidden="true" />
+			</span>
 			<div bind:this={taskPane} class="min-h-0 flex-1 overflow-y-auto px-6 py-6">
 				<p class="eyebrow">Exercise {data.nav.index} of {data.nav.total}</p>
 				<h1 class="mt-2 text-2xl font-semibold text-balance">{ex.title}</h1>
@@ -636,7 +756,7 @@
 					</p>
 				{/if}
 				<!-- Trusted repo content, rendered on the server. -->
-				<article class="prose prose-sm mt-5 max-w-none prose-kubelab">
+				<article class="prose prose-sm mt-5 max-w-none prose-kubelab" use:linkPaths>
 					<!-- eslint-disable-next-line svelte/no-at-html-tags -->
 					{@html ex.html}
 				</article>
@@ -947,159 +1067,302 @@
 			</footer>
 		</section>
 
-		<section
-			id="terminal"
-			class="on-dark relative min-h-0 min-w-0 flex-1 flex-col bg-term-bg ring-1 ring-transparent transition-shadow duration-(--duration-base) ring-inset focus-within:shadow-[inset_0_0_48px_-12px_rgb(122_162_255/0.25)] focus-within:ring-term-accent/40 lg:flex {tab ===
-			'terminal'
+		<Splitter
+			invert={taskSide === 'right'}
+			bind:size={taskW}
+			min={280}
+			max={() => Math.max(280, rowW - 480)}
+			key="kubelab:task-w"
+			label="Resize task and lab"
+			class="hidden lg:block"
+		/>
+		<div
+			class="relative min-h-0 min-w-0 flex-1 flex-col lg:flex {labDir[dock]} {tab === 'terminal' ||
+			tab === 'files'
 				? 'flex'
 				: 'hidden'}"
-			aria-label="Your lab"
+			bind:clientHeight={labH}
+			bind:clientWidth={labW}
+			style="--editor-h: {editorH}px; --editor-w: {editorW}px"
 		>
-			<div
-				class="flex h-10 shrink-0 items-center gap-1 border-b border-term-line bg-term-chrome px-2 text-sm"
-			>
-				<span class="rounded-md bg-term-bg px-3 py-1 font-mono text-xs text-term-fg">
-					<span class="text-term-accent">~</span> bash
-				</span>
-				{#if ready}
-					<button
-						class="ml-auto inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-term-muted hover:bg-white/5 hover:text-term-fg"
-						onclick={() => prepare(true)}
-					>
-						<RotateCcw class="size-3.5" /> Reset exercise
-					</button>
-				{/if}
-			</div>
-
-			<div class="relative min-h-0 flex-1">
-				{#if env.state === 'ready' && (prepared || preparing || prepError)}
-					<Terminal connect={env.terminal} onstate={(s) => (termState = s)} {tabMoves} />
-					{#if preparing || prepError}
+			{#if dragging === 'editor'}
+				<div class="absolute inset-0 z-30 hidden bg-fg/10 lg:block">
+					{#each [['top', 'inset-x-2 top-2 h-1/3'], ['bottom', 'inset-x-2 bottom-2 h-1/3'], ['left', 'inset-y-2 left-2 w-1/3'], ['right', 'inset-y-2 right-2 w-1/3']] as const as [d, pos] (d)}
 						<div
-							class="absolute inset-x-0 top-0 flex items-center gap-2 border-b border-term-line bg-term-chrome/95 px-4 py-2.5 font-mono text-sm text-term-muted"
-							role="status"
+							role="region"
+							aria-label="Put the editor {d === 'top'
+								? 'above'
+								: d === 'bottom'
+									? 'below'
+									: `on the ${d} of`} the terminal"
+							class="absolute drop-zone {pos}"
+							{...dropOn(() => setLayout(d, taskSide))}
 						>
-							{#if preparing}<Loader class="size-4 animate-spin text-term-accent" /> Running exercise
-								setup
-							{:else}<CircleX class="size-4 text-term-danger" />
-								{prepError}
-								<button class="ml-auto text-term-fg underline" onclick={() => prepare(true)}>
-									Try again
-								</button>{/if}
+							Editor {d === 'top' ? 'above' : d === 'bottom' ? 'below' : `on the ${d}`}
 						</div>
-					{:else if termState === 'closed'}
-						<div
-							class="absolute inset-x-0 top-0 border-b border-term-line bg-term-chrome/95 px-4 py-2.5 text-sm text-term-muted"
-							role="status"
+					{/each}
+				</div>
+			{/if}
+			<section
+				id="files"
+				class="min-h-0 min-w-0 flex-col lg:flex-none {editorRow
+					? 'lg:w-(--editor-w)'
+					: 'lg:h-(--editor-h)'} {tab === 'files' ? 'flex flex-1' : 'hidden'} {filesOpen
+					? 'lg:flex'
+					: 'lg:hidden'}"
+				aria-label="Files"
+			>
+				<FilePane bind:this={files} ready={filesReady}>
+					{#snippet lead()}
+						<span
+							draggable="true"
+							role="presentation"
+							title="Drag to move the editor"
+							class="hidden shrink-0 cursor-grab items-center px-1 text-faint hover:text-fg lg:flex"
+							ondragstart={grip('editor')}
+							ondragend={() => (dragging = null)}
 						>
-							Terminal disconnected. Reconnecting. Your lab keeps running.
+							<GripVertical class="size-4" aria-hidden="true" />
+						</span>
+					{/snippet}
+				</FilePane>
+			</section>
+			{#if filesOpen}
+				{#if editorRow}
+					<Splitter
+						invert={dock === 'right'}
+						bind:size={editorW}
+						min={240}
+						max={() => Math.max(240, labW - 240)}
+						key="kubelab:editor-w"
+						label="Resize editor and terminal"
+						class="hidden lg:block"
+					/>
+				{:else}
+					<Splitter
+						vertical
+						invert={dock === 'bottom'}
+						bind:size={editorH}
+						min={120}
+						max={() => Math.max(120, labH - 120)}
+						key="kubelab:editor-h"
+						label="Resize editor and terminal"
+						class="hidden lg:block"
+					/>
+				{/if}
+			{/if}
+			<section
+				id="terminal"
+				class="on-dark relative min-h-0 min-w-0 flex-1 flex-col bg-term-bg ring-1 ring-transparent transition-shadow duration-(--duration-base) ring-inset focus-within:shadow-[inset_0_0_48px_-12px_rgb(122_162_255/0.25)] focus-within:ring-term-accent/40 lg:flex {tab ===
+				'terminal'
+					? 'flex'
+					: 'hidden'}"
+				aria-label="Your lab"
+			>
+				<div
+					class="flex h-10 shrink-0 items-center gap-1 overflow-x-auto border-b border-term-line bg-term-chrome px-2 text-sm whitespace-nowrap [&>*]:shrink-0"
+				>
+					<span class="rounded-md bg-term-bg px-3 py-1 font-mono text-xs text-term-fg">
+						<span class="text-term-accent">~</span> bash
+					</span>
+					<button
+						class="ml-auto hidden items-center gap-1.5 rounded-md px-2.5 py-1 text-term-muted hover:bg-white/5 hover:text-term-fg lg:inline-flex"
+						aria-pressed={filesOpen}
+						aria-controls="files"
+						onclick={() => (filesOpen = !filesOpen)}
+					>
+						<FileCode class="size-3.5" />
+						{filesOpen ? 'Hide editor' : 'Editor'}
+					</button>
+					<Popover.Root bind:open={layoutOpen}>
+						<Popover.Trigger
+							class="hidden items-center gap-1.5 rounded-md px-2.5 py-1 text-term-muted hover:bg-white/5 hover:text-term-fg lg:inline-flex"
+						>
+							<LayoutPanelTop class="size-3.5" aria-hidden="true" /> Layout
+						</Popover.Trigger>
+						<Popover.Portal>
+							<Popover.Content
+								sideOffset={6}
+								align="end"
+								class="z-50 w-64 animate-fade-up rounded-xl border border-line bg-surface p-3 text-sm shadow-md"
+							>
+								<fieldset>
+									<legend class="eyebrow">Editor</legend>
+									{#each [['top', 'Above the terminal'], ['bottom', 'Below the terminal'], ['left', 'Left of the terminal'], ['right', 'Right of the terminal']] as const as [d, l] (d)}
+										<label class="flex items-center gap-2 py-1">
+											<input
+												type="radio"
+												name="dock"
+												checked={dock === d}
+												onchange={() => {
+													setLayout(d, taskSide);
+													filesOpen = true;
+												}}
+											/>
+											{l}
+										</label>
+									{/each}
+								</fieldset>
+								<fieldset class="mt-3">
+									<legend class="eyebrow">Task</legend>
+									{#each ['left', 'right'] as const as side (side)}
+										<label class="flex items-center gap-2 py-1">
+											<input
+												type="radio"
+												name="task-side"
+												checked={taskSide === side}
+												onchange={() => setLayout(dock, side)}
+											/>
+											On the {side}
+										</label>
+									{/each}
+								</fieldset>
+								<p class="mt-3 text-xs text-muted">Or drag the grips on the editor and the task.</p>
+							</Popover.Content>
+						</Popover.Portal>
+					</Popover.Root>
+					{#if ready}
+						<button
+							class="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-term-muted hover:bg-white/5 hover:text-term-fg"
+							onclick={() => prepare(true)}
+						>
+							<RotateCcw class="size-3.5" /> Reset exercise
+						</button>
+					{/if}
+				</div>
+
+				<div class="relative min-h-0 flex-1">
+					{#if env.state === 'ready' && (prepared || preparing || prepError)}
+						<Terminal connect={env.terminal} onstate={(s) => (termState = s)} {tabMoves} />
+						{#if preparing || prepError}
+							<div
+								class="absolute inset-x-0 top-0 flex items-center gap-2 border-b border-term-line bg-term-chrome/95 px-4 py-2.5 font-mono text-sm text-term-muted"
+								role="status"
+							>
+								{#if preparing}<Loader class="size-4 animate-spin text-term-accent" /> Running exercise
+									setup
+								{:else}<CircleX class="size-4 text-term-danger" />
+									{prepError}
+									<button class="ml-auto text-term-fg underline" onclick={() => prepare(true)}>
+										Try again
+									</button>{/if}
+							</div>
+						{:else if termState === 'closed'}
+							<div
+								class="absolute inset-x-0 top-0 border-b border-term-line bg-term-chrome/95 px-4 py-2.5 text-sm text-term-muted"
+								role="status"
+							>
+								Terminal disconnected. Reconnecting. Your lab keeps running.
+							</div>
+						{/if}
+					{:else}
+						<div class="flex h-full items-center justify-center p-8 text-term-muted">
+							<div class="w-full max-w-md">
+								{#if !data.verified}
+									<p class="text-lg font-semibold text-term-fg">Confirm your email first</p>
+									<p class="mt-2 text-sm">We sent you a link. Your lab starts right after.</p>
+								{:else if starting}
+									<Flask
+										loading
+										liquid
+										level={0.15 + steps.filter((s) => s.done).length * 0.25}
+										class="mb-4 size-14 text-term-fg"
+									/>
+									<p class="text-lg font-semibold text-term-fg">
+										Booting your lab <span class="font-normal text-term-muted tabular-nums">
+											{elapsed} s
+										</span>
+									</p>
+									<ol class="mt-5 space-y-2.5 font-mono text-sm">
+										{#each steps as s, i (i)}
+											{@const current = !s.done && (i === 0 || steps[i - 1].done)}
+											<li class="flex items-center gap-3 {s.done || current ? 'text-term-fg' : ''}">
+												{#if s.done}<Check
+														class="size-4 text-term-success"
+													/>{:else if current}<Loader
+														class="size-4 animate-spin text-term-accent"
+													/>{:else}<Circle class="size-4" />{/if}
+												{s.label}
+											</li>
+										{/each}
+									</ol>
+									{#if env.status?.env?.queue}<p class="mt-5 text-sm">
+											Every lab VM is busy. Keep this tab open and the lab starts on its own.
+										</p>{/if}
+								{:else if env.state === 'stopping'}
+									<p class="text-lg font-semibold text-term-fg">Saving your lab</p>
+									<p class="mt-2 text-sm">
+										Your work is archived. You can start again in a moment.
+									</p>
+								{:else}
+									{#if env.status?.lastError}
+										<p class="text-lg font-semibold text-term-fg">Your lab did not start</p>
+										<p class="mt-2 text-sm">
+											This is on our side. Try again; if it fails twice, use the feedback button.
+										</p>
+										<p class="mt-2 font-mono text-xs">{env.status.lastError}</p>
+									{:else if env.minutesLeft <= 0}
+										<p class="text-lg font-semibold text-term-fg">You used all your lab hours</p>
+										<p class="mt-2 text-sm">
+											{env.status?.plan.once
+												? 'Your progress stays. Upgrade to keep going.'
+												: hourPack.plans.includes(env.status?.plan.id ?? 'free')
+													? `Your progress stays. Add ${hourPack.hours} hours, or wait for the 1st.`
+													: 'Your progress stays. Hours reset on the 1st.'}
+										</p>
+									{:else}
+										<p class="text-lg font-semibold text-term-fg">Lab stopped</p>
+										<p class="mt-2 text-sm">
+											Your work is saved. {hoursLeft}{env.status?.plan.once ? '' : ' this month'}.
+										</p>
+									{/if}
+									{#if env.minutesLeft > 0}
+										{#if sizes.length > 1}
+											<div class="mt-6 w-60">
+												<Select
+													aria-label="Lab size"
+													bind:value={size}
+													items={sizes.map((s) => ({ value: s, label: SIZES[s] ?? s }))}
+												/>
+											</div>
+										{/if}
+										<button class="mt-6 btn-primary" onclick={() => startLab()} disabled={env.busy}>
+											<Play class="size-4" />
+											{env.status?.lastError ? 'Try again' : 'Start lab'}
+										</button>
+										<button
+											class="mt-3 flex items-center gap-1.5 text-sm underline underline-offset-4 hover:text-term-fg"
+											onclick={startFresh}
+											disabled={env.busy}
+										>
+											<RotateCcw class="size-3.5" /> Start fresh
+										</button>
+									{:else if hourPack.plans.includes(env.status?.plan.id ?? 'free')}
+										<a class="mt-6 btn-primary" href="/app/settings/billing#hours-h">Add hours</a>
+									{:else}
+										<a class="mt-6 btn-primary" href="/pricing">See plans</a>
+									{/if}
+								{/if}
+								{#if env.lost}<p class="mt-4 text-sm text-term-fg" role="status">
+										No connection. This page reconnects on its own.
+									</p>{:else if env.error}<p class="mt-4 text-sm text-term-danger" role="alert">
+										{env.error}
+									</p>{/if}
+							</div>
 						</div>
 					{/if}
-				{:else}
-					<div class="flex h-full items-center justify-center p-8 text-term-muted">
-						<div class="w-full max-w-md">
-							{#if !data.verified}
-								<p class="text-lg font-semibold text-term-fg">Confirm your email first</p>
-								<p class="mt-2 text-sm">We sent you a link. Your lab starts right after.</p>
-							{:else if starting}
-								<Flask
-									loading
-									liquid
-									level={0.15 + steps.filter((s) => s.done).length * 0.25}
-									class="mb-4 size-14 text-term-fg"
-								/>
-								<p class="text-lg font-semibold text-term-fg">
-									Booting your lab <span class="font-normal text-term-muted tabular-nums">
-										{elapsed} s
-									</span>
-								</p>
-								<ol class="mt-5 space-y-2.5 font-mono text-sm">
-									{#each steps as s, i (i)}
-										{@const current = !s.done && (i === 0 || steps[i - 1].done)}
-										<li class="flex items-center gap-3 {s.done || current ? 'text-term-fg' : ''}">
-											{#if s.done}<Check
-													class="size-4 text-term-success"
-												/>{:else if current}<Loader
-													class="size-4 animate-spin text-term-accent"
-												/>{:else}<Circle class="size-4" />{/if}
-											{s.label}
-										</li>
-									{/each}
-								</ol>
-								{#if env.status?.env?.queue}<p class="mt-5 text-sm">
-										Every lab VM is busy. Keep this tab open and the lab starts on its own.
-									</p>{/if}
-							{:else if env.state === 'stopping'}
-								<p class="text-lg font-semibold text-term-fg">Saving your lab</p>
-								<p class="mt-2 text-sm">Your work is archived. You can start again in a moment.</p>
-							{:else}
-								{#if env.status?.lastError}
-									<p class="text-lg font-semibold text-term-fg">Your lab did not start</p>
-									<p class="mt-2 text-sm">
-										This is on our side. Try again; if it fails twice, use the feedback button.
-									</p>
-									<p class="mt-2 font-mono text-xs">{env.status.lastError}</p>
-								{:else if env.minutesLeft <= 0}
-									<p class="text-lg font-semibold text-term-fg">You used all your lab hours</p>
-									<p class="mt-2 text-sm">
-										{env.status?.plan.once
-											? 'Your progress stays. Upgrade to keep going.'
-											: hourPack.plans.includes(env.status?.plan.id ?? 'free')
-												? `Your progress stays. Add ${hourPack.hours} hours, or wait for the 1st.`
-												: 'Your progress stays. Hours reset on the 1st.'}
-									</p>
-								{:else}
-									<p class="text-lg font-semibold text-term-fg">Lab stopped</p>
-									<p class="mt-2 text-sm">
-										Your work is saved. {hoursLeft}{env.status?.plan.once ? '' : ' this month'}.
-									</p>
-								{/if}
-								{#if env.minutesLeft > 0}
-									{#if sizes.length > 1}
-										<div class="mt-6 w-60">
-											<Select
-												aria-label="Lab size"
-												bind:value={size}
-												items={sizes.map((s) => ({ value: s, label: SIZES[s] ?? s }))}
-											/>
-										</div>
-									{/if}
-									<button class="mt-6 btn-primary" onclick={() => startLab()} disabled={env.busy}>
-										<Play class="size-4" />
-										{env.status?.lastError ? 'Try again' : 'Start lab'}
-									</button>
-									<button
-										class="mt-3 flex items-center gap-1.5 text-sm underline underline-offset-4 hover:text-term-fg"
-										onclick={startFresh}
-										disabled={env.busy}
-									>
-										<RotateCcw class="size-3.5" /> Start fresh
-									</button>
-								{:else if hourPack.plans.includes(env.status?.plan.id ?? 'free')}
-									<a class="mt-6 btn-primary" href="/app/settings/billing#hours-h">Add hours</a>
-								{:else}
-									<a class="mt-6 btn-primary" href="/pricing">See plans</a>
-								{/if}
-							{/if}
-							{#if env.lost}<p class="mt-4 text-sm text-term-fg" role="status">
-									No connection. This page reconnects on its own.
-								</p>{:else if env.error}<p class="mt-4 text-sm text-term-danger" role="alert">
-									{env.error}
-								</p>{/if}
-						</div>
-					</div>
-				{/if}
-			</div>
-			<p
-				class="hidden h-7 shrink-0 items-center justify-end px-3 text-xs lg:flex {tabMoves
-					? 'text-term-accent'
-					: 'text-term-muted'}"
-			>
-				{tabMoves
-					? 'Tab moves focus · Ctrl Shift M to turn off'
-					: 'Ctrl Shift M lets Tab leave the terminal'}
-			</p>
-		</section>
+				</div>
+				<p
+					class="hidden h-7 shrink-0 items-center justify-end px-3 text-xs lg:flex {tabMoves
+						? 'text-term-accent'
+						: 'text-term-muted'}"
+				>
+					{tabMoves
+						? 'Tab moves focus · Ctrl Shift M to turn off'
+						: 'Ctrl Shift M lets Tab leave the terminal'}
+				</p>
+			</section>
+		</div>
 	</div>
 </div>
 

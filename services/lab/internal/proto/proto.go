@@ -9,6 +9,7 @@ package proto
 const (
 	KindPTY  = "pty"
 	KindExec = "exec"
+	KindFS   = "fs"
 )
 
 // Control messages, gateway to agent.
@@ -26,6 +27,13 @@ type Open struct {
 	Timeout int    `json:"timeout,omitempty"` // seconds
 	Cols    uint16 `json:"cols,omitempty"`
 	Rows    uint16 `json:"rows,omitempty"`
+	// KindFS: FS is list, read or write. Version is the one the editor
+	// opened ("" for a new file); a write with another on disk is refused
+	// unless Force. The file body follows as binary frames, then an eof.
+	FS      string `json:"fs,omitempty"`
+	Path    string `json:"path,omitempty"`
+	Version string `json:"version,omitempty"`
+	Force   bool   `json:"force,omitempty"`
 }
 
 // Ctrl is a text frame on a stream.
@@ -35,10 +43,14 @@ type Ctrl struct {
 	Rows   uint16 `json:"rows,omitempty"`
 	Code   int    `json:"code"`
 	Stderr string `json:"stderr,omitempty"`
+	// KindFS: Code is an HTTP status, Version the file's after the call.
+	Version string `json:"version,omitempty"`
 }
 
 // Limits for hostile input from the guest.
 const (
 	MaxExecOutput = 64 << 10
 	MaxStderr     = 16 << 10
+	MaxFile       = 1 << 20 // editor reads and writes
+	MaxEntries    = 2000    // one directory listing
 )
