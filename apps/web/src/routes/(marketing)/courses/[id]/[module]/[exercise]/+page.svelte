@@ -85,10 +85,10 @@
 	</div>
 	<aside class="lg:sticky lg:top-20 lg:self-start">
 		<div class="card p-5">
-			<p class="font-semibold">Solve it on your own VM</p>
+			<p class="font-semibold">Solve it on your own lab</p>
 			<p class="mt-1 text-sm text-fg-2">
-				A VM with {e.linux ? 'Linux' : 'Kubernetes'} and root opens next to this task. Checks tell you
-				when you are done. Hints help when you are stuck.
+				{e.linux ? 'A Linux VM' : 'A Kubernetes cluster'} of your own opens next to this task. Checks
+				tell you when you are done. Hints help when you are stuck.
 			</p>
 			<a
 				href={start}
