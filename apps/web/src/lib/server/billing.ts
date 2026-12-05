@@ -151,6 +151,21 @@ const reuseCards: Stripe.Checkout.SessionCreateParams.SavedPaymentMethodOptions 
 	allow_redisplay_filters: ['always', 'limited']
 };
 
+/**
+ * A required box in Checkout; Stripe keeps the consent on the session. Learners also ask us
+ * to start at once, so a withdrawal within 14 days refunds only what they did not use
+ * (withdrawal.ts). Teams buy as businesses and have no withdrawal right.
+ */
+function termsBox(team: boolean) {
+	const terms = `I agree to the [terms](${ORIGIN}/legal/terms)`;
+	return {
+		consent_collection: { terms_of_service: 'required' as const },
+		terms: team
+			? `${terms}.`
+			: `${terms} and ask KubeLab to start at once. If I withdraw within 14 days, I pay for what I used until then.`
+	};
+}
+
 /** An hour pack, valid for hourPack.days, only on a plan that has one. */
 async function hoursCheckout(u: Buyer) {
 	const { plan } = await planFor(u.id);
@@ -160,6 +175,7 @@ async function hoursCheckout(u: Buyer) {
 	const until = new Date(now.getTime() + hourPack.days * 86_400_000);
 	const customer = await customerFor(u);
 	const back = `${ORIGIN}/app/settings/billing`;
+	const box = termsBox(false);
 	// The lock keeps parallel requests from all passing the cap before any checkout exists.
 	const session = await db.transaction(async (tx) => {
 		await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`hours:${u.id}`}))`);
@@ -182,7 +198,9 @@ async function hoursCheckout(u: Buyer) {
 			saved_payment_method_options: reuseCards,
 			// Stripe's shortest expiry. A session paid much later could land on another plan.
 			expires_at: Math.floor(now.getTime() / 1000) + 30 * 60,
+			consent_collection: box.consent_collection,
 			custom_text: {
+				terms_of_service_acceptance: { message: box.terms },
 				submit: {
 					message: `The ${hourPack.hours} lab hours are valid until ${until.toLocaleDateString('en-CH', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}. Your plan's monthly hours are used first.`
 				}
@@ -229,6 +247,7 @@ export async function checkout(u: Buyer, plan: Paid, interval: Interval = 'year'
 
 	const back = `${ORIGIN}/app/settings/${plan === 'team' ? 'team' : 'billing'}`;
 	const customer = await customerFor(u);
+	const box = termsBox(plan === 'team');
 	const session = await stripe().checkout.sessions.create({
 		mode: plan === 'pass' ? 'payment' : 'subscription',
 		customer,
@@ -248,7 +267,11 @@ export async function checkout(u: Buyer, plan: Paid, interval: Interval = 'year'
 			tax_id_collection: { enabled: true },
 			customer_update: { name: 'auto' as const, address: 'auto' as const }
 		}),
-		...(note && { custom_text: { submit: { message: note } } }),
+		consent_collection: box.consent_collection,
+		custom_text: {
+			terms_of_service_acceptance: { message: box.terms },
+			...(note && { submit: { message: note } })
+		},
 		// plan= lets the page count the upgrade in Plausible (goals.ts); it holds no personal data.
 		success_url: `${back}?checkout=done&plan=${plan}`,
 		cancel_url: `${back}?checkout=canceled`
