@@ -166,6 +166,7 @@ tls=''
 [ -n "$ZOT_TLS_DIR" ] && tls="\"tls\": {\"cert\": \"$ZOT_TLS_DIR/tls.crt\", \"key\": \"$ZOT_TLS_DIR/tls.key\"},"
 creds=''
 [ -s "$ZOT_HUB_CREDENTIALS" ] && creds="\"credentialsFile\": \"$ZOT_HUB_CREDENTIALS\","
+echo "render.sh: Docker Hub login $([ -n "$creds" ] && echo on || echo off)" >&2
 reg() { printf '{"urls": ["%s"], "onDemand": true, "tlsVerify": true, "maxRetries": 2, "retryDelay": "5s", "content": [{"prefix": "**", "destination": "/%s"}]}' "$1" "$2"; }
 cat >"$out/zot.json" <<EOF
 {

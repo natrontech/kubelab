@@ -25,7 +25,8 @@ openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 1 \
 	-subj "/CN=$mirror" -addext "subjectAltName=DNS:$mirror" \
 	-keyout "$work/tls/tls.key" -out "$work/tls/tls.crt" 2>/dev/null
 chmod 644 "$work/tls/tls.key"
-EGRESS_ADDR=$addr MIRROR_HOST=$mirror GATEWAY_HOST=gateway.kubelab.test GATEWAY_ADDR=192.0.2.80 ZOT_TLS_DIR=/tls sh "$here/render.sh" "$here/allowlist.txt" "$work/conf"
+EGRESS_ADDR=$addr MIRROR_HOST=$mirror GATEWAY_HOST=gateway.kubelab.test GATEWAY_ADDR=192.0.2.80 ZOT_TLS_DIR=/tls ZOT_HUB_CREDENTIALS=/nonexistent \
+	sh "$here/render.sh" "$here/allowlist.txt" "$work/conf"
 # The configs reference their own directory: mount it at the same path.
 docker network create --subnet 172.31.53.0/24 $net >/dev/null
 # Same hardening as the platform pod: read-only root, minimal capabilities.
@@ -66,6 +67,7 @@ hub=$(grep -c credentialsFile "$work/conf/zot.json" || true)
 mkdir -p "$work/hub" && echo '{}' >"$work/hub/credentials.json"
 EGRESS_ADDR=$addr MIRROR_HOST=$mirror GATEWAY_HOST=gateway.kubelab.test GATEWAY_ADDR=192.0.2.80 ZOT_HUB_CREDENTIALS="$work/hub/credentials.json" \
 	sh "$here/render.sh" "$here/allowlist.txt" "$work/hub/conf"
+jq -e .extensions.sync.credentialsFile "$work/hub/conf/zot.json" >/dev/null || fail=1
 case "$hub $(grep -c credentialsFile "$work/hub/conf/zot.json")" in
 "0 1") echo "ok   zot logs in to Docker Hub only with the credentials file" ;;
 *) echo "FAIL zot credentials: want '0 1', got '$hub $(grep -c credentialsFile "$work/hub/conf/zot.json")'"; fail=1 ;;
