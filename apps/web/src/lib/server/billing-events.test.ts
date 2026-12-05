@@ -94,12 +94,15 @@ describe('changeFromEvent', () => {
 				'charge.refunded',
 				{ id: 'ch_1', object: 'charge', payment_intent: 'pi_h', refunded: true }
 			],
-			['charge.dispute.created', { id: 'dp_1', object: 'dispute', payment_intent: 'pi_h' }]
+			[
+				'charge.dispute.created',
+				{ id: 'dp_1', object: 'dispute', payment_intent: 'pi_h', status: 'needs_response' }
+			]
 		] as const)
 			expect(changeFromEvent(signed(type, object))).toEqual({
 				kind: 'revoke',
 				paymentIntent: 'pi_h',
-				dispute: type === 'charge.dispute.created',
+				endSubscription: false,
 				at
 			});
 		expect(
@@ -107,6 +110,22 @@ describe('changeFromEvent', () => {
 				signed('charge.refunded', { id: 'ch_2', payment_intent: null, refunded: true })
 			)
 		).toBeNull();
+	});
+
+	it('ends a subscription only when its dispute is lost, and ignores inquiries', () => {
+		const dispute = (type: string, status: string) =>
+			changeFromEvent(
+				signed(type, { id: 'dp_2', object: 'dispute', payment_intent: 'pi_s', status })
+			);
+		expect(dispute('charge.dispute.created', 'warning_needs_response')).toBeNull();
+		expect(dispute('charge.dispute.closed', 'warning_closed')).toBeNull();
+		expect(dispute('charge.dispute.closed', 'won')).toBeNull();
+		expect(dispute('charge.dispute.closed', 'lost')).toEqual({
+			kind: 'revoke',
+			paymentIntent: 'pi_s',
+			endSubscription: true,
+			at: new Date(1_800_000_000 * 1000)
+		});
 	});
 
 	it('ignores subscription checkouts and unpaid sessions', () => {
@@ -204,9 +223,9 @@ describe('changeFromEvent', () => {
 		expect(team('unpaid')).toBeNull();
 	});
 
-	it('skips a Team price without an organization, as a portal switch from Pro makes it', () => {
+	it('keeps a Pro switched to the Team price a Pro, so its later events still count', () => {
 		const c = changeFromEvent(
-			signed('customer.subscription.updated', {
+			signed('customer.subscription.deleted', {
 				id: 'sub_pro',
 				customer: 'cus_1',
 				status: 'active',
@@ -222,7 +241,10 @@ describe('changeFromEvent', () => {
 				}
 			})
 		);
-		expect(c).toBeNull();
+		expect(c).toMatchObject({
+			kind: 'upsert',
+			row: { id: 'sub_pro', plan: 'pro', organizationId: null }
+		});
 	});
 
 	it('skips subscriptions without a known user or plan', () => {

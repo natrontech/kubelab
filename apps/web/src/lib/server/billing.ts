@@ -388,8 +388,8 @@ export async function cancelForDeletion(userId: string) {
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 /**
- * A disputed Pro or Team payment ends its subscription at once. Stripe then sends
- * customer.subscription.deleted, which stops the plan here.
+ * A lost dispute on a Pro or Team payment ends its subscription at once. Stripe then
+ * sends customer.subscription.deleted, which stops the plan here.
  */
 async function endDisputedSubscription(paymentIntent: string) {
 	const [p] = (
@@ -446,8 +446,7 @@ async function apply(tx: Tx, c: Change) {
 		).data;
 		const userId = s?.metadata?.user_id;
 		const customer = typeof s?.customer === 'string' ? s.customer : s?.customer?.id;
-		if (!s) return c.dispute ? endDisputedSubscription(c.paymentIntent) : undefined;
-		if (s.metadata?.plan === 'hours' && userId) {
+		if (s?.metadata?.plan === 'hours' && userId) {
 			if (!(await tx.select({ id: user.id }).from(user).where(eq(user.id, userId))).length)
 				return;
 			// The refund came before the checkout event: store the pack already ended, so the
@@ -465,7 +464,11 @@ async function apply(tx: Tx, c: Change) {
 				.onConflictDoNothing();
 			return;
 		}
-		if (s.metadata?.plan !== 'pass' || !userId || !customer) return;
+		if (s?.metadata?.plan !== 'pass' || !userId || !customer) {
+			// Anything else paid a subscription invoice: no session, or a subscription-mode one.
+			if (c.endSubscription) await endDisputedSubscription(c.paymentIntent);
+			return;
+		}
 		if (!(await tx.select({ id: user.id }).from(user).where(eq(user.id, userId))).length)
 			return;
 		// The row may not exist yet: a dispute can arrive before the checkout event.

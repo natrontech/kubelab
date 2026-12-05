@@ -202,7 +202,8 @@ const events: Stripe.WebhookEndpointCreateParams.EnabledEvent[] = [
 	'customer.subscription.deleted',
 	'invoice.payment_failed',
 	'charge.refunded',
-	'charge.dispute.created'
+	'charge.dispute.created',
+	'charge.dispute.closed'
 ];
 const endpoint = (await stripe.webhookEndpoints.list({ limit: 100 })).data.find(
 	(w) => w.url === url

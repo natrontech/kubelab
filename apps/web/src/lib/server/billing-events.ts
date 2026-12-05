@@ -34,9 +34,9 @@ export type Change =
 	  }
 	/**
 	 * A fully refunded or disputed payment: the hour pack or Exam Pass it bought ends.
-	 * A dispute on a subscription payment also ends that subscription.
+	 * A lost dispute on a subscription payment also ends that subscription.
 	 */
-	| { kind: 'revoke'; paymentIntent: string; dispute: boolean; at: Date }
+	| { kind: 'revoke'; paymentIntent: string; endSubscription: boolean; at: Date }
 	/** A paid Team checkout replaces the buyer's own Pro: it stops renewing. */
 	| { kind: 'cancel'; id: string; customer: string | null }
 	| null;
@@ -100,12 +100,17 @@ export function changeFromEvent(e: Stripe.Event): Change {
 		case 'customer.subscription.deleted': {
 			const s = e.data.object;
 			const item = s.items.data[0];
-			const plan = planByLookupKey[item?.price.lookup_key ?? ''] ?? s.metadata.plan;
 			const userId = s.metadata.user_id || null;
 			const organizationId = s.metadata.organization_id || null;
+			const priced = planByLookupKey[item?.price.lookup_key ?? ''];
+			// A Team price without an organization is a Pro switched in a portal: it stays the
+			// plan it was bought as, so its later events (cancel, delete) still reach its row.
+			const plan =
+				priced === 'team' && !organizationId
+					? s.metadata.plan
+					: (priced ?? s.metadata.plan);
 			const customer = idOf(s.customer);
 			// ponytail: subscriptions made outside our checkout carry no user_id; we skip them.
-			// A Team price without an organization is a Pro switched in a portal: no seats to grant.
 			if (
 				!item ||
 				!customer ||
@@ -130,15 +135,27 @@ export function changeFromEvent(e: Stripe.Event): Change {
 			};
 		}
 		case 'charge.refunded':
-		case 'charge.dispute.created': {
-			// A partial refund is a goodwill gesture: the purchase stays.
-			if (e.type === 'charge.refunded' && !e.data.object.refunded) return null;
-			const pi = idOf(e.data.object.payment_intent);
+		case 'charge.dispute.created':
+		case 'charge.dispute.closed': {
+			const o = e.data.object;
+			if (e.type === 'charge.refunded') {
+				// A partial refund is a goodwill gesture: the purchase stays.
+				if (!e.data.object.refunded) return null;
+			} else {
+				const status = e.data.object.status;
+				// An inquiry (warning_*) moves no money.
+				if (status.startsWith('warning_')) return null;
+				// Packs and passes end when a dispute opens, since the money is held then.
+				// A subscription ends only when the dispute is lost: Stripe cannot revive a
+				// canceled one, and a won dispute must leave the customer paying.
+				if (e.type === 'charge.dispute.closed' && status !== 'lost') return null;
+			}
+			const pi = idOf(o.payment_intent);
 			return pi
 				? {
 						kind: 'revoke',
 						paymentIntent: pi,
-						dispute: e.type === 'charge.dispute.created',
+						endSubscription: e.type === 'charge.dispute.closed',
 						at
 					}
 				: null;
