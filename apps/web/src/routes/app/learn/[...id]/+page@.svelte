@@ -22,7 +22,9 @@
 		RotateCcw,
 		Square,
 		Play,
-		FileCode
+		FileCode,
+		GripVertical,
+		LayoutPanelTop
 	} from '@lucide/svelte';
 	import Terminal from '#lib/components/Terminal.svelte';
 	import FilePane from '#lib/components/FilePane.svelte';
@@ -65,8 +67,57 @@
 	// Wide screens: drag handles size the task pane and the editor (px, kept per browser).
 	let taskW = $state(416);
 	let editorH = $state(360);
+	let editorW = $state(520);
 	let rowW = $state(0);
 	let labH = $state(0);
+	let labW = $state(0);
+	// Wide screens: where the editor sits next to the terminal, and the task's side.
+	// Dragged by the grips (drop zones appear) or picked in the Layout menu.
+	type Dock = 'top' | 'bottom' | 'left' | 'right';
+	let dock = $state<Dock>('top');
+	let taskSide = $state<'left' | 'right'>('left');
+	let dragging = $state<'editor' | 'task' | null>(null);
+	let layoutOpen = $state(false);
+	const editorRow = $derived(dock === 'left' || dock === 'right');
+	const labDir: Record<Dock, string> = {
+		top: 'lg:flex-col',
+		bottom: 'lg:flex-col-reverse',
+		left: 'lg:flex-row',
+		right: 'lg:flex-row-reverse'
+	};
+	onMount(() => {
+		try {
+			const l = JSON.parse(localStorage.getItem('kubelab:layout') ?? '{}');
+			if (l.dock in labDir) dock = l.dock;
+			if (l.taskSide === 'right') taskSide = 'right';
+		} catch {
+			// no storage: defaults
+		}
+	});
+	function setLayout(d: Dock, side: 'left' | 'right') {
+		[dock, taskSide] = [d, side];
+		try {
+			localStorage.setItem('kubelab:layout', JSON.stringify({ dock, taskSide }));
+		} catch {
+			// no storage
+		}
+	}
+	function grip(what: 'editor' | 'task') {
+		return (e: DragEvent) => {
+			e.dataTransfer?.setData('text/plain', what);
+			if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+			// After the drag image is taken, or the overlay would be in it.
+			setTimeout(() => (dragging = what));
+		};
+	}
+	const dropOn = (fn: () => void) => ({
+		ondragover: (e: DragEvent) => e.preventDefault(),
+		ondrop: (e: DragEvent) => {
+			e.preventDefault();
+			fn();
+			dragging = null;
+		}
+	});
 	const filesReady = $derived(env.state === 'ready' && !!env.terminal);
 
 	/** File paths in the task text, like `~/exercise/pod.yaml`, open in the editor. */
@@ -573,15 +624,43 @@
 		{/each}
 	</div>
 
-	<div class="flex min-h-0 flex-1" bind:clientWidth={rowW} style="--task-w: {taskW}px">
+	<div
+		class="relative flex min-h-0 flex-1 {taskSide === 'right' ? 'lg:flex-row-reverse' : ''}"
+		bind:clientWidth={rowW}
+		style="--task-w: {taskW}px"
+	>
+		{#if dragging === 'task'}
+			<div class="absolute inset-0 z-30 hidden grid-cols-2 gap-2 bg-fg/10 p-2 lg:grid">
+				{#each ['left', 'right'] as const as side (side)}
+					<div
+						role="region"
+						aria-label="Put the task on the {side}"
+						class="drop-zone"
+						{...dropOn(() => setLayout(dock, side))}
+					>
+						Task on the {side}
+					</div>
+				{/each}
+			</div>
+		{/if}
 		<section
 			id="task"
-			class="min-h-0 flex-col border-line bg-surface lg:flex lg:w-(--task-w) lg:shrink-0 {tab ===
+			class="relative min-h-0 flex-col border-line bg-surface lg:flex lg:w-(--task-w) lg:shrink-0 {tab ===
 			'task'
 				? 'flex w-full'
 				: 'hidden'}"
 			aria-label="Task"
 		>
+			<span
+				draggable="true"
+				role="presentation"
+				title="Drag to move the task"
+				class="absolute top-2 right-2 z-10 hidden cursor-grab rounded-sm p-1 text-faint hover:bg-subtle hover:text-fg lg:block"
+				ondragstart={grip('task')}
+				ondragend={() => (dragging = null)}
+			>
+				<GripVertical class="size-4" aria-hidden="true" />
+			</span>
 			<div bind:this={taskPane} class="min-h-0 flex-1 overflow-y-auto px-6 py-6">
 				{#if award || (completed && results)}
 					<div class="mb-6 animate-fade-up rounded-lg border border-success-200 bg-success-50 p-4">
@@ -760,6 +839,7 @@
 		</section>
 
 		<Splitter
+			invert={taskSide === 'right'}
 			bind:size={taskW}
 			min={280}
 			max={() => Math.max(280, rowW - 480)}
@@ -768,31 +848,79 @@
 			class="hidden lg:block"
 		/>
 		<div
-			class="min-h-0 min-w-0 flex-1 flex-col lg:flex {tab === 'terminal' || tab === 'files'
+			class="relative min-h-0 min-w-0 flex-1 flex-col lg:flex {labDir[dock]} {tab === 'terminal' ||
+			tab === 'files'
 				? 'flex'
 				: 'hidden'}"
 			bind:clientHeight={labH}
-			style="--editor-h: {editorH}px"
+			bind:clientWidth={labW}
+			style="--editor-h: {editorH}px; --editor-w: {editorW}px"
 		>
+			{#if dragging === 'editor'}
+				<div class="absolute inset-0 z-30 hidden bg-fg/10 lg:block">
+					{#each [['top', 'inset-x-2 top-2 h-1/3'], ['bottom', 'inset-x-2 bottom-2 h-1/3'], ['left', 'inset-y-2 left-2 w-1/3'], ['right', 'inset-y-2 right-2 w-1/3']] as const as [d, pos] (d)}
+						<div
+							role="region"
+							aria-label="Put the editor {d === 'top'
+								? 'above'
+								: d === 'bottom'
+									? 'below'
+									: `on the ${d} of`} the terminal"
+							class="absolute drop-zone {pos}"
+							{...dropOn(() => setLayout(d, taskSide))}
+						>
+							Editor {d === 'top' ? 'above' : d === 'bottom' ? 'below' : `on the ${d}`}
+						</div>
+					{/each}
+				</div>
+			{/if}
 			<section
 				id="files"
-				class="min-h-0 flex-col lg:h-(--editor-h) lg:flex-none {tab === 'files'
-					? 'flex flex-1'
-					: 'hidden'} {filesOpen ? 'lg:flex' : 'lg:hidden'}"
+				class="min-h-0 min-w-0 flex-col lg:flex-none {editorRow
+					? 'lg:w-(--editor-w)'
+					: 'lg:h-(--editor-h)'} {tab === 'files' ? 'flex flex-1' : 'hidden'} {filesOpen
+					? 'lg:flex'
+					: 'lg:hidden'}"
 				aria-label="Files"
 			>
-				<FilePane bind:this={files} ready={filesReady} />
+				<FilePane bind:this={files} ready={filesReady}>
+					{#snippet lead()}
+						<span
+							draggable="true"
+							role="presentation"
+							title="Drag to move the editor"
+							class="hidden shrink-0 cursor-grab items-center px-1 text-faint hover:text-fg lg:flex"
+							ondragstart={grip('editor')}
+							ondragend={() => (dragging = null)}
+						>
+							<GripVertical class="size-4" aria-hidden="true" />
+						</span>
+					{/snippet}
+				</FilePane>
 			</section>
 			{#if filesOpen}
-				<Splitter
-					vertical
-					bind:size={editorH}
-					min={120}
-					max={() => Math.max(120, labH - 120)}
-					key="kubelab:editor-h"
-					label="Resize editor and terminal"
-					class="hidden lg:block"
-				/>
+				{#if editorRow}
+					<Splitter
+						invert={dock === 'right'}
+						bind:size={editorW}
+						min={240}
+						max={() => Math.max(240, labW - 240)}
+						key="kubelab:editor-w"
+						label="Resize editor and terminal"
+						class="hidden lg:block"
+					/>
+				{:else}
+					<Splitter
+						vertical
+						invert={dock === 'bottom'}
+						bind:size={editorH}
+						min={120}
+						max={() => Math.max(120, labH - 120)}
+						key="kubelab:editor-h"
+						label="Resize editor and terminal"
+						class="hidden lg:block"
+					/>
+				{/if}
 			{/if}
 			<section
 				id="terminal"
@@ -803,7 +931,7 @@
 				aria-label="Your lab"
 			>
 				<div
-					class="flex h-10 shrink-0 items-center gap-1 border-b border-term-line bg-term-chrome px-2 text-sm"
+					class="flex h-10 shrink-0 items-center gap-1 overflow-x-auto border-b border-term-line bg-term-chrome px-2 text-sm whitespace-nowrap [&>*]:shrink-0"
 				>
 					<span class="rounded-md bg-term-bg px-3 py-1 font-mono text-xs text-term-fg">
 						<span class="text-term-accent">~</span> bash
@@ -817,6 +945,53 @@
 						<FileCode class="size-3.5" />
 						{filesOpen ? 'Hide editor' : 'Editor'}
 					</button>
+					<Popover.Root bind:open={layoutOpen}>
+						<Popover.Trigger
+							class="hidden items-center gap-1.5 rounded-md px-2.5 py-1 text-term-muted hover:bg-white/5 hover:text-term-fg lg:inline-flex"
+						>
+							<LayoutPanelTop class="size-3.5" aria-hidden="true" /> Layout
+						</Popover.Trigger>
+						<Popover.Portal>
+							<Popover.Content
+								sideOffset={6}
+								align="end"
+								class="z-50 w-64 animate-fade-up rounded-xl border border-line bg-surface p-3 text-sm shadow-md"
+							>
+								<fieldset>
+									<legend class="eyebrow">Editor</legend>
+									{#each [['top', 'Above the terminal'], ['bottom', 'Below the terminal'], ['left', 'Left of the terminal'], ['right', 'Right of the terminal']] as const as [d, l] (d)}
+										<label class="flex items-center gap-2 py-1">
+											<input
+												type="radio"
+												name="dock"
+												checked={dock === d}
+												onchange={() => {
+													setLayout(d, taskSide);
+													filesOpen = true;
+												}}
+											/>
+											{l}
+										</label>
+									{/each}
+								</fieldset>
+								<fieldset class="mt-3">
+									<legend class="eyebrow">Task</legend>
+									{#each ['left', 'right'] as const as side (side)}
+										<label class="flex items-center gap-2 py-1">
+											<input
+												type="radio"
+												name="task-side"
+												checked={taskSide === side}
+												onchange={() => setLayout(dock, side)}
+											/>
+											On the {side}
+										</label>
+									{/each}
+								</fieldset>
+								<p class="mt-3 text-xs text-muted">Or drag the grips on the editor and the task.</p>
+							</Popover.Content>
+						</Popover.Portal>
+					</Popover.Root>
 					{#if ready}
 						<button
 							class="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-term-muted hover:bg-white/5 hover:text-term-fg"

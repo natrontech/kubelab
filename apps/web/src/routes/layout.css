@@ -321,6 +321,21 @@
 }
 
 /* Components */
+/* Where a dragged pane can land (the learn page). */
+@utility drop-zone {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	border: 2px dashed var(--color-accent-500);
+	border-radius: var(--radius-lg);
+	background: color-mix(in srgb, var(--color-accent-50) 85%, transparent);
+	color: var(--color-accent-700);
+	font-size: var(--text-sm);
+	font-weight: 500;
+	&:hover {
+		background: var(--color-accent-100);
+	}
+}
 @utility card {
 	@apply rounded-2xl bg-subtle;
 }

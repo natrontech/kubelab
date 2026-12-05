@@ -97,6 +97,17 @@ test('a file path in the task opens in the editor and saves', async ({ page }) =
 	await page.keyboard.press('ArrowDown');
 	await expect(handle).toHaveAttribute('aria-valuenow', String(before + 16));
 
+	// The Layout menu moves the editor below the terminal; the handle then
+	// grows the editor with ArrowUp, and the choice survives a reload.
+	await page.getByRole('button', { name: 'Layout' }).click();
+	await page.getByLabel('Below the terminal').check();
+	await page.keyboard.press('Escape');
+	const below = Number(await handle.getAttribute('aria-valuenow'));
+	await handle.focus();
+	await page.keyboard.press('ArrowUp');
+	await expect(handle).toHaveAttribute('aria-valuenow', String(below + 16));
+	expect(await page.evaluate(() => localStorage.getItem('kubelab:layout'))).toContain('bottom');
+
 	// The tree lists home and opens the same file into the same tab.
 	await page.getByRole('button', { name: 'exercise', exact: true }).click();
 	await page.getByRole('button', { name: 'kubectl_client_version.txt', exact: true }).click();

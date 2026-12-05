@@ -33,7 +33,8 @@
 	import { request } from '#lib/net.svelte.ts';
 	import Splitter from '#lib/components/Splitter.svelte';
 
-	let { ready }: { ready: boolean } = $props();
+	import type { Snippet } from 'svelte';
+	let { ready, lead }: { ready: boolean; lead?: Snippet } = $props();
 
 	let home = $state('');
 	let rootError = $state('');
@@ -329,6 +330,7 @@
 
 	<div class="flex min-w-0 flex-1 flex-col">
 		<div class="flex h-9 shrink-0 items-stretch border-b border-line bg-subtle/50">
+			{@render lead?.()}
 			{#if !treeOpen}
 				<button
 					class="shrink-0 px-2 text-muted hover:text-fg"

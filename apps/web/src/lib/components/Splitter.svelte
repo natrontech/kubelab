@@ -7,6 +7,7 @@
 		min,
 		max,
 		vertical = false,
+		invert = false,
 		key,
 		label,
 		class: cls = ''
@@ -15,6 +16,8 @@
 		min: number;
 		max: () => number;
 		vertical?: boolean;
+		/** The first pane is after the handle (a reversed flex row or column). */
+		invert?: boolean;
 		key: string;
 		label: string;
 		class?: string;
@@ -45,7 +48,9 @@
 		el.setPointerCapture(e.pointerId);
 		const start = vertical ? e.clientY : e.clientX;
 		const from = size;
-		const move = (m: PointerEvent) => set(from + (vertical ? m.clientY : m.clientX) - start);
+		const sign = invert ? -1 : 1;
+		const move = (m: PointerEvent) =>
+			set(from + sign * ((vertical ? m.clientY : m.clientX) - start));
 		const up = () => {
 			el.removeEventListener('pointermove', move);
 			el.removeEventListener('pointerup', up);
@@ -58,7 +63,7 @@
 		const step = { ArrowLeft: -16, ArrowUp: -16, ArrowRight: 16, ArrowDown: 16 }[e.key];
 		if (e.key === 'Home') set(min);
 		else if (e.key === 'End') set(max());
-		else if (step) set(size + step);
+		else if (step) set(size + (invert ? -step : step));
 		else return;
 		e.preventDefault();
 	}

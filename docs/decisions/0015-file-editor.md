@@ -14,6 +14,7 @@ Most exercises need one thing: open a YAML file, change it, save it. An editor n
 ## Decision
 
 - The exercise page gets a file pane: a tree that loads one directory at a time from `~`, tabs, and a CodeMirror 6 editor. File paths in the task text open the file.
+- On wide screens the learner arranges the panes: the editor above, below, left or right of the terminal, and the task on the left or right. Grips drag a pane onto drop zones; a Layout menu does the same without a pointer. Handles resize the panes. Each browser keeps the layout.
 - CodeMirror, not Monaco: about a tenth of the size, works on phones and with screen readers. The page imports it on the first opened file, so the exercise page does not load it.
 - Transport: a new stream kind `fs` in `proto.Open`, on the agent tunnel of 0001. Operations are list, read and write. No new port, credential or egress rule.
 - Path: browser → `/api/env/files` (session, owner, rate limit) → gateway `/internal/fs` (internal token, environment owner, rate limit per environment) → agent.
