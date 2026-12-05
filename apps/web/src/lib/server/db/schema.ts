@@ -285,6 +285,7 @@ export const helpRequest = pgTable('help_request', {
 		.notNull()
 		.references(() => user.id, { onDelete: 'cascade' }),
 	exerciseId: text('exercise_id'),
+	kind: text('kind').notNull().default('help'), // help | question | problem
 	message: text('message').notNull(),
 	status: text('status').notNull().default('open'), // open | resolved
 	resolvedBy: text('resolved_by'),
