@@ -37,7 +37,7 @@ h1 { margin-top: 14px; font: 800 ${size}px/0.95 Display; letter-spacing: -0.045e
 }
 
 const github: Card = {
-	eyebrow: 'Open source · Apache 2.0',
+	eyebrow: 'Source available · FSL',
 	title: 'Break a cluster. Fix it.',
 	sub: 'Linux, container and Kubernetes labs on a VM of your own, in the browser.',
 	rows: [

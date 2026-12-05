@@ -126,7 +126,7 @@
 	"landing_faq_team": "Can my team learn together?",
 	"landing_faq_team_a": "Yes. On the Team plan every seat gets Pro, and you manage all seats on one invoice. For a live session with a trainer, book a workshop.",
 	"landing_faq_source": "Is the source code public?",
-	"landing_faq_source_a": "Yes. KubeLab is open source on GitHub.",
+	"landing_faq_source_a": "Yes. The code is on GitHub under the Functional Source License, and each release becomes Apache 2.0 after two years.",
 	"landing_newsletter_title": "One Kubernetes tip a month",
 	"landing_newsletter_text": "New exercises and one practice tip. At most one email a month.",
 	"landing_final_title": "Your first lab is free",
