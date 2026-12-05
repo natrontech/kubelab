@@ -11,6 +11,7 @@ KubeLab is run by Natron Tech AG, Bern, Switzerland ("we"). This page says which
 - **Lab contents:** files and cluster state in your lab. When you stop a lab, we save an archive so you can continue later.
 - **Payments:** handled by Stripe. We store your Stripe customer ID and plan, never your card number.
 - **Support and workshop requests:** emails you send to support, and what you enter in the workshop request form.
+- **Invites:** your invite code, and which account invited you. A cookie (`kl_ref`) keeps the code from an invite link for 30 days, until you sign up.
 - **Newsletter:** if you subscribe, your email address, when you asked and when you confirmed. We do not track opens or clicks.
 - **Analytics:** page views without cookies through Plausible, and product events (for example "check passed") in our own database.
 

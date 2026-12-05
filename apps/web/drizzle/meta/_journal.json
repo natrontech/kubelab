@@ -85,6 +85,13 @@
       "when": 1796493986947,
       "tag": "0011_newsletter",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796501157616,
+      "tag": "0012_referral",
+      "breakpoints": true
     }
   ]
 }

@@ -16,6 +16,10 @@ Packs stay valid when your plan changes or ends.
 
 {{free.name}} and workshop accounts cannot buy hours. Upgrade instead, or ask your trainer.
 
+## Invite a friend
+
+**Settings → Billing** shows your invite link. When a friend signs up with it and finishes their first exercise, you both get {{invite.hours}} lab hours. They work like a pack: valid for {{pack.days}} days, used after your plan's hours. Every plan gets them, {{free.name}} too. An account gets up to {{invite.cap}} hours from invites.
+
 ## When a lab stops on its own
 
 - **Idle.** With no activity in the terminal and no checks for the idle time of your plan, the lab stops.

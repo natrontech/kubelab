@@ -389,6 +389,22 @@ export const labPack = pgTable(
 	(t) => [index('lab_pack_user').on(t.userId, t.boughtAt)]
 );
 
+/** An account's invite code, and who invited it (server/referral.ts). Made on first use. */
+export const referral = pgTable(
+	'referral',
+	{
+		userId: text('user_id')
+			.primaryKey()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		code: text('code').notNull().unique(),
+		referredBy: text('referred_by').references(() => user.id, { onDelete: 'set null' }),
+		createdAt: ts('created_at').notNull().defaultNow(),
+		// Set when both sides got their hours.
+		rewardedAt: ts('rewarded_at')
+	},
+	(t) => [index('referral_referred_by').on(t.referredBy)]
+);
+
 export const setting = pgTable('setting', {
 	key: text('key').primaryKey(),
 	value: text('value').notNull(),

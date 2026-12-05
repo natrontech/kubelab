@@ -142,6 +142,16 @@ export const hourPack = {
 	days: 365
 };
 
+/**
+ * Invite a friend: both accounts get `hours` once the new account finished its first
+ * exercise, as a pack valid for hourPack.days. An account gets at most `cap` hours this way.
+ */
+export const invite = { hours: 2, cap: 10 };
+
+/** Minutes an invite adds for an account that already got `got` minutes from invites. */
+export const inviteGrant = (got: number) =>
+	Math.max(0, Math.min(invite.hours * 60, invite.cap * 60 - got));
+
 export type Pack = { minutes: number; boughtAt: Date; expiresAt: Date };
 
 /**
@@ -150,7 +160,7 @@ export type Pack = { minutes: number; boughtAt: Date; expiresAt: Date };
  * plan_until) draws on packs. A draw takes the pack that expires first among
  * those valid when the lab started.
  */
-export function packBalance(packs: Pack[], draws: { at: Date; minutes: number }[]) {
+export function packBalance<P extends Pack>(packs: P[], draws: { at: Date; minutes: number }[]) {
 	const left = [...packs]
 		.sort((a, b) => +a.expiresAt - +b.expiresAt)
 		.map((p) => ({ ...p, left: p.minutes }));
