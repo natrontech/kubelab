@@ -21,7 +21,12 @@ export const load = async ({ locals }) => {
 		},
 		extraHours: bonus / 60,
 		packHours: packs / 60,
-		pack: hourPack.plans.includes(plan.id) ? { hours: hourPack.hours } : null,
+		pack: hourPack.plans.includes(plan.id)
+			? {
+					hours: hourPack.hours,
+					left: Math.max(0, hourPack.perMonth - Math.floor(packs / (hourPack.hours * 60)))
+				}
+			: null,
 		source,
 		sub: sub && {
 			plan: sub.plan,

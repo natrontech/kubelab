@@ -10,7 +10,7 @@ Paid hours reset on the 1st of each month. Free hours do not reset. **Settings �
 
 ## More hours this month
 
-On {{pro.name}}, {{pass.name}} and {{team.name}} you can add {{pack.hours}} lab hours under **Settings → Billing**. You pay once through Stripe and get an invoice. The hours count right away and until the end of the month you buy them in. Unused hours do not carry over. Buy as many packs as you need.
+On {{pro.name}}, {{pass.name}} and {{team.name}} you can add {{pack.hours}} lab hours under **Settings → Billing**. You pay once through Stripe and get an invoice. The hours count right away and until the end of the month you buy them in. Unused hours do not carry over. You can buy up to {{pack.perMonth}} packs a month.
 
 {{free.name}} and workshop accounts cannot buy hours. Upgrade instead, or ask your trainer.
 

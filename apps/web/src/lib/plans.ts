@@ -135,7 +135,9 @@ export const plans: Record<PlanId, Plan> = {
 export const hourPack = {
 	hours: 20,
 	stripe: 'hours_20',
-	plans: ['pro', 'pass', 'team'] as string[]
+	plans: ['pro', 'pass', 'team'] as string[],
+	/** Packs per account and month. Caps how long one account can keep a VM busy. */
+	perMonth: 3
 };
 
 /** "2 lab hours" or "60 lab hours a month". */

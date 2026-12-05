@@ -31,6 +31,7 @@
 	const pass = $derived(data.prices.pass);
 	const packPrice = $derived(data.prices.hours?.once);
 	const lastDay = new Date(resets.getTime() - 86_400_000);
+	const daysLeft = Math.ceil((resets.getTime() - now.getTime()) / 86_400_000);
 
 	$effect(() => {
 		// The webhook usually lands a few seconds after Stripe sends the buyer back.
@@ -261,12 +262,19 @@
 				style="width: {pct}%"
 			></div>
 		</div>
-		{#if data.pack}
+		{#if data.pack && !data.pack.left}
+			<p class="mt-5 border-t border-line pt-4 text-sm text-fg-2">
+				You added the most extra hours we sell this month. You can add more on {day(resets)}.
+			</p>
+		{:else if data.pack}
 			<div class="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
 				<p class="text-sm text-fg-2">
 					Need more this month? Add {data.pack.hours} hours{packPrice && data.prices.hours
 						? ` for ${money(packPrice, data.prices.hours.currency)}`
 						: ''}. They count until {day(lastDay)}.
+					{#if daysLeft <= 3}<strong class="font-medium text-warning-700">
+							Only {daysLeft === 1 ? 'today' : `${daysLeft} days`} left.
+						</strong>{/if}
 				</p>
 				<button
 					class="btn-primary btn-sm"
