@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Combobox from '#lib/components/Combobox.svelte';
 	import { enhance } from '$app/forms';
 
 	let { data, form } = $props();
@@ -47,15 +48,13 @@
 		</div>
 		<div>
 			<label class="label" for="timezone">Time zone</label>
-			<select
-				class="field"
+			<Combobox
 				id="timezone"
 				name="timezone"
 				bind:value={zone}
+				items={data.zones.map((z) => ({ value: z, label: z.replace(/_/g, ' ') }))}
 				aria-describedby="tz-help"
-			>
-				{#each data.zones as z (z)}<option value={z}>{z.replace(/_/g, ' ')}</option>{/each}
-			</select>
+			/>
 			<p id="tz-help" class="mt-1.5 text-sm text-muted">
 				Your streak day ends at midnight in this time zone.
 				{#if device && device !== zone && data.zones.includes(device)}

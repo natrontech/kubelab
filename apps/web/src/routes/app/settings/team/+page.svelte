@@ -9,7 +9,8 @@
 	let busy = $state('');
 	let error = $state('');
 	// svelte-ignore state_referenced_locally
-	let seats = $state(data.minSeats);
+	let seatsText = $state(String(data.minSeats));
+	const seats = $derived(Number(seatsText));
 
 	const used = $derived(data.members.length + data.invites.length);
 	const full = $derived(!!data.sub && used >= data.sub.seats);
@@ -79,10 +80,9 @@
 					<input
 						class="field tabular-nums"
 						id="seats"
-						type="number"
-						min={data.minSeats}
-						max="1000"
-						bind:value={seats}
+						inputmode="numeric"
+						pattern="[0-9]*"
+						bind:value={seatsText}
 						aria-describedby="seats-help"
 					/>
 				</div>

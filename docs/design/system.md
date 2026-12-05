@@ -39,7 +39,7 @@ The first pass was judged generic. These four sections each have one element tha
 | Shopify Editions, developer hero | Colored glow bleeding out behind the product window              | `glow-accent`: blue light pooled behind the hero terminal and the dashboard card |
 | Antimetal hero                   | Fine grain on near-black                                         | `grain`: an SVG noise overlay on dark stages, so they feel printed, not flat     |
 | ToDesktop hero                   | Mono chip above the headline, a real terminal as the hero object | The hero terminal plays a real exercise: type, run, checks turn green, +20 XP    |
-| Frontify developer hero          | Serif display on a dev page                                      | Tried a serif italic accent (ADR 0006), rejected |
+| Frontify developer hero          | Serif display on a dev page                                      | Tried a serif italic accent (ADR 0006), rejected                                 |
 
 ## Tokens
 
@@ -145,6 +145,17 @@ All are Tailwind utilities in `layout.css`. Use them before writing a long class
 Disabled is 50 % opacity and `cursor-not-allowed`. A button that runs shows a spinner and a verb in progress: "Checking", "Booting".
 
 **Inputs.** `field` is 36 px with a 60 % `control` border that goes solid on hover. Focus: blue border plus a 3 px `accent-100` ring. `label` sits above, always visible. Errors go below the field in `danger-600` with `role="alert"`.
+
+**Controls.** Never use a native `<select>`, `<datalist>` or `<input type="date|time|datetime-local|number|color">`. They look different in every browser and ignore our tokens. Use the components in `src/lib/components/` (ADR 0010), built on bits-ui in the shadcn-svelte style:
+
+| Need                     | Component       | Notes                                                                         |
+| ------------------------ | --------------- | ----------------------------------------------------------------------------- |
+| Pick one of a short list | `Select`        | Trigger looks like `field`, list in a `rounded-xl` popover with a check.      |
+| Pick one of a long list  | `Combobox`      | Type to filter. Time zones use it.                                            |
+| Date and time            | `DateTimeField` | Typed segments plus a calendar. Binds `YYYY-MM-DDTHH:mm`, week starts Monday. |
+| Whole number             | `field` input   | `inputmode="numeric" pattern="[0-9]*"`, no spinner buttons.                   |
+
+Each one submits through a hidden input with `name`, so form actions need no changes. Mobbin references: Microsoft Copilot settings and Attio for the select list, Gumloop and Klaviyo for the date field with its calendar popover.
 
 **Cards.** `card` is border plus surface, nothing else. Interactive cards change border to `line-strong` on hover. Stack sections inside one card with `border-t` rather than nesting cards.
 

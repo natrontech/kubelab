@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Select from '#lib/components/Select.svelte';
+	import DateTimeField from '#lib/components/DateTimeField.svelte';
 	import { onMount } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { CircleAlert, Loader, Presentation, Users } from '@lucide/svelte';
@@ -122,18 +124,15 @@
 			</div>
 			<div>
 				<label class="label" for="course">Course</label>
-				<select
-					class="field"
+				<Select
 					id="course"
 					name="course"
 					required
+					value={form?.course ?? data.courses[0]?.id}
+					items={data.courses.map((c) => ({ value: c.id, label: c.title }))}
 					aria-invalid={invalid('course')}
-					aria-describedby={invalid('course') && 'create-error'}
-				>
-					{#each data.courses as c (c.id)}
-						<option value={c.id} selected={form?.course === c.id}>{c.title}</option>
-					{/each}
-				</select>
+					aria-describedby={invalid('course') ? 'create-error' : undefined}
+				/>
 			</div>
 			<div>
 				<label class="label" for="seats">Seats</label>
@@ -141,9 +140,8 @@
 					class="field tabular-nums"
 					id="seats"
 					name="seats"
-					type="number"
-					min="1"
-					max="30"
+					inputmode="numeric"
+					pattern="[0-9]*"
 					required
 					value={form?.seats ?? '12'}
 					aria-invalid={invalid('seats')}
@@ -156,24 +154,20 @@
 			<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
 				<div>
 					<label class="label" for="starts">Starts</label>
-					<input
-						class="field"
+					<DateTimeField
 						id="starts"
 						name="starts"
-						type="datetime-local"
 						required
 						bind:value={starts}
 						aria-invalid={invalid('starts')}
-						aria-describedby={invalid('starts') && 'create-error'}
+						aria-describedby={invalid('starts') ? 'create-error' : undefined}
 					/>
 				</div>
 				<div>
 					<label class="label" for="ends">Ends</label>
-					<input
-						class="field"
+					<DateTimeField
 						id="ends"
 						name="ends"
-						type="datetime-local"
 						required
 						bind:value={ends}
 						aria-invalid={invalid('ends')}

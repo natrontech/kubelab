@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Select from '#lib/components/Select.svelte';
 	import { onMount } from 'svelte';
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import {
@@ -246,14 +247,19 @@
 						</label>
 					{/each}
 				</fieldset>
-				<label class="ml-auto flex items-center gap-2 text-sm text-muted">
-					Sort
-					<select class="field w-auto py-1.5" bind:value={sort}>
-						<option value="name">Name</option>
-						<option value="progress">Progress</option>
-						<option value="active">Last active</option>
-					</select>
-				</label>
+				<div class="ml-auto flex items-center gap-2 text-sm text-muted">
+					<span aria-hidden="true">Sort</span>
+					<Select
+						class="w-auto"
+						aria-label="Sort"
+						bind:value={sort}
+						items={[
+							{ value: 'name', label: 'Name' },
+							{ value: 'progress', label: 'Progress' },
+							{ value: 'active', label: 'Last active' }
+						]}
+					/>
+				</div>
 			</div>
 
 			<div class="relative mt-3 max-h-[36rem] overflow-auto card">

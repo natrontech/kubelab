@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Select from '#lib/components/Select.svelte';
 	import { enhance } from '$app/forms';
 	import { CircleAlert, Inbox } from '@lucide/svelte';
 
@@ -58,11 +59,13 @@
 						>
 							<input type="hidden" name="id" value={m.id} />
 							<label class="sr-only" for="status-{m.id}">Status</label>
-							<select id="status-{m.id}" name="status" class="field w-auto py-1.5">
-								{#each data.statuses as s (s)}
-									<option value={s} selected={s === m.status}>{s}</option>
-								{/each}
-							</select>
+							<Select
+								id="status-{m.id}"
+								name="status"
+								class="w-auto"
+								value={m.status}
+								items={data.statuses.map((s) => ({ value: s, label: s }))}
+							/>
 							<button class="btn-secondary btn-sm" disabled={busy === m.id}>Save</button>
 						</form>
 					</div>
