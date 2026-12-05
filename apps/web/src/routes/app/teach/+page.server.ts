@@ -1,5 +1,5 @@
 import { error, fail, redirect } from '@sveltejs/kit';
-import { desc, eq, inArray, or, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { poolReservation, workshop } from '#lib/server/db/schema.ts';
 import { allCourses } from '#lib/server/catalog.ts';
@@ -7,7 +7,8 @@ import { requireUser } from '#lib/server/api.ts';
 import { track } from '#lib/server/events.ts';
 import { newCode, teachScope } from '#lib/server/workshop.ts';
 
-const NOT_TEACHER = 'Workshops are for site admins and for owners or admins of an organization.';
+const NOT_TEACHER =
+	'Workshops are for site admins and for owners or admins of a team on the Team plan.';
 
 /** Public courses, plus the private packs of the trainer's organizations. Site admins get all. */
 const teachable = (s: { admin: boolean; orgIds: string[] }) =>
@@ -18,6 +19,7 @@ const teachable = (s: { admin: boolean; orgIds: string[] }) =>
 			s.orgIds.some((o) => c.visibility === `org:${o}`)
 	);
 const MAX_HOURS = 12;
+const OPEN_MAX = 3;
 
 export const load = async ({ locals }) => {
 	const u = locals.user!;
@@ -93,6 +95,22 @@ export const actions = {
 			ends: String(f.get('ends') ?? '')
 		};
 		const bad = (field: string, error: string) => fail(400, { ...values, field, error });
+		// Each workshop keeps warm VMs: cap what one trainer can reserve. Site admins run public workshops.
+		const [open] = await db
+			.select({ n: count() })
+			.from(workshop)
+			.where(
+				and(
+					eq(workshop.ownerId, u.id),
+					isNull(workshop.endedAt),
+					gt(workshop.endsAt, new Date())
+				)
+			);
+		if (!scope.admin && open.n >= OPEN_MAX)
+			return bad(
+				'title',
+				`You have ${OPEN_MAX} upcoming workshops. Create the next one when one has ended, or write to us.`
+			);
 		if (!title) return bad('title', 'Give the workshop a title.');
 		const course = teachable(scope).find((c) => c.id === courseId);
 		if (!course) return bad('course', 'Pick a course.');

@@ -11,6 +11,7 @@ import {
 	exerciseProgress,
 	helpRequest,
 	member,
+	subscription,
 	user,
 	workshop,
 	workshopMember
@@ -24,7 +25,9 @@ export type Workshop = typeof workshop.$inferSelect;
 
 /**
  * The one rule for teaching: site admins, and owners or admins of an
- * organization. Better Auth stores several roles comma-separated.
+ * organization with a live Team plan. Without the plan check, an abandoned
+ * team checkout (its organization exists before payment) would make anyone a
+ * trainer. Better Auth stores several roles comma-separated.
  */
 export async function teachScope(u: Who) {
 	const orgs = await db
@@ -33,7 +36,11 @@ export async function teachScope(u: Who) {
 		.where(
 			and(
 				eq(member.userId, u.id),
-				sql`string_to_array(${member.role}, ',') && array['owner', 'admin']`
+				sql`string_to_array(${member.role}, ',') && array['owner', 'admin']`,
+				// The statuses that grant a plan (planFor in lab.ts).
+				sql`exists (select 1 from ${subscription} where ${subscription.organizationId} = ${member.organizationId}
+					and ${subscription.plan} = 'team' and ${subscription.status} in ('active', 'trialing', 'past_due')
+					and ${subscription.currentPeriodEnd} > now())`
 			)
 		);
 	// Site-admin power needs two-factor, like /admin.
