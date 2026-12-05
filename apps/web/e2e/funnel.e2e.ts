@@ -107,7 +107,12 @@ test('a paid hour pack is added once and ends when its payment is refunded', asy
 			200
 		);
 		expect(await live()).toEqual([1200]);
-		const refund = { id: `ch_${t}`, object: 'charge', payment_intent: `pi_pack_${t}` };
+		const refund = {
+			id: `ch_${t}`,
+			object: 'charge',
+			payment_intent: `pi_pack_${t}`,
+			refunded: true
+		};
 		expect((await send(2, 'charge.refunded', refund)).status()).toBe(200);
 		expect(await live()).toEqual([]);
 	} finally {

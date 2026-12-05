@@ -1,5 +1,5 @@
 version: 1
-title: Autoscale a deployment with an HPA
+title: Autoscale a Deployment with an HPA
 difficulty: intermediate
 minutes: 10
 xp: 40

@@ -37,9 +37,9 @@ test('public pages carry structured data', async ({ page }) => {
 	expect(course.hasCourseInstance).toEqual([expect.objectContaining({ courseMode: 'Online' })]);
 	expect(crumbs['@type']).toBe('BreadcrumbList');
 
-	await page.getByRole('link', { name: /Run a pod with kubectl run/ }).click();
+	await page.getByRole('link', { name: /Run a Pod with kubectl run/ }).click();
 	await expect(page).toHaveURL(/\/courses\/kubernetes-basics\/first-steps\/run-pod$/);
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Run a pod with kubectl run');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Run a Pod with kubectl run');
 	expect((await ld(page)).map((n) => n['@type'])).toEqual(['LearningResource', 'BreadcrumbList']);
 	await expect(
 		page.getByRole('complementary').getByRole('link', { name: 'Start free' })

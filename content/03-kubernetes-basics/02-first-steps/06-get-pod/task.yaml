@@ -1,5 +1,5 @@
 version: 1
-title: Count pods with a label selector
+title: Count Pods with a label selector
 difficulty: beginner
 minutes: 5
 xp: 20

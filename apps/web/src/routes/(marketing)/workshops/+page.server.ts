@@ -79,6 +79,9 @@ export const actions = {
 		});
 		// Alert the admins, not the support address: mail to it comes back in as a second
 		// support message. Only the fixed choices go out, never the requester's own text.
+		// At most 20 alerts an hour in all: a flood must not use up the mail quota that
+		// sign-up and password mail need. Every request still lands in /admin/support.
+		if (!dev && wait('workshop-alert', 20)) return { sent: true };
 		for (const to of ADMIN_EMAILS)
 			void send({
 				to,
