@@ -43,7 +43,7 @@ If you cannot tell the cause, open an issue labeled `maintenance` with the run l
 | Major releases | A pull request is fine. Put "major" in the title and list each breaking change and how you handled it. |
 | k3s in `images/env` (learner VMs) | The minor follows the CKA, CKAD and CKS exam version. Look up the current curriculum with `gh api repos/cncf/curriculum/contents`. Within that minor, take every patch. |
 | k3s on the platform (`deploy/platform/cloud-init.yaml`) | Newest patch. A new minor once it has a `.1` release, and one minor at a time. After the merge the owner runs `make platform-upgrade`, dev first. |
-| Helm charts in `deploy/platform/system.yaml` | Read the chart's upgrade notes. A CloudNativePG minor can need a change to the `Cluster` spec. |
+| Helm charts in `deploy/platform/system.yaml` | Read the chart's upgrade notes. A CloudNativePG minor can need a change to the `Cluster` spec. After a CloudNativePG or Barman plugin bump, `make restore-rehearsal` must still end in `RESULT ok`. |
 | Base images and actions | Dependabot opens these. Fix them only when CI fails. |
 | Hetzner server types and snapshots | An issue for the owner, never a pull request. |
 

@@ -21,6 +21,8 @@ export STRIPE_API_BASE ?= http://127.0.0.1:12111
 export STRIPE_WEBHOOK_SECRET ?= whsec_dev
 export RESEND_WEBHOOK_SECRET ?= whsec_ZGV2LWluYm91bmQtc2VjcmV0
 export SMTP_URL ?= smtp://127.0.0.1:51025
+# Seeded admin (scripts/seed.ts); gets the workshop request alert in Mailpit.
+export ADMIN_EMAILS ?= admin@example.test
 export S3_ENDPOINT ?= http://127.0.0.1:59000
 export S3_ACCESS_KEY ?= dev
 export S3_SECRET_KEY ?= dev
@@ -157,3 +159,7 @@ release: ## Tag the next CalVer version (yy.m.index, or VERSION=26.12.1) and pus
 .PHONY: kind-test
 kind-test: ## Deploy the Kustomize base to a kind cluster and smoke test it
 	./deploy/kind-test.sh
+
+.PHONY: restore-rehearsal
+restore-rehearsal: ## Back up and restore Postgres with the production manifests in a throwaway kind cluster
+	./deploy/restore-rehearsal.sh
