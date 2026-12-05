@@ -38,7 +38,9 @@
 					<div class="flex flex-wrap items-start gap-x-4 gap-y-2">
 						<div class="min-w-0 flex-1">
 							<p class="font-medium break-words">{m.subject || '(no subject)'}</p>
-							<p class="text-sm text-muted">{m.fromAddress} · {when(m.createdAt)}</p>
+							<p class="text-sm text-muted">
+								{m.fromAddress} (sender not verified) · {when(m.createdAt)}
+							</p>
 						</div>
 						<span
 							class="rounded-xs px-2 py-0.5 text-xs font-medium {badge[m.status] ?? badge.closed}"

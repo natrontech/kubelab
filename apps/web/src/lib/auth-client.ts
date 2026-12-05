@@ -1,7 +1,6 @@
 import { createAuthClient } from 'better-auth/svelte';
 import {
 	magicLinkClient,
-	organizationClient,
 	adminClient,
 	emailOTPClient,
 	twoFactorClient
@@ -34,7 +33,6 @@ export const authClient = createAuthClient({
 		emailOTPClient(),
 		twoFactorClient(),
 		passkeyClient(),
-		organizationClient(),
 		adminClient()
 	]
 });

@@ -18,7 +18,7 @@ import { db } from '#lib/server/db/index.ts';
 import { send, layout } from '#lib/server/email.ts';
 import { track } from '#lib/server/events.ts';
 import { welcome } from '#lib/server/mail-jobs.ts';
-import { refusedSession, type Who } from '#lib/mfa.ts';
+import { needsTwoFactorSetup, refusedSession, type Who } from '#lib/mfa.ts';
 import { and, eq, like } from 'drizzle-orm';
 import { verification } from '#lib/server/db/auth.schema.ts';
 
@@ -109,6 +109,9 @@ export const auth = betterAuth({
 						await forgetTrustedBrowsers(u.id);
 					}
 					if (ctx?.path === '/two-factor/disable') await forgetTrustedBrowsers(u.id);
+					// A new admin proves the mailbox again: older sessions may rest on a leaked password.
+					if (ctx?.path === '/admin/set-role' && needsTwoFactorSetup(u as Who))
+						await ctx.context.internalAdapter.deleteUserSessions(u.id);
 				}
 			}
 		},

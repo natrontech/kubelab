@@ -9,6 +9,8 @@ import { startMailJobs } from '#lib/server/mail-jobs.ts';
 
 // Webhooks authenticate with signatures, not cookies.
 const WEBHOOKS = ['/api/stripe/webhook', '/api/inbound'];
+const IMPERSONATION_MS = 60 * 60_000;
+const IMPERSONATION_WRITES = ['/app/stop-impersonating', '/api/auth/sign-out'];
 
 export const init: ServerInit = () => {
 	if (!building) startMailJobs();
@@ -25,7 +27,19 @@ export const handle: Handle = async ({ event, resolve }) => {
 		}
 	}
 
-	const session = await auth.api.getSession({ headers: event.request.headers });
+	// Organizations change only through our form actions: they enforce seats.
+	if (path.startsWith('/api/auth/organization/'))
+		return new Response('Not Found', { status: 404 });
+
+	let session = await auth.api.getSession({ headers: event.request.headers });
+	// Impersonation lasts one hour, also when the session refresh would extend it.
+	if (
+		session?.session.impersonatedBy &&
+		Date.now() - +new Date(session.session.createdAt) > IMPERSONATION_MS
+	) {
+		await (await auth.$context).internalAdapter.deleteSession(session.session.token);
+		session = null;
+	}
 	if (session) {
 		event.locals.session = session.session;
 		event.locals.user = session.user;
@@ -44,17 +58,15 @@ export const handle: Handle = async ({ event, resolve }) => {
 			return new Response('Turn on two-factor sign-in first.', { status: 403 });
 	}
 
-	// An impersonating admin acts as the user but never changes how the user signs in,
-	// and changes no settings, team or billing.
-	if (
-		event.locals.session?.impersonatedBy &&
-		(/^\/api\/auth\/(passkey\/|two-factor\/|change-password|change-email|link-social|unlink-account|delete-user|revoke-)/.test(
-			path
-		) ||
-			path.startsWith('/api/billing') ||
-			(event.request.method === 'POST' && path.startsWith('/app/settings')))
-	)
-		return new Response('Not while impersonating.', { status: 403 });
+	// An impersonating admin looks, nothing more: no writes and no auth API besides
+	// reading the session, so no sign-in method, token, setting, team or bill changes.
+	if (event.locals.session?.impersonatedBy) {
+		const read = event.request.method === 'GET' || event.request.method === 'HEAD';
+		const ok = read
+			? !path.startsWith('/api/auth/') || path === '/api/auth/get-session'
+			: IMPERSONATION_WRITES.includes(path);
+		if (!ok) return new Response('Not while impersonating.', { status: 403 });
+	}
 
 	const response = await svelteKitHandler({ event, resolve, auth, building });
 	response.headers.set('X-Content-Type-Options', 'nosniff');

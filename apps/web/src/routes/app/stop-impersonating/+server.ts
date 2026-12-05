@@ -14,9 +14,9 @@ export const POST = async ({ locals, request }) => {
 	} catch (e) {
 		if (!(e instanceof APIError)) throw e;
 		await auth.api.signOut({ headers: request.headers });
-		await track('admin_impersonate_stop', by);
+		await track('admin_impersonate_stop', by, { user: learner });
 		redirect(303, '/login?next=/admin/users');
 	}
-	await track('admin_impersonate_stop', by);
+	await track('admin_impersonate_stop', by, { user: learner });
 	redirect(303, `/admin/users/${learner}`);
 };

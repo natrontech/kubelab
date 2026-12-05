@@ -26,12 +26,13 @@ Better Auth ships plugins for all three: `@better-auth/passkey`, `twoFactor` and
 - With two-factor on, only two paths sign in: password plus code, or a passkey. A session hook allows a fixed list of auth paths for these accounts and refuses every other one, also from plugins added later (`src/lib/mfa.ts`). Redirect flows land on `/login` with an explanation; the email code form shows it inline. A refused social sign-in does not link the provider either.
 - Turning two-factor on ends every other session and forgets every trusted browser. Turning it off or resetting the password forgets trusted browsers too, and a password reset ends all sessions.
 - "Trust this browser for 30 days" skips the code on that browser.
-- An impersonating admin cannot change how the user signs in: passkeys, two-factor, password, email and linked accounts answer 403.
+- An impersonating admin only looks. Every write answers 403 except stopping the impersonation and signing out, and the auth API answers only `get-session`. So no sign-in method, OAuth token, setting, team or bill changes. The impersonation session ends after one hour, also when Better Auth would refresh it.
 
 ### 3. Admins
 
 - Optional for learners, required for admins. An admin without two-factor is redirected from `/admin` to Settings, Security, and Better Auth's admin API answers 403. `requireAdmin` checks it again on every admin page and action.
 - An admin without two-factor signs in with an email code or link, not with the password or a social account alone. So a leaked password cannot enroll an attacker's authenticator: enrolling needs the mailbox and the password.
+- Making a user an admin ends that user's sessions. A session from before could rest on the password alone.
 - Together with section 2, an admin session always proves two factors. Site-admin power on workshop pages needs two-factor too.
 
 ### 4. Email codes
@@ -47,7 +48,7 @@ Unchanged: only the sign-up form action creates accounts (ALTCHA, disposable mai
 
 - Lost authenticator: a backup code signs in once in its place.
 - Lost backup codes too: write to support. A password reset by email does not remove two-factor, so a stolen mailbox alone does not open the account.
-- Support resets two-factor only after an identity check, because these requests are a social-engineering target. Steps: delete the user's `two_factor` row, set `two_factor_enabled` to false, delete their `trust-device-*` rows in `verification` and their sessions.
+- Support resets two-factor only after an identity check, because these requests are a social-engineering target. The From address of a support mail is no proof: anyone can forge it, and `/admin/support` says so. Steps: delete the user's `two_factor` row, set `two_factor_enabled` to false, delete their `trust-device-*` rows in `verification` and their sessions.
 - Lost passkey: any other sign-in method still works. Learners always have email links unless two-factor is on.
 
 ## Consequences

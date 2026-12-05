@@ -10,12 +10,9 @@ export const POST = (event) =>
 		const u = requireUser(event);
 		const { id, index } = await event.request.json();
 		if (typeof id !== 'string' || id.length > 200) error(400, 'Bad exercise id.');
-		// A check runs scripts in the learner's VM; the rest are cheap.
-		limit(
-			u.id,
-			event.params.action === 'check' ? 'check' : 'exercise',
-			event.params.action === 'check' ? 12 : 60
-		);
+		// Checks and starts run scripts in the learner's VM; hints and solutions are cheap.
+		const heavy = event.params.action === 'check' || event.params.action === 'start';
+		limit(u.id, heavy ? 'check' : 'exercise', heavy ? 12 : 60);
 		// An exam shares the lab: no setups, checks, hints or solutions until it ends.
 		if (await runningAttempt(u.id))
 			throw new LabError('Your exam is running. Finish it first.');

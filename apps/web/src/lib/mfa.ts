@@ -9,9 +9,16 @@ const STRONG = [
 	'/change-password', // needs a session and the password
 	'/admin/impersonate-user' // admin-only, gated in hooks.server.ts
 ];
-// A password or a social account alone. An admin without two-factor may not use
-// them: the mailbox proves the person first, so a leaked password cannot enroll.
-const WEAK = ['/sign-in/email', '/sign-in/social', '/callback/'];
+// An admin without two-factor proves the mailbox (or holds a passkey) first, so a
+// leaked password cannot enroll. Never the password or a social account alone, and
+// no path a plugin adds later.
+const ADMIN_FIRST = [
+	'/sign-in/email-otp',
+	'/magic-link/verify',
+	'/verify-email',
+	'/passkey/verify-authentication',
+	'/change-password'
+];
 const has = (list: string[], path: string) =>
 	list.some((p) => (p.endsWith('/') ? path.startsWith(p) : path === p));
 
@@ -20,7 +27,7 @@ export type Who = { role?: string | null; twoFactorEnabled?: boolean | null };
 /** Why a session on this auth path is refused, or '' if it may be created. */
 export function refusedSession(path: string, u: Who) {
 	if (u.twoFactorEnabled) return has(STRONG, path) ? '' : 'two-factor';
-	if (u.role === 'admin' && has(WEAK, path)) return 'admin-email-first';
+	if (u.role === 'admin' && !has(ADMIN_FIRST, path)) return 'admin-email-first';
 	return '';
 }
 

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import postgres from 'postgres';
-import { PASSWORD, emailCode, fromMail, open, totp } from './helpers.ts';
+import { PASSWORD, emailCode, fromMail, open, signUp, totp } from './helpers.ts';
 
 const ADMIN = 'admin@example.test'; // scripts/seed.ts, password from helpers.ts
 
@@ -104,11 +104,32 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 		await page.waitForURL('**/app');
 		const banner = page.getByRole('complementary', { name: 'Impersonation' });
 		await expect(banner).toContainText(email);
+		// Looking only: no writes, no auth API besides the session.
+		const origin = new URL(page.url()).origin;
+		const post = (path: string) =>
+			page.request.post(path, { headers: { origin }, data: {} }).then((r) => r.status());
+		expect(await post('/api/auth/update-user')).toBe(403);
+		expect(await post('/api/env')).toBe(403);
+		expect((await page.request.get('/api/auth/list-sessions')).status()).toBe(403);
+		expect((await page.request.get('/api/auth/get-session')).status()).toBe(200);
 		await banner.getByRole('button', { name: 'Stop impersonating' }).click();
 		await page.waitForURL(back);
 		await expect(
 			page.getByRole('heading', { name: 'E2E Unconfirmed', level: 1 })
 		).toBeVisible();
 		await expect(page.getByRole('complementary', { name: 'Impersonation' })).toHaveCount(0);
+	});
+
+	await test.step('a new admin signs in again', async () => {
+		// A session from before could rest on a leaked password (ADR 0011).
+		const promoted = `e2e-promoted-${Date.now()}@example.test`;
+		const other = await browser.newPage();
+		await signUp(other, promoted, `${PASSWORD}-${Date.now()}`);
+		await open(page, `/admin/users?q=${encodeURIComponent(promoted)}`);
+		await page.getByRole('button', { name: 'Make admin' }).click();
+		await expect(page.getByText('Now an admin.')).toBeVisible();
+		await other.goto('/app');
+		await other.waitForURL('**/login**');
+		await other.close();
 	});
 });

@@ -14,6 +14,8 @@ git log --no-merges --format='%s' "$range" | awk -v prev="$prev" -v tag="$tag" '
     head = substr($0, 1, RLENGTH - 2); text = substr($0, RLENGTH + 1)
     type = head; sub(/[(!].*/, "", type)
     scope = ""; if (match(head, /\([^)]*\)/)) scope = substr(head, RSTART + 1, RLENGTH - 2)
+    # /changelog renders this as HTML: a commit subject must not inject markup.
+    gsub(/</, "\\&lt;", text); gsub(/</, "\\&lt;", scope)
     line = "- " (scope != "" ? "**" scope ":** " : "") text
     if (head ~ /!$/) breaking = breaking line "\n"
     else if (type == "feat") feat = feat line "\n"

@@ -80,7 +80,7 @@ export const actions = {
 			if (e instanceof APIError) return fail(400, { error: e.body?.message ?? e.message });
 			throw e;
 		}
-		await track('admin_resend_verification', me.id);
+		await track('admin_resend_verification', me.id, { user: u.id });
 		return { done: `Confirmation mail sent to ${u.email}.` };
 	},
 
@@ -89,7 +89,7 @@ export const actions = {
 		if (!(await activeEnv(u.id)))
 			return fail(400, { error: 'No lab is running for this account.' });
 		await stopEnv(u.id);
-		await track('admin_stop_lab', me.id);
+		await track('admin_stop_lab', me.id, { user: u.id });
 		return { done: 'The lab stops now. Its work is saved like at a normal stop.' };
 	},
 
@@ -122,7 +122,7 @@ export const actions = {
 					}
 				});
 		});
-		await track('admin_add_hours', me.id, { hours });
+		await track('admin_add_hours', me.id, { user: u.id, hours });
 		return { done: `Added ${hours} h for this month.` };
 	},
 
@@ -138,7 +138,7 @@ export const actions = {
 			if (e instanceof APIError) return fail(400, { error: e.body?.message ?? e.message });
 			throw e;
 		}
-		await track('admin_impersonate', me.id);
+		await track('admin_impersonate', me.id, { user: u.id });
 		redirect(303, '/app');
 	}
 };

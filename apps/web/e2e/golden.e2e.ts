@@ -69,3 +69,13 @@ test('a learner downloads their data without secrets', async ({ page }) => {
 	expect(data.progress.length).toBeGreaterThan(0);
 	expect(body).not.toMatch(/"(password|token|accessToken|refreshToken|secret|publicKey)"/);
 });
+
+test('organizations change only through the team page, which counts seats', async ({ page }) => {
+	await login(page, 'learner@example.test');
+	const origin = new URL(page.url()).origin;
+	const r = await page.request.post('/api/auth/organization/invite-member', {
+		headers: { origin },
+		data: { email: 'someone@example.test', role: 'member' }
+	});
+	expect(r.status()).toBe(404);
+});

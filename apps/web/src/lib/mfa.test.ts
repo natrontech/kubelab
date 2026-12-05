@@ -26,15 +26,25 @@ describe('refusedSession', () => {
 			expect(refusedSession(p, twoFactor)).toBe('');
 	});
 	it('makes an admin without two-factor prove the mailbox first', () => {
-		for (const p of ['/sign-in/email', '/sign-in/social', '/callback/google'])
+		for (const p of [
+			'/sign-in/email',
+			'/sign-in/social',
+			'/callback/google',
+			'/sign-in/username'
+		])
 			expect(refusedSession(p, admin)).toBe('admin-email-first');
-		for (const p of ['/magic-link/verify', '/sign-in/email-otp', '/verify-email'])
+		for (const p of [
+			'/magic-link/verify',
+			'/sign-in/email-otp',
+			'/verify-email',
+			'/passkey/verify-authentication'
+		])
 			expect(refusedSession(p, admin)).toBe('');
 	});
 	it('changes nothing for a learner without two-factor', () =>
 		expect(refusedSession('/sign-in/social', { role: 'user' })).toBe(''));
 	it('matches whole paths only', () =>
-		expect(refusedSession('/sign-in/email-x', admin)).toBe(''));
+		expect(refusedSession('/sign-in/email-otp-x', admin)).toBe('admin-email-first'));
 });
 
 describe('needsTwoFactorSetup', () => {
