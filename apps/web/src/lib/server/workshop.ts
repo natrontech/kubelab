@@ -66,6 +66,15 @@ export const assigned = (userId: string) =>
 type Ex = Pick<typeof db, 'select' | 'update'>;
 
 /**
+ * Ends a former trainer's assignments: instructor rows grant the plan and the
+ * course (planFor, privateCourses). Workshops they own under Teach stay theirs.
+ */
+export const dropAssignments = (userId: string, ex: Pick<typeof db, 'execute'> = db) =>
+	ex.execute(sql`delete from workshop_member wm using workshop w
+		where wm.workshop_id = w.id and wm.user_id = ${userId}
+		and wm.role = 'instructor' and w.owner_id <> ${userId}`);
+
+/**
  * Most seats a workshop may have: the seats of the team's live Team plan, 30 at
  * most. Site admins get 30. `now` null skips the period end, which lags behind a
  * renewal until Stripe's update arrives.

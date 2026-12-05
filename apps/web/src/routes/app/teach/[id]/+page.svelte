@@ -185,7 +185,7 @@
 		<a class="btn-secondary btn-sm" href="/app/teach/{w.id}/export" download>
 			<Download class="size-4" aria-hidden="true" /> Export CSV
 		</a>
-		{#if !w.endedAt}
+		{#if !ended}
 			<button class="btn-danger btn-sm" onclick={() => endDlg?.showModal()}>
 				<Square class="size-4" aria-hidden="true" /> End workshop
 			</button>

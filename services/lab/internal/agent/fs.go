@@ -1,7 +1,6 @@
 package agent
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -14,7 +13,6 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
-	"unicode/utf8"
 
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
@@ -125,11 +123,6 @@ func regular(p string) (fs.FileInfo, error) {
 	return fi, nil
 }
 
-// isText: valid UTF-8 without NUL bytes.
-func isText(b []byte) bool {
-	return !bytes.ContainsRune(b, 0) && utf8.Valid(b)
-}
-
 func fsRead(p string) ([]byte, string, error) {
 	p, err := cleanPath(p)
 	if err != nil {
@@ -155,7 +148,7 @@ func fsRead(p string) ([]byte, string, error) {
 	if len(b) > proto.MaxFile {
 		return nil, "", fsErr{http.StatusRequestEntityTooLarge, "file is larger than 1 MB"}
 	}
-	if !isText(b) {
+	if !proto.Text(b) {
 		return nil, "", fsErr{http.StatusUnsupportedMediaType, "binary file"}
 	}
 	return b, version(fi), nil
@@ -171,7 +164,7 @@ func fsWrite(p string, data []byte, base string, force bool) (string, error) {
 	if len(data) > proto.MaxFile {
 		return "", fsErr{http.StatusRequestEntityTooLarge, "file is larger than 1 MB"}
 	}
-	if !isText(data) {
+	if !proto.Text(data) {
 		return "", fsErr{http.StatusUnsupportedMediaType, "only text can be saved"}
 	}
 	// Writing through a symlink replaces its target, as an editor would. Resolve

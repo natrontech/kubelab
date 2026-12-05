@@ -6,7 +6,7 @@ import { helpRequest, poolReservation, workshop, workshopMember } from '#lib/ser
 import { requireUser } from '#lib/server/api.ts';
 import { track } from '#lib/server/events.ts';
 import { stopEnv } from '#lib/server/lab.ts';
-import { consoleData, managedWorkshop } from '#lib/server/workshop.ts';
+import { consoleData, hasEnded, managedWorkshop } from '#lib/server/workshop.ts';
 
 export const load = async ({ params, locals }) => {
 	const w = await managedWorkshop(locals.user!, params.id);
@@ -22,7 +22,7 @@ export const actions = {
 	broadcast: async (event) => {
 		const u = requireUser(event);
 		const w = await managedWorkshop(u, event.params.id);
-		if (w.endedAt) return fail(409, { error: 'This workshop has ended.' });
+		if (hasEnded(w)) return fail(409, { error: 'This workshop has ended.' });
 		const f = await event.request.formData();
 		const text = f.has('clear') ? '' : String(f.get('message') ?? '').trim();
 		if (text.length > 280)
@@ -50,7 +50,8 @@ export const actions = {
 	end: async (event) => {
 		const u = requireUser(event);
 		const w = await managedWorkshop(u, event.params.id);
-		if (w.endedAt) return fail(409, { error: 'This workshop has already ended.' });
+		// After the end, members may run labs of their own: stopping them is not ours.
+		if (hasEnded(w)) return fail(409, { error: 'This workshop has already ended.' });
 		const now = new Date();
 		await db.update(workshop).set({ endedAt: now }).where(eq(workshop.id, w.id));
 		// Release the warm pool, then stop every participant lab.

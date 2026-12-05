@@ -7,6 +7,7 @@ import { auth } from '#lib/server/auth.ts';
 import { planFor, stopEnv } from '#lib/server/lab.ts';
 import { requireAdmin } from '#lib/server/admin.ts';
 import { track } from '#lib/server/events.ts';
+import { dropAssignments } from '#lib/server/workshop.ts';
 
 const likeEscape = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
 
@@ -107,6 +108,8 @@ export const actions = {
 			auth.api.setRole({ body: { userId: id, role }, headers: request.headers })
 		);
 		if (failed) return failed;
+		// Make admin then Remove admin leaves a plain user: a trainer's assignments go too.
+		if (role === 'user') await dropAssignments(id);
 		await track('admin_set_role', u.id, { role });
 		return { done: role === 'admin' ? 'Now an admin.' : 'Admin role removed.' };
 	}

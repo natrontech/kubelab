@@ -27,7 +27,7 @@ type fsReq struct {
 type fsResp struct {
 	Content *string         `json:"content,omitempty"`
 	Listing json.RawMessage `json:"listing,omitempty"`
-	Version string          `json:"version,omitempty"`
+	Version *string         `json:"version,omitempty"` // set when the agent answered: a 409 with "" means deleted on disk
 	Error   string          `json:"error,omitempty"`
 }
 
@@ -117,8 +117,8 @@ func (s *Server) fs(w http.ResponseWriter, r *http.Request) {
 		writeFS(w, http.StatusBadGateway, fsResp{Error: "bad answer from the environment"})
 		return
 	}
-	res := fsResp{Version: end.Version, Error: end.Stderr}
-	if len(res.Version) > 64 || len(res.Error) > 200 {
+	res := fsResp{Version: &end.Version, Error: end.Stderr}
+	if len(end.Version) > 64 || len(res.Error) > 200 {
 		writeFS(w, http.StatusBadGateway, fsResp{Error: "bad answer from the environment"})
 		return
 	}
@@ -145,5 +145,7 @@ func (s *Server) fs(w http.ResponseWriter, r *http.Request) {
 func writeFS(w http.ResponseWriter, code int, res fsResp) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
-	json.NewEncoder(w).Encode(res)
+	enc := json.NewEncoder(w)
+	enc.SetEscapeHTML(false) // "<" would cost six bytes
+	enc.Encode(res)
 }

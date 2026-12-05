@@ -7,6 +7,7 @@ import { auth } from '#lib/server/auth.ts';
 import { activeEnv, bonusKey, bonusPrefix, lastEnv, quota, stopEnv } from '#lib/server/lab.ts';
 import { requireAdmin } from '#lib/server/admin.ts';
 import { track } from '#lib/server/events.ts';
+import { dropAssignments } from '#lib/server/workshop.ts';
 
 const MAX_HOURS = 20;
 
@@ -136,12 +137,7 @@ export const actions = {
 				.update(user)
 				.set({ role: on ? 'trainer' : 'user' })
 				.where(and(eq(user.id, u.id), sql`coalesce(${user.role}, 'user') <> 'admin'`));
-			// Assignments end with the role: instructor rows grant the plan and the
-			// course (planFor, privateCourses). Their own workshops under Teach stay.
-			if (!on)
-				await tx.execute(sql`delete from workshop_member wm using workshop w
-					where wm.workshop_id = w.id and wm.user_id = ${u.id}
-					and wm.role = 'instructor' and w.owner_id <> ${u.id}`);
+			if (!on) await dropAssignments(u.id, tx);
 		});
 		await track(on ? 'admin_make_trainer' : 'admin_remove_trainer', me.id, { user: u.id });
 		return {
