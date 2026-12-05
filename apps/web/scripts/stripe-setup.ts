@@ -11,6 +11,7 @@
 // A changed amount gets a new price that takes over the lookup key; existing
 // subscriptions keep their old price. The webhook signing secret exists only at
 // creation: it goes to WEBHOOK_SECRET_FILE (mode 600), never to the terminal.
+// Delete that file once the kubelab-web Secret holds it.
 import { closeSync, openSync, readFileSync, unlinkSync, writeSync } from 'node:fs';
 import Stripe from 'stripe';
 import { hourPack, plans, type PlanId } from '../src/lib/plans.ts';
@@ -168,28 +169,30 @@ if (endpoint) {
 	await stripe.webhookEndpoints.update(endpoint.id, { enabled_events: events, disabled: false });
 	console.log(`ok       webhook ${url}`);
 	// The payload shape follows the endpoint's API version, which is set only at creation.
-	if (endpoint.api_version && endpoint.api_version !== Stripe.API_VERSION)
+	if (endpoint.api_version !== Stripe.API_VERSION)
 		console.log(
-			`warning  the webhook sends API version ${endpoint.api_version}, the app reads ${Stripe.API_VERSION}: delete the endpoint in the Dashboard and run again`
+			`warning  the webhook sends API version ${endpoint.api_version ?? 'of the account default'}, the app reads ${Stripe.API_VERSION}: delete the endpoint in the Dashboard and run again`
 		);
 } else {
 	const out = process.env.WEBHOOK_SECRET_FILE;
 	if (!out) throw new Error('set WEBHOOK_SECRET_FILE: the webhook secret is shown only once');
 	// Open the file first: a secret that cannot be stored must not be created.
 	const fd = openSync(out, 'wx', 0o600); // never overwrite
-	let w: Stripe.WebhookEndpoint;
 	try {
-		w = await stripe.webhookEndpoints.create({
+		const w = await stripe.webhookEndpoints.create({
 			url,
 			enabled_events: events,
 			api_version: Stripe.API_VERSION
 		});
+		writeSync(fd, `${w.secret}\n`);
 	} catch (e) {
-		closeSync(fd);
 		unlinkSync(out);
-		throw e;
+		throw new Error(
+			`the webhook secret was not stored. If ${url} is listed in the Dashboard, delete that endpoint, then run again`,
+			{ cause: e }
+		);
+	} finally {
+		closeSync(fd);
 	}
-	writeSync(fd, `${w.secret}\n`);
-	closeSync(fd);
 	console.log(`created  webhook ${url}; STRIPE_WEBHOOK_SECRET is in ${out}`);
 }

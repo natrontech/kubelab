@@ -31,7 +31,8 @@ export async function planFor(userId: string): Promise<{ plan: Plan; source: str
 				inArray(subscription.status, ['active', 'trialing', 'paid', 'past_due']),
 				gt(subscription.currentPeriodEnd, now),
 				or(
-					eq(subscription.userId, userId),
+					// Team rows carry the buyer too: they count only through a seat.
+					and(eq(subscription.userId, userId), isNull(subscription.organizationId)),
 					// A team plan covers as many members as it has seats, earliest first:
 					// fewer seats after renewal must not leave every member on Team.
 					sql`${subscription.organizationId} in (
