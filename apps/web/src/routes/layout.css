@@ -291,6 +291,11 @@
 	label:has(input:not(:disabled)) {
 		cursor: pointer;
 	}
+	/* In a flex label with long text, a checkbox would shrink and sit out of line. */
+	input[type='checkbox'],
+	input[type='radio'] {
+		flex-shrink: 0;
+	}
 	html {
 		background: var(--color-canvas);
 		color: var(--color-fg);
