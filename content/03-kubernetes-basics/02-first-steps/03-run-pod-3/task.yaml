@@ -1,5 +1,5 @@
 version: 1
-title: Set resource limits on a pod
+title: Set resource limits on a Pod
 difficulty: beginner
 minutes: 10
 xp: 25
