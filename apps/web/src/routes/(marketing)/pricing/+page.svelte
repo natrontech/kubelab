@@ -5,6 +5,7 @@
 	import PlanCards from '#lib/components/PlanCards.svelte';
 	import { plans } from '#lib/plans.ts';
 	import { money } from '#lib/money.ts';
+	import Seo from '#lib/components/Seo.svelte';
 
 	let { data } = $props();
 	let teamBusy = $state(false);
@@ -78,14 +79,11 @@
 	const cols = [plans.free, plans.pro, plans.pass, plans.team];
 </script>
 
-<svelte:head>
-	<title>Pricing · KubeLab</title>
-	<meta
-		name="description"
-		content="Start free with {plans.free
-			.hoursPerMonth} lab hours a month. Pro, Exam Pass and Team plans when you need more."
-	/>
-</svelte:head>
+<Seo
+	title="Pricing · KubeLab"
+	description="Start free with {plans.free
+		.hoursPerMonth} lab hours a month. Pro, Exam Pass and Team plans when you need more."
+/>
 
 <section class="relative -mt-topbar overflow-hidden pt-topbar">
 	<div class="relative mx-auto max-w-page px-4 pt-16 pb-12 text-center md:px-8 md:pt-24">
@@ -113,7 +111,7 @@
 			</p>
 			<div class="mt-5 flex flex-wrap gap-2">
 				<button
-					class="btn-primary"
+					class="plausible-event-name=Choose+plan plausible-event-plan=team btn-primary"
 					onclick={buyTeam}
 					disabled={teamBusy || !team || data.current === 'team'}
 				>

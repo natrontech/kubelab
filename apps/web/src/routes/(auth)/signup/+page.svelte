@@ -17,9 +17,10 @@
 
 <AuthShell title="Create your account" subtitle="10 lab hours a month free. No credit card.">
 	<SocialButtons providers={data.providers} next="/app" />
+	<!-- Plausible ignores clicks inside forms. It counts the submit of a tagged form. -->
 	<form
 		method="POST"
-		class="space-y-4"
+		class="plausible-event-name=Sign+up space-y-4"
 		use:enhance={({ controller }) => {
 			busy = true;
 			lost = '';

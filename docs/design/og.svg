@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <!--
+    Link preview image. Source of apps/web/static/og.png (1200 x 630).
+    Render it in Chromium with Bricolage Grotesque, Inter and JetBrains Mono loaded
+    from apps/web/node_modules/@fontsource-variable, then screenshot at 1200 x 630.
+  -->
+  <rect width="1200" height="630" fill="#2557d6"/>
+
+  <g transform="translate(72 60)">
+    <g transform="scale(0.75)">
+      <path d="M22.5 8H41.5V12.5H38V25L51.5 49.5Q54.5 55 48 55H16Q9.5 55 12.5 49.5L26 25V12.5H22.5Z" fill="#fff" stroke="#fff" stroke-width="3" stroke-linejoin="round"/>
+      <rect x="24.5" y="44" width="6" height="6" rx="1.2" fill="#2557d6"/>
+      <rect x="33.5" y="31" width="4" height="4" rx="0.8" fill="#2557d6"/>
+    </g>
+    <text x="52" y="35" font-family="Bricolage Grotesque Variable" font-weight="800" font-size="30" letter-spacing="-0.6" fill="#fff">KubeLab</text>
+  </g>
+
+  <text font-family="Bricolage Grotesque Variable" font-weight="800" font-size="112" letter-spacing="-5" fill="#fff">
+    <tspan x="66" y="262">Break a</tspan>
+    <tspan x="66" y="360">cluster.</tspan>
+    <tspan x="66" y="458">Fix it.</tspan>
+  </text>
+  <text x="72" y="566" font-family="Inter Variable" font-weight="500" font-size="28" fill="#dce6ff">Kubernetes labs on a VM of your own, in the browser.</text>
+
+  <g transform="translate(690 92)">
+    <rect width="600" height="430" rx="18" fill="#0d0e0d"/>
+    <path d="M0 18A18 18 0 0 1 18 0H582A18 18 0 0 1 600 18V46H0Z" fill="#1a1c1a"/>
+    <circle cx="26" cy="23" r="6" fill="#3a3d3a"/>
+    <circle cx="46" cy="23" r="6" fill="#3a3d3a"/>
+    <circle cx="66" cy="23" r="6" fill="#3a3d3a"/>
+    <rect x="88" y="9" width="92" height="28" rx="6" fill="#0d0e0d"/>
+    <text x="104" y="29" font-family="JetBrains Mono Variable" font-size="15" fill="#edede8"><tspan fill="#7aa2ff">~</tspan> bash</text>
+
+    <g font-family="JetBrains Mono Variable" font-size="19" fill="#c4c5bf">
+      <text x="28" y="90"><tspan fill="#7aa2ff" font-weight="700">kubelab</tspan>:~$ <tspan fill="#edede8">kubectl get endpoints web</tspan></text>
+      <text y="120"><tspan x="28">NAME</tspan><tspan x="108">ENDPOINTS</tspan><tspan x="245">AGE</tspan></text>
+      <text y="150"><tspan x="28">web</tspan><tspan x="108">&lt;none&gt;</tspan><tspan x="245">2m</tspan></text>
+      <text x="28" y="180"><tspan fill="#7aa2ff" font-weight="700">kubelab</tspan>:~$ <tspan fill="#edede8">kubectl edit svc web</tspan></text>
+      <text x="28" y="210">service/web edited</text>
+      <text x="28" y="240"><tspan fill="#7aa2ff" font-weight="700">kubelab</tspan>:~$</text>
+      <rect x="156" y="224" width="11" height="21" fill="#7aa2ff"/>
+    </g>
+
+    <path d="M0 270H600" stroke="#262826" stroke-width="2"/>
+    <g font-family="Inter Variable" font-size="19" fill="#edede8">
+      <path d="M30 304l6 6 12-13" fill="none" stroke="#5bd68a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="64" y="311">Deployment web has 3 ready replicas</text>
+      <path d="M30 344l6 6 12-13" fill="none" stroke="#5bd68a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="64" y="351">Service web selects the app pods</text>
+      <text x="28" y="398" font-weight="600">All checks pass</text>
+      <rect x="190" y="374" width="92" height="34" rx="17" fill="#ffd23f"/>
+      <text x="236" y="398" text-anchor="middle" font-family="JetBrains Mono Variable" font-weight="700" font-size="17" fill="#121211">+20 XP</text>
+    </g>
+  </g>
+</svg>

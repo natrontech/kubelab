@@ -1,0 +1,36 @@
+# Account and privacy
+
+Manage your sign-in, download your data or delete your account in Settings.
+
+## Sign-in and security
+
+- **Settings → Account:** change your password, connect or disconnect GitHub and Google. To change your email address, write to [support@kubelab.ch](mailto:support@kubelab.ch).
+- **Settings → Security:** add passkeys and turn on two-factor sign-in.
+- **Settings → Notifications:** choose which emails you get.
+
+Forgot your password? [Reset it](/forgot-password) with a link to your email.
+
+## Download your data
+
+**Download my data** in **Settings → Account** gives you one JSON file with everything we store about you: profile, sign-in methods, progress, check runs, XP, certificates, workshops, plans, labs and support messages. Secrets such as password hashes and sign-in tokens stay out.
+
+## Delete your account
+
+**Settings → Account → Delete account.** Type your email address to confirm. We stop your lab first, then delete:
+
+- your profile, sign-in methods and sessions
+- your progress, XP, badges and certificates
+- your support messages
+- your lab, and within an hour its saved state
+
+A subscription ends right away, without a refund. We keep invoices for our accounting and the log of which lab VM you used for 90 days, to answer abuse reports. This cannot be undone.
+
+## What we track
+
+Page views go to Plausible, without cookies. Product events, such as "check passed", stay in our own database. When you delete your account, those events lose the link to you.
+
+The [privacy policy](/legal/privacy) has the full list, and [subprocessors](/legal/subprocessors) says who runs what.
+
+## Your lab is a practice machine
+
+You are root in your lab, and labs can lose data. Do not put real passwords, keys or customer data in it. Every lab VM is rebuilt from a clean image before anyone else uses it.

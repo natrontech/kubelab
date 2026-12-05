@@ -1,15 +1,13 @@
 <script lang="ts">
 	import { ArrowLeft, Circle } from '@lucide/svelte';
 	import { duration } from '#lib/format.ts';
+	import Seo from '#lib/components/Seo.svelte';
 	let { data } = $props();
 	const c = $derived(data.course);
 	const start = $derived(data.user ? `/app/courses/${c.id}` : `/signup`);
 </script>
 
-<svelte:head>
-	<title>{c.title} · KubeLab</title>
-	<meta name="description" content={c.summary} />
-</svelte:head>
+<Seo title="{c.title} · KubeLab" description={c.summary} />
 
 <section class="mx-auto grid max-w-page gap-10 px-4 pt-12 md:px-8 lg:grid-cols-[1fr_20rem]">
 	<div>

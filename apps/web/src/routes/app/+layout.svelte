@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
-	import { Flame, Zap, LogOut, Settings, Shield, Users } from '@lucide/svelte';
+	import { CircleQuestionMark, Flame, Zap, LogOut, Settings, Shield, Users } from '@lucide/svelte';
 	import Logo from '#lib/components/Logo.svelte';
 	import { authClient } from '#lib/auth-client.ts';
 
@@ -101,6 +101,14 @@
 							onclick={() => (menu = false)}
 						>
 							<Users class="size-4" /> Team
+						</a>
+						<a
+							href="/help"
+							class="flex items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-subtle"
+							role="menuitem"
+							onclick={() => (menu = false)}
+						>
+							<CircleQuestionMark class="size-4" /> Help
 						</a>
 						{#if data.me.role === 'admin'}<a
 								href="/admin"

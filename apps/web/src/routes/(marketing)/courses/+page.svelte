@@ -1,16 +1,14 @@
 <script lang="ts">
 	import { duration } from '#lib/format.ts';
+	import Seo from '#lib/components/Seo.svelte';
 	let { data } = $props();
 </script>
 
-<svelte:head>
-	<title>Courses · KubeLab</title>
-	<meta
-		name="description"
-		content="{data.facts.courses.length} hands-on courses with {data.facts
-			.exercises} exercises, from shell basics to cluster troubleshooting."
-	/>
-</svelte:head>
+<Seo
+	title="Courses · KubeLab"
+	description="{data.facts.courses.length} hands-on courses with {data.facts
+		.exercises} exercises, from shell basics to cluster troubleshooting."
+/>
 
 <section class="mx-auto max-w-page px-4 pt-16 md:px-8">
 	<h1 class="text-4xl font-semibold">Courses</h1>

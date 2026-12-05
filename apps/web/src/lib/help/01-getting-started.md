@@ -1,0 +1,28 @@
+# Getting started
+
+Create an account, confirm your email and start your first lab.
+
+## Create an account
+
+Sign up on the [sign-up page](/signup) with your name, your email and a password of 10 characters or more. If the page shows GitHub or Google, you can use one of them instead. The {{free.name}} plan needs no credit card.
+
+We send you a link to confirm your email. Labs start only after you confirm it. If the email does not arrive within a few minutes, check your spam folder. The page after sign-up can send the link again.
+
+Later you can sign in with your password, an emailed link or code, a passkey, or GitHub and Google if you connected them.
+
+## Start your first lab
+
+1. Open [Courses](/courses) and pick a course. The {{free.name}} plan covers the beginner courses. Advanced courses need a paid plan or a workshop.
+2. Open the first exercise. Your lab boots in about 20 seconds and the exercise setup runs.
+3. Read the task on the left. Type commands in the terminal on the right.
+4. Press **Check** when you think you are done. The checks tell you what is still missing.
+
+On a narrow screen, the task and the terminal are two tabs. The terminal works best on screens at least 1024 pixels wide.
+
+You have one lab. Every exercise runs in it, so work from one exercise stays when you open the next.
+
+## Stop when you are done
+
+**Stop** in the top bar of the exercise stops your lab and saves it. The next start restores your cluster and your home directory. A lab also stops on its own when it sits idle and when the session ends. [Lab hours and plans](/help/lab-hours) has the numbers.
+
+Your dashboard at [/app](/app) shows the exercise to continue with.
