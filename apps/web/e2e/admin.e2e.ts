@@ -35,7 +35,6 @@ async function adminWithTwoFactor(page: Page) {
 }
 
 test('an admin opens the new pages and helps a learner', async ({ page, browser }) => {
-	page.on('dialog', (d) => d.accept());
 	await adminWithTwoFactor(page);
 
 	await test.step('overview shows billed machine hours', async () => {
@@ -98,6 +97,7 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 	await test.step('add lab hours', async () => {
 		await page.getByLabel('Hours to add').fill('2');
 		await page.getByRole('button', { name: 'Add hours' }).click();
+		await page.getByRole('dialog').getByRole('button', { name: 'Confirm' }).click();
 		await expect(page.getByText('Added 2 h for this month.')).toBeVisible();
 		await expect(page.getByText('Includes 2 h added by support')).toBeVisible();
 	});
@@ -105,6 +105,7 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 	await test.step('impersonate and stop', async () => {
 		const back = page.url();
 		await page.getByRole('button', { name: 'Impersonate' }).click();
+		await page.getByRole('dialog').getByRole('button', { name: 'Confirm' }).click();
 		await page.waitForURL('**/app');
 		const banner = page.getByRole('complementary', { name: 'Impersonation' });
 		await expect(banner).toContainText(email);
@@ -168,6 +169,7 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 		await signUp(other, promoted, `${PASSWORD}-${Date.now()}`);
 		await open(page, `/admin/users?q=${encodeURIComponent(promoted)}`);
 		await page.getByRole('button', { name: 'Make admin' }).click();
+		await page.getByRole('dialog').getByRole('button', { name: 'Confirm' }).click();
 		await expect(page.getByText('Now an admin.')).toBeVisible();
 		await other.goto('/app');
 		await other.waitForURL('**/login**');

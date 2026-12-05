@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { ArrowLeft, CircleAlert, CircleCheck, Loader } from '@lucide/svelte';
+	import { ask } from '#lib/confirm.svelte.ts';
 	import { duration } from '#lib/format.ts';
 
 	let { data, form } = $props();
@@ -22,8 +23,8 @@
 	/** Asks first when there is a question, then marks the action busy while it runs. */
 	const act =
 		(name: string, question?: () => string): SubmitFunction =>
-		({ cancel }) => {
-			if (question && !confirm(question())) return cancel();
+		async ({ cancel }) => {
+			if (question && !(await ask({ title: question() }))) return cancel();
 			busy = name;
 			return async ({ result, update }) => {
 				await update({ reset: false });
