@@ -113,20 +113,19 @@
 				<button class="mt-6 btn-secondary w-full" disabled>Current plan</button>
 			{:else if p.id === 'free'}
 				<a
-					class="mt-6 btn-secondary w-full"
+					class="plausible-event-name=Choose+plan plausible-event-plan=free mt-6 btn-secondary w-full"
 					href={signedIn ? '/app' : '/signup'}
-					data-event="cta_clicked"
-					data-cta="pricing_free"
 				>
 					{signedIn ? 'Open KubeLab' : 'Start free'}
 				</a>
 			{:else}
+				<!-- Plausible tagged event: the class carries the plan as a custom property. -->
 				<button
-					class="mt-6 w-full {p.id === 'pro' ? 'btn-primary' : 'btn-secondary'}"
+					class="mt-6 w-full {p.id === 'pro'
+						? 'btn-primary'
+						: 'btn-secondary'} plausible-event-name=Choose+plan plausible-event-plan={p.id}"
 					disabled={busy !== '' || !price}
 					onclick={() => buy(p.id as 'pro' | 'pass')}
-					data-event="cta_clicked"
-					data-cta="pricing_{p.id}"
 				>
 					{busy === p.id ? 'Opening checkout' : p.id === 'pro' ? 'Get Pro' : 'Buy Exam Pass'}
 				</button>

@@ -58,9 +58,7 @@
 					href="/signup"
 					class="btn-sm {onBlue
 						? 'btn bg-white text-accent-700 hover:bg-accent-50'
-						: 'btn-primary'}"
-					data-event="cta_clicked"
-					data-cta="nav_start_free"
+						: 'btn-primary'} plausible-event-name=Start+free plausible-event-position=nav"
 				>
 					Start free
 				</a>

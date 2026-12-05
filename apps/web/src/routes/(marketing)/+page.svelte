@@ -87,9 +87,7 @@
 			<div class="mt-9 flex flex-wrap gap-3">
 				<a
 					href="/signup"
-					class="btn btn-lg bg-white text-accent-700 hover:bg-accent-50"
-					data-event="cta_clicked"
-					data-cta="hero_start_free"
+					class="plausible-event-name=Start+free plausible-event-position=hero btn btn-lg bg-white text-accent-700 hover:bg-accent-50"
 				>
 					Start free
 				</a>
@@ -341,9 +339,7 @@
 			<div class="mt-8 flex flex-wrap justify-center gap-3">
 				<a
 					href="/signup"
-					class="btn btn-lg bg-white text-accent-700 hover:bg-accent-50"
-					data-event="cta_clicked"
-					data-cta="final_start_free"
+					class="plausible-event-name=Start+free plausible-event-position=final btn btn-lg bg-white text-accent-700 hover:bg-accent-50"
 				>
 					Start free
 				</a>

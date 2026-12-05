@@ -111,7 +111,7 @@
 			</p>
 			<div class="mt-5 flex flex-wrap gap-2">
 				<button
-					class="btn-primary"
+					class="plausible-event-name=Choose+plan plausible-event-plan=team btn-primary"
 					onclick={buyTeam}
 					disabled={teamBusy || !team || data.current === 'team'}
 				>
