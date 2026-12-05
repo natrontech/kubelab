@@ -199,7 +199,7 @@
 	const pill = $derived.by(() => {
 		if (env.status?.lastError && env.state === 'none')
 			return { dot: 'bg-danger-600', text: 'Lab failed' };
-		if (ready) return { dot: 'bg-success-600', text: `Running · ${sessionLeft} min` };
+		if (ready) return { dot: 'bg-success-600', text: `Running · stops in ${sessionLeft} min` };
 		if (starting)
 			return { dot: 'bg-warning-500 animate-pulse', text: `Starting lab, ${elapsed} s` };
 		if (env.state === 'stopping') return { dot: 'bg-warning-500 animate-pulse', text: 'Saving' };
