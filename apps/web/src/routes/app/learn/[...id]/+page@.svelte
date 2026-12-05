@@ -454,8 +454,9 @@
 			</a>
 		</div>
 		<div class="ml-auto flex items-center gap-2 text-sm">
+			<!-- Hidden on phones: the bar needs the room for "10 of 63". -->
 			<button
-				class="btn-ghost btn-sm"
+				class="btn-ghost btn-sm max-sm:hidden"
 				onclick={() => palette?.open()}
 				aria-label="Search courses and exercises"
 				aria-keyshortcuts="Meta+K /"
