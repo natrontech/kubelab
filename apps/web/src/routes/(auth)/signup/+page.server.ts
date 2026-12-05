@@ -42,7 +42,7 @@ export const actions = {
 			});
 		if (isDisposable(email))
 			return fail(400, { ...values, error: 'Please use a permanent email address.' });
-		if (!(await captchaPassed(event)))
+		if (!(await captchaPassed(f)))
 			return fail(400, {
 				...values,
 				error: 'The spam check did not pass. Wait a second and try again.'

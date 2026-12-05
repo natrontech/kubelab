@@ -1,6 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
 import postgres from 'postgres';
-import { PASSWORD, emailCode, enableTwoFactor, fromMail, open, signUp } from './helpers.ts';
+import {
+	captchaSolved,
+	PASSWORD,
+	emailCode,
+	enableTwoFactor,
+	fromMail,
+	open,
+	signUp
+} from './helpers.ts';
 
 const ADMIN = 'admin@example.test'; // scripts/seed.ts, password from helpers.ts
 
@@ -70,7 +78,8 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 	await learner.getByLabel('Name').fill('E2E Unconfirmed');
 	await learner.getByLabel('Work or personal email').fill(email);
 	await learner.getByLabel('Password').fill(`${PASSWORD}-${Date.now()}`);
-	await learner.getByRole('checkbox').check();
+	await learner.getByRole('checkbox', { name: /I accept the terms/ }).check();
+	await captchaSolved(learner);
 	await learner.getByRole('button', { name: 'Create account', exact: true }).click();
 	await learner.waitForURL('**/check-email');
 	await learner.close();
