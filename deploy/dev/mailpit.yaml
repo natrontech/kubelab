@@ -1,5 +1,6 @@
-# Catches all dev mail. The UI listens on the node's loopback only:
-# deploy/platform.sh mail dev opens it through SSH.
+# Catches all dev mail. The UI has no Service: deploy/platform.sh mail dev
+# port-forwards it on the node and tunnels that through SSH.
+# No hostPort: the namespace enforces the restricted Pod Security level.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -23,14 +24,16 @@ spec:
           image: axllent/mailpit:v1.34
           ports:
             - { name: smtp, containerPort: 1025 }
-            - { name: ui, containerPort: 8025, hostPort: 8025, hostIP: 127.0.0.1 }
+            - { name: ui, containerPort: 8025 }
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities: { drop: [ALL] }
+          volumeMounts: [{ name: tmp, mountPath: /tmp }] # its message store
           resources:
             requests: { cpu: 10m, memory: 32Mi }
             limits: { memory: 128Mi }
+      volumes: [{ name: tmp, emptyDir: { sizeLimit: 256Mi } }]
 ---
 apiVersion: v1
 kind: Service

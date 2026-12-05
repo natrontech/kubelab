@@ -158,7 +158,7 @@ EOF
 	echo "== wait"
 	local ok=1
 	k -n kubelab wait cluster.postgresql.cnpg.io/kubelab-db --for=condition=Ready --timeout=600s >/dev/null || ok=0
-	for d in kubelab/kubelab-web kubelab/kubelab-gateway kubelab/kubelab-orchestrator kubelab-egress/kubelab-egress; do
+	for d in kubelab/kubelab-web kubelab/kubelab-gateway kubelab/kubelab-orchestrator kubelab-egress/kubelab-egress $([ "$env" = dev ] && echo kubelab/mailpit); do
 		k -n "${d%/*}" rollout status "deploy/${d#*/}" --timeout=300s >/dev/null || { echo "not ready: $d"; ok=0; }
 	done
 	[ $ok = 1 ] && smoke || {
@@ -235,6 +235,7 @@ deploy) deploy ;;
 test) labtest "${3:-}" ;;
 down) down ;;
 ssh) shift 2; r "$@" ;;
-mail) echo "Mailpit: http://localhost:8025"; ssh "${sshopts[@]}" -N -L 8025:127.0.0.1:8025 root@"$(ip4)" ;;
+# The Mailpit UI has no Service: port-forward it on the node, tunnel that here.
+mail) echo "Mailpit: http://localhost:8025"; ssh "${sshopts[@]}" -o ExitOnForwardFailure=yes -L 8025:127.0.0.1:18025 root@"$(ip4)" k3s kubectl -n kubelab port-forward deploy/mailpit 18025:8025 ;;
 *) echo "usage: $0 up|deploy|test|down|ssh|mail dev|prod" >&2; exit 2 ;;
 esac
