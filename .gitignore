@@ -37,6 +37,7 @@ local_userlist_november.csv
 venv/
 
 # v2
+/maintenance/
 node_modules/
 .claude/.state/
 .claude/settings.local.json

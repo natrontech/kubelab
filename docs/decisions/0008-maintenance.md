@@ -16,24 +16,25 @@ Scripts detect, an agent responds, the owner merges.
    - `govulncheck` and `pnpm audit --prod` (high and critical), weekly.
    - `lab provider-check`: server types that are gone, unavailable or deprecated in the location, and a missing snapshot. A read-only token is enough.
    - CI itself, with the nightly content run.
-2. **The responder** is Claude Code in `.github/workflows/maintenance.yml`. It starts on weekly findings, on failed CI on `v2`, Dependabot branches and its own branches, on failed releases, and on issues a writer opens and labels `agent`. It follows `docs/runbooks/maintenance.md` and ends with a pull request or an issue that says what it needs.
-3. **The owner merges** every agent pull request, alone or through an interactive session.
+2. **The responder** is Claude Code in `.github/workflows/maintenance.yml`. It starts on weekly findings, on failed CI on `v2`, Dependabot branches and its own `maintenance/` branches, on failed releases, and on issues a writer opens and labels `agent`. It follows `docs/runbooks/maintenance.md`, edits a checkout and writes what it wants published to `maintenance/out/`. A job without a model turns that into a pull request, an issue or comments.
+3. **The owner merges** every agent pull request, alone or through an interactive session. The publish job pushes only `maintenance/` branches, never with force, and turns auto-merge off on their pull requests.
 4. **The platform node** installs security patches daily through `unattended-upgrades`. `make platform-upgrade` does packages, k3s and reboots weekly from an interactive session: dev first, production with the owner's OK.
 
 ## Guardrails
 
 - Only trusted events start the agent: the schedule, the owner's dispatch, a writer's labeled issue, and CI on `v2`, release tags and bot branches of this repository. No forks, no comment triggers, no `pull_request_target`.
-- The prompt holds ids and sanitized branch names. Logs, issues and release notes are data. The runbook tells the agent to quote and stop when any of it gives orders.
-- The agent has no tool that runs repository code, and the project's hooks and settings are not loaded. Tools with flags that could run code are allowed only as exact commands. CI runs the tests, without secrets.
-- The agent's environment still holds the Claude GitHub App token, so a prompt injection that gets past all this could misuse it for up to an hour. The App has no `workflows` permission, and rulesets on `v2`, `main` and `v*` tags stop direct pushes and tag pushes. Claude Code removes the API key from the environment of the agent's commands.
-- Loops end: after four red CI runs on a bot branch the workflow hands the pull request to a person, the agent never adds the `agent` label, and labels set by bots start nothing.
+- The prompt holds ids and sanitized branch names. Logs, commits and the issue reach the agent as files, and of an issue's comments only those of writers. All of it is data. The runbook tells the agent to quote and stop when any of it gives orders.
+- The agent can neither push nor post, and it has no tool that runs repository code. Its only token is the job's read-only workflow token, which expires with the job. Its file tools and read commands stay inside the checkout, and anything that would ask for permission is denied. The project's hooks and settings are not loaded. pnpm and go take their registry, proxy, toolchain and flags from the job's environment. Claude Code removes the API key from the environment of the agent's commands and runs them in their own PID namespace. The job fails if bubblewrap cannot isolate on the runner; the first run's log shows whether Claude Code uses it.
+- The agent's changes are read through a copy of `.git` taken before it ran, and nested repositories are refused, so nothing it writes into a git config runs. The publish job runs no model and no repository code. It refuses changes to `.github/`, `.claude/`, `CLAUDE*.md`, `docs/decisions/`, the runbook and the egress allowlist, files that run on a reviewer's machine, symlinks, submodules, and output that looks like a token. It comments only on `maintenance` and `agent` issues and on `maintenance/` pull requests.
+- Loops end: four red CI runs on a bot branch hand the pull request to a person, bot branches wait while `v2` is red, the agent runs at most 12 times a day, and labels set by bots start nothing.
 - No CI job holds an SSH key, a production token or a Hetzner token that can write.
 - Each run is capped at 80 turns and 45 minutes. The API key's workspace has a spend limit.
 
 ## Consequences
 
-- The owner sets up rulesets, the Claude GitHub App with `ANTHROPIC_API_KEY`, two labels and then `v2` as default branch, in that order (runbook, "Setup").
-- Every agent fix waits for a merge. Auto-merge for low-risk paths can follow once the rulesets exist and lesson Markdown is sanitized before rendering: today a change in `content/` could carry script into the page.
+- The owner sets up rulesets, lets GitHub Actions create pull requests, adds `ANTHROPIC_API_KEY` and two labels, and then makes `v2` the default branch, in that order (runbook, "Setup"). That setting also lets a workflow token approve pull requests. No ruleset here counts approvals today.
+- The owner's review is the last gate. A prompt injection can still put a harmful change into a pull request. It cannot merge it, push anywhere else or post a token.
+- Agent pull requests never auto-merge, so every agent fix waits for the owner.
 - Not automated yet: the weekly snapshot rebuild with a real-VM canary (needs a Hetzner token that can write in CI; decide after the first dev deploy on Hetzner), CVE scans of the built images, and Hetzner price changes (tracked outside this repository).
 - `lab provider-check` compiles the whole `lab` binary with the read-only token in its environment. A compromised dependency could read the lab project's servers and firewalls. In production the same dependency already holds a token that can write, so this adds little.
 - A new OS release (Ubuntu on the node, Debian in the snapshot) means a new node or snapshot. The owner plans it.
