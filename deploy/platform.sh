@@ -205,6 +205,9 @@ EOF
 	[ $ok = 1 ] && smoke || {
 		echo "== failed: rolling back the apps"
 		k -n kubelab get pods
+		# The egress pod waits for the mirror certificate; say which step stalls.
+		k -n kubelab-egress get pods,certificates,challenges -o wide 2>/dev/null || true
+		k -n kubelab-egress get events --sort-by=.lastTimestamp 2>/dev/null | tail -15 || true
 		k -n kubelab logs deploy/kubelab-orchestrator --tail=30 || true
 		for d in kubelab-web kubelab-gateway kubelab-orchestrator; do k -n kubelab rollout undo "deploy/$d" >/dev/null 2>&1 || true; done
 		exit 1
