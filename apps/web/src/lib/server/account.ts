@@ -1,7 +1,7 @@
 // Account deletion, by the learner in Settings or by the retention job after 24
 // months without activity (privacy policy, "How long").
 import { ORIGIN } from '$app/env/private';
-import { eq, sql } from 'drizzle-orm';
+import { eq, lt, sql } from 'drizzle-orm';
 import { auth } from '#lib/server/auth.ts';
 import { BillingError, cancelForDeletion } from '#lib/server/billing.ts';
 import { db } from '#lib/server/db/index.ts';
@@ -126,13 +126,18 @@ async function warn(r: Idle, now: Date) {
 	await track('mail_inactive', r.id);
 }
 
+/** Support and workshop requests are kept 12 months (privacy policy, "How long"). */
+export const oldSupportMessages = (now = Date.now()) =>
+	db.delete(supportMessage).where(lt(supportMessage.createdAt, new Date(now - 365 * DAY)));
+
 let timer: ReturnType<typeof setInterval> | undefined;
 /** Once a minute after start, then daily. Repeating a run warns and deletes nothing twice. */
 export function startRetentionJob() {
 	// ponytail: in-process timer for one web replica, like the mail jobs.
 	if (timer) return;
 	const run = () =>
-		inactiveAccounts()
+		oldSupportMessages()
+			.then(() => inactiveAccounts())
 			.then(
 				({ warned, deleted }) =>
 					(warned || deleted) &&

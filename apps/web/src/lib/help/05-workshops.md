@@ -27,4 +27,4 @@ The trainer gets the same lab access as the participants, in the same window. **
 
 ## Book a workshop for your team
 
-Write to [hello@kubelab.ch](mailto:hello@kubelab.ch?subject=KubeLab%20workshop). Workshops run remote or on site, for half a day, one day or two days.
+Send a request on the [workshops page](/workshops). Workshops run remote or on site, for half a day, one day or two days.

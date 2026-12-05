@@ -11,7 +11,7 @@
 	const links = [
 		{ href: '/courses', label: 'Courses' },
 		{ href: '/pricing', label: 'Pricing' },
-		{ href: '/#teams', label: 'Teams' }
+		{ href: '/workshops', label: 'Workshops' }
 	];
 	$effect(() => {
 		void page.url.pathname;
@@ -96,7 +96,7 @@
 <footer class="mt-24 border-t border-line bg-surface">
 	<div class="mx-auto grid max-w-page gap-8 px-4 py-12 sm:grid-cols-2 md:grid-cols-5 md:px-8">
 		<div class="md:col-span-1"><Logo /></div>
-		{#each [['Product', [['Courses', '/courses'], ['Pricing', '/pricing'], ['Teams', '/#teams'], ['Help', '/help'], ['Changelog', '/changelog']]], ['Company', [['Natron Tech AG', 'https://natron.ch'], ['Contact', 'mailto:hello@kubelab.ch'], ['Support', 'mailto:support@kubelab.ch']]], ['Legal', [['Privacy', '/legal/privacy'], ['Terms', '/legal/terms'], ['Imprint', '/legal/imprint'], ['Subprocessors', '/legal/subprocessors']]], ['Source', [['GitHub', 'https://github.com/natrontech/kubelab']]]] as [title, items] (title)}
+		{#each [['Product', [['Courses', '/courses'], ['Pricing', '/pricing'], ['Workshops', '/workshops'], ['Help', '/help'], ['Changelog', '/changelog']]], ['Company', [['Natron Tech AG', 'https://natron.ch'], ['Contact', 'mailto:hello@kubelab.ch'], ['Support', 'mailto:support@kubelab.ch']]], ['Legal', [['Privacy', '/legal/privacy'], ['Terms', '/legal/terms'], ['Imprint', '/legal/imprint'], ['Subprocessors', '/legal/subprocessors']]], ['Source', [['GitHub', 'https://github.com/natrontech/kubelab']]]] as [title, items] (title)}
 			<div>
 				<p class="text-xs font-medium text-muted">{title}</p>
 				<ul class="mt-3 space-y-2 text-sm">

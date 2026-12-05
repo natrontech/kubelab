@@ -9,6 +9,11 @@ export async function send(m: Mail) {
 	await transport.sendMail({ from: MAIL_FROM, ...m });
 }
 
+/** One plain address: no display name, no list, nothing a mailer would read as a second recipient. */
+export const isAddress = (s: string) =>
+	s.length <= 254 &&
+	/^[^\s@,;:<>"'()[\]\\]+@[^\s@,;:<>"'()[\]\\]+\.[^\s@,;:<>"'()[\]\\]+$/.test(s);
+
 /** A plain, accessible HTML mail with one button. */
 export function layout(title: string, body: string, action?: { label: string; url: string }) {
 	const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);

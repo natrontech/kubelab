@@ -115,7 +115,7 @@
 					Start free
 				</a>
 				<a
-					href="#teams"
+					href="/workshops"
 					class="btn btn-lg text-white ring-2 ring-white ring-inset hover:bg-white/10"
 				>
 					Book a team workshop
@@ -280,9 +280,7 @@
 			<p class="mt-1 text-fg-2">
 				Half day, one day or two days. A live progress board and a help queue for the trainer.
 			</p>
-			<a href="mailto:hello@kubelab.ch?subject=KubeLab%20workshop" class="mt-5 btn-primary">
-				Book a team workshop
-			</a>
+			<a href="/workshops" class="mt-5 btn-primary"> Book a team workshop </a>
 		</div>
 		<div class="card p-6">
 			<Users class="size-5 text-accent-600" />
@@ -355,9 +353,7 @@
 				>
 					Start free
 				</a>
-				<a href="mailto:hello@kubelab.ch?subject=KubeLab%20workshop" class="btn-secondary btn-lg">
-					Book a team workshop
-				</a>
+				<a href="/workshops" class="btn-secondary btn-lg"> Book a team workshop </a>
 			</div>
 		</div>
 	</div>

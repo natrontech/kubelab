@@ -1,0 +1,70 @@
+import { expect, test } from '@playwright/test';
+import postgres from 'postgres';
+import { captchaSolved, MAILPIT, open } from './helpers.ts';
+
+test('a workshop request lands in support and mails nobody', async ({ page }) => {
+	const since = Date.now();
+	const email = `team-${since}@example.test`;
+	const company = `Acme ${since}`;
+	await open(page, '/workshops');
+	await page.getByLabel('Name').fill('E2E Trainer');
+	await page.getByLabel('Work email').fill(email);
+	await page.getByLabel('Company').fill(company);
+	const form = page.locator('#request');
+	await form.getByText('7 to 12 people').click();
+	await form.getByText('One day', { exact: true }).click();
+	await form.getByText('Remote', { exact: true }).click();
+	await page.getByLabel('What should your team learn?').fill('<b>Helm</b> and RBAC');
+	await captchaSolved(page);
+	await page.getByRole('button', { name: 'Send request' }).click();
+	await expect(page.getByText('We reply by email with dates and an offer.')).toBeFocused();
+
+	const sql = postgres(process.env.DATABASE_URL!);
+	const rows = await sql`SELECT id, from_address, text FROM support_message
+		WHERE subject = ${`Workshop request: ${company}`}`;
+	await sql`DELETE FROM support_message WHERE id = ${rows[0]?.id ?? null}`;
+	await sql.end();
+	expect(rows).toHaveLength(1);
+	expect(rows[0].from_address).toBe(email);
+	expect(rows[0].text).toContain('Team size: 7 to 12 people');
+	expect(rows[0].text).toContain('<b>Helm</b> and RBAC');
+
+	// The form mails nobody: it cannot send mail to an address of the sender's choice.
+	const mails = await fetch(
+		`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:${email}`)}`
+	);
+	expect((await mails.json()).messages_count).toBe(0);
+});
+
+test('a workshop request with an unknown option or a second address is refused', async ({
+	page
+}) => {
+	await open(page, '/workshops');
+	const ok = {
+		name: 'X',
+		email: 'x@example.test',
+		size: '7 to 12 people',
+		format: 'One day',
+		place: 'Remote'
+	};
+	for (const bad of [
+		{ size: '1000 people' },
+		{ email: 'x <victim@example.test>' },
+		{ email: 'x@y.test,root' }
+	]) {
+		const status = await page.evaluate(
+			async (body) => {
+				const f = new FormData();
+				for (const [k, v] of Object.entries(body)) f.set(k, v);
+				const r = await fetch('/workshops', {
+					method: 'POST',
+					body: f,
+					headers: { 'x-sveltekit-action': 'true' }
+				});
+				return (await r.json()).status;
+			},
+			{ ...ok, ...bad }
+		);
+		expect(status, JSON.stringify(bad)).toBe(400);
+	}
+});
