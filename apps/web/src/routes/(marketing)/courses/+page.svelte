@@ -1,6 +1,7 @@
 <script lang="ts">
 	import CourseGlyph from '#lib/components/CourseGlyph.svelte';
 	import CourseMark from '#lib/components/CourseMark.svelte';
+	import CourseProgress from '#lib/components/CourseProgress.svelte';
 	import { hue } from '#lib/course-look.ts';
 	import { duration } from '#lib/format.ts';
 	import Seo from '#lib/components/Seo.svelte';
@@ -49,7 +50,14 @@
 					class="absolute -top-8 -right-8 -z-10 size-40 text-(--hue) opacity-[0.07] transition-transform duration-(--duration-slow) ease-(--ease-out) motion-safe:group-hover:-rotate-6"
 				/>
 				<div class="flex items-center gap-3">
-					<CourseMark icon={c.icon} color={c.color} />
+					{#if data.solved}<CourseProgress
+							icon={c.icon}
+							color={c.color}
+							done={data.solved[c.id]}
+							total={c.exercises}
+							label={m.courses_progress({ done: data.solved[c.id], total: c.exercises })}
+							completedLabel={m.courses_completed()}
+						/>{:else}<CourseMark icon={c.icon} color={c.color} />{/if}
 					<!-- Course text stays English (ADR 0013); lang tells screen readers. -->
 					<span
 						class="w-fit rounded-xs bg-subtle px-2 text-xs font-medium text-fg-2 capitalize"

@@ -1,5 +1,5 @@
 // Checks, XP, streaks, badges and certificates.
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import {
 	badge,
@@ -185,25 +185,8 @@ async function complete(userId: string, exerciseId: string, baseXp: number) {
 		if (doneIds.size >= 1) want.push('first-steps');
 		if (doneIds.size >= 10) want.push('ten-exercises');
 		if (doneIds.size >= 50) want.push('fifty-exercises');
-		let cert: string | undefined;
-		for (const c of allCourses()) {
-			if (c.exercises.length && c.exercises.every((e) => doneIds.has(e.id))) {
-				want.push(`course:${c.id}`);
-				const { plan } = await planFor(userId);
-				if (c.certificate && plan.certificates) {
-					const [u] = await tx
-						.select({ name: user.name })
-						.from(user)
-						.where(eq(user.id, userId));
-					const [row] = await tx
-						.insert(certificate)
-						.values({ userId, courseId: c.id, name: u?.name ?? '' })
-						.onConflictDoNothing()
-						.returning();
-					if (row) cert = row.id;
-				}
-			}
-		}
+		for (const c of finished(doneIds)) want.push(`course:${c.id}`);
+		const cert = (await issueCertificates(tx, userId, doneIds)).at(-1)?.id;
 		const added = await tx
 			.insert(badge)
 			.values(want.map((b) => ({ userId, badge: b })))
@@ -212,6 +195,50 @@ async function complete(userId: string, exerciseId: string, baseXp: number) {
 		await track('exercise_complete', userId, { exercise: exerciseId, xp });
 		return { xp, badges: added.map((b) => b.badge), certificate: cert };
 	});
+}
+
+const finished = (doneIds: Set<string>) =>
+	allCourses().filter((c) => c.exercises.length && c.exercises.every((e) => doneIds.has(e.id)));
+
+/** A certificate for each finished course that has one, if the plan includes them. One per user and course. */
+async function issueCertificates(
+	q: Pick<typeof db, 'select' | 'insert'>,
+	userId: string,
+	doneIds: Set<string>
+) {
+	const courses = finished(doneIds).filter((c) => c.certificate);
+	if (!courses.length || !(await planFor(userId)).plan.certificates) return [];
+	const [u] = await q.select({ name: user.name }).from(user).where(eq(user.id, userId));
+	return q
+		.insert(certificate)
+		.values(courses.map((c) => ({ userId, courseId: c.id, name: u?.name ?? '' })))
+		.onConflictDoNothing()
+		.returning({ id: certificate.id });
+}
+
+/**
+ * Certificates the last check could not issue: the course was finished on a plan without
+ * them (Free) and the learner upgraded later. The dashboard and the course page call this,
+ * so the certificate is there on the first visit after the upgrade.
+ */
+export async function issueMissingCertificates(userId: string) {
+	const [done, have] = await Promise.all([
+		db
+			.select({ id: exerciseProgress.exerciseId })
+			.from(exerciseProgress)
+			.where(
+				and(eq(exerciseProgress.userId, userId), isNotNull(exerciseProgress.completedAt))
+			),
+		db
+			.select({ courseId: certificate.courseId })
+			.from(certificate)
+			.where(eq(certificate.userId, userId))
+	]);
+	const doneIds = new Set(done.map((d) => d.id));
+	const held = new Set(have.map((h) => h.courseId));
+	// ponytail: two indexed reads per load; the plan lookup runs only when a certificate is owed.
+	if (finished(doneIds).every((c) => !c.certificate || held.has(c.id))) return [];
+	return issueCertificates(db, userId, doneIds);
 }
 
 export async function useHint(userId: string, exerciseId: string, index: number) {

@@ -1,5 +1,5 @@
 version: 1
-title: Create a persistent volume
+title: Create a PersistentVolume
 difficulty: beginner
 minutes: 5
 xp: 20

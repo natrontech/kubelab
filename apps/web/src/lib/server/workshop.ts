@@ -99,6 +99,8 @@ export async function workshopSeats(
  * nothing raises seats again. People who joined stay. Workshops of site admins
  * (teachScope's rule) keep their seats.
  */
+// ponytail: clamps each workshop, not the sum of overlapping ones. Creating checks the
+// sum; after a seat cut, workshops planned at the same time can exceed it until they end.
 export async function clampWorkshops(orgId: string, ex: Ex = db) {
 	const limit = await workshopSeats({ admin: false }, orgId, ex, null);
 	const clamped = await ex

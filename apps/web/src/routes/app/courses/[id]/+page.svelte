@@ -3,18 +3,35 @@
 		ArrowLeft,
 		ArrowRight,
 		Check,
+		ChevronDown,
 		CircleDashed,
 		CircleDot,
 		Lock,
 		Award
 	} from '@lucide/svelte';
 	import CourseGlyph from '#lib/components/CourseGlyph.svelte';
-	import CourseMark from '#lib/components/CourseMark.svelte';
+	import Certificate from '#lib/components/Certificate.svelte';
+	import CourseProgress from '#lib/components/CourseProgress.svelte';
 	import { hue } from '#lib/course-look.ts';
 	import { duration } from '#lib/format.ts';
 	let { data } = $props();
 	const c = $derived(data.course);
 	const pct = $derived(c.total ? Math.round((c.completed / c.total) * 100) : 0);
+	const finished = $derived(c.total > 0 && c.completed === c.total);
+	const nextTitle = $derived(
+		data.modules.flatMap((m) => m.exercises).find((e) => e.id === c.next)?.title
+	);
+	const doneIn = (m: (typeof data.modules)[number]) =>
+		m.exercises.filter((e) => e.status === 'done').length;
+	// Finished modules start folded, so a long course opens near where the learner is.
+	let toggled = $state<Record<string, boolean>>({});
+	const isOpen = (m: (typeof data.modules)[number]) =>
+		toggled[m.id] ?? (finished || doneIn(m) < m.exercises.length);
+	const STATUS = { done: 'Done', started: 'Started', new: 'Not started' } as const;
+	// The certificate renders at 800px and scales to the sidebar, so it is the same design.
+	// Absolute, so its 800px do not widen the grid column on phones.
+	let certW = $state(0);
+	const cert = $derived(data.certificate);
 </script>
 
 <svelte:head><title>{c.title} · KubeLab</title></svelte:head>
@@ -33,36 +50,82 @@
 				icon={c.icon}
 				class="absolute -right-6 -bottom-10 -z-10 size-48 text-(--hue) opacity-10"
 			/>
-			<CourseMark icon={c.icon} color={c.color} size="lg" />
+			<CourseProgress icon={c.icon} color={c.color} done={c.completed} total={c.total} size="lg" />
 			<h1 class="mt-4 text-2xl font-semibold">{c.title}</h1>
 			<p class="mt-2 max-w-2xl text-fg-2">{c.summary}</p>
 			<div class="mt-4 flex items-center gap-2 text-xs">
 				<span class="badge capitalize">{c.level}</span>
 				{#if c.track}<span class="badge">{c.track.toUpperCase()} track</span>{/if}
+				{#if finished}<span
+						class="inline-flex h-6 items-center gap-1 rounded-full bg-success-50 px-2.5 font-semibold text-success-600"
+					>
+						<Award class="size-3.5" aria-hidden="true" /> Completed
+					</span>{/if}
 			</div>
 		</header>
 
 		{#each data.modules as m, mi (m.id)}
+			{@const done = doneIn(m)}
+			{@const open = isOpen(m)}
 			<section class="mt-8">
 				<p class="eyebrow">Module {String(mi + 1).padStart(2, '0')}</p>
-				<h2 class="mt-1 text-sm font-semibold">{m.title}</h2>
-				<ol class="mt-3 card-list">
+				<h2 class="mt-1 text-sm font-semibold">
+					<button
+						class="flex w-full items-center gap-3 rounded-xs text-left"
+						aria-expanded={open}
+						aria-controls="module-{mi}"
+						onclick={() => (toggled[m.id] = !open)}
+					>
+						<span class="min-w-0 flex-1">{m.title}</span>
+						{#if done === m.exercises.length}<span
+								class="inline-flex items-center gap-1 text-xs font-medium text-success-600"
+							>
+								<Check class="size-3.5" aria-hidden="true" /> Done
+							</span>
+						{:else}<span class="font-mono text-xs font-normal text-muted tabular-nums">
+								{done} of {m.exercises.length}
+							</span>{/if}
+						<ChevronDown
+							class="size-4 shrink-0 text-muted transition-transform duration-(--duration-fast) {open
+								? 'rotate-180'
+								: ''}"
+							aria-hidden="true"
+						/>
+					</button>
+				</h2>
+				<ol id="module-{mi}" class="mt-3 card-list" hidden={!open}>
 					{#each m.exercises as e (e.id)}
+						{@const upNext = !data.locked && !finished && e.id === c.next}
 						<li>
 							<a
 								href={data.locked ? '/pricing' : `/app/learn/${e.id}`}
-								class="flex items-center gap-3 px-4 py-3 text-sm transition-colors hover:bg-accent-50"
+								class="flex items-center gap-3 px-4 py-3 text-sm transition-colors {upNext
+									? 'bg-accent-50 hover:bg-accent-100'
+									: 'hover:bg-accent-50'}"
+								aria-current={upNext ? 'step' : undefined}
 							>
-								{#if data.locked}<Lock class="size-4 shrink-0 text-muted" />
-								{:else if e.status === 'done'}<Check class="size-4 shrink-0 text-success-600" />
+								{#if data.locked}<Lock class="size-4 shrink-0 text-muted" aria-hidden="true" />
+								{:else if e.status === 'done'}<Check
+										class="size-4 shrink-0 text-success-600"
+										aria-hidden="true"
+									/>
 								{:else if e.status === 'started'}<CircleDot
 										class="size-4 shrink-0 text-accent-600"
+										aria-hidden="true"
 									/>
-								{:else}<CircleDashed class="size-4 shrink-0 text-muted" />{/if}
+								{:else}<CircleDashed class="size-4 shrink-0 text-muted" aria-hidden="true" />{/if}
+								<span class="sr-only">{data.locked ? 'Locked' : STATUS[e.status]}:</span>
 								<span class="min-w-0 flex-1 truncate {e.status === 'done' ? 'text-muted' : ''}">
 									{e.title}
 								</span>
-								<span class="hidden text-xs text-muted capitalize sm:inline">{e.difficulty}</span>
+								{#if upNext}<span class="font-mono text-2xs font-medium text-accent-700 uppercase">
+										Up next
+									</span>{/if}
+								{#if e.difficulty !== c.level}<span
+										class="hidden text-xs text-muted capitalize sm:inline"
+									>
+										{e.difficulty}
+									</span>{/if}
 								<span class="w-14 text-right text-xs text-muted">{e.minutes} min</span>
 							</a>
 						</li>
@@ -72,49 +135,85 @@
 		{/each}
 	</div>
 
-	<aside class="lg:sticky lg:top-20 lg:self-start">
+	<aside class="lg:sticky lg:top-20 lg:self-start" style={hue(c.color)}>
 		<div class="card p-5">
 			<p class="text-sm font-medium">{pct}% complete</p>
 			<div class="mt-2 h-1.5 rounded-full bg-subtle">
-				<div class="h-full rounded-full bg-accent-500" style="width: {pct}%"></div>
+				<div class="h-full rounded-full bg-(--hue)" style="width: {pct}%"></div>
 			</div>
 			<p class="mt-2 text-xs text-muted">
-				{c.completed} of {c.total} exercises · {c.modules} modules · {duration(c.minutes)}
+				{c.completed} of {c.total} exercises · {c.modules}
+				{c.modules === 1 ? 'module' : 'modules'} · {duration(c.minutes)}
 			</p>
 			{#if data.locked}
 				<a href="/pricing" class="mt-5 btn-primary w-full">Unlock with Pro</a>
 			{:else if c.next}
 				<a href="/app/learn/{c.next}" class="mt-5 btn-primary w-full">
-					{c.completed ? 'Continue' : 'Start course'}
+					{finished ? 'Review from the start' : c.completed ? 'Continue' : 'Start course'}
 					<ArrowRight class="size-4" />
 				</a>
+				{#if nextTitle && !finished}<p class="mt-2 truncate text-xs text-muted">
+						Up next: {nextTitle}
+					</p>{/if}
 			{/if}
 		</div>
-		<div class="mt-4 flex gap-3 card p-5 text-sm">
-			<Award class="size-5 shrink-0 text-warning-700" />
-			{#if data.certificate}
-				<p>
-					You completed this course. <a
-						class="font-medium text-accent-600"
-						href="/c/{data.certificate}"
+		{#if data.hasCertificate}
+			<section class="mt-4 card p-5 text-sm" aria-labelledby="cert-h">
+				<h2 id="cert-h" class="flex items-center gap-2 font-semibold">
+					<Award class="size-4 text-warning-700" aria-hidden="true" /> Certificate
+				</h2>
+				<div
+					class="relative mt-3 aspect-[1.414] overflow-hidden rounded-md"
+					bind:clientWidth={certW}
+					role="img"
+					aria-label={cert
+						? `Your certificate for ${c.title}`
+						: `Preview of your certificate for ${c.title}`}
+				>
+					<div
+						class="absolute top-0 left-0 w-[800px] origin-top-left {certW ? '' : 'invisible'}"
+						style="transform: scale({certW / 800})"
+						inert
 					>
-						View certificate
-					</a>
-				</p>
-			{:else if data.certificates}
-				<p class="text-muted">
-					Finish every exercise to get a completion certificate you can share.
-				</p>
-			{:else}
-				<p class="text-muted">
-					Certificates come with Pro and the Exam Pass. <a
-						class="font-medium text-accent-600"
-						href="/pricing"
-					>
-						See plans
-					</a>
-				</p>
-			{/if}
-		</div>
+						<Certificate
+							name={cert?.name || data.me.name || 'Your name'}
+							course={{ ...c, exercises: c.total }}
+							short={cert?.short}
+							date={cert
+								? new Date(cert.issuedAt).toLocaleDateString('en-GB', {
+										day: 'numeric',
+										month: 'long',
+										year: 'numeric'
+									})
+								: ''}
+							preview={!cert}
+						/>
+					</div>
+				</div>
+				{#if cert}
+					<p class="mt-3">
+						You completed this course. <a class="font-medium text-accent-600" href="/c/{cert.id}">
+							View certificate
+						</a>
+					</p>
+				{:else if !data.certificates}
+					<p class="mt-3 flex gap-2 text-muted">
+						<Lock class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+						<span>
+							Certificates come with Pro and the Exam Pass. <a
+								class="font-medium text-accent-600"
+								href="/pricing"
+							>
+								See plans
+							</a>
+						</span>
+					</p>
+				{:else}
+					<p class="mt-3 text-muted">
+						Solve all {c.total} exercises to get it. {c.completed} done.
+					</p>
+				{/if}
+			</section>
+		{/if}
 	</aside>
 </div>

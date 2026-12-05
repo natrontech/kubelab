@@ -6,6 +6,7 @@ import { certificate } from '#lib/server/db/schema.ts';
 import { courseById } from '#lib/server/catalog.ts';
 import { ogImage } from '#lib/og.ts';
 import { courseLook } from '#lib/course-look.ts';
+import { certShort } from '#lib/badge.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -17,7 +18,7 @@ export const load = async ({ params, locals }) => {
 	return {
 		cert: {
 			id: c.id,
-			short: `KL-${c.id.slice(0, 4)}-${c.id.slice(4, 8)}`.toUpperCase(),
+			short: certShort(c.id),
 			name: c.name,
 			issuedAt: c.issuedAt.toISOString(),
 			revokedAt: c.revokedAt?.toISOString() ?? null,

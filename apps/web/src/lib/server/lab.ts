@@ -152,8 +152,8 @@ export async function packsOf(userId: string, now = new Date()) {
 }
 
 /** Hour packs bought this calendar month (UTC), for the purchase cap. */
-export async function packsBoughtThisMonth(userId: string) {
-	const [r] = await db
+export async function packsBoughtThisMonth(userId: string, q: Pick<typeof db, 'select'> = db) {
+	const [r] = await q
 		.select({ n: sql<number>`count(*)::int` })
 		.from(labPack)
 		.where(

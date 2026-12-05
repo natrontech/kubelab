@@ -120,7 +120,8 @@ export function summarize(c: Course, done: Done) {
 		total: c.exercises.length,
 		completed,
 		minutes: c.minutes,
-		next: next?.id ?? null
+		next: next?.id ?? null,
+		nextTitle: next?.title ?? null
 	};
 }
 export type CourseSummary = ReturnType<typeof summarize>;

@@ -1,5 +1,5 @@
 version: 1
-title: Expose a pod through an ingress
+title: Expose a Pod through an Ingress
 difficulty: beginner
 minutes: 5
 xp: 20

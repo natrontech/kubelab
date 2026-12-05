@@ -172,13 +172,16 @@ Each one submits through a hidden input with `name`, so form actions need no cha
 
 Spare for new courses: `gateway`, `layers` and `slate`. The icons are drawn for KubeLab on a 24 px grid; the helm has seven spokes as a nod to Kubernetes, not its logo. Do not add third-party logos without checking their trademark rules (CNCF artwork has its own).
 
-The hue appears in three places only, so blue keeps meaning progress and green keeps meaning success:
+The hue appears in these places only. Blue keeps meaning XP and links, green keeps meaning success:
 
 - `CourseMark`: a solid tile with the glyph, 24, 40 or 56 px. Course cards, the course header, the player breadcrumb, the certificate.
 - A watermark: the glyph at 7 % opacity, cut off by the card edge. Course cards and the certificate.
 - `--hue-soft` as the course header background, and `--hue` as the certificate's top bar.
+- `CourseProgress`: a ring around the tile fills in `--hue` with solved out of total exercises. A complete course gets a green check on the ring and a green "Completed" pill. Course cards, the course header, the public course list for signed-in learners. The course page's sidebar bar fills in `--hue` too.
 
-Screens: `shots/course-look-*.png`.
+`Certificate` is the one certificate design. `/c/[id]` shows it full size. The course page renders it at 800 px, scales it to the sidebar and stamps "Preview" until the learner has earned it.
+
+Screens: `shots/course-look-*.png`, `shots/course-progress-*.png`.
 
 `hue(color)` in `course-look.ts` sets `--hue`, `--hue-soft` and `--hue-glyph` on an element; children use `bg-(--hue)` and friends. The fill carries its glyph at 3:1 or more. Course text stays in `fg` and `muted`.
 
@@ -190,16 +193,20 @@ Screens: `shots/course-look-*.png`.
 
 **Check list.** Rows are `rounded-md` with a 1 px border, icon left, label right.
 
-| State   | Look                                                                             |
-| ------- | -------------------------------------------------------------------------------- |
-| Pending | `line` border, hollow circle in `faint`                                          |
-| Running | Spinner in `faint`                                                               |
-| Passed  | `success-200` border, green check, plays `animate-pass` once                     |
-| Failed  | `danger-200` border on `danger-50`, red cross, output below in mono `danger-700` |
+| State   | Look                                                                                               |
+| ------- | -------------------------------------------------------------------------------------------------- |
+| Pending | `line` border, hollow circle in `faint`                                                            |
+| Running | Spinner in `faint`, label in `muted`                                                               |
+| Passed  | `success-200` border, green check pops, plays `animate-pass` once                                  |
+| Failed  | `danger-200` border on `danger-50`, red cross pops, row shakes once, output fades in below in mono |
 
-The header shows the eyebrow "Checks" and a mono counter "2 of 2".
+The header shows the eyebrow "Checks" and a mono counter "2 of 2". Rows tick one after the other, 140 ms apart (`style="--delay"`, `[animation-delay:var(--delay)]`).
 
-**Progress.** 6 px track in `subtle`, fill in `accent-500`. Lab time fills in `fg`, and turns `warning-500` under 60 minutes. Always `role="progressbar"` with `aria-valuenow`, `aria-valuemin`, `aria-valuemax`.
+**Verdict bar.** The player footer carries the result, once the last row has ticked. Pass: `success-50`, a bursting check, "All checks pass" over the XP count-up, and "Next exercise" (focused). Fail: `danger-50`, "Not yet" over "1 check left", a Hint button and Check again. While checks run, an indeterminate 2 px bar sits on its top edge. A reward card under the checks shows the level bar growing to the new total and the streak.
+
+**Hints and solution.** Each hint is a `warning-50` card with a bulb, labelled "Hint N", and reveals with `animate-reveal`. One full-width button asks for the next one and shows its XP cost until the exercise is done. Before a pass, "Show solution" first asks in place ("0 XP instead of 20 XP") and offers the next hint instead. No dialog.
+
+**Progress.** 6 px track in `subtle`, fill in `accent-500`. A course's own progress fills in its `--hue`. Lab time fills in `fg`, and turns `warning-500` under 60 minutes. Always `role="progressbar"` with `aria-valuenow`, `aria-valuemin`, `aria-valuemax`.
 
 **Toasts.** Bottom right, `card shadow-md`, 360 px wide, `animate-fade-up` in. One line of text, one optional action. Success toasts lead with a green check, errors with a red cross. They stay until dismissed if they hold an action; otherwise 5 s. Use `role="status"` (or `alert` for errors).
 
@@ -225,8 +232,14 @@ Micro-interactions, all CSS:
 7. **Hero playback.** `HeroWindow` types two real commands, runs the checks one by one with the burst, then shows "All checks pass +20 XP" and loops. Under reduced motion it renders the finished state once.
 8. **Course progress.** A 2 px blue bar with a soft glow under the player top bar shows the position in the course.
 9. **Page transitions.** A 200 ms cross-fade through `onNavigate` and the View Transitions API.
+10. **Check fails** (`animate-shake`). The row moves 4 px side to side twice in 420 ms, then the output fades up.
+11. **Reveal** (`animate-reveal`). Hints and the solution come in from a 6 px blur and 4 px below, in 420 ms.
+12. **Grow** (`animate-grow`). A bar grows from `--from` to its width in 900 ms, used for the level bar after a pass.
+13. **Working** (`animate-indeterminate`). A third-width bar slides across a track while the checks run.
 
-`prefers-reduced-motion: reduce` cuts every animation and transition to 0.01 ms and one iteration. Final states still show (the XP number, the passed border). `HeroWindow` already skips its typing demo.
+All of these keep their first frame during `animation-delay` (`both`), so staggered rows start neutral and do not flash.
+
+`prefers-reduced-motion: reduce` cuts every animation and transition to 0.01 ms and one iteration, with no delay. Final states still show (the XP number, the passed border). `HeroWindow` already skips its typing demo.
 
 No animation library. CSS and a few lines of Svelte cover every case above. No new dependency (the display font in ADR 0006 was rejected and removed).
 

@@ -1,5 +1,5 @@
 import { error, fail, redirect } from '@sveltejs/kit';
-import { and, count, desc, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gt, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { workshop } from '#lib/server/db/schema.ts';
 import { allCourses } from '#lib/server/catalog.ts';
@@ -20,6 +20,8 @@ const NOT_TEACHER =
 
 const OPEN_MAX = 3;
 const CAPPED = 'capped';
+const FULL = 'full';
+const WARM = 10 * 60_000;
 
 export const load = async ({ locals }) => {
 	const u = locals.user!;
@@ -80,6 +82,7 @@ export const actions = {
 		const { title, courseId, seats, startsAt, endsAt, values } = r;
 		const bad = (field: string, error: string) => fail(400, { ...values, field, error });
 
+		let used = 0;
 		const id = await withCode(() =>
 			db.transaction(async (tx) => {
 				// Each workshop keeps warm VMs: cap what one trainer can reserve. Site admins
@@ -97,6 +100,28 @@ export const actions = {
 							)
 						);
 					if (open.n >= OPEN_MAX) return CAPPED;
+					// The seats cap the team, not each workshop: workshops at the same time share them.
+					if (orgId) {
+						await tx.execute(
+							sql`SELECT pg_advisory_xact_lock(hashtext(${`seats:${orgId}`}))`
+						);
+						const [busy] = await tx
+							.select({
+								n: sql<number>`coalesce(sum(${workshop.seats}), 0)::int`
+							})
+							.from(workshop)
+							.where(
+								and(
+									eq(workshop.organizationId, orgId),
+									isNull(workshop.endedAt),
+									// The orchestrator reserves seats from 10 minutes before the start.
+									lt(workshop.startsAt, new Date(endsAt.getTime() + WARM)),
+									gt(workshop.endsAt, new Date(startsAt.getTime() - WARM))
+								)
+							);
+						used = busy.n;
+						if (used + seats > limit) return FULL;
+					}
 				}
 				// The trainer gets the participants' plan in the same window, for demos (planFor).
 				return insertWorkshop(tx, {
@@ -115,6 +140,13 @@ export const actions = {
 			return bad(
 				'title',
 				`Trainers keep up to ${OPEN_MAX} upcoming workshops. Create the next one when one has ended, or write to us.`
+			);
+		if (id === FULL)
+			return bad(
+				'seats',
+				used < limit
+					? `Other workshops of your team use ${used} of its ${limit} seats at that time. Seats count from 10 minutes before each start. This one can have up to ${limit - used}.`
+					: `Other workshops of your team use all ${limit} seats at that time. Seats count from 10 minutes before each start. Pick another time, or add seats under Settings, Team.`
 			);
 		if (!id) return bad('title', 'Could not create the workshop. Try again.');
 		await track('workshop_create', u.id, { workshop: id, seats });

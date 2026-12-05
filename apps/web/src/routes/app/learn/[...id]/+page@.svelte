@@ -15,16 +15,25 @@
 		CircleDot,
 		CircleX,
 		Eye,
+		Flame,
 		Hand,
 		Lightbulb,
+		Medal,
 		Megaphone,
 		Loader,
 		RotateCcw,
+		Search,
 		Square,
-		Play
+		Play,
+		FileCode,
+		GripVertical,
+		LayoutPanelTop
 	} from '@lucide/svelte';
 	import Terminal from '#lib/components/Terminal.svelte';
+	import SearchPalette from '#lib/components/SearchPalette.svelte';
 	import CourseMark from '#lib/components/CourseMark.svelte';
+	import FilePane from '#lib/components/FilePane.svelte';
+	import Splitter from '#lib/components/Splitter.svelte';
 	import Select from '#lib/components/Select.svelte';
 	import { Popover } from 'bits-ui';
 	import { Env } from '#lib/env.svelte.ts';
@@ -55,10 +64,108 @@
 	let hints = $state<string[]>([]);
 	let solution = $state('');
 	let award = $state<Award | null>(null);
+	let hintBusy = $state(false);
+	let hintError = $state('');
+	let newHint = $state(-1); // the hint revealed in this visit animates in
+	let askSolution = $state(false);
+	let solutionBusy = $state(false);
+	let solutionError = $state('');
+	let solutionFresh = $state(false);
+	let checksEl = $state<HTMLElement>();
+	let hintsEl = $state<HTMLElement>();
+	let solutionBtn = $state<HTMLButtonElement>();
 	let completed = $state(false);
 	let termState = $state<'connecting' | 'open' | 'closed'>('connecting');
-	let tab = $state<'task' | 'terminal'>('task');
+	let tab = $state<'task' | 'terminal' | 'files'>('task');
+	let filesOpen = $state(false); // wide screens: the editor above the terminal
+	let files = $state<FilePane>();
+	// Wide screens: drag handles size the task pane and the editor (px, kept per browser).
+	let taskW = $state(416);
+	let editorH = $state(360);
+	let editorW = $state(520);
+	let rowW = $state(0);
+	let labH = $state(0);
+	let labW = $state(0);
+	// Wide screens: where the editor sits next to the terminal, and the task's side.
+	// Dragged by the grips (drop zones appear) or picked in the Layout menu.
+	type Dock = 'top' | 'bottom' | 'left' | 'right';
+	let dock = $state<Dock>('top');
+	let taskSide = $state<'left' | 'right'>('left');
+	let dragging = $state<'editor' | 'task' | null>(null);
+	let layoutOpen = $state(false);
+	const editorRow = $derived(dock === 'left' || dock === 'right');
+	const labDir: Record<Dock, string> = {
+		top: 'lg:flex-col',
+		bottom: 'lg:flex-col-reverse',
+		left: 'lg:flex-row',
+		right: 'lg:flex-row-reverse'
+	};
+	onMount(() => {
+		try {
+			const l = JSON.parse(localStorage.getItem('kubelab:layout') ?? '{}');
+			if (l.dock in labDir) dock = l.dock;
+			if (l.taskSide === 'right') taskSide = 'right';
+		} catch {
+			// no storage: defaults
+		}
+	});
+	function setLayout(d: Dock, side: 'left' | 'right') {
+		[dock, taskSide] = [d, side];
+		try {
+			localStorage.setItem('kubelab:layout', JSON.stringify({ dock, taskSide }));
+		} catch {
+			// no storage
+		}
+	}
+	function grip(what: 'editor' | 'task') {
+		return (e: DragEvent) => {
+			e.dataTransfer?.setData('text/plain', what);
+			if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+			// After the drag image is taken, or the overlay would be in it.
+			setTimeout(() => (dragging = what));
+		};
+	}
+	const dropOn = (fn: () => void) => ({
+		ondragover: (e: DragEvent) => e.preventDefault(),
+		ondrop: (e: DragEvent) => {
+			e.preventDefault();
+			fn();
+			dragging = null;
+		}
+	});
+	const filesReady = $derived(env.state === 'ready' && !!env.terminal);
+
+	/** File paths in the task text, like `~/exercise/pod.yaml`, open in the editor. */
+	const filePath = /^(~|\/)[\w.@+-]*(\/[\w.@+-]+)*\/?$/;
+	function linkPaths(node: HTMLElement) {
+		const run = () => {
+			for (const c of node.querySelectorAll<HTMLElement>(':not(pre) > code')) {
+				const p = c.textContent?.trim() ?? '';
+				if (p.length < 3 || !filePath.test(p) || c.parentElement?.dataset.path) continue;
+				const b = document.createElement('button');
+				b.type = 'button';
+				b.className = 'file-link';
+				b.dataset.path = p;
+				b.title = `Open ${p} in the editor`;
+				c.replaceWith(b);
+				b.append(c);
+			}
+		};
+		run();
+		const mo = new MutationObserver(run);
+		mo.observe(node, { childList: true, subtree: true });
+		const click = (e: MouseEvent) => {
+			const b = (e.target as HTMLElement).closest<HTMLElement>('button.file-link');
+			if (!b?.dataset.path) return;
+			filesOpen = true;
+			tab = 'files';
+			files?.open(b.dataset.path);
+		};
+		node.addEventListener('click', click);
+		return { destroy: () => (mo.disconnect(), node.removeEventListener('click', click)) };
+	}
 	let tabMoves = $state(false);
+	let palette = $state<SearchPalette>();
 	let announce = $state('');
 	let now = $state(Date.now());
 	let nextBtn = $state<HTMLAnchorElement>();
@@ -75,6 +182,9 @@
 		checkError = '';
 		prepError = '';
 		award = null;
+		hintError = solutionError = '';
+		newHint = -1;
+		askSolution = solutionFresh = false;
 		taskPane?.scrollTo({ top: 0 });
 	});
 
@@ -101,6 +211,20 @@
 	const passing = $derived(
 		results ? results.filter((r) => r.passed).length : completed ? ex.checks.length : 0
 	);
+	// A check run's verdict. Rows tick one by one, STAGGER ms apart; the verdict lands after.
+	const verdict = $derived(results ? (results.every((r) => r.passed) ? 'pass' : 'fail') : null);
+	const STAGGER = 140;
+	const settle = $derived((results?.length ?? 0) * STAGGER + 160);
+	const lvl = $derived(award ? level(award.totalXp) : 0);
+	const lvlBar = $derived.by(() => {
+		if (!award) return { from: 0, to: 0, up: false };
+		const base = xpForLevel(lvl);
+		const pct = (x: number) =>
+			Math.max(0, Math.min(100, ((x - base) / (xpForLevel(lvl + 1) - base)) * 100));
+		const before = award.totalXp - award.xp;
+		return { from: pct(before), to: pct(award.totalXp), up: before < base };
+	});
+	const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 	const isMac = typeof navigator !== 'undefined' && /Mac/.test(navigator.platform);
 	// A check passed in this visit marks the current row done before the next load.
 	const outline = $derived(
@@ -153,6 +277,7 @@
 		if (checking || !ready) return;
 		checking = true;
 		checkError = '';
+		results = null;
 		announce = 'Running checks.';
 		const r = await post('check');
 		checking = false;
@@ -168,33 +293,51 @@
 			(failing.length ? ` Failing: ${failing.join(', ')}.` : ' Exercise complete.');
 		if (r.passed === r.total) {
 			completed = true;
+			askSolution = false; // its XP warning no longer holds
 			if (r.award) award = r.award;
 			// The badge comes with an account's first solved exercise only.
 			if (r.award?.badges.includes('first-steps')) goal('First check passed');
 			if (!fromKeyboard) tab = 'task';
-			await tick();
-			taskPane?.scrollTo({ top: 0, behavior: 'smooth' });
-			if (!fromKeyboard) nextBtn?.focus();
 		}
+		await tick();
+		// Show the rows as they tick; the footer carries the verdict and the next step.
+		checksEl?.scrollIntoView({ block: 'nearest', behavior: reduceMotion() ? 'auto' : 'smooth' });
+		if (r.passed === r.total && !fromKeyboard) nextBtn?.focus({ preventScroll: true });
 	}
 
 	async function hint() {
+		if (hintBusy) return;
+		hintBusy = true;
+		hintError = '';
+		askSolution = false;
 		const r = await post('hint', { index: hints.length });
-		if (r.ok) hints = [...hints, r.html];
+		hintBusy = false;
+		if (!r.ok) return (hintError = r.message);
+		newHint = hints.length;
+		hints = [...hints, r.html];
+		tab = 'task';
+		await tick();
+		hintsEl?.lastElementChild?.scrollIntoView({
+			block: 'nearest',
+			behavior: reduceMotion() ? 'auto' : 'smooth'
+		});
 	}
 
+	// Before the exercise is done, the solution costs all XP: ask in place, not in a dialog.
 	async function showSolution() {
-		if (
-			!completed &&
-			!(await ask({
-				title: 'Show the solution?',
-				body: `You earn 0 XP instead of ${ex.xp} XP for this exercise.`,
-				ok: 'Show solution'
-			}))
-		)
-			return;
+		if (!completed && !askSolution) {
+			askSolution = true;
+			await tick();
+			return solutionBtn?.focus();
+		}
+		solutionBusy = true;
+		solutionError = '';
 		const r = await post('solution');
-		if (r.ok) solution = r.html;
+		solutionBusy = false;
+		if (!r.ok) return (solutionError = r.message);
+		askSolution = false;
+		solutionFresh = true;
+		solution = r.html;
 	}
 
 	// Paid plans pick a bigger machine; the choice sticks on this browser.
@@ -233,6 +376,14 @@
 				e.preventDefault();
 				e.stopPropagation();
 				check(document.activeElement?.closest('[role=application]') != null);
+			} else if (
+				// Search: ⌘K, or "/" outside a field. Not Ctrl K: bash uses it to cut a line.
+				(e.metaKey && e.key.toLowerCase() === 'k') ||
+				(e.key === '/' && !/^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement).tagName))
+			) {
+				e.preventDefault();
+				e.stopPropagation();
+				palette?.open();
 			} else if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'm') {
 				e.preventDefault();
 				e.stopPropagation();
@@ -337,6 +488,8 @@
 	Skip to terminal
 </a>
 <p class="sr-only" aria-live="polite">{announce}</p>
+
+<SearchPalette bind:this={palette} />
 
 <div class="flex h-dvh flex-col bg-canvas">
 	<header
@@ -453,6 +606,16 @@
 			</a>
 		</div>
 		<div class="ml-auto flex items-center gap-2 text-sm">
+			<!-- Hidden on phones: the bar needs the room for "10 of 63". -->
+			<button
+				class="btn-ghost btn-sm max-sm:hidden"
+				onclick={() => palette?.open()}
+				aria-label="Search courses and exercises"
+				aria-keyshortcuts="Meta+K /"
+				title="Search (/)"
+			>
+				<Search class="size-4" aria-hidden="true" />
+			</button>
 			{#if ws}
 				<button class="btn-ghost btn-sm" onclick={() => askDlg?.showModal()}>
 					<Hand class="size-4" aria-hidden="true" />
@@ -520,77 +683,58 @@
 		role="tablist"
 		aria-label="View"
 	>
-		{#each [['task', 'Task'], ['terminal', 'Terminal']] as [id, label] (id)}
+		{#each [['task', 'Task'], ['terminal', 'Terminal'], ['files', 'Files']] as [id, label] (id)}
 			<button
 				role="tab"
 				aria-selected={tab === id}
 				class="flex-1 rounded-md py-1.5 text-sm font-medium {tab === id
 					? 'bg-subtle text-fg'
 					: 'text-muted'}"
-				onclick={() => (tab = id as 'task' | 'terminal')}
+				onclick={() => (tab = id as typeof tab)}
 			>
 				{label}
 			</button>
 		{/each}
 	</div>
 
-	<div class="flex min-h-0 flex-1">
+	<div
+		class="relative flex min-h-0 flex-1 {taskSide === 'right' ? 'lg:flex-row-reverse' : ''}"
+		bind:clientWidth={rowW}
+		style="--task-w: {taskW}px"
+	>
+		{#if dragging === 'task'}
+			<div class="absolute inset-0 z-30 hidden grid-cols-2 gap-2 bg-fg/10 p-2 lg:grid">
+				{#each ['left', 'right'] as const as side (side)}
+					<div
+						role="region"
+						aria-label="Put the task on the {side}"
+						class="drop-zone"
+						{...dropOn(() => setLayout(dock, side))}
+					>
+						Task on the {side}
+					</div>
+				{/each}
+			</div>
+		{/if}
 		<section
 			id="task"
-			class="min-h-0 flex-col border-line bg-surface lg:flex lg:w-taskpane lg:shrink-0 lg:border-r {tab ===
+			class="relative min-h-0 flex-col border-line bg-surface lg:flex lg:w-(--task-w) lg:shrink-0 {tab ===
 			'task'
 				? 'flex w-full'
 				: 'hidden'}"
 			aria-label="Task"
 		>
+			<span
+				draggable="true"
+				role="presentation"
+				title="Drag to move the task"
+				class="absolute top-2 right-2 z-10 hidden cursor-grab rounded-sm p-1 text-faint hover:bg-subtle hover:text-fg lg:block"
+				ondragstart={grip('task')}
+				ondragend={() => (dragging = null)}
+			>
+				<GripVertical class="size-4" aria-hidden="true" />
+			</span>
 			<div bind:this={taskPane} class="min-h-0 flex-1 overflow-y-auto px-6 py-6">
-				{#if award || (completed && results)}
-					<div class="mb-6 animate-fade-up rounded-lg border border-success-200 bg-success-50 p-4">
-						<div class="flex items-center gap-2">
-							<CircleCheck class="size-5 text-success-600" />
-							<p class="font-semibold">All checks pass</p>
-							{#if award?.xp}<span
-									class="ml-auto animate-pop font-semibold text-success-600 tabular-nums"
-								>
-									+<span class="xp-count" style="--xp: {award.xp}" aria-hidden="true"></span><span
-										class="sr-only"
-									>
-										{award.xp}
-									</span> XP
-								</span>{/if}
-						</div>
-						{#if award}
-							<p class="mt-1 pl-7 text-sm text-fg-2">
-								Streak: {award.streak}
-								{award.streak === 1 ? 'day' : 'days'}. Level {level(award.totalXp)}: {award.totalXp} of
-								{nextLevelXp} XP.
-								{#if award.badges.length}New badge: {award.badges.map(badgeLabel).join(', ')}.{/if}
-							</p>
-							{#if award.certificate}<p class="mt-1 pl-7 text-sm">
-									You finished the course. <a
-										class="font-medium text-accent-600 underline"
-										href="/c/{award.certificate}"
-									>
-										View your certificate
-									</a>
-								</p>{/if}
-						{/if}
-						<div class="mt-3 flex flex-wrap items-center gap-3 pl-7">
-							{#if data.nav.next}
-								<a bind:this={nextBtn} class="btn-primary btn-sm" href="/app/learn/{data.nav.next}">
-									Next exercise <ArrowRight class="size-4" />
-								</a>
-							{/if}
-							<a
-								class="text-sm font-medium text-fg-2 hover:text-fg"
-								href="/app/courses/{data.course.id}"
-							>
-								Back to course
-							</a>
-						</div>
-					</div>
-				{/if}
-
 				<p class="eyebrow">Exercise {data.nav.index} of {data.nav.total}</p>
 				<h1 class="mt-2 text-2xl font-semibold text-balance">{ex.title}</h1>
 				<p class="mt-1 flex flex-wrap gap-x-2 text-sm text-muted">
@@ -612,7 +756,7 @@
 					</p>
 				{/if}
 				<!-- Trusted repo content, rendered on the server. -->
-				<article class="prose prose-sm mt-5 max-w-none prose-kubelab">
+				<article class="prose prose-sm mt-5 max-w-none prose-kubelab" use:linkPaths>
 					<!-- eslint-disable-next-line svelte/no-at-html-tags -->
 					{@html ex.html}
 				</article>
@@ -623,44 +767,92 @@
 						{passing} of {ex.checks.length}
 					</span>
 				</div>
-				<ul class="mt-2 space-y-2">
-					{#each ex.checks as c (c.id)}
+				<ul bind:this={checksEl} class="mt-2 scroll-mb-4 space-y-2">
+					{#each ex.checks as c, i (c.id)}
 						{@const r = results?.find((x) => x.id === c.id)}
+						<!-- After a run the rows tick one by one: each starts gray and turns at --delay. -->
 						<li
-							class="flex gap-3 rounded-md border px-3.5 py-3 text-sm transition-colors duration-(--duration-base) {r &&
-							!r.passed
-								? 'border-danger-200 bg-danger-50'
+							class="flex gap-3 rounded-md border px-3.5 py-3 text-sm {r && !r.passed
+								? 'animate-shake border-danger-200 bg-danger-50 [animation-delay:var(--delay)]'
 								: r?.passed
-									? 'animate-pass border-success-200'
-									: 'border-line'}"
+									? 'animate-pass border-success-200 [animation-delay:var(--delay)]'
+									: 'border-line'} {checking ? 'text-muted' : ''}"
+							style="--delay: {i * STAGGER}ms"
 						>
 							{#if checking}<Loader class="mt-0.5 size-4 shrink-0 animate-spin text-faint" /><span
 									class="sr-only"
 								>
 									Running:
 								</span>
-							{:else if r?.passed || (!results && completed)}<span
-									class="relative mt-0.5 flex shrink-0 {r?.passed ? 'burst' : ''}"
+							{:else if r}<span
+									class="relative mt-0.5 flex size-4 shrink-0 {r.passed ? 'burst' : ''}"
 								>
-									<CircleCheck class="size-4 text-success-600 {r?.passed ? 'animate-pop' : ''}" />
-								</span><span class="sr-only">Passed:</span>
-							{:else if r}<CircleX class="mt-0.5 size-4 shrink-0 text-danger-600" /><span
-									class="sr-only"
-								>
-									Failed:
-								</span>
+									<Circle class="absolute size-4 text-faint" aria-hidden="true" />
+									{#if r.passed}<CircleCheck
+											class="relative size-4 animate-pop text-success-600 [animation-delay:var(--delay)]"
+										/>{:else}<CircleX
+											class="relative size-4 animate-pop text-danger-600 [animation-delay:var(--delay)]"
+										/>{/if}
+								</span><span class="sr-only">{r.passed ? 'Passed:' : 'Failed:'}</span>
+							{:else if completed}<CircleCheck
+									class="mt-0.5 size-4 shrink-0 text-success-600"
+								/><span class="sr-only">Passed:</span>
 							{:else}<Circle class="mt-0.5 size-4 shrink-0 text-faint" /><span class="sr-only">
 									Not run:
 								</span>{/if}
 							<div class="min-w-0">
 								<p>{c.title}</p>
 								{#if r && !r.passed && r.output}<pre
-										class="mt-1.5 overflow-x-auto font-mono text-xs whitespace-pre-wrap text-danger-700">{r.output}</pre>{/if}
+										class="mt-1.5 animate-fade-up overflow-x-auto font-mono text-xs whitespace-pre-wrap text-danger-700 [animation-delay:calc(var(--delay)+200ms)]">{r.output}</pre>{/if}
 							</div>
 						</li>
 					{/each}
 				</ul>
 				{#if checkError}<p class="mt-3 text-sm text-danger-600" role="alert">{checkError}</p>{/if}
+
+				{#if award}
+					<!-- The reward: XP fills the level bar from where it was. -->
+					<div
+						class="mt-4 animate-fade-up rounded-lg border border-line p-4 text-sm [animation-delay:var(--settle)]"
+						style="--settle: {settle}ms"
+					>
+						<div class="flex items-baseline gap-2">
+							<p class="font-semibold">Level {lvl}</p>
+							{#if lvlBar.up}<span
+									class="badge animate-pop [animation-delay:calc(var(--settle)+700ms)]"
+								>
+									Level up
+								</span>{/if}
+							<p class="ml-auto font-mono text-xs text-muted tabular-nums">
+								{award.totalXp} / {nextLevelXp} XP
+							</p>
+						</div>
+						<div class="mt-2 h-1.5 overflow-hidden rounded-full bg-subtle">
+							<div
+								class="h-full animate-grow rounded-full bg-accent-500 [animation-delay:var(--settle)]"
+								style="--from: {lvlBar.from}%; width: {lvlBar.to}%"
+							></div>
+						</div>
+						<p class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-fg-2">
+							<span class="inline-flex items-center gap-1">
+								<Flame class="size-4 text-warning-500" aria-hidden="true" />
+								{award.streak}
+								{award.streak === 1 ? 'day' : 'days'} streak
+							</span>
+							{#each award.badges as b (b)}<span class="badge">
+									<Medal class="size-3 text-warning-500" aria-hidden="true" />{badgeLabel(b)}
+								</span>{/each}
+						</p>
+						{#if award.certificate}<p class="mt-3">
+								You finished the course. <a
+									class="font-medium text-accent-600 underline"
+									href="/c/{award.certificate}"
+								>
+									View your certificate
+								</a>
+							</p>{/if}
+					</div>
+				{/if}
 
 				{#if ex.hintCount}
 					<div class="mt-8 flex items-baseline justify-between">
@@ -669,210 +861,490 @@
 							{hints.length} of {ex.hintCount}
 						</span>
 					</div>
-					{#each hints as h, i (i)}
-						<div class="mt-2 rounded-lg border border-warning-200 bg-warning-50 px-4 py-3 text-sm">
-							<p class="mb-1 font-medium text-warning-700">Hint {i + 1}</p>
-							<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-							<div class="prose prose-sm max-w-none prose-kubelab">{@html h}</div>
-						</div>
-					{/each}
+					<div bind:this={hintsEl}>
+						{#each hints as h, i (i)}
+							<div
+								class="mt-2 flex scroll-mb-4 gap-3 rounded-lg border border-warning-200 bg-warning-50 px-4 py-3 text-sm {i ===
+								newHint
+									? 'animate-reveal'
+									: ''}"
+							>
+								<Lightbulb class="mt-0.5 size-4 shrink-0 text-warning-700" aria-hidden="true" />
+								<div class="min-w-0">
+									<p class="mb-1 font-medium text-warning-700">Hint {i + 1}</p>
+									<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+									<div class="prose prose-sm max-w-none prose-kubelab">{@html h}</div>
+								</div>
+							</div>
+						{/each}
+					</div>
 					{#if hints.length < ex.hintCount && !solution}
 						<button
-							class="mt-2 btn-secondary btn-sm"
+							class="mt-2 btn-secondary w-full justify-start"
 							onclick={hint}
+							disabled={hintBusy}
 							title="Each hint lowers the XP for this exercise by 20 %"
 						>
-							<Lightbulb class="size-4" /> Show hint {hints.length + 1}
+							{#if hintBusy}<Loader class="size-4 animate-spin" />{:else}<Lightbulb
+									class="size-4"
+								/>{/if}
+							{hints.length ? `Show hint ${hints.length + 1}` : 'Stuck? Show a hint'}
+							{#if !completed}<span class="ml-auto text-xs font-normal text-muted">
+									−20 % XP
+								</span>{/if}
 						</button>
 					{/if}
+					{#if hintError}<p class="mt-2 text-sm text-danger-600" role="alert">{hintError}</p>{/if}
 				{/if}
 
 				<div class="mt-8 flex items-baseline justify-between">
 					<h2 class="eyebrow">Solution</h2>
-					{#if !solution}<button class="btn-ghost btn-sm" onclick={showSolution}>
+					{#if !solution && !askSolution}<button class="btn-ghost btn-sm" onclick={showSolution}>
 							<Eye class="size-4" /> Show solution
 						</button>{/if}
 				</div>
-				{#if solution}
-					<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-					<div class="prose prose-sm mt-2 max-w-none prose-kubelab">{@html solution}</div>
-				{/if}
-			</div>
-
-			<footer class="flex shrink-0 items-center gap-2 border-t border-line bg-surface px-6 py-3">
-				<button
-					class="btn-primary"
-					onclick={() => check(false)}
-					disabled={checking || !ready}
-					title={ready ? '' : 'Available when your lab is running'}
-				>
-					{#if checking}<Loader class="size-4 animate-spin" /> Checking{:else}Check{/if}
-					<kbd class="hidden kbd sm:inline">{isMac ? '⌘ Enter' : 'Ctrl Enter'}</kbd>
-				</button>
-				<div class="ml-auto flex gap-1">
-					{#if data.nav.prev}<a class="btn-ghost btn-sm" href="/app/learn/{data.nav.prev}">
-							<ArrowLeft class="size-4" /> Prev
-						</a>{/if}
-					{#if data.nav.next}<a class="btn-ghost btn-sm" href="/app/learn/{data.nav.next}">
-							Next <ArrowRight class="size-4" />
-						</a>{/if}
-				</div>
-			</footer>
-		</section>
-
-		<section
-			id="terminal"
-			class="on-dark relative min-h-0 min-w-0 flex-1 flex-col bg-term-bg ring-1 ring-transparent transition-shadow duration-(--duration-base) ring-inset focus-within:shadow-[inset_0_0_48px_-12px_rgb(122_162_255/0.25)] focus-within:ring-term-accent/40 lg:flex {tab ===
-			'terminal'
-				? 'flex'
-				: 'hidden'}"
-			aria-label="Your lab"
-		>
-			<div
-				class="flex h-10 shrink-0 items-center gap-1 border-b border-term-line bg-term-chrome px-2 text-sm"
-			>
-				<span class="rounded-md bg-term-bg px-3 py-1 font-mono text-xs text-term-fg">
-					<span class="text-term-accent">~</span> bash
-				</span>
-				{#if ready}
-					<button
-						class="ml-auto inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-term-muted hover:bg-white/5 hover:text-term-fg"
-						onclick={() => prepare(true)}
-					>
-						<RotateCcw class="size-3.5" /> Reset exercise
-					</button>
-				{/if}
-			</div>
-
-			<div class="relative min-h-0 flex-1">
-				{#if env.state === 'ready' && (prepared || preparing || prepError)}
-					<Terminal connect={env.terminal} onstate={(s) => (termState = s)} {tabMoves} />
-					{#if preparing || prepError}
-						<div
-							class="absolute inset-x-0 top-0 flex items-center gap-2 border-b border-term-line bg-term-chrome/95 px-4 py-2.5 font-mono text-sm text-term-muted"
-							role="status"
-						>
-							{#if preparing}<Loader class="size-4 animate-spin text-term-accent" /> Running exercise
-								setup
-							{:else}<CircleX class="size-4 text-term-danger" />
-								{prepError}
-								<button class="ml-auto text-term-fg underline" onclick={() => prepare(true)}>
-									Try again
+				{#if askSolution && !solution}
+					<div class="mt-2 animate-fade-up rounded-lg border border-line p-4 text-sm">
+						<p>
+							The solution sets this exercise to <strong>0 XP</strong> instead of {ex.xp} XP.
+						</p>
+						<div class="mt-3 flex flex-wrap gap-2">
+							<button
+								bind:this={solutionBtn}
+								class="btn-secondary btn-sm"
+								onclick={showSolution}
+								disabled={solutionBusy}
+							>
+								{#if solutionBusy}<Loader class="size-4 animate-spin" />{:else}<Eye
+										class="size-4"
+									/>{/if}
+								Show solution
+							</button>
+							{#if hints.length < ex.hintCount}<button class="btn-ghost btn-sm" onclick={hint}>
+									<Lightbulb class="size-4" /> Try hint {hints.length + 1} first
+								</button>{:else}<button
+									class="btn-ghost btn-sm"
+									onclick={() => (askSolution = false)}
+								>
+									Keep trying
 								</button>{/if}
-						</div>
-					{:else if termState === 'closed'}
-						<div
-							class="absolute inset-x-0 top-0 border-b border-term-line bg-term-chrome/95 px-4 py-2.5 text-sm text-term-muted"
-							role="status"
-						>
-							Terminal disconnected. Reconnecting. Your lab keeps running.
-						</div>
-					{/if}
-				{:else}
-					<div class="flex h-full items-center justify-center p-8 text-term-muted">
-						<div class="w-full max-w-md">
-							{#if !data.verified}
-								<p class="text-lg font-semibold text-term-fg">Confirm your email first</p>
-								<p class="mt-2 text-sm">We sent you a link. Your lab starts right after.</p>
-							{:else if starting}
-								<Flask
-									loading
-									liquid
-									level={0.15 + steps.filter((s) => s.done).length * 0.25}
-									class="mb-4 size-14 text-term-fg"
-								/>
-								<p class="text-lg font-semibold text-term-fg">
-									Booting your lab <span class="font-normal text-term-muted tabular-nums">
-										{elapsed} s
-									</span>
-								</p>
-								<ol class="mt-5 space-y-2.5 font-mono text-sm">
-									{#each steps as s, i (i)}
-										{@const current = !s.done && (i === 0 || steps[i - 1].done)}
-										<li class="flex items-center gap-3 {s.done || current ? 'text-term-fg' : ''}">
-											{#if s.done}<Check
-													class="size-4 text-term-success"
-												/>{:else if current}<Loader
-													class="size-4 animate-spin text-term-accent"
-												/>{:else}<Circle class="size-4" />{/if}
-											{s.label}
-										</li>
-									{/each}
-								</ol>
-								{#if env.status?.env?.queue}<p class="mt-5 text-sm">
-										Every lab VM is busy. Keep this tab open and the lab starts on its own.
-									</p>{/if}
-							{:else if env.state === 'stopping'}
-								<p class="text-lg font-semibold text-term-fg">Saving your lab</p>
-								<p class="mt-2 text-sm">Your work is archived. You can start again in a moment.</p>
-							{:else}
-								{#if env.status?.lastError}
-									<p class="text-lg font-semibold text-term-fg">Your lab did not start</p>
-									<p class="mt-2 text-sm">
-										This is on our side. Try again; if it fails twice, use the feedback button.
-									</p>
-									<p class="mt-2 font-mono text-xs">{env.status.lastError}</p>
-								{:else if env.minutesLeft <= 0}
-									<p class="text-lg font-semibold text-term-fg">You used all your lab hours</p>
-									<p class="mt-2 text-sm">
-										{env.status?.plan.once
-											? 'Your progress stays. Upgrade to keep going.'
-											: hourPack.plans.includes(env.status?.plan.id ?? 'free')
-												? `Your progress stays. Add ${hourPack.hours} hours, or wait for the 1st.`
-												: 'Your progress stays. Hours reset on the 1st.'}
-									</p>
-								{:else}
-									<p class="text-lg font-semibold text-term-fg">Lab stopped</p>
-									<p class="mt-2 text-sm">
-										Your work is saved. {hoursLeft}{env.status?.plan.once ? '' : ' this month'}.
-									</p>
-								{/if}
-								{#if env.minutesLeft > 0}
-									{#if sizes.length > 1}
-										<div class="mt-6 w-60">
-											<Select
-												aria-label="Lab size"
-												bind:value={size}
-												items={sizes.map((s) => ({ value: s, label: SIZES[s] ?? s }))}
-											/>
-										</div>
-									{/if}
-									<button class="mt-6 btn-primary" onclick={() => startLab()} disabled={env.busy}>
-										<Play class="size-4" />
-										{env.status?.lastError ? 'Try again' : 'Start lab'}
-									</button>
-									<button
-										class="mt-3 flex items-center gap-1.5 text-sm underline underline-offset-4 hover:text-term-fg"
-										onclick={startFresh}
-										disabled={env.busy}
-									>
-										<RotateCcw class="size-3.5" /> Start fresh
-									</button>
-								{:else if hourPack.plans.includes(env.status?.plan.id ?? 'free')}
-									<a class="mt-6 btn-primary" href="/app/settings/billing#hours-h">Add hours</a>
-								{:else}
-									<a class="mt-6 btn-primary" href="/pricing">See plans</a>
-								{/if}
-							{/if}
-							{#if env.lost}<p class="mt-4 text-sm text-term-fg" role="status">
-									No connection. This page reconnects on its own.
-								</p>{:else if env.error}<p class="mt-4 text-sm text-term-danger" role="alert">
-									{env.error}
-								</p>{/if}
 						</div>
 					</div>
 				{/if}
+				{#if solutionError}<p class="mt-2 text-sm text-danger-600" role="alert">
+						{solutionError}
+					</p>{/if}
+				{#if solution}
+					<div
+						class="prose prose-sm mt-2 max-w-none prose-kubelab {solutionFresh
+							? 'animate-reveal'
+							: ''}"
+					>
+						<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+						{@html solution}
+					</div>
+				{/if}
 			</div>
-			<p
-				class="hidden h-7 shrink-0 items-center justify-end px-3 text-xs lg:flex {tabMoves
-					? 'text-term-accent'
-					: 'text-term-muted'}"
+
+			<!-- The action bar carries the verdict, as in Duolingo or Brilliant: green with the next
+			     step, red with a hint and Check again. It turns once the rows have ticked. -->
+			<footer
+				class="relative flex shrink-0 flex-wrap items-center gap-x-2.5 gap-y-2 border-t px-6 py-3 transition-colors [transition-delay:var(--settle)] duration-(--duration-slow) {verdict ===
+				'pass'
+					? 'border-success-200 bg-success-50'
+					: verdict === 'fail'
+						? 'border-danger-200 bg-danger-50'
+						: 'border-line bg-surface'}"
+				style="--settle: {settle}ms"
 			>
-				{tabMoves
-					? 'Tab moves focus · Ctrl Shift M to turn off'
-					: 'Ctrl Shift M lets Tab leave the terminal'}
-			</p>
+				{#if checking}<div
+						class="absolute inset-x-0 -top-px h-0.5 overflow-hidden"
+						aria-hidden="true"
+					>
+						<div class="h-full w-1/3 animate-indeterminate rounded-full bg-accent-500"></div>
+					</div>{/if}
+				{#if verdict === 'pass'}
+					<span class="burst relative flex [--delay:var(--settle)]">
+						<CircleCheck
+							class="size-6 animate-pop text-success-600 [animation-delay:var(--settle)]"
+							aria-hidden="true"
+						/>
+					</span>
+					<p
+						class="text-success-700 animate-fade-up text-sm leading-tight [animation-delay:var(--settle)]"
+					>
+						<span class="block font-semibold">All checks pass</span>
+						{#if award?.xp}<span class="tabular-nums">
+								+<span
+									class="xp-count [animation-delay:var(--settle)]"
+									style="--xp: {award.xp}"
+									aria-hidden="true"
+								></span><span class="sr-only">{award.xp}</span> XP
+							</span>{/if}
+					</p>
+					{#if data.nav.next}<a
+							bind:this={nextBtn}
+							class="ml-auto btn-primary"
+							href="/app/learn/{data.nav.next}"
+						>
+							Next exercise <ArrowRight class="size-4" />
+						</a>{:else}<a
+							bind:this={nextBtn}
+							class="ml-auto btn-primary"
+							href="/app/courses/{data.course.id}"
+						>
+							Back to course <ArrowRight class="size-4" />
+						</a>{/if}
+				{:else if verdict === 'fail'}
+					<CircleX
+						class="size-6 shrink-0 animate-pop text-danger-600 [animation-delay:var(--settle)]"
+						aria-hidden="true"
+					/>
+					<p
+						class="animate-fade-up text-sm leading-tight text-danger-700 [animation-delay:var(--settle)]"
+					>
+						<span class="block font-semibold">Not yet</span>
+						{ex.checks.length - passing}
+						{ex.checks.length - passing === 1 ? 'check' : 'checks'} left
+					</p>
+					<div class="ml-auto flex gap-2">
+						{#if hints.length < ex.hintCount && !solution}<button
+								class="btn-secondary"
+								onclick={hint}
+								disabled={hintBusy}
+							>
+								{#if hintBusy}<Loader class="size-4 animate-spin" />{:else}<Lightbulb
+										class="size-4"
+									/>{/if}
+								Hint
+							</button>{/if}
+						<button
+							class="btn-primary"
+							onclick={() => check(false)}
+							disabled={checking || !ready}
+							title={isMac ? '⌘ Enter' : 'Ctrl Enter'}
+						>
+							Check again
+						</button>
+					</div>
+				{:else}
+					<button
+						class="btn-primary"
+						onclick={() => check(false)}
+						disabled={checking || !ready}
+						title={ready ? '' : 'Available when your lab is running'}
+					>
+						{#if checking}<Loader class="size-4 animate-spin" /> Checking{:else}Check{/if}
+						<kbd class="hidden kbd sm:inline">{isMac ? '⌘ Enter' : 'Ctrl Enter'}</kbd>
+					</button>
+					<div class="ml-auto flex gap-1">
+						{#if data.nav.prev}<a class="btn-ghost btn-sm" href="/app/learn/{data.nav.prev}">
+								<ArrowLeft class="size-4" /> Prev
+							</a>{/if}
+						{#if data.nav.next}<a class="btn-ghost btn-sm" href="/app/learn/{data.nav.next}">
+								Next <ArrowRight class="size-4" />
+							</a>{/if}
+					</div>
+				{/if}
+			</footer>
 		</section>
+
+		<Splitter
+			invert={taskSide === 'right'}
+			bind:size={taskW}
+			min={280}
+			max={() => Math.max(280, rowW - 480)}
+			key="kubelab:task-w"
+			label="Resize task and lab"
+			class="hidden lg:block"
+		/>
+		<div
+			class="relative min-h-0 min-w-0 flex-1 flex-col lg:flex {labDir[dock]} {tab === 'terminal' ||
+			tab === 'files'
+				? 'flex'
+				: 'hidden'}"
+			bind:clientHeight={labH}
+			bind:clientWidth={labW}
+			style="--editor-h: {editorH}px; --editor-w: {editorW}px"
+		>
+			{#if dragging === 'editor'}
+				<div class="absolute inset-0 z-30 hidden bg-fg/10 lg:block">
+					{#each [['top', 'inset-x-2 top-2 h-1/3'], ['bottom', 'inset-x-2 bottom-2 h-1/3'], ['left', 'inset-y-2 left-2 w-1/3'], ['right', 'inset-y-2 right-2 w-1/3']] as const as [d, pos] (d)}
+						<div
+							role="region"
+							aria-label="Put the editor {d === 'top'
+								? 'above'
+								: d === 'bottom'
+									? 'below'
+									: `on the ${d} of`} the terminal"
+							class="absolute drop-zone {pos}"
+							{...dropOn(() => setLayout(d, taskSide))}
+						>
+							Editor {d === 'top' ? 'above' : d === 'bottom' ? 'below' : `on the ${d}`}
+						</div>
+					{/each}
+				</div>
+			{/if}
+			<section
+				id="files"
+				class="min-h-0 min-w-0 flex-col lg:flex-none {editorRow
+					? 'lg:w-(--editor-w)'
+					: 'lg:h-(--editor-h)'} {tab === 'files' ? 'flex flex-1' : 'hidden'} {filesOpen
+					? 'lg:flex'
+					: 'lg:hidden'}"
+				aria-label="Files"
+			>
+				<FilePane bind:this={files} ready={filesReady}>
+					{#snippet lead()}
+						<span
+							draggable="true"
+							role="presentation"
+							title="Drag to move the editor"
+							class="hidden shrink-0 cursor-grab items-center px-1 text-faint hover:text-fg lg:flex"
+							ondragstart={grip('editor')}
+							ondragend={() => (dragging = null)}
+						>
+							<GripVertical class="size-4" aria-hidden="true" />
+						</span>
+					{/snippet}
+				</FilePane>
+			</section>
+			{#if filesOpen}
+				{#if editorRow}
+					<Splitter
+						invert={dock === 'right'}
+						bind:size={editorW}
+						min={240}
+						max={() => Math.max(240, labW - 240)}
+						key="kubelab:editor-w"
+						label="Resize editor and terminal"
+						class="hidden lg:block"
+					/>
+				{:else}
+					<Splitter
+						vertical
+						invert={dock === 'bottom'}
+						bind:size={editorH}
+						min={120}
+						max={() => Math.max(120, labH - 120)}
+						key="kubelab:editor-h"
+						label="Resize editor and terminal"
+						class="hidden lg:block"
+					/>
+				{/if}
+			{/if}
+			<section
+				id="terminal"
+				class="on-dark relative min-h-0 min-w-0 flex-1 flex-col bg-term-bg ring-1 ring-transparent transition-shadow duration-(--duration-base) ring-inset focus-within:shadow-[inset_0_0_48px_-12px_rgb(122_162_255/0.25)] focus-within:ring-term-accent/40 lg:flex {tab ===
+				'terminal'
+					? 'flex'
+					: 'hidden'}"
+				aria-label="Your lab"
+			>
+				<div
+					class="flex h-10 shrink-0 items-center gap-1 overflow-x-auto border-b border-term-line bg-term-chrome px-2 text-sm whitespace-nowrap [&>*]:shrink-0"
+				>
+					<span class="rounded-md bg-term-bg px-3 py-1 font-mono text-xs text-term-fg">
+						<span class="text-term-accent">~</span> bash
+					</span>
+					<button
+						class="ml-auto hidden items-center gap-1.5 rounded-md px-2.5 py-1 text-term-muted hover:bg-white/5 hover:text-term-fg lg:inline-flex"
+						aria-pressed={filesOpen}
+						aria-controls="files"
+						onclick={() => (filesOpen = !filesOpen)}
+					>
+						<FileCode class="size-3.5" />
+						{filesOpen ? 'Hide editor' : 'Editor'}
+					</button>
+					<Popover.Root bind:open={layoutOpen}>
+						<Popover.Trigger
+							class="hidden items-center gap-1.5 rounded-md px-2.5 py-1 text-term-muted hover:bg-white/5 hover:text-term-fg lg:inline-flex"
+						>
+							<LayoutPanelTop class="size-3.5" aria-hidden="true" /> Layout
+						</Popover.Trigger>
+						<Popover.Portal>
+							<Popover.Content
+								sideOffset={6}
+								align="end"
+								class="z-50 w-64 animate-fade-up rounded-xl border border-line bg-surface p-3 text-sm shadow-md"
+							>
+								<fieldset>
+									<legend class="eyebrow">Editor</legend>
+									{#each [['top', 'Above the terminal'], ['bottom', 'Below the terminal'], ['left', 'Left of the terminal'], ['right', 'Right of the terminal']] as const as [d, l] (d)}
+										<label class="flex items-center gap-2 py-1">
+											<input
+												type="radio"
+												name="dock"
+												checked={dock === d}
+												onchange={() => {
+													setLayout(d, taskSide);
+													filesOpen = true;
+												}}
+											/>
+											{l}
+										</label>
+									{/each}
+								</fieldset>
+								<fieldset class="mt-3">
+									<legend class="eyebrow">Task</legend>
+									{#each ['left', 'right'] as const as side (side)}
+										<label class="flex items-center gap-2 py-1">
+											<input
+												type="radio"
+												name="task-side"
+												checked={taskSide === side}
+												onchange={() => setLayout(dock, side)}
+											/>
+											On the {side}
+										</label>
+									{/each}
+								</fieldset>
+								<p class="mt-3 text-xs text-muted">Or drag the grips on the editor and the task.</p>
+							</Popover.Content>
+						</Popover.Portal>
+					</Popover.Root>
+					{#if ready}
+						<button
+							class="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-term-muted hover:bg-white/5 hover:text-term-fg"
+							onclick={() => prepare(true)}
+						>
+							<RotateCcw class="size-3.5" /> Reset exercise
+						</button>
+					{/if}
+				</div>
+
+				<div class="relative min-h-0 flex-1">
+					{#if env.state === 'ready' && (prepared || preparing || prepError)}
+						<Terminal connect={env.terminal} onstate={(s) => (termState = s)} {tabMoves} />
+						{#if preparing || prepError}
+							<div
+								class="absolute inset-x-0 top-0 flex items-center gap-2 border-b border-term-line bg-term-chrome/95 px-4 py-2.5 font-mono text-sm text-term-muted"
+								role="status"
+							>
+								{#if preparing}<Loader class="size-4 animate-spin text-term-accent" /> Running exercise
+									setup
+								{:else}<CircleX class="size-4 text-term-danger" />
+									{prepError}
+									<button class="ml-auto text-term-fg underline" onclick={() => prepare(true)}>
+										Try again
+									</button>{/if}
+							</div>
+						{:else if termState === 'closed'}
+							<div
+								class="absolute inset-x-0 top-0 border-b border-term-line bg-term-chrome/95 px-4 py-2.5 text-sm text-term-muted"
+								role="status"
+							>
+								Terminal disconnected. Reconnecting. Your lab keeps running.
+							</div>
+						{/if}
+					{:else}
+						<div class="flex h-full items-center justify-center p-8 text-term-muted">
+							<div class="w-full max-w-md">
+								{#if !data.verified}
+									<p class="text-lg font-semibold text-term-fg">Confirm your email first</p>
+									<p class="mt-2 text-sm">We sent you a link. Your lab starts right after.</p>
+								{:else if starting}
+									<Flask
+										loading
+										liquid
+										level={0.15 + steps.filter((s) => s.done).length * 0.25}
+										class="mb-4 size-14 text-term-fg"
+									/>
+									<p class="text-lg font-semibold text-term-fg">
+										Booting your lab <span class="font-normal text-term-muted tabular-nums">
+											{elapsed} s
+										</span>
+									</p>
+									<ol class="mt-5 space-y-2.5 font-mono text-sm">
+										{#each steps as s, i (i)}
+											{@const current = !s.done && (i === 0 || steps[i - 1].done)}
+											<li class="flex items-center gap-3 {s.done || current ? 'text-term-fg' : ''}">
+												{#if s.done}<Check
+														class="size-4 text-term-success"
+													/>{:else if current}<Loader
+														class="size-4 animate-spin text-term-accent"
+													/>{:else}<Circle class="size-4" />{/if}
+												{s.label}
+											</li>
+										{/each}
+									</ol>
+									{#if env.status?.env?.queue}<p class="mt-5 text-sm">
+											Every lab VM is busy. Keep this tab open and the lab starts on its own.
+										</p>{/if}
+								{:else if env.state === 'stopping'}
+									<p class="text-lg font-semibold text-term-fg">Saving your lab</p>
+									<p class="mt-2 text-sm">
+										Your work is archived. You can start again in a moment.
+									</p>
+								{:else}
+									{#if env.status?.lastError}
+										<p class="text-lg font-semibold text-term-fg">Your lab did not start</p>
+										<p class="mt-2 text-sm">
+											This is on our side. Try again; if it fails twice, use the feedback button.
+										</p>
+										<p class="mt-2 font-mono text-xs">{env.status.lastError}</p>
+									{:else if env.minutesLeft <= 0}
+										<p class="text-lg font-semibold text-term-fg">You used all your lab hours</p>
+										<p class="mt-2 text-sm">
+											{env.status?.plan.once
+												? 'Your progress stays. Upgrade to keep going.'
+												: hourPack.plans.includes(env.status?.plan.id ?? 'free')
+													? `Your progress stays. Add ${hourPack.hours} hours, or wait for the 1st.`
+													: 'Your progress stays. Hours reset on the 1st.'}
+										</p>
+									{:else}
+										<p class="text-lg font-semibold text-term-fg">Lab stopped</p>
+										<p class="mt-2 text-sm">
+											Your work is saved. {hoursLeft}{env.status?.plan.once ? '' : ' this month'}.
+										</p>
+									{/if}
+									{#if env.minutesLeft > 0}
+										{#if sizes.length > 1}
+											<div class="mt-6 w-60">
+												<Select
+													aria-label="Lab size"
+													bind:value={size}
+													items={sizes.map((s) => ({ value: s, label: SIZES[s] ?? s }))}
+												/>
+											</div>
+										{/if}
+										<button class="mt-6 btn-primary" onclick={() => startLab()} disabled={env.busy}>
+											<Play class="size-4" />
+											{env.status?.lastError ? 'Try again' : 'Start lab'}
+										</button>
+										<button
+											class="mt-3 flex items-center gap-1.5 text-sm underline underline-offset-4 hover:text-term-fg"
+											onclick={startFresh}
+											disabled={env.busy}
+										>
+											<RotateCcw class="size-3.5" /> Start fresh
+										</button>
+									{:else if hourPack.plans.includes(env.status?.plan.id ?? 'free')}
+										<a class="mt-6 btn-primary" href="/app/settings/billing#hours-h">Add hours</a>
+									{:else}
+										<a class="mt-6 btn-primary" href="/pricing">See plans</a>
+									{/if}
+								{/if}
+								{#if env.lost}<p class="mt-4 text-sm text-term-fg" role="status">
+										No connection. This page reconnects on its own.
+									</p>{:else if env.error}<p class="mt-4 text-sm text-term-danger" role="alert">
+										{env.error}
+									</p>{/if}
+							</div>
+						</div>
+					{/if}
+				</div>
+				<p
+					class="hidden h-7 shrink-0 items-center justify-end px-3 text-xs lg:flex {tabMoves
+						? 'text-term-accent'
+						: 'text-term-muted'}"
+				>
+					{tabMoves
+						? 'Tab moves focus · Ctrl Shift M to turn off'
+						: 'Ctrl Shift M lets Tab leave the terminal'}
+				</p>
+			</section>
+		</div>
 	</div>
 </div>
 

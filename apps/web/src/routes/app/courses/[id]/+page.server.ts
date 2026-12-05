@@ -3,26 +3,32 @@ import { and, eq } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { certificate } from '#lib/server/db/schema.ts';
 import { courseById, mayOpen, md, summarize } from '#lib/server/catalog.ts';
-import { stats } from '#lib/server/progress.ts';
+import { issueMissingCertificates, stats } from '#lib/server/progress.ts';
 import { planFor } from '#lib/server/lab.ts';
+import { certShort } from '#lib/badge.ts';
 
 export const load = async ({ params, locals }) => {
 	const c = courseById(params.id);
 	const u = locals.user!;
 	if (!c || !(await mayOpen(u.id, c.id))) error(404, 'This course does not exist.');
+	await issueMissingCertificates(u.id); // finished on Free, upgraded since
 	const [s, { plan }, [cert]] = await Promise.all([
 		stats(u.id),
 		planFor(u.id),
 		db
-			.select({ id: certificate.id })
+			.select({ id: certificate.id, name: certificate.name, issuedAt: certificate.issuedAt })
 			.from(certificate)
 			.where(and(eq(certificate.userId, u.id), eq(certificate.courseId, c.id)))
 	]);
 	return {
 		course: summarize(c, s.progress),
 		locked: !plan.allCourses && c.level !== 'beginner',
+		// Courses without a certificate get no preview.
+		hasCertificate: c.certificate,
 		certificates: plan.certificates,
-		certificate: cert?.id ?? null,
+		certificate: cert
+			? { ...cert, short: certShort(cert.id), issuedAt: cert.issuedAt.toISOString() }
+			: null,
 		modules: c.modules.map((m) => ({
 			id: m.id,
 			title: m.title,
@@ -35,7 +41,8 @@ export const load = async ({ params, locals }) => {
 					difficulty: e.difficulty,
 					minutes: e.minutes,
 					xp: e.xp,
-					status: p?.completedAt ? 'done' : p ? 'started' : 'new'
+					status: (p?.completedAt ? 'done' : p ? 'started' : 'new') as
+						'done' | 'started' | 'new'
 				};
 			})
 		}))
