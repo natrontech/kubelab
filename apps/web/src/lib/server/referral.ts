@@ -2,9 +2,10 @@
 // who invited the new account, and its first finished exercise gives both sides an
 // hour pack.
 import { randomBytes } from 'node:crypto';
-import { and, eq, isNotNull, isNull, like, or, sql } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, like, ne, or, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
-import { badge, labPack, referral } from '#lib/server/db/schema.ts';
+import { badge, labPack, referral, user } from '#lib/server/db/schema.ts';
+import { inbox } from '#lib/server/limit.ts';
 import { hourPack, inviteGrant } from '#lib/plans.ts';
 
 export const REF_COOKIE = 'kl_ref';
@@ -40,6 +41,14 @@ export async function inviter(code: string) {
 export async function recordReferral(userId: string, code: string | undefined) {
 	const by = code && (await inviter(code));
 	if (!by || by === userId) return;
+	// One inbox, one invite: me+1@ and m.e@ reach the same mailbox as me@ (inbox()).
+	const [me] = await db.select({ email: user.email }).from(user).where(eq(user.id, userId));
+	const known = await db
+		.select({ email: user.email })
+		.from(user)
+		.leftJoin(referral, eq(referral.userId, user.id))
+		.where(and(ne(user.id, userId), or(eq(user.id, by), eq(referral.referredBy, by))));
+	if (!me || known.some((k) => inbox(k.email) === inbox(me.email))) return;
 	await db
 		.insert(referral)
 		.values({ userId, code: newCode(), referredBy: by })

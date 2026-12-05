@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import postgres from 'postgres';
 import { loadContent } from '../src/lib/server/content.ts';
 import { login, open } from './helpers.ts';
 
@@ -51,4 +52,41 @@ test('a workshop has at most as many seats as the team pays for', async ({ page 
 		page.getByText('Your team has 12 seats, so a workshop has up to 12.')
 	).toBeVisible();
 	await expect(page).toHaveURL(/\/app\/teach$/);
+});
+
+test('workshops at the same time share the seats of the team', async ({ page }) => {
+	const t = Date.now();
+	const start = new Date(t + 3 * 86_400_000);
+	start.setHours(9, 0, 0, 0);
+	const at = (h: number) => new Date(start.getTime() + h * 3_600_000);
+	const sql = postgres(process.env.DATABASE_URL!);
+	try {
+		// Another trainer of the same team (the admin here) holds 8 of the 12 seats from 09:00 to 13:00.
+		await sql`INSERT INTO workshop (organization_id, owner_id, title, code, course_id, seats, starts_at, ends_at)
+			SELECT organization_id, (SELECT id FROM "user" WHERE email = 'admin@example.test'),
+				${`Seats ${t}`}, ${`E2E${t}`}, course_id, 8, ${at(0)}, ${at(4)}
+			FROM workshop WHERE code = 'DEMO-2026'`;
+		await login(page, 'teacher@example.test');
+		await open(page, '/app/teach');
+		await page.getByLabel('Title').fill(`Overlap ${t}`);
+		await page.getByLabel('Seats').fill('5');
+		// The date fields are a calendar widget: set the ISO values the form posts.
+		for (const [name, d] of [
+			['startsIso', at(2)],
+			['endsIso', at(6)]
+		] as const)
+			await page
+				.locator(`input[name=${name}]`)
+				.evaluate((e, v) => ((e as HTMLInputElement).value = v), d.toISOString());
+		await page.getByRole('button', { name: 'Create workshop' }).click();
+		await expect(
+			page.getByText(
+				'Other workshops of your team at that time use 8 of its 12 seats. This one can have up to 4.'
+			)
+		).toBeVisible();
+		await expect(page).toHaveURL(/\/app\/teach$/);
+	} finally {
+		await sql`DELETE FROM workshop WHERE code = ${`E2E${t}`}`;
+		await sql.end();
+	}
 });

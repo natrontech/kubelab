@@ -168,7 +168,15 @@ EOF
 tls=''
 [ -n "$ZOT_TLS_DIR" ] && tls="\"tls\": {\"cert\": \"$ZOT_TLS_DIR/tls.crt\", \"key\": \"$ZOT_TLS_DIR/tls.key\"},"
 creds=''
-[ -s "$ZOT_HUB_CREDENTIALS" ] && creds="\"credentialsFile\": \"$ZOT_HUB_CREDENTIALS\","
+if [ -s "$ZOT_HUB_CREDENTIALS" ]; then
+	# zot hands the registry's login to every mirror without an entry of its own: without
+	# the empty mirror.gcr.io entry the Docker Hub token would go to Google.
+	grep -q '"mirror.gcr.io"' "$ZOT_HUB_CREDENTIALS" || {
+		echo "render.sh: credentials.json needs an empty mirror.gcr.io entry (docs/runbooks/platform.md)" >&2
+		exit 1
+	}
+	creds="\"credentialsFile\": \"$ZOT_HUB_CREDENTIALS\","
+fi
 echo "render.sh: Docker Hub login $([ -n "$creds" ] && echo on || echo off)" >&2
 # The first URL is the registry; zot's client (regclient) tries the others first
 # and falls back to the registry on a 404 or an error.

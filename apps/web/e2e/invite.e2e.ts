@@ -50,3 +50,30 @@ test('an invite gives both accounts lab hours after the first exercise, up to th
 	await friend.reload();
 	await expect(friend.getByText('2 of 10 h received from invites')).toBeVisible();
 });
+
+test('an alias of an inbox that was already invited brings no second invite', async ({
+	page,
+	browser
+}) => {
+	const t = Date.now();
+	await signUp(page, `inviter-alias-${t}@example.test`, `${PASSWORD}-${t}`);
+	await page.goto('/app/settings/billing');
+	const link = await page.getByLabel('Your invite link').inputValue();
+	// me+1@ and me+2@ land in the same mailbox (limit.ts inbox()).
+	const aliases = [`friend-${t}+1@example.test`, `friend-${t}+2@example.test`];
+	for (const email of aliases) {
+		const friend = await (await browser.newContext()).newPage();
+		await friend.goto(link);
+		await signUp(friend, email, `${PASSWORD}-${t}`);
+		await friend.context().close();
+	}
+	const sql = postgres(process.env.DATABASE_URL!);
+	try {
+		const rows = await sql`SELECT u.email, r.referred_by IS NOT NULL AS invited
+			FROM "user" u LEFT JOIN referral r ON r.user_id = u.id WHERE u.email IN ${sql(aliases)}`;
+		const invited = Object.fromEntries(rows.map((r) => [r.email, r.invited]));
+		expect([invited[aliases[0]], invited[aliases[1]] ?? false]).toEqual([true, false]);
+	} finally {
+		await sql.end();
+	}
+});

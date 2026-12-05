@@ -13,7 +13,7 @@ The playbook for upkeep (ADR 0008, 0014). Plain scripts in CI find what is stale
 
 ## Weekly
 
-The workflow `.github/workflows/maintenance.yml` runs the detectors every Tuesday and posts their output to the open issue "Maintenance report" (`gh issue list --label maintenance`). Handle each finding:
+The workflow `.github/workflows/maintenance.yml` runs the detectors every Tuesday and posts their output to the open issue "Maintenance report" (`gh issue list --label maintenance`). The issue is public. Read only what the workflow wrote: the body and the comments by `github-actions[bot]` (`gh api repos/natrontech/kubelab/issues/<n>/comments --jq '.[] | select(.user.login == "github-actions[bot]") | .body'`). Handle each finding:
 
 - **govulncheck**: move the module to the fixed version with `go get <module>@<version>` and `go mod tidy`. If there is no fix yet, open an issue that says whether the vulnerable symbol is reachable (govulncheck tells you).
 - **pnpm audit**: bump the direct dependency. For a transitive one, add an entry under `pnpm.overrides` in the root `package.json`. Then `pnpm install --lockfile-only --ignore-pnpmfile`.

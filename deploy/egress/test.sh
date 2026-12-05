@@ -69,7 +69,12 @@ jq -e 'all(.extensions.sync.registries[]; .manifestCheckInterval == "1h")' "$wor
 	echo "ok   known tags are served locally for an hour" || { echo "FAIL a registry has no manifestCheckInterval"; fail=1; }
 # Without the Docker Hub Secret zot pulls anonymously; with it, zot.json names the file.
 hub=$(grep -c credentialsFile "$work/conf/zot.json" || true)
-mkdir -p "$work/hub" && echo '{}' >"$work/hub/credentials.json"
+mkdir -p "$work/hub" && echo '{"registry-1.docker.io": {}}' >"$work/hub/credentials.json"
+EGRESS_ADDR=$addr MIRROR_HOST=$mirror GATEWAY_HOST=gateway.kubelab.test GATEWAY_ADDR=192.0.2.80 ZOT_HUB_CREDENTIALS="$work/hub/credentials.json" \
+	sh "$here/render.sh" "$here/allowlist.txt" "$work/hub/conf" 2>/dev/null &&
+	{ echo "FAIL render.sh accepts a Docker Hub login without the empty mirror.gcr.io entry"; fail=1; } ||
+	echo "ok   render.sh refuses a Docker Hub login that would also go to mirror.gcr.io"
+echo '{"registry-1.docker.io": {}, "mirror.gcr.io": {"username": "", "password": ""}}' >"$work/hub/credentials.json"
 EGRESS_ADDR=$addr MIRROR_HOST=$mirror GATEWAY_HOST=gateway.kubelab.test GATEWAY_ADDR=192.0.2.80 ZOT_HUB_CREDENTIALS="$work/hub/credentials.json" \
 	sh "$here/render.sh" "$here/allowlist.txt" "$work/hub/conf"
 jq -e .extensions.sync.credentialsFile "$work/hub/conf/zot.json" >/dev/null || fail=1

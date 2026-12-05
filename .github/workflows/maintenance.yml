@@ -70,4 +70,5 @@ jobs:
           body=$(head -c 60000 maintenance/report.md)
           n=$(gh issue list --label maintenance --state open --search 'Maintenance report in:title' --json number --jq '.[0].number // empty')
           if [ -n "$n" ]; then gh issue comment "$n" --body "$body"
-          else gh issue create --title 'Maintenance report' --label maintenance --body "$body"; fi
+          # Locked: only collaborators can comment, so nobody can post a fake report.
+          else gh issue lock "$(gh issue create --title 'Maintenance report' --label maintenance --body "$body")"; fi
