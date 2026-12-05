@@ -1,5 +1,5 @@
 import { createHmac } from 'node:crypto';
-import type { Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 export const MAILPIT = process.env.MAILPIT_URL ?? 'http://127.0.0.1:58025';
 export const PASSWORD = process.env.DEMO_PASSWORD ?? 'kubelab-demo-pass'; // scripts/seed.ts
@@ -101,4 +101,33 @@ export async function emailCode(page: Page, email: string) {
 	const code = await fromMail(email, /sign-in code: (\d{6})/, since);
 	await page.getByLabel('Code from the email').fill(code);
 	await page.getByRole('button', { name: 'Sign in with the code' }).click();
+}
+
+/**
+ * Turns on two-factor on /app/settings/security and saves the backup codes.
+ * /two-factor/* allows 3 calls per 10 s per address, which parallel specs share, so each call retries.
+ */
+export async function enableTwoFactor(page: Page, password: string) {
+	await page.getByRole('button', { name: 'Turn on two-factor sign-in' }).click();
+	await page.getByLabel('Your password').fill(password);
+	const retry = async (button: string, next: ReturnType<Page['getByTestId']>) =>
+		expect(async () => {
+			await page.getByRole('button', { name: button, exact: true }).click();
+			await expect(next).toBeVisible({ timeout: 3_000 });
+		}).toPass({ intervals: [5_000], timeout: 40_000 });
+	await retry('Continue', page.getByTestId('totp-secret'));
+	const secret = (await page.getByTestId('totp-secret').textContent())!.trim();
+	await page.getByLabel(/6-digit code/).fill(totp(secret));
+	await retry('Turn on', page.getByTestId('backup-codes'));
+	const backup = (await page.getByTestId('backup-codes').locator('li').first().textContent())!;
+	await page.getByRole('button', { name: 'I saved them' }).click();
+	return { secret, backup };
+}
+
+/** Submits the /two-factor form, retrying while /two-factor/* is rate limited, until the app opens. */
+export async function passTwoFactor(page: Page) {
+	await expect(async () => {
+		await page.getByRole('button', { name: 'Continue' }).click();
+		await page.waitForURL('**/app', { timeout: 3_000 });
+	}).toPass({ intervals: [5_000], timeout: 40_000 });
 }

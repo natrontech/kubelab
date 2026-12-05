@@ -18,7 +18,7 @@ import { db } from '#lib/server/db/index.ts';
 import { send, layout } from '#lib/server/email.ts';
 import { track } from '#lib/server/events.ts';
 import { welcome } from '#lib/server/mail-jobs.ts';
-import { needsTwoFactorSetup, refusedSession, type Who } from '#lib/mfa.ts';
+import { CODE_HEADER, needsTwoFactorSetup, refusedSession, type Who } from '#lib/mfa.ts';
 import { and, eq, like } from 'drizzle-orm';
 import { verification } from '#lib/server/db/auth.schema.ts';
 
@@ -85,7 +85,14 @@ export const auth = betterAuth({
 	},
 	socialProviders: social,
 	account: { accountLinking: { enabled: true, trustedProviders: ['github', 'google'] } },
-	rateLimit: { enabled: true, window: 60, max: 30, storage: 'memory' },
+	rateLimit: {
+		enabled: true,
+		window: 60,
+		max: 30,
+		storage: 'memory',
+		// It checks a two-factor code for accounts that have one (hooks.before).
+		customRules: { '/passkey/verify-registration': { window: 10, max: 3 } }
+	},
 	databaseHooks: {
 		user: {
 			create: {
@@ -101,6 +108,11 @@ export const auth = betterAuth({
 				}
 			},
 			update: {
+				// Only the disable endpoint turns two-factor off, after its code check.
+				before: async (data, ctx) => {
+					if (data.twoFactorEnabled === false && ctx?.path !== '/two-factor/disable')
+						return false;
+				},
 				// A new second factor ends every older session and trusted browser: they
 				// proved less. Better Auth creates the caller's new session right after.
 				after: async (u, ctx) => {
@@ -109,10 +121,13 @@ export const auth = betterAuth({
 						await forgetTrustedBrowsers(u.id);
 					}
 					if (ctx?.path === '/two-factor/disable') await forgetTrustedBrowsers(u.id);
-					// A new admin proves the mailbox again: older sessions may rest on a leaked password.
-					if (ctx?.path === '/admin/set-role' && needsTwoFactorSetup(u as Who)) {
-						await ctx.context.internalAdapter.deleteUserSessions(u.id);
+					// A role change forgets trusted browsers: admins have none. A new admin
+					// without two-factor proves the mailbox again, as older sessions may
+					// rest on a leaked password.
+					if (ctx?.path === '/admin/set-role') {
 						await forgetTrustedBrowsers(u.id);
+						if (needsTwoFactorSetup(u as Who))
+							await ctx.context.internalAdapter.deleteUserSessions(u.id);
 					}
 				}
 			}
@@ -153,6 +168,10 @@ export const auth = betterAuth({
 				before: async (s, ctx) => {
 					if (!ctx?.path) return;
 					const u = await ctx.context.internalAdapter.findUserById(s.userId);
+					// Runs before the two-factor plugin reads the trust cookie, so an admin's
+					// trusted browser (from before the promotion) never skips the code.
+					if (ctx.path === '/sign-in/email' && (u as Who | null)?.role === 'admin')
+						await forgetTrustedBrowsers(s.userId);
 					const why = u ? refusedSession(ctx.path, u as Who) : '';
 					if (!why) return;
 					if (why === 'admin-email-first' && ctx.path === '/sign-in/email')
@@ -172,25 +191,30 @@ export const auth = betterAuth({
 		}
 	},
 	hooks: {
-		// Admins keep two-factor on. Everyone else turns it off with the password and a
-		// current code (or a backup code), so a stolen session plus password cannot strip it.
 		before: createAuthMiddleware(async (ctx) => {
-			if (ctx.path !== '/two-factor/disable') return;
-			const s = await getSessionFromCtx(ctx);
-			if ((s?.user as Who | undefined)?.role === 'admin')
-				throw new APIError('FORBIDDEN', {
-					code: 'ADMIN_KEEPS_TWO_FACTOR',
-					message: 'Admins keep two-factor sign-in on.'
-				});
-			const code = String(ctx.body?.code ?? '').trim();
-			if (!code)
+			// Better Auth splits roles on commas; we know exactly two.
+			if (ctx.path === '/admin/set-role' && !['admin', 'user'].includes(ctx.body?.role))
 				throw new APIError('BAD_REQUEST', {
-					code: 'CODE_REQUIRED',
-					message: 'Type a code from your authenticator app or a backup code.'
+					code: 'INVALID_ROLE',
+					message: 'Role is admin or user.'
 				});
-			const opts = { headers: ctx.headers ?? new Headers() };
-			if (/^\d{6}$/.test(code)) await auth.api.verifyTOTP({ ...opts, body: { code } });
-			else await auth.api.verifyBackupCode({ ...opts, body: { code, disableSession: true } });
+			// Admins keep two-factor on. Everyone else turns it off with the password and a
+			// current code, so a stolen session plus password cannot strip it.
+			if (ctx.path === '/two-factor/disable') {
+				const s = await getSessionFromCtx(ctx);
+				if ((s?.user as Who | undefined)?.role === 'admin')
+					throw new APIError('FORBIDDEN', {
+						code: 'ADMIN_KEEPS_TWO_FACTOR',
+						message: 'Admins keep two-factor sign-in on.'
+					});
+				await requireCode(ctx.headers, String(ctx.body?.code ?? ''));
+			}
+			// A passkey counts as both factors, so a stolen session alone must not add one.
+			if (ctx.path === '/passkey/verify-registration') {
+				const s = await getSessionFromCtx(ctx);
+				if ((s?.user as Who | undefined)?.twoFactorEnabled)
+					await requireCode(ctx.headers, ctx.headers?.get(CODE_HEADER) ?? '');
+			}
 		})
 	},
 	plugins: [
@@ -231,7 +255,7 @@ export const auth = betterAuth({
 			}
 		}),
 		// Turning it on needs the password, so passwordless accounts set one first.
-		// Turning it off needs the password and a code (hooks.before). Ten backup codes.
+		// Turning it off, or adding a passkey while it is on, needs a code (hooks.before).
 		twoFactor({ issuer: 'KubeLab' }),
 		passkey({
 			rpID: site.hostname,
@@ -248,6 +272,19 @@ export const auth = betterAuth({
 });
 
 export type Session = typeof auth.$Infer.Session;
+
+/** Throws unless `code` is a current TOTP code or an unused backup code of the session's user. */
+async function requireCode(headers: Headers | undefined, code: string) {
+	code = code.trim();
+	if (!code)
+		throw new APIError('BAD_REQUEST', {
+			code: 'CODE_REQUIRED',
+			message: 'Type a code from your authenticator app or a backup code.'
+		});
+	const opts = { headers: headers ?? new Headers() };
+	if (/^\d{6}$/.test(code)) await auth.api.verifyTOTP({ ...opts, body: { code } });
+	else await auth.api.verifyBackupCode({ ...opts, body: { code, disableSession: true } });
+}
 
 /** Two-factor's "trust this browser" records: verification rows keyed by user id. */
 async function forgetTrustedBrowsers(userId: string) {

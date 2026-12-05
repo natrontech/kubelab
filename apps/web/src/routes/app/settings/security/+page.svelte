@@ -3,13 +3,14 @@
 	import { goto, invalidateAll } from '$app/navigation';
 	import { encode } from 'uqr';
 	import { authClient } from '#lib/auth-client.ts';
-	import { codeOf } from '#lib/mfa.ts';
+	import { CODE_HEADER, codeOf } from '#lib/mfa.ts';
 
 	let { data } = $props();
 
 	// Passkeys
 	let supported = $state(true);
 	let newName = $state('');
+	let keyCode = $state('');
 	let editing = $state('');
 	let editName = $state('');
 	let removing = $state('');
@@ -25,21 +26,28 @@
 		e.preventDefault();
 		busy = 'add';
 		keyError = keyStatus = '';
-		const { error } = await authClient.passkey.addPasskey({ name: newName.trim() || undefined });
+		const { error } = await authClient.passkey.addPasskey(
+			{ name: newName.trim() || undefined },
+			data.twoFactor ? { headers: { [CODE_HEADER]: keyCode.trim() } } : undefined
+		);
 		busy = '';
 		if (error) {
 			const c = codeOf(error);
 			keyError =
 				c === 'SESSION_NOT_FRESH'
 					? fresh
-					: c === 'ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED'
-						? 'This device already has a passkey for your account.'
-						: c === 'ERROR_CEREMONY_ABORTED' || c === 'AUTH_CANCELLED'
-							? 'Adding the passkey was cancelled.'
-							: 'We could not add the passkey. Try again.';
+					: ['INVALID_CODE', 'INVALID_BACKUP_CODE', 'CODE_REQUIRED'].includes(c)
+						? 'That code is wrong or already used.'
+						: error.status === 429
+							? 'Too many attempts. Wait 10 seconds, then try again.'
+							: c === 'ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED'
+								? 'This device already has a passkey for your account.'
+								: c === 'ERROR_CEREMONY_ABORTED' || c === 'AUTH_CANCELLED'
+									? 'Adding the passkey was cancelled.'
+									: 'We could not add the passkey. Try again.';
 			return;
 		}
-		newName = '';
+		newName = keyCode = '';
 		keyStatus = 'Passkey added';
 		await invalidateAll();
 	}
@@ -233,7 +241,7 @@
 		{/if}
 
 		{#if supported}
-			<form class="mt-4 flex items-end gap-2" onsubmit={addKey}>
+			<form class="mt-4 flex flex-wrap items-end gap-2" onsubmit={addKey}>
 				<div class="flex-1">
 					<label class="label" for="pk-name">Name for the new passkey (optional)</label>
 					<input
@@ -244,10 +252,29 @@
 						bind:value={newName}
 					/>
 				</div>
+				{#if data.twoFactor}
+					<div class="w-48">
+						<label class="label" for="pk-code">Authenticator code</label>
+						<input
+							class="field font-mono"
+							id="pk-code"
+							autocomplete="one-time-code"
+							spellcheck="false"
+							required
+							aria-describedby="pk-code-help"
+							bind:value={keyCode}
+						/>
+					</div>
+				{/if}
 				<button class="btn-primary" disabled={busy === 'add'} aria-busy={busy === 'add'}>
 					{busy === 'add' ? 'Waiting for your device' : 'Add a passkey'}
 				</button>
 			</form>
+			{#if data.twoFactor}
+				<p id="pk-code-help" class="mt-1.5 text-sm text-muted">
+					A passkey skips the code at sign-in, so adding one asks for a code or a backup code.
+				</p>
+			{/if}
 		{:else}
 			<p class="mt-4 text-sm text-muted">This browser does not support passkeys.</p>
 		{/if}
@@ -341,8 +368,10 @@
 				{#if step === 'password' && data.passkeys.length}
 					<div class="rounded-md bg-warning-50 px-3 py-2 text-sm text-warning-700" role="note">
 						Your passkeys sign in without a code:
-						{data.passkeys.map((k) => k.name || 'Passkey').join(', ')}. Remove any you did not add
-						in <a class="underline" href="#pk-h">Passkeys</a> above.
+						{data.passkeys
+							.map((k) => `${k.name || 'Passkey'} (added ${date(k.createdAt)})`)
+							.join(', ')}. Remove any you did not add in
+						<a class="underline" href="#pk-h">Passkeys</a> above.
 					</div>
 				{/if}
 				<div>

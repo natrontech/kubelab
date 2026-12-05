@@ -30,6 +30,9 @@ export const handle: Handle = async ({ event, resolve }) => {
 	// Organizations change only through our form actions: they enforce seats.
 	if (path.startsWith('/api/auth/organization/'))
 		return new Response('Not Found', { status: 404 });
+	// Roles change only through set-role and two-factor only through its own endpoints;
+	// update-user writes any field and skips their checks.
+	if (path === '/api/auth/admin/update-user') return new Response('Not Found', { status: 404 });
 
 	let session = await auth.api.getSession({ headers: event.request.headers });
 	// Impersonation lasts one hour, also when the session refresh would extend it.

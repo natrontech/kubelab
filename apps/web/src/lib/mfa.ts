@@ -45,3 +45,6 @@ export function signInError(code: string | null) {
 
 /** The error code of a Better Auth client error; not every error type has one. */
 export const codeOf = (e: object | null | undefined) => (e && 'code' in e ? String(e.code) : '');
+
+/** Carries a two-factor code where the Better Auth client sets the body itself (passkey registration). */
+export const CODE_HEADER = 'x-two-factor-code';
