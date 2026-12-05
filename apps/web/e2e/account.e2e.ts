@@ -1,0 +1,60 @@
+import { expect, test } from '@playwright/test';
+import postgres from 'postgres';
+import { PASSWORD, fromMail, open, signUp } from './helpers.ts';
+
+test('a learner deletes their account in Settings', async ({ page }) => {
+	const email = `e2e-delete-${Date.now()}@example.test`;
+	await signUp(page, email, `${PASSWORD}-${Date.now()}`);
+	const sql = postgres(process.env.DATABASE_URL!);
+	const [u] = await sql`SELECT id FROM "user" WHERE email = ${email}`;
+	// The sign-in after verification counts as activity for the retention job.
+	const [{ n }] =
+		await sql`SELECT count(*)::int AS n FROM event WHERE user_id = ${u.id} AND name = 'sign_in'`;
+	expect(n).toBeGreaterThanOrEqual(1);
+
+	await open(page, '/app/settings/account');
+	await page.getByLabel(/to confirm/).fill(email);
+	await page.getByRole('button', { name: 'Delete my account' }).click();
+	await page.waitForURL((url) => url.pathname === '/');
+	expect(await sql`SELECT 1 FROM "user" WHERE id = ${u.id}`).toHaveLength(0);
+	expect(await sql`SELECT 1 FROM event WHERE user_id = ${u.id}`).toHaveLength(0);
+	await sql.end();
+});
+
+test('inactive accounts get a warning, then are deleted after 30 days', async ({ request }) => {
+	const t = Date.now();
+	const id = (k: string) => `e2e-ret-${k}-${t}`;
+	const sql = postgres(process.env.DATABASE_URL!);
+	const old = new Date(t - 800 * 86400_000);
+	for (const k of ['idle', 'warned', 'active', 'paid', 'admin', 'banned'])
+		await sql`INSERT INTO "user" (id, name, email, email_verified, created_at, updated_at, role, banned)
+			VALUES (${id(k)}, 'E2E', ${id(k) + '@example.test'}, true, ${old}, ${old},
+				${k === 'admin' ? 'admin' : 'user'}, ${k === 'banned'})`;
+	const ago = (days: number) => new Date(t - days * 86400_000);
+	await sql`INSERT INTO event (user_id, name, props, created_at) VALUES
+		(${id('active')}, 'sign_in', '{}', ${ago(10)}),
+		(${id('idle')}, 'mail_streak', '{}', ${ago(5)}),
+		(${id('warned')}, 'mail_inactive', '{}', ${ago(31)})`;
+	await sql`INSERT INTO subscription (id, user_id, stripe_customer_id, plan, status, seats, current_period_end)
+		VALUES (${'sub_' + id('paid')}, ${id('paid')}, 'cus_e2e', 'pro', 'canceled', 1, ${ago(-20)})`;
+
+	const res = await (await request.get('/api/dev/retention')).json();
+	expect(res.error).toBeUndefined();
+	const left = (await sql`SELECT id FROM "user" WHERE id LIKE ${`e2e-ret-%-${t}`}`).map(
+		(r) => r.id
+	);
+	expect(left.sort()).toEqual(
+		[id('active'), id('admin'), id('banned'), id('idle'), id('paid')].sort()
+	);
+	expect(
+		await fromMail(id('idle') + '@example.test', /(Sign in before .+ to keep your account)/)
+	).toBeTruthy();
+
+	// A second run sends nothing more and deletes nothing more.
+	await request.get('/api/dev/retention');
+	const [{ n }] =
+		await sql`SELECT count(*)::int AS n FROM event WHERE user_id = ${id('idle')} AND name = 'mail_inactive'`;
+	expect(n).toBe(1);
+	await sql`DELETE FROM "user" WHERE id LIKE ${`e2e-ret-%-${t}`}`;
+	await sql.end();
+});
