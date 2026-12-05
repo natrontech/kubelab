@@ -1,175 +1,132 @@
-"""Generate docs/design/directions/logo-flask.html: the KubeLab flask mark and loader."""
-import math
+"""Generate docs/design/directions/logo-flask.html: the KubeLab flask, solid direction."""
 import sys
 
-# Geometry on a 64 grid. Walls run straight into the base corners, the corner
-# control point sits where the wall extension meets the base, so the join is smooth.
-NECK_L, NECK_R, TOP, SHOULDER, BASE, FOOT, R = 25.5, 38.5, 10, 23, 55, 8, 6.5
-_dx, _dy = FOOT - NECK_L, BASE - SHOULDER
-_len = math.hypot(_dx, _dy)
-_ex, _ey = FOOT - _dx / _len * R, BASE - _dy / _len * R   # where the wall starts to curve
-OUTLINE = (f'M{NECK_L} {TOP} V{SHOULDER} L{_ex:.2f} {_ey:.2f} Q{FOOT} {BASE} {FOOT + R} {BASE} '
-           f'H{64 - FOOT - R} Q{64 - FOOT} {BASE} {64 - _ex:.2f} {_ey:.2f} L{NECK_R} {SHOULDER} V{TOP}')
-INSIDE = OUTLINE + ' Z'
-GREEN, GREEN_BACK = '#5bd68a', '#2fae63'
-
-
-def wave(y, amp, period=16, x0=-48, x1=112):
-    half = period / 2
-    d = f'M{x0} {y} Q{x0 + half / 2} {y - amp} {x0 + half} {y}'
-    x = x0 + half
-    while x < x1:
-        x += half
-        d += f' T{x} {y}'
-    return d + f' V96 H{x0} Z'
-
-
+BLUE, YELLOW, GREEN, LIGHT, INK = '#2557d6', '#ffd23f', '#5bd68a', '#f0f3fa', '#121211'
+# One closed silhouette on a 64 grid: lip, neck, body. A 3-unit round-join stroke in the
+# same colour softens the corners; the liquid is clipped to the bare path, so a thin rim
+# of glass shows around it.
+S = ('M22.5 8 H41.5 V12.5 H38 V25 L51.5 49.5 Q54.5 55 48 55 H16 Q9.5 55 12.5 49.5 '
+     'L26 25 V12.5 H22.5 Z')
 _n = 0
 
 
-def flask(glass='#fff', liquid='#ffd23f', back='#f2b01e', bubble='#fff', level=40,
-          bubbles=True, anim='', stroke=6, rim=True, shadow=None, solid=False):
-    """anim: '' (static), 'loading', 'loading fill' (progress), 'ready' (boot, then ready).
-    bubbles: True (three that rise), 'mark' (the static pair of the logo), False."""
+def flask(fg='#fff', bg=BLUE, level=40, bubbles='mark', anim=''):
+    """bubbles: 'mark' (two static cut-outs), 'loader' (three that rise), False.
+    anim: '' (static), 'loading', 'loading fill' (progress), 'ready'."""
     global _n
     _n += 1
-    cid = f'in{_n}'
+    c = f'c{_n}'
     b = ''
     if bubbles == 'mark':
-        b = (f'<rect transform="rotate(15 28.5 47)" x="25.5" y="44" width="6" height="6" rx="1.7" fill="{bubble}"/>'
-             f'<rect transform="rotate(-20 36.5 45.5)" x="34.5" y="43.5" width="4" height="4" rx="1.2" fill="{bubble}"/>')
+        b = (f'<rect x="24.5" y="44" width="6" height="6" rx="1.2" fill="{bg}"/>'
+             f'<rect x="33.5" y="31" width="4" height="4" rx=".8" fill="{bg}"/>')
     elif bubbles:
-        b = (f'<rect class="bub" style="--rise:-8px" transform="translate(-1 -4.5) rotate(20 28 51.5)" x="25" y="48.5" width="6" height="6" rx="1.8" fill="{bubble}"/>'
-             f'<rect class="bub b2" style="--rise:-9px" transform="translate(1.5 -2.5) rotate(-15 36.5 52)" x="34" y="49.5" width="5" height="5" rx="1.5" fill="{bubble}"/>'
-             f'<rect class="bub b3" style="--rise:-10px" transform="translate(1 -9) rotate(35 31.5 52.5)" x="29.5" y="50.5" width="4" height="4" rx="1.2" fill="{bubble}"/>')
-    sh = (f'<ellipse class="shadow" cx="32" cy="59.4" rx="17" ry="2.2" fill="{shadow}"/>'
-          if shadow else '')
-    ship = (f'<rect class="ship" x="29.5" y="35.5" width="5" height="5" rx="1.4" fill="{bubble}"/>'
+        b = (f'<rect class="q" style="--dx:4.5px" x="24.5" y="44" width="6" height="6" rx="1.2" fill="{bg}"/>'
+             f'<rect class="q q2" style="--dx:-3px" x="33" y="47" width="4.5" height="4.5" rx=".9" fill="{bg}"/>'
+             f'<rect class="q q3" style="--dx:1px" x="29" y="49" width="3.5" height="3.5" rx=".7" fill="{bg}"/>')
+    ship = (f'<rect class="ship" x="29" y="12" width="6" height="6" rx="1.2" fill="{GREEN}"/>'
             if 'ready' in anim else '')
-    lip = (f'<path d="M21 {TOP} H43" stroke="{glass}" stroke-width="{stroke}" stroke-linecap="round"/>'
-           if rim else '')
-    body = f'<path d="{INSIDE}" fill="{glass}"/>' if solid else ''
     return f'''<svg viewBox="0 0 64 64" class="flask {anim}" aria-hidden="true">
-<defs><clipPath id="{cid}"><path d="{INSIDE}"/></clipPath></defs>{sh}{body}
-<g clip-path="url(#{cid})"><g class="fill">
-<path class="wb" d="{wave(level, 1.4)}" fill="{back}"/>
-<path class="wf" d="{wave(level + 1.2, 1.6)}" fill="{liquid}"/>{b}
-</g></g>
-<path d="{OUTLINE}" fill="none" stroke="{glass}" stroke-width="{stroke}" stroke-linecap="round" stroke-linejoin="round"/>{lip}{ship}
+<defs><clipPath id="{c}"><path d="{S}"/></clipPath></defs>{ship}
+<path d="{S}" fill="{fg}" stroke="{fg}" stroke-width="3" stroke-linejoin="round"/>
+<g clip-path="url(#{c})"><rect class="liq" x="0" y="{level}" width="64" height="40" fill="{YELLOW}"/></g>{b}
 </svg>'''
 
 
-CSS = '''
-*{box-sizing:border-box;margin:0}
-body{font-family:Inter,sans-serif;max-width:1440px;margin:0 auto;padding:56px clamp(20px,6vw,96px) 80px;color:#121211;background:#fff}
-h1{font-family:'Bricolage Grotesque';font-weight:800;font-size:40px;letter-spacing:-.03em}
-h2{font-family:'Bricolage Grotesque';font-weight:800;font-size:20px;margin:48px 0 16px}
-.lead{margin-top:8px;color:#3b3b37;max-width:640px;line-height:1.5}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:24px}
-.tile{border-radius:28px;background:#2557d6;display:grid;place-items:center;aspect-ratio:1/1}
-.tile.white{background:#f0f3fa}
-.tile .flask{width:52%;height:52%}
-.cap{margin-top:10px;font-size:14px;color:#66655e}
-.lock{display:inline-flex;align-items:baseline;gap:10px;font-family:'Bricolage Grotesque';font-weight:800;letter-spacing:-.02em;color:#121211}
-.lock.on-blue{color:#fff}
-.row{display:flex;flex-wrap:wrap;align-items:center;gap:32px;padding:32px;border-radius:28px;background:#f0f3fa}
-.row.blue{background:#2557d6}
-.icon{display:grid;place-items:center;background:#2557d6}
-.boot{display:flex;align-items:center;gap:14px;background:#fff;border-radius:18px;padding:16px 22px;font-weight:600;box-shadow:0 1px 0 rgb(0 0 0 / .04)}
-.boot small{display:block;font-weight:400;color:#66655e;font-size:13px}
-.btn{display:inline-flex;align-items:center;gap:10px;background:#2557d6;color:#fff;border-radius:999px;padding:12px 20px;font-weight:600}
+CSS = f'''
+*{{box-sizing:border-box;margin:0}}
+body{{font-family:Inter,sans-serif;max-width:1440px;margin:0 auto;padding:56px clamp(20px,6vw,96px) 80px;color:{INK};background:#fff}}
+h1{{font-family:'Bricolage Grotesque';font-weight:800;font-size:40px;letter-spacing:-.03em}}
+h2{{font-family:'Bricolage Grotesque';font-weight:800;font-size:20px;margin:48px 0 16px}}
+.lead{{margin-top:8px;color:#3b3b37;max-width:640px;line-height:1.5}}
+.grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:24px}}
+.tile{{border-radius:28px;background:{BLUE};display:grid;place-items:center;aspect-ratio:1/1}}
+.tile.light{{background:{LIGHT}}}
+.tile .flask{{width:48%;height:48%}}
+.cap{{margin-top:10px;font-size:14px;color:#66655e}}
+.lock{{display:inline-flex;align-items:baseline;font-family:'Bricolage Grotesque';font-weight:800;letter-spacing:-.03em;color:{INK}}}
+.lock.on-dark{{color:#fff}}
+.row{{display:flex;flex-wrap:wrap;align-items:center;gap:40px;padding:32px;border-radius:28px;background:{LIGHT}}}
+.row+.row{{margin-top:16px}}
+.row.blue{{background:{BLUE}}}
+.row.dark{{background:{INK}}}
+.icon{{display:grid;place-items:center;background:{BLUE}}}
+.boot{{display:flex;align-items:center;gap:14px;background:#fff;border-radius:18px;padding:16px 22px;font-weight:600}}
+.boot small{{display:block;font-weight:400;color:#66655e;font-size:13px}}
+.btn{{display:inline-flex;align-items:center;gap:10px;background:{BLUE};color:#fff;border-radius:999px;padding:12px 20px;font-weight:600}}
 
-/* Motion. The glass stays still. The surface drifts and square bubbles rise. */
-.flask{overflow:visible}
-.flask *{transform-box:view-box}
-.loading .bub,.ready .bub,.ship{transform-box:fill-box;transform-origin:center}
-.ship{opacity:0}
+/* Motion. The glass never moves. Cut-out bubbles rise and leave through the neck. */
+.flask{{overflow:visible}}
+.flask *{{transform-box:fill-box;transform-origin:center}}
+.loading .q,.ready .q{{animation:rise 2.4s cubic-bezier(.45,0,.85,.55) infinite}}
+.loading .q2,.ready .q2{{animation-delay:-.8s}}
+.loading .q3,.ready .q3{{animation-delay:-1.6s}}
+.fill .liq{{animation:fill 6s cubic-bezier(.4,0,.2,1) infinite}}
+@keyframes rise{{
+ 0%{{transform:translate(0,0) scale(0)}}
+ 8%{{transform:translate(0,-1px) scale(1)}}
+ 100%{{transform:translate(var(--dx),-48px) scale(1)}}}}
+@keyframes fill{{0%{{transform:translateY(16px)}}85%,100%{{transform:translateY(-6px)}}}}
 
-.loading .wf{animation:wave-l 1.5s linear infinite}
-.loading .wb{animation:wave-r 2.1s linear infinite}
-.loading .bub{animation:bubble 1.9s cubic-bezier(.4,0,.7,1) infinite;opacity:0}
-.loading .b2{animation-duration:2.3s;animation-delay:.7s}
-.loading .b3{animation-duration:1.7s;animation-delay:1.3s}
-.fill .fill{animation:fill 6s cubic-bezier(.4,0,.2,1) infinite}
+/* Ready. The level rises, the liquid turns green, one container pops out of the neck. */
+.ready .liq{{animation:r-fill 6s cubic-bezier(.4,0,.2,1) infinite,tint 6s linear infinite}}
+.ready .q{{animation-name:rise,stop;animation-duration:2.4s,6s;animation-timing-function:cubic-bezier(.45,0,.85,.55),steps(1)}}
+.ready .q2{{animation-delay:-.8s,0s}}
+.ready .q3{{animation-delay:-1.6s,0s}}
+.ready .ship{{animation:ship 6s infinite}}
+@keyframes r-fill{{0%{{transform:translateY(16px)}}55%,90%{{transform:translateY(-3px)}}100%{{transform:translateY(16px)}}}}
+@keyframes tint{{0%,58%{{fill:{YELLOW}}}59%,100%{{fill:{GREEN}}}}}
+@keyframes stop{{0%,17%{{opacity:0}}18%,50%{{opacity:1}}51%,100%{{opacity:0}}}}
+@keyframes ship{{
+ 0%,60%{{transform:translate(0,0) rotate(0);animation-timing-function:cubic-bezier(.3,0,.2,1)}}
+ 70%{{transform:translate(0,-15px) rotate(0);animation-timing-function:cubic-bezier(.2,0,.4,1)}}
+ 78%{{opacity:1;transform:translate(6px,-20px) rotate(50deg);animation-timing-function:cubic-bezier(.6,0,1,1)}}
+ 88%,100%{{opacity:0;transform:translate(12px,-14px) rotate(120deg)}}}}
 
-@keyframes wave-l{from{transform:translateX(0)}to{transform:translateX(-16px)}}
-@keyframes wave-r{from{transform:translateX(-16px)}to{transform:translateX(0)}}
-@keyframes bubble{
- 0%{opacity:0;transform:translateY(0) rotate(0) scale(.5)}
- 12%{opacity:1}
- 80%{opacity:1;transform:translateY(var(--rise)) rotate(40deg) scale(1)}
- 92%,100%{opacity:0;transform:translateY(var(--rise)) rotate(45deg) scale(1.35)}}
-@keyframes fill{0%{transform:translateY(12px)}85%,100%{transform:translateY(-6px)}}
-
-/* Ready. The level rises while bubbles go up, the liquid turns green
-   and one container leaves through the neck. */
-.ready .fill{animation:r-fill 6s cubic-bezier(.4,0,.2,1) infinite}
-.ready .wf{animation:wave-l 1.5s linear infinite,tint-f 6s linear infinite}
-.ready .wb{animation:wave-r 2.1s linear infinite,tint-b 6s linear infinite}
-.ready .bub{animation:r-bubble 6s cubic-bezier(.4,0,.7,1) infinite;opacity:0}
-.ready .b2{animation-delay:.3s}
-.ready .b3{animation-delay:.6s}
-.ready .ship{animation:ship 6s infinite}
-
-@keyframes r-fill{0%{transform:translateY(12px)}56%,90%{transform:translateY(-3px)}100%{transform:translateY(12px)}}
-@keyframes tint-f{0%,59%{fill:#ffd23f}61%,100%{fill:#5bd68a}}
-@keyframes tint-b{0%,59%{fill:#f2b01e}61%,100%{fill:#2fae63}}
-@keyframes r-bubble{
- 0%{opacity:0;transform:translateY(0) rotate(0) scale(.5)}
- 3%{opacity:1}
- 19%{opacity:1;transform:translateY(var(--rise)) rotate(40deg) scale(1)}
- 23%{opacity:0;transform:translateY(var(--rise)) rotate(45deg) scale(1.35)}
- 24%{opacity:0;transform:translateY(0) rotate(0) scale(.5)}
- 27%{opacity:1}
- 43%{opacity:1;transform:translateY(var(--rise)) rotate(40deg) scale(1)}
- 47%,100%{opacity:0;transform:translateY(var(--rise)) rotate(45deg) scale(1.35)}}
-@keyframes ship{
- 0%,62%{opacity:0;transform:translate(0,0) rotate(0) scale(.4);animation-timing-function:ease-out}
- 65%{opacity:1;transform:translate(0,-2px) rotate(0) scale(1);animation-timing-function:cubic-bezier(.5,0,1,1)}
- 71%{opacity:1;transform:translate(0,-26px) rotate(0) scale(1);animation-timing-function:cubic-bezier(0,0,.4,1)}
- 78%{opacity:1;transform:translate(6px,-41px) rotate(70deg) scale(1.15);animation-timing-function:cubic-bezier(.6,0,1,1)}
- 87%,100%{opacity:0;transform:translate(13px,-36px) rotate(150deg) scale(.8)}}
-
-@media (prefers-reduced-motion:reduce){*{animation:none!important}.bub{opacity:1!important}}
+@media (prefers-reduced-motion:reduce){{*{{animation:none!important}}}}
 '''
 
 
 def page():
-    lock = lambda size, on_blue=False, bubbles='mark': (
-        f'<span class="lock{" on-blue" if on_blue else ""}" style="font-size:{size}px;gap:{size*.35:.0f}px">'
-        f'<span style="width:{size*1.2:.0f}px;height:{size*1.2:.0f}px;display:inline-block;position:relative;top:{size*1.2*5.75/64:.1f}px">'
-        f'{flask(glass="#fff" if on_blue else "#2557d6", bubbles=bubbles, stroke=6.5)}</span>KubeLab</span>')
-    icon = lambda px, r, stroke=6, bubbles='mark', rim=True, level=40, solid=False: (
-        f'<span class="icon" style="width:{px}px;height:{px}px;border-radius:{r}px">'
-        f'<span style="width:{px*(.72 if px >= 64 else .88):.0f}px;height:{px*(.72 if px >= 64 else .88):.0f}px">'
-        f'{flask(stroke=stroke, bubbles=bubbles, rim=rim, level=level, solid=solid)}</span></span>')
+    def lock(size, fg=BLUE, bg=LIGHT, cls='', bubbles='mark'):
+        box = size * 1.2
+        return (f'<span class="lock {cls}" style="font-size:{size}px;gap:{size*.3:.0f}px">'
+                f'<span style="width:{box:.0f}px;height:{box:.0f}px;position:relative;top:{box*7.5/64:.1f}px">'
+                f'{flask(fg, bg, bubbles=bubbles)}</span>KubeLab</span>')
+
+    def icon(px, r, bubbles='mark'):
+        inner = px * (.72 if px >= 64 else .9)
+        return (f'<span class="icon" style="width:{px}px;height:{px}px;border-radius:{r}px">'
+                f'<span style="width:{inner:.0f}px;height:{inner:.0f}px">{flask(bubbles=bubbles)}</span></span>')
+
     return f'''<!doctype html><html><head><meta charset="utf-8"><title>KubeLab flask</title>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Inter:wght@400..700&display=swap" rel="stylesheet">
 <style>{CSS}</style></head><body>
 <h1>The flask</h1>
-<p class="lead">KubeLab is a lab. The flask holds your cluster; the square bubbles are its containers. While a lab boots, square bubbles rise. When the lab is ready, the liquid turns green and one container leaves the flask.</p>
+<p class="lead">One flat shape. The liquid is a straight split, the square bubbles are its containers. While a lab boots, bubbles rise and leave through the neck. When the lab is ready, the liquid turns green and one container pops out.</p>
 
 <h2>Loader</h2>
 <div class="grid">
- <div><div class="tile">{flask(anim="loading", shadow="#1d46b0")}</div><p class="cap">Loading, on blue</p></div>
- <div><div class="tile white">{flask(glass="#2557d6", anim="loading", shadow="#cdd6ec")}</div><p class="cap">Loading, on light</p></div>
- <div><div class="tile">{flask(anim="loading fill", shadow="#1d46b0")}</div><p class="cap">Progress: the level rises while the VM boots</p></div>
- <div><div class="tile">{flask(anim="ready", shadow="#1d46b0")}</div><p class="cap">Ready: the liquid turns green, one container ships</p></div>
+ <div><div class="tile">{flask(bubbles="loader", anim="loading")}</div><p class="cap">Loading, on blue</p></div>
+ <div><div class="tile light">{flask(BLUE, LIGHT, bubbles="loader", anim="loading")}</div><p class="cap">Loading, on light</p></div>
+ <div><div class="tile">{flask(bubbles="loader", anim="loading fill")}</div><p class="cap">Progress: the level rises while the VM boots</p></div>
+ <div><div class="tile">{flask(bubbles="loader", anim="ready")}</div><p class="cap">Ready: the liquid turns green, one container pops out</p></div>
 </div>
 
 <h2>In the product</h2>
 <div class="row">
- <div class="boot"><span style="width:40px;height:40px">{flask(glass="#2557d6", anim="loading fill", stroke=6.5)}</span><div>Booting your lab · 3 s<small>Kubernetes basics · Run a pod</small></div></div>
- <div class="boot"><span style="width:40px;height:40px">{flask(glass="#2557d6", liquid=GREEN, back=GREEN_BACK, bubbles="mark", stroke=6.5)}</span><div>Lab ready<small>Kubernetes basics · Run a pod</small></div></div>
- <span class="btn"><span style="width:20px;height:20px">{flask(anim="loading", bubbles=False, stroke=7)}</span>Starting</span>
+ <div class="boot"><span style="width:40px;height:40px">{flask(BLUE, "#fff", bubbles="loader", anim="loading fill")}</span><div>Booting your lab · 3 s<small>Kubernetes basics · Run a pod</small></div></div>
+ <div class="boot"><span style="width:40px;height:40px">{flask(BLUE, "#fff").replace(YELLOW, GREEN)}</span><div>Lab ready<small>Kubernetes basics · Run a pod</small></div></div>
+ <span class="btn"><span style="width:22px;height:22px">{flask(bubbles="loader", anim="loading")}</span>Starting</span>
 </div>
 
 <h2>Mark</h2>
-<div class="row blue">{lock(40, True)}{lock(24, True)}</div>
-<div class="row" style="margin-top:16px">{lock(40)}{lock(24)}{lock(17, bubbles=False)}</div>
+<div class="row blue">{lock(40, "#fff", BLUE, "on-dark")}{lock(24, "#fff", BLUE, "on-dark")}</div>
+<div class="row">{lock(40)}{lock(24)}{lock(17, bubbles=False)}</div>
+<div class="row dark">{lock(40, "#fff", INK, "on-dark")}{lock(24, "#fff", INK, "on-dark")}</div>
 
 <h2>App icon and favicon</h2>
-<div class="row">{icon(128, 30)}{icon(64, 15, 6.5)}{icon(32, 8, 6, False, True, 38, True)}{icon(16, 4, 7, False, True, 36, True)}</div>
+<div class="row">{icon(128, 30)}{icon(64, 15)}{icon(32, 8, False)}{icon(16, 4, False)}</div>
 </body></html>'''
 
 
