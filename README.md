@@ -32,7 +32,7 @@ Every exercise boots a VM for you with k3s, kubectl, Helm, jq and yq. You are ro
 - **XP, streaks and certificates** with a public page you can link to.
 - **Workshops.** A trainer runs a group with a join code, sees who is stuck and answers help requests live.
 
-Try it on [kubelab.ch](https://kubelab.ch): 10 lab hours a month are free.
+Try it on [kubelab.ch](https://kubelab.ch) with 2 free lab hours. No credit card.
 
 ## How it works
 
