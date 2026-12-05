@@ -1,5 +1,6 @@
 // Newsletter with double opt-in. An address gets mail only after it confirmed;
-// every mail links to an unsubscribe page and carries List-Unsubscribe.
+// every mail links to an unsubscribe page and carries List-Unsubscribe with
+// RFC 8058 one-click: the provider POSTs to the same signed URL (csrf.ts lets it in).
 import { BETTER_AUTH_SECRET, ORIGIN } from '$app/env/private';
 import { and, eq, gt, isNotNull, isNull, lt, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
@@ -94,7 +95,12 @@ export function sendIssue(to: string, id: string | null, subject: string, body: 
 		subject,
 		text: `${body}\n\n--\nYou get this because you subscribed to the KubeLab newsletter.\nUnsubscribe: ${url}`,
 		html: layout(subject, body, undefined, url),
-		headers: { 'List-Unsubscribe': `<${url}>` }
+		headers: id
+			? {
+					'List-Unsubscribe': `<${url}>`,
+					'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click'
+				}
+			: undefined
 	});
 }
 

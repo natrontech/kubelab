@@ -136,10 +136,10 @@
 						aria-busy={busy === 'seats'}
 						onclick={() => go('seats', '/api/billing/portal', { seats: true })}
 					>
-						{busy === 'seats' ? 'Opening Stripe' : 'Add seats'}
+						{busy === 'seats' ? 'Opening Stripe' : 'Change seats'}
 					</button>
 				{:else}
-					<p class="text-sm text-muted">The team owner adds seats.</p>
+					<p class="text-sm text-muted">The team owner changes seats.</p>
 				{/if}
 			</div>
 		</section>

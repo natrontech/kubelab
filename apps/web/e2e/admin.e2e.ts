@@ -148,9 +148,15 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 			await fetch(`${MAILPIT}/api/v1/message/${messages[0].ID}/headers`)
 		).json();
 		expect(headers['List-Unsubscribe']).toEqual([`<${unsubscribe}>`]);
-		await open(page, unsubscribe);
-		await page.getByRole('button', { name: 'Unsubscribe' }).click();
-		await expect(page.getByRole('heading', { name: 'You are unsubscribed' })).toBeVisible();
+		expect(headers['List-Unsubscribe-Post']).toEqual(['List-Unsubscribe=One-Click']);
+		// RFC 8058: the mail provider POSTs to the same URL, without cookies or an Origin.
+		const oneClick = await fetch(unsubscribe, {
+			method: 'POST',
+			headers: { 'content-type': 'application/x-www-form-urlencoded' },
+			body: 'List-Unsubscribe=One-Click',
+			redirect: 'manual'
+		});
+		expect(oneClick.status).toBe(200);
 		expect(await sql`SELECT 1 FROM newsletter_subscriber WHERE email = ${to}`).toHaveLength(0);
 		await sql.end();
 	});

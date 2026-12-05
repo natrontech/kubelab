@@ -32,9 +32,18 @@ export type Change =
 			paymentIntent: string | null;
 			at: Date;
 	  }
-	/** A refunded or disputed payment: the hour pack it bought ends. */
-	| { kind: 'revoke'; paymentIntent: string; at: Date }
+	/**
+	 * A fully refunded or disputed payment: the hour pack or Exam Pass it bought ends.
+	 * A lost dispute on a subscription payment also ends that subscription.
+	 */
+	| { kind: 'revoke'; paymentIntent: string; endSubscription: boolean; at: Date }
+	/** A paid Team checkout replaces the buyer's own Pro: it stops renewing. */
+	| { kind: 'cancel'; id: string; customer: string | null }
 	| null;
+
+// A 100% promotion code completes a checkout without a payment.
+const settled = (s: Stripe.Checkout.Session) =>
+	s.payment_status === 'paid' || s.payment_status === 'no_payment_required';
 
 const idOf = (x: string | { id: string } | null | undefined) =>
 	typeof x === 'string' ? x : (x?.id ?? null);
@@ -44,9 +53,15 @@ export function changeFromEvent(e: Stripe.Event): Change {
 	switch (e.type) {
 		case 'checkout.session.completed':
 		case 'checkout.session.async_payment_succeeded': {
-			// Subscriptions arrive through customer.subscription.*; only one-time payments land here.
+			// Subscriptions arrive through customer.subscription.*; only one-time payments
+			// and the Pro that a Team checkout replaces land here.
 			const s = e.data.object;
-			if (s.mode !== 'payment' || s.payment_status !== 'paid') return null;
+			if (!settled(s)) return null;
+			if (s.mode === 'subscription')
+				return s.metadata?.replaces
+					? { kind: 'cancel', id: s.metadata.replaces, customer: idOf(s.customer) }
+					: null;
+			if (s.mode !== 'payment') return null;
 			const userId = s.metadata?.user_id || s.client_reference_id;
 			// The pack size comes from plans.ts, never from metadata.
 			if (s.metadata?.plan === 'hours')
@@ -85,16 +100,23 @@ export function changeFromEvent(e: Stripe.Event): Change {
 		case 'customer.subscription.deleted': {
 			const s = e.data.object;
 			const item = s.items.data[0];
-			const plan = planByLookupKey[item?.price.lookup_key ?? ''] ?? s.metadata.plan;
 			const userId = s.metadata.user_id || null;
 			const organizationId = s.metadata.organization_id || null;
+			const priced = planByLookupKey[item?.price.lookup_key ?? ''];
+			// A Team price without an organization is a Pro switched in a portal: it stays the
+			// plan it was bought as, so its later events (cancel, delete) still reach its row.
+			const plan =
+				priced === 'team' && !organizationId
+					? s.metadata.plan
+					: (priced ?? s.metadata.plan);
 			const customer = idOf(s.customer);
 			// ponytail: subscriptions made outside our checkout carry no user_id; we skip them.
 			if (
 				!item ||
 				!customer ||
 				(plan !== 'pro' && plan !== 'team') ||
-				(!userId && !organizationId)
+				(!userId && !organizationId) ||
+				(plan === 'team' && !organizationId)
 			)
 				return null;
 			return {
@@ -113,12 +135,37 @@ export function changeFromEvent(e: Stripe.Event): Change {
 			};
 		}
 		case 'charge.refunded':
-		case 'charge.dispute.created': {
-			const pi = idOf(e.data.object.payment_intent);
-			return pi ? { kind: 'revoke', paymentIntent: pi, at } : null;
+		case 'charge.dispute.created':
+		case 'charge.dispute.closed': {
+			const o = e.data.object;
+			if (e.type === 'charge.refunded') {
+				// A partial refund is a goodwill gesture: the purchase stays.
+				if (!e.data.object.refunded) return null;
+			} else {
+				const status = e.data.object.status;
+				// An inquiry (warning_*) moves no money.
+				if (status.startsWith('warning_')) return null;
+				// Packs and passes end when a dispute opens, since the money is held then.
+				// A subscription ends only when the dispute is lost: Stripe cannot revive a
+				// canceled one, and a won dispute must leave the customer paying.
+				if (e.type === 'charge.dispute.closed' && status !== 'lost') return null;
+			}
+			const pi = idOf(o.payment_intent);
+			return pi
+				? {
+						kind: 'revoke',
+						paymentIntent: pi,
+						endSubscription: e.type === 'charge.dispute.closed',
+						at
+					}
+				: null;
 		}
 		case 'invoice.payment_failed': {
-			const sub = idOf(e.data.object.parent?.subscription_details?.subscription);
+			// Only a failed renewal makes the plan past due. A failed seat upgrade
+			// leaves the subscription as it was (the portal keeps the change pending).
+			const i = e.data.object;
+			if (i.billing_reason !== 'subscription_cycle') return null;
+			const sub = idOf(i.parent?.subscription_details?.subscription);
 			return sub ? { kind: 'status', id: sub, status: 'past_due', at } : null;
 		}
 	}
