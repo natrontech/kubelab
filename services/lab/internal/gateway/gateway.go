@@ -54,6 +54,7 @@ type Server struct {
 	touched sync.Map // env id -> time.Time of the last activity write
 
 	connectBySource, connectByVM *limiter
+	fsByEnv                      *limiter
 	m                            *meters
 }
 
@@ -83,7 +84,9 @@ func New(cfg Config) *Server {
 	s := &Server{cfg: cfg, agents: map[string]*agentConn{}, pending: map[string]*pending{},
 		// Agents back off from 1 s to 30 s, so a healthy one stays far below these.
 		connectBySource: newLimiter(60, time.Minute),
-		connectByVM:     newLimiter(12, time.Minute)}
+		connectByVM:     newLimiter(12, time.Minute),
+		// The editor lists a directory per click and saves per Ctrl+S.
+		fsByEnv: newLimiter(120, time.Minute)}
 	s.m = newMeters(cfg.Metrics, s)
 	return s
 }
@@ -97,6 +100,7 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("GET /agent/stream", s.agentStream)
 	m.HandleFunc("GET /term", s.term)
 	m.HandleFunc("POST /internal/exec", s.internal(s.exec))
+	m.HandleFunc("POST /internal/fs", s.internal(s.fs))
 	m.HandleFunc("POST /internal/archive", s.internal(s.archive))
 	m.HandleFunc("POST /internal/restore", s.internal(s.restore))
 	m.HandleFunc("POST /internal/discard", s.internal(s.discard))
@@ -483,7 +487,8 @@ func (s *Server) internal(h func(http.ResponseWriter, *http.Request)) http.Handl
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+		// A 1 MB file grows when JSON escapes it.
+		r.Body = http.MaxBytesReader(w, r.Body, 1<<20+proto.MaxFile*6)
 		h(w, r)
 	}
 }

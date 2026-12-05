@@ -303,6 +303,21 @@
 		font-weight: 500;
 		font-size: 0.86em;
 	}
+	/* File paths in the task open in the lab editor. */
+	& button.file-link {
+		font: inherit;
+		cursor: pointer;
+		border-radius: var(--radius-xs);
+	}
+	& button.file-link code {
+		color: var(--color-accent-600);
+		text-decoration: underline dotted;
+		text-underline-offset: 3px;
+	}
+	& button.file-link:hover code {
+		border-color: var(--color-accent-200);
+		background: var(--color-accent-50);
+	}
 }
 
 /* Components */
