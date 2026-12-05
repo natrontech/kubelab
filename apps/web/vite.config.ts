@@ -12,7 +12,19 @@ export default defineConfig({
 				runes: ({ filename }) =>
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
-			adapter: adapter()
+			adapter: adapter(),
+			// Lessons and the changelog are Markdown rendered with {@html}. Only the
+			// app's own scripts and Plausible run, whatever that Markdown holds.
+			csp: {
+				mode: 'auto',
+				directives: {
+					'script-src': ['self', 'https://plausible.io'],
+					// Altcha solves its challenge in workers from blob: and data: URLs.
+					'worker-src': ['self', 'blob:', 'data:'],
+					'object-src': ['none'],
+					'base-uri': ['self']
+				}
+			}
 		})
 	],
 	// altcha-lib's SvelteKit helper imports @sveltejs/kit, a build-time package:
