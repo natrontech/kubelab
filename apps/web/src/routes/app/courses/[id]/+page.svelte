@@ -3,6 +3,7 @@
 		ArrowLeft,
 		ArrowRight,
 		Check,
+		ChevronDown,
 		CircleDashed,
 		CircleDot,
 		Lock,
@@ -15,6 +16,17 @@
 	let { data } = $props();
 	const c = $derived(data.course);
 	const pct = $derived(c.total ? Math.round((c.completed / c.total) * 100) : 0);
+	const finished = $derived(c.total > 0 && c.completed === c.total);
+	const nextTitle = $derived(
+		data.modules.flatMap((m) => m.exercises).find((e) => e.id === c.next)?.title
+	);
+	const doneIn = (m: (typeof data.modules)[number]) =>
+		m.exercises.filter((e) => e.status === 'done').length;
+	// Finished modules start folded, so a long course opens near where the learner is.
+	let toggled = $state<Record<string, boolean>>({});
+	const isOpen = (m: (typeof data.modules)[number]) =>
+		toggled[m.id] ?? (finished || doneIn(m) < m.exercises.length);
+	const STATUS = { done: 'Done', started: 'Started', new: 'Not started' } as const;
 </script>
 
 <svelte:head><title>{c.title} · KubeLab</title></svelte:head>
@@ -43,26 +55,67 @@
 		</header>
 
 		{#each data.modules as m, mi (m.id)}
+			{@const done = doneIn(m)}
+			{@const open = isOpen(m)}
 			<section class="mt-8">
 				<p class="eyebrow">Module {String(mi + 1).padStart(2, '0')}</p>
-				<h2 class="mt-1 text-sm font-semibold">{m.title}</h2>
-				<ol class="mt-3 divide-y divide-line card">
+				<h2 class="mt-1 text-sm font-semibold">
+					<button
+						class="flex w-full items-center gap-3 rounded-xs text-left"
+						aria-expanded={open}
+						aria-controls="module-{mi}"
+						onclick={() => (toggled[m.id] = !open)}
+					>
+						<span class="min-w-0 flex-1">{m.title}</span>
+						{#if done === m.exercises.length}<span
+								class="inline-flex items-center gap-1 text-xs font-medium text-success-600"
+							>
+								<Check class="size-3.5" aria-hidden="true" /> Done
+							</span>
+						{:else}<span class="font-mono text-xs font-normal text-muted tabular-nums">
+								{done} of {m.exercises.length}
+							</span>{/if}
+						<ChevronDown
+							class="size-4 shrink-0 text-muted transition-transform duration-(--duration-fast) {open
+								? 'rotate-180'
+								: ''}"
+							aria-hidden="true"
+						/>
+					</button>
+				</h2>
+				<ol id="module-{mi}" class="mt-3 divide-y divide-line card" hidden={!open}>
 					{#each m.exercises as e (e.id)}
+						{@const upNext = !data.locked && !finished && e.id === c.next}
 						<li>
 							<a
 								href={data.locked ? '/pricing' : `/app/learn/${e.id}`}
-								class="flex items-center gap-3 px-4 py-3 text-sm hover:bg-subtle"
+								class="flex items-center gap-3 px-4 py-3 text-sm {upNext
+									? 'bg-accent-50 hover:bg-accent-100'
+									: 'hover:bg-subtle'}"
+								aria-current={upNext ? 'step' : undefined}
 							>
-								{#if data.locked}<Lock class="size-4 shrink-0 text-muted" />
-								{:else if e.status === 'done'}<Check class="size-4 shrink-0 text-success-600" />
+								{#if data.locked}<Lock class="size-4 shrink-0 text-muted" aria-hidden="true" />
+								{:else if e.status === 'done'}<Check
+										class="size-4 shrink-0 text-success-600"
+										aria-hidden="true"
+									/>
 								{:else if e.status === 'started'}<CircleDot
 										class="size-4 shrink-0 text-accent-600"
+										aria-hidden="true"
 									/>
-								{:else}<CircleDashed class="size-4 shrink-0 text-muted" />{/if}
+								{:else}<CircleDashed class="size-4 shrink-0 text-muted" aria-hidden="true" />{/if}
+								<span class="sr-only">{data.locked ? 'Locked' : STATUS[e.status]}:</span>
 								<span class="min-w-0 flex-1 truncate {e.status === 'done' ? 'text-muted' : ''}">
 									{e.title}
 								</span>
-								<span class="hidden text-xs text-muted capitalize sm:inline">{e.difficulty}</span>
+								{#if upNext}<span class="font-mono text-2xs font-medium text-accent-700 uppercase">
+										Up next
+									</span>{/if}
+								{#if e.difficulty !== c.level}<span
+										class="hidden text-xs text-muted capitalize sm:inline"
+									>
+										{e.difficulty}
+									</span>{/if}
 								<span class="w-14 text-right text-xs text-muted">{e.minutes} min</span>
 							</a>
 						</li>
@@ -79,15 +132,19 @@
 				<div class="h-full rounded-full bg-accent-500" style="width: {pct}%"></div>
 			</div>
 			<p class="mt-2 text-xs text-muted">
-				{c.completed} of {c.total} exercises · {c.modules} modules · {duration(c.minutes)}
+				{c.completed} of {c.total} exercises · {c.modules}
+				{c.modules === 1 ? 'module' : 'modules'} · {duration(c.minutes)}
 			</p>
 			{#if data.locked}
 				<a href="/pricing" class="mt-5 btn-primary w-full">Unlock with Pro</a>
 			{:else if c.next}
 				<a href="/app/learn/{c.next}" class="mt-5 btn-primary w-full">
-					{c.completed ? 'Continue' : 'Start course'}
+					{finished ? 'Review from the start' : c.completed ? 'Continue' : 'Start course'}
 					<ArrowRight class="size-4" />
 				</a>
+				{#if nextTitle && !finished}<p class="mt-2 truncate text-xs text-muted">
+						Up next: {nextTitle}
+					</p>{/if}
 			{/if}
 		</div>
 		<div class="mt-4 flex gap-3 card p-5 text-sm">

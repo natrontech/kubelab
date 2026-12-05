@@ -35,7 +35,8 @@ export const load = async ({ params, locals }) => {
 					difficulty: e.difficulty,
 					minutes: e.minutes,
 					xp: e.xp,
-					status: p?.completedAt ? 'done' : p ? 'started' : 'new'
+					status: (p?.completedAt ? 'done' : p ? 'started' : 'new') as
+						'done' | 'started' | 'new'
 				};
 			})
 		}))
