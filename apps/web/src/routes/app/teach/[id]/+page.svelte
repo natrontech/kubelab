@@ -11,6 +11,7 @@
 		Loader,
 		Maximize2,
 		Megaphone,
+		Presentation,
 		Search,
 		Square,
 		Users
@@ -150,6 +151,9 @@
 		<button class="btn-secondary btn-sm" onclick={openCast} disabled={ended}>
 			<Megaphone class="size-4" aria-hidden="true" /> Broadcast
 		</button>
+		<a class="btn-secondary btn-sm" href="/app/teach/slides/{w.courseId}">
+			<Presentation class="size-4" aria-hidden="true" /> Slides
+		</a>
 		<a class="btn-secondary btn-sm" href="/app/teach/{w.id}/export" download>
 			<Download class="size-4" aria-hidden="true" /> Export CSV
 		</a>

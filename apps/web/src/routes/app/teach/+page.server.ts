@@ -5,18 +5,10 @@ import { poolReservation, workshop } from '#lib/server/db/schema.ts';
 import { allCourses } from '#lib/server/catalog.ts';
 import { requireUser } from '#lib/server/api.ts';
 import { track } from '#lib/server/events.ts';
-import { newCode, teachScope } from '#lib/server/workshop.ts';
+import { newCode, teachable, teachScope } from '#lib/server/workshop.ts';
 
 const NOT_TEACHER = 'Workshops are for site admins and for owners or admins of an organization.';
 
-/** Public courses, plus the private packs of the trainer's organizations. Site admins get all. */
-const teachable = (s: { admin: boolean; orgIds: string[] }) =>
-	allCourses().filter(
-		(c) =>
-			c.visibility === 'public' ||
-			s.admin ||
-			s.orgIds.some((o) => c.visibility === `org:${o}`)
-	);
 const MAX_HOURS = 12;
 
 export const load = async ({ locals }) => {
