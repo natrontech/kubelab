@@ -78,7 +78,9 @@ export async function mayOpen(userId: string, courseId: string) {
 	return c.visibility === 'public' || (await privateCourses(userId)).some((p) => p.id === c.id);
 }
 
-export const md = (s: string) => marked.parse(s, { async: false, gfm: true }) as string;
+// A code block that scrolls sideways needs keyboard focus (WCAG 2.1.1).
+export const md = (s: string) =>
+	(marked.parse(s, { async: false, gfm: true }) as string).replaceAll('<pre>', '<pre tabindex="0">');
 
 /** What the browser may see of an exercise, rendered for one learner: no checks' internals, no solution. */
 export function publicExercise(e: Exercise, seed: string) {

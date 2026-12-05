@@ -294,7 +294,14 @@
 				</div>
 			</div>
 
-			<div class="relative mt-3 max-h-[36rem] overflow-auto card">
+			<!-- Focusable so keyboard users can scroll a long table (WCAG 2.1.1). -->
+			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+			<div
+				class="relative mt-3 max-h-[36rem] overflow-auto card"
+				tabindex="0"
+				role="region"
+				aria-label="Participant progress"
+			>
 				<table class="min-w-full border-separate border-spacing-0 text-sm">
 					<thead>
 						<tr class="text-xs font-medium text-muted">
