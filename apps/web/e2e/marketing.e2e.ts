@@ -195,3 +195,37 @@ test('the team mock speaks the page language, its app screen stays English', asy
 		await expect(page.getByText('Invite pending', { exact: true })).toBeVisible();
 	}
 });
+
+test('an exercise title breaks a long kind between its words, not inside one', async ({ page }) => {
+	for (const width of [320, 390]) {
+		await page.setViewportSize({ width, height: 800 });
+		await open(page, '/courses/kubernetes-basics/storage/create-pvc-for-deployment');
+		// Where each line of the title starts: a line may start after a space or at a
+		// capital that follows a lowercase letter (PersistentVolume|Claim).
+		const bad = await page.locator('h1').evaluate((h1) => {
+			const chars: { c: string; top: number }[] = [];
+			const walk = document.createTreeWalker(h1, NodeFilter.SHOW_TEXT);
+			for (let n; (n = walk.nextNode());)
+				for (let i = 0; i < n.textContent!.length; i++) {
+					const r = document.createRange();
+					r.setStart(n, i);
+					r.setEnd(n, i + 1);
+					chars.push({
+						c: n.textContent![i],
+						top: Math.round(r.getBoundingClientRect().top)
+					});
+				}
+			return chars
+				.map((x, i) => [chars[i - 1], x] as const)
+				.filter(
+					([a, b]) =>
+						a &&
+						b.top > a.top + 5 &&
+						a.c !== ' ' &&
+						!(/[a-z]/.test(a.c) && /[A-Z]/.test(b.c))
+				)
+				.map(([a, b]) => a.c + '|' + b.c);
+		});
+		expect(bad, `at ${width} px`).toEqual([]);
+	}
+});

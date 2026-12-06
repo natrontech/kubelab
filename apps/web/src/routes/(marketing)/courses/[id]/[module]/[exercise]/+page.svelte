@@ -52,7 +52,10 @@
 		<p class="mt-4 text-sm text-muted">
 			{data.module} · Exercise {data.index} of {data.total}
 		</p>
-		<h1 class="mt-2 text-3xl font-semibold text-balance sm:text-4xl">{e.title}</h1>
+		<!-- A long kind (PersistentVolumeClaim) may break between its words on a phone. -->
+		<h1 class="mt-2 text-3xl font-semibold text-balance sm:text-4xl">
+			{#each e.title.split(/(?<=[a-z])(?=[A-Z])/) as part, i (i)}{#if i}<wbr />{/if}{part}{/each}
+		</h1>
 		<p class="mt-3 text-sm text-muted">
 			<span class="capitalize">{e.difficulty}</span> · {e.minutes} min
 		</p>
