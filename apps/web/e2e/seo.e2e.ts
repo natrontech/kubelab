@@ -128,3 +128,50 @@ test('changelog renders CHANGELOG.md', async ({ page }) => {
 	await expect(page.getByRole('heading', { level: 1, name: 'Changelog' })).toBeVisible();
 	await expect(page.getByRole('heading', { level: 2, name: 'Unreleased' })).toBeVisible();
 });
+
+test('icons are files, sign-in steps and join links stay out of search', async ({
+	page,
+	request
+}) => {
+	// Search engines fetch the icon by URL; a data: URI shows their generic globe.
+	for (const f of ['/favicon.svg', '/favicon.ico', '/apple-touch-icon.png'])
+		expect((await request.get(f)).status(), f).toBe(200);
+	await page.goto('/');
+	await expect(page.locator('link[rel="icon"]')).toHaveAttribute('href', '/favicon.svg');
+
+	for (const p of ['/signup?next=%2Fapp', '/de/login', '/two-factor'])
+		expect((await request.get(p)).headers()['x-robots-tag'], p).toBe('noindex');
+	await page.goto('/join/NOSUCHCODE');
+	await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex');
+});
+
+test('German pages describe their preview in German', async ({ page }) => {
+	await page.goto('/de');
+	await expect(page.locator('meta[property="og:locale"]')).toHaveAttribute('content', 'de_CH');
+	await expect(page.locator('meta[property="og:locale:alternate"]')).toHaveAttribute(
+		'content',
+		'en_US'
+	);
+	await expect(page.locator('meta[property="og:image:alt"]')).toHaveAttribute(
+		'content',
+		'KubeLab: einen Cluster kaputt machen und reparieren.'
+	);
+	await page.goto('/de/workshops');
+	const [service] = await ld(page);
+	expect(service).toMatchObject({
+		name: 'KubeLab-Workshops',
+		serviceType: 'Kubernetes-Schulung'
+	});
+
+	// Plans renew: each subscription price says its period. Offers need PRICING (ops repo).
+	await page.goto('/pricing');
+	const product = (await ld(page)).find((n) => n['@type'] === 'Product');
+	test.skip(!product, 'no PRICING in this environment');
+	const offers = product!.offers as { name: string; priceSpecification?: object }[];
+	expect(offers.find((o) => o.name.endsWith('monthly'))?.priceSpecification).toMatchObject({
+		billingDuration: 'P1M'
+	});
+	expect(offers.find((o) => o.name.endsWith('yearly'))?.priceSpecification).toMatchObject({
+		billingDuration: 'P1Y'
+	});
+});

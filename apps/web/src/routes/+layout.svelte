@@ -1,6 +1,5 @@
 <script lang="ts">
 	import './layout.css';
-	import favicon from '#lib/assets/favicon.svg';
 	import { LAB_GATEWAY_WS, PUBLIC_PLAUSIBLE_DOMAIN } from '$app/env/public';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import Feedback from '#lib/components/Feedback.svelte';
@@ -54,7 +53,9 @@
 </script>
 
 <svelte:head>
-	<link rel="icon" href={favicon} />
+	<!-- A file, not inlined: search engines fetch the icon by URL. -->
+	<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+	<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 	<!-- These links carry a token in the query: it stays off Plausible, in both languages. -->
 	{#if PUBLIC_PLAUSIBLE_DOMAIN && !/^(\/de)?\/(newsletter\/.|confirm-email|sign-in-link|reset-password)/.test(page.url.pathname)}
 		<script

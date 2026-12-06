@@ -46,7 +46,14 @@ const origin: Handle = ({ event, resolve }) =>
 // Sets the language for the request from the URL and writes it into <html lang>.
 const language: Handle = ({ event, resolve }) =>
 	paraglideMiddleware(event.request, ({ locale }) =>
-		resolve(event, { transformPageChunk: ({ html }) => html.replace('%lang%', locale) })
+		resolve(event, {
+			transformPageChunk: ({ html }) => html.replace('%lang%', locale),
+			// The headline and body fonts, so the first paint does not swap fonts. Latin covers umlauts.
+			preload: ({ type, path }) =>
+				type === 'js' ||
+				type === 'css' ||
+				(type === 'font' && /(inter|bricolage-grotesque)-latin-wght-normal/.test(path))
+		})
 	);
 
 const app: Handle = async ({ event, resolve }) => {
