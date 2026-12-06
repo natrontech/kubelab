@@ -1,24 +1,6 @@
-import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { test } from '@playwright/test';
 import postgres from 'postgres';
-import { login, open } from './helpers.ts';
-
-/** WCAG 2.2 A and AA rules that axe can decide on its own. */
-async function audit(page: Page, path: string) {
-	// The hero terminal fades its lines in on a loop: axe would measure them mid-fade.
-	// Under reduced motion every line shows its final colours.
-	await page.emulateMedia({ reducedMotion: 'reduce' });
-	// An error page would pass the audit and hide the page it stands for.
-	expect((await page.goto(path))?.status(), path).toBe(200);
-	await page.waitForLoadState('networkidle');
-	const { violations } = await new AxeBuilder({ page })
-		.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-		.analyze();
-	const found = violations.map(
-		(v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`
-	);
-	expect(found, path).toEqual([]);
-}
+import { axe as audit, login, open } from './helpers.ts';
 
 for (const path of [
 	'/',
