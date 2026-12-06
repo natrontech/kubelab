@@ -51,6 +51,17 @@ test.describe('public pages on a phone', () => {
 			expect(cut, path).toEqual([]);
 		}
 	});
+
+	test('the pricing promises line up under each other', async ({ page }) => {
+		await page.goto('/pricing');
+		const main = page.getByRole('main');
+		const lefts = await Promise.all(
+			['Cancel any time', 'Secure checkout with Stripe', 'An invoice for every payment'].map(
+				async (t) => (await main.locator('li', { hasText: t }).boundingBox())!.x
+			)
+		);
+		expect(new Set(lefts).size, `${lefts}`).toBe(1);
+	});
 });
 
 test('the exercise marquee keeps drifting after a click and shows whole chips', async ({

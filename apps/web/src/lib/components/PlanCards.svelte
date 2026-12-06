@@ -241,15 +241,25 @@
 </div>
 {#if error}<p class="mt-4 text-center text-sm text-danger-600" role="alert">{error}</p>{/if}
 {#if !compact}
-	<ul class="mt-8 flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm text-muted">
-		<li class="flex items-center gap-1.5">
-			<CalendarCheck class="size-4 text-faint" aria-hidden="true" />{m.plan_trust_cancel()}
+	<!-- One per row on a phone: a wrapped line in a centered row looks misaligned. -->
+	<ul class="mt-8 grid gap-2 text-sm text-muted sm:flex sm:flex-wrap sm:justify-center sm:gap-x-6">
+		<li class="flex items-start gap-1.5">
+			<CalendarCheck
+				class="mt-0.5 size-4 shrink-0 text-faint"
+				aria-hidden="true"
+			/>{m.plan_trust_cancel()}
 		</li>
-		<li class="flex items-center gap-1.5">
-			<ShieldCheck class="size-4 text-faint" aria-hidden="true" />{m.plan_trust_stripe()}
+		<li class="flex items-start gap-1.5">
+			<ShieldCheck
+				class="mt-0.5 size-4 shrink-0 text-faint"
+				aria-hidden="true"
+			/>{m.plan_trust_stripe()}
 		</li>
-		<li class="flex items-center gap-1.5">
-			<Receipt class="size-4 text-faint" aria-hidden="true" />{m.plan_trust_invoice()}
+		<li class="flex items-start gap-1.5">
+			<Receipt
+				class="mt-0.5 size-4 shrink-0 text-faint"
+				aria-hidden="true"
+			/>{m.plan_trust_invoice()}
 		</li>
 	</ul>
 {/if}
