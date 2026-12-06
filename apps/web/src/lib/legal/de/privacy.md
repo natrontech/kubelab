@@ -44,7 +44,7 @@ Wir verkaufen keine Daten und zeigen keine Werbung. Wir treffen keine automatisi
 
 ## Länder
 
-Wir hosten KubeLab in Deutschland. Unsere Anbieter verarbeiten Daten in der EU, Stripe, Resend, GitHub und Anthropic auch in den USA. Die Schweiz anerkennt den Datenschutz in den EU-Staaten als angemessen. Für die USA stützen wir uns auf das Swiss-U.S. und das EU-U.S. Data Privacy Framework, wenn der Anbieter danach zertifiziert ist. Sonst stützen wir uns auf die Standardvertragsklauseln der Europäischen Kommission in den Bedingungen des Anbieters zur Auftragsverarbeitung.
+Wir hosten KubeLab in der EU. Unsere Anbieter verarbeiten Daten in der EU, Stripe, Resend, GitHub und Anthropic auch in den USA. Die Schweiz anerkennt den Datenschutz in den EU-Staaten als angemessen. Für die USA stützen wir uns auf das Swiss-U.S. und das EU-U.S. Data Privacy Framework, wenn der Anbieter danach zertifiziert ist. Sonst stützen wir uns auf die Standardvertragsklauseln der Europäischen Kommission in den Bedingungen des Anbieters zur Auftragsverarbeitung.
 
 ## Wie lange
 

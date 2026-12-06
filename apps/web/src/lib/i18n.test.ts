@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { getLocale, overwriteGetLocale } from '#lib/paraglide/runtime.js';
 import { germanRoute, href, versions } from './i18n.ts';
@@ -66,4 +66,15 @@ test('a German link keeps its query and hash, and stays English without a German
 		overwriteGetLocale(before);
 	}
 	expect(href('/signup?plan=team')).toBe('/signup?plan=team');
+});
+
+test('no message or legal text names Germany as a location: we say EU (Jan, 2026-12-06)', () => {
+	const files = [
+		'messages/en.json',
+		'messages/de.json',
+		...readdirSync('src/lib/legal', { recursive: true, encoding: 'utf8' })
+			.filter((f) => f.endsWith('.md'))
+			.map((f) => `src/lib/legal/${f}`)
+	];
+	for (const f of files) expect(readFileSync(f, 'utf8'), f).not.toMatch(/germany|deutschland/i);
 });
