@@ -76,6 +76,7 @@ describe('changeFromEvent', () => {
 			userId: 'u1',
 			minutes: 20 * 60,
 			paymentIntent: 'pi_h',
+			customer: 'cus_1',
 			at: new Date(1_800_000_000 * 1000)
 		});
 		const unpaid = signed('checkout.session.completed', {

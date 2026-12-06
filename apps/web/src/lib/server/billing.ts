@@ -107,21 +107,14 @@ export async function customerOf(userId: string) {
 		.orderBy(desc(subscription.updatedAt))
 		.limit(1);
 	if (row) return row.c;
-	// A team member who bought hour packs has no subscription row. The checkout made
-	// the customer with the user id in its metadata (customerFor).
+	// A team member who bought hour packs has no subscription row.
 	const [pack] = await db
-		.select({ id: labPack.id })
+		.select({ c: labPack.customer })
 		.from(labPack)
-		.where(and(eq(labPack.userId, userId), isNotNull(labPack.paymentIntent)))
+		.where(and(eq(labPack.userId, userId), isNotNull(labPack.customer)))
+		.orderBy(desc(labPack.boughtAt))
 		.limit(1);
-	if (!pack || !STRIPE_SECRET_KEY) return null;
-	try {
-		const found = await stripe().customers.search({ query: `metadata['user_id']:'${userId}'` });
-		return found.data[0]?.id ?? null;
-	} catch (e) {
-		console.error('customerOf: customer search failed', e instanceof Error ? e.message : e);
-		return null;
-	}
+	return pack?.c ?? null;
 }
 
 async function customerFor(u: Buyer) {
@@ -260,8 +253,8 @@ async function hoursCheckout(u: Buyer) {
 					message: `The ${hourPack.hours} lab hours are valid until ${until.toLocaleDateString('en-CH', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}. Your plan's monthly hours are used first.`
 				}
 			},
-			// The session id names the pack (apply), so the page can wait for it.
-			success_url: `${back}?checkout=done&plan=hours&session={CHECKOUT_SESSION_ID}`,
+			// The page waits for a pack bought since. No session id: the URL reaches Plausible.
+			success_url: `${back}?checkout=done&plan=hours&since=${Math.floor(now.getTime() / 1000)}`,
 			cancel_url: `${back}?checkout=canceled`
 		});
 	});
@@ -616,7 +609,8 @@ async function apply(tx: Tx, c: Change) {
 				minutes: c.minutes,
 				boughtAt: c.at,
 				expiresAt: new Date(c.at.getTime() + hourPack.days * 86_400_000),
-				paymentIntent: c.paymentIntent
+				paymentIntent: c.paymentIntent,
+				customer: c.customer
 			})
 			.onConflictDoNothing()
 			.returning({ id: labPack.id });

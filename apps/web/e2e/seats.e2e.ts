@@ -147,8 +147,8 @@ test('an hour pack bought without a plan of its own opens Manage billing', async
 	await signUp(page, email, `${PASSWORD}-${t}`);
 	const sql = postgres(process.env.DATABASE_URL!);
 	const [me] = await sql`SELECT id FROM "user" WHERE email = ${email}`;
-	await sql`INSERT INTO lab_pack (id, user_id, minutes, bought_at, expires_at, payment_intent)
-		VALUES (${'cs_only_' + t}, ${me.id}, 1200, now(), now() + interval '365 days', 'pi_e2e')`;
+	await sql`INSERT INTO lab_pack (id, user_id, minutes, bought_at, expires_at, payment_intent, customer)
+		VALUES (${'cs_only_' + t}, ${me.id}, 1200, now(), now() + interval '365 days', 'pi_e2e', 'cus_e2e')`;
 	await open(page, '/app/settings/billing');
 	await expect(page.getByRole('button', { name: 'Manage billing' })).toBeVisible();
 	await sql.end();
@@ -161,7 +161,10 @@ test('back from an hour-pack checkout, the page shows the pack once it lands', a
 	const sql = postgres(process.env.DATABASE_URL!);
 	const [me] = await sql`SELECT id FROM "user" WHERE email = ${email}`;
 	const session = `cs_back_${t}`;
-	await open(page, `/app/settings/billing?checkout=done&plan=hours&session=${session}`);
+	await open(
+		page,
+		`/app/settings/billing?checkout=done&plan=hours&since=${Math.floor(t / 1000)}`
+	);
 	await expect(page.getByText(/lab hours added/)).toBeVisible();
 	await expect(page.getByText(/h left in hour packs/)).toBeHidden();
 	// The webhook lands after the page loaded.
@@ -169,4 +172,38 @@ test('back from an hour-pack checkout, the page shows the pack once it lands', a
 		VALUES (${session}, ${me.id}, 1200, now(), now() + interval '365 days', 'pi_e2e')`;
 	await expect(page.getByText('20 h left in hour packs')).toBeVisible({ timeout: 10_000 });
 	await sql.end();
+});
+
+test('the team card says whether that team covers you, not another team you run', async ({
+	page
+}) => {
+	const t = Date.now();
+	const email = `e2e-cover-${t}@example.test`;
+	await signUp(page, email, `${PASSWORD}-${t}`);
+	const sql = postgres(process.env.DATABASE_URL!);
+	const [me] = await sql`SELECT id FROM "user" WHERE email = ${email}`;
+	const [own, other] = [`e2e-cover-own-${t}`, `e2e-cover-other-${t}`];
+	try {
+		await sql`INSERT INTO "user" (id, name, email, email_verified, created_at, updated_at)
+			VALUES (${other}, 'E2E owner', ${other + '@example.test'}, true, now(), now())`;
+		await sql`INSERT INTO organization (id, name, slug, created_at) VALUES
+			(${own}, 'E2E own paid team', ${own}, now()), (${other}, 'E2E full team', ${other}, now())`;
+		// The user runs a paid team, and is a plain member of a team whose one seat is taken.
+		await sql`INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES
+			(${own + '-o'}, ${own}, ${me.id}, 'owner', now()),
+			(${other + '-o'}, ${other}, ${other}, 'owner', now() - interval '1 day'),
+			(${other + '-m'}, ${other}, ${me.id}, 'member', now())`;
+		await sql`INSERT INTO subscription (id, organization_id, stripe_customer_id, plan, status, seats, current_period_end) VALUES
+			(${'sub_' + own}, ${own}, 'cus_e2e', 'team', 'active', 5, now() + interval '30 days'),
+			(${'sub_' + other}, ${other}, 'cus_e2e', 'team', 'active', 1, now() + interval '30 days')`;
+
+		await open(page, '/app/settings/team');
+		await expect(page.getByRole('heading', { name: 'E2E full team' })).toBeVisible();
+		await expect(page.getByText('The team plan has no seat for you right now')).toBeVisible();
+	} finally {
+		await sql`DELETE FROM subscription WHERE id IN (${'sub_' + own}, ${'sub_' + other})`;
+		await sql`DELETE FROM organization WHERE id IN (${own}, ${other})`;
+		await sql`DELETE FROM "user" WHERE id = ${other}`;
+		await sql.end();
+	}
 });

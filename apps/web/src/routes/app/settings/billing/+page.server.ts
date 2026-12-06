@@ -6,13 +6,13 @@ import { codeOf, inviteMinutes, isInvitePack, settleReferrals } from '#lib/serve
 import { withdrawable } from '#lib/server/withdrawal.ts';
 import { db } from '#lib/server/db/index.ts';
 import { labPack } from '#lib/server/db/schema.ts';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, gte } from 'drizzle-orm';
 
 export const load = async ({ locals, url }) => {
 	const id = locals.user!.id;
 	await settleReferrals(id);
-	// Back from an hour-pack checkout: the pack is named after the session (billing.ts).
-	const session = url.searchParams.get('session');
+	// Back from an hour-pack checkout: a pack bought since the checkout opened (billing.ts).
+	const since = Number(url.searchParams.get('since'));
 	const [
 		{ plan, source, used, bonus, planTotal, packList },
 		bought,
@@ -28,11 +28,14 @@ export const load = async ({ locals, url }) => {
 		customerOf(id),
 		codeOf(id),
 		inviteMinutes(id),
-		session
+		since > 0
 			? db
 					.select({ id: labPack.id })
 					.from(labPack)
-					.where(and(eq(labPack.id, session), eq(labPack.userId, id)))
+					.where(
+						and(eq(labPack.userId, id), gte(labPack.boughtAt, new Date(since * 1000)))
+					)
+					.limit(1)
 			: [true]
 	]);
 	const recurring = sub && !sub.id.startsWith('pass_') ? sub.id : undefined;

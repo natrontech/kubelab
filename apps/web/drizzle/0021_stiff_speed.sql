@@ -1,0 +1,1 @@
+ALTER TABLE "lab_pack" ADD COLUMN "customer" text;
