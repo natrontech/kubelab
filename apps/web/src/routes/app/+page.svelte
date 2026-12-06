@@ -128,7 +128,9 @@
 				></div>
 			</div>
 			<p class="mt-2 text-xs text-muted">
-				{data.planName} plan. {data.planId === 'free' ? 'They do not reset.' : 'Resets on the 1st.'}
+				{data.planName} plan. {data.planId === 'free'
+					? 'These hours do not reset.'
+					: 'Resets on the 1st.'}
 				{#if data.planId === 'free'}<a
 						href="/pricing"
 						class="font-medium text-accent-600 underline underline-offset-2"

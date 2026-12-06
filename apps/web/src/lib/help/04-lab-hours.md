@@ -14,7 +14,7 @@ On every plan except workshops you can add {{pack.hours}} lab hours under **Sett
 
 Packs stay valid when your plan changes or ends.
 
-{{free.name}} and workshop accounts cannot buy hours. Upgrade instead, or ask your trainer.
+Workshop accounts cannot buy hours. Ask your trainer.
 
 ## Invite a friend
 
