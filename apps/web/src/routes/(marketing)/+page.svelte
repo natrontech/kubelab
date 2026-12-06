@@ -61,7 +61,7 @@
 
 <section class="on-dark relative -mt-topbar overflow-hidden bg-accent-600 pt-topbar text-white">
 	<div
-		class="relative mx-auto grid max-w-page gap-12 px-4 pt-16 pb-20 md:px-8 md:pt-24 md:pb-28 lg:grid-cols-[1.1fr_1fr]"
+		class="relative mx-auto grid max-w-page grid-cols-1 gap-12 px-4 pt-16 pb-20 md:px-8 md:pt-24 md:pb-28 lg:grid-cols-[1.1fr_1fr]"
 	>
 		<div>
 			<p class="text-sm font-semibold text-accent-100">

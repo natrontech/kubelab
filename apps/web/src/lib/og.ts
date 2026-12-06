@@ -55,7 +55,7 @@ export function cards(courses: Course[]): Record<string, Card> {
 				id,
 				{
 					eyebrow: `${id.toUpperCase()} preparation`,
-					title: `Practise for the ${id.toUpperCase()} on a real cluster`,
+					title: `Practice for the ${id.toUpperCase()} on a real cluster`,
 					sub: `Hands-on exercises mapped to the ${id.toUpperCase()} curriculum, each on a cluster of your own.`,
 					rows: [
 						...courses.filter((c) => c.track === id).map((c) => c.title),

@@ -356,7 +356,7 @@ export async function consoleData(w: Workshop) {
 							)
 					: [],
 				// Lab state and last activity only while the workshop runs: afterwards a
-				// trainer has no reason to watch when a participant practises.
+				// trainer has no reason to watch when a participant practices.
 				live
 					? db
 							.select({

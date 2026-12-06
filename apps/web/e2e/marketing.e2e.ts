@@ -33,6 +33,26 @@ test.describe('the mobile menu', () => {
 	});
 });
 
+test.describe('public pages on a phone', () => {
+	test.use(phone);
+
+	// Sections crop on purpose, so a page can cut text without any horizontal scroll.
+	test('no text runs past the right edge', async ({ page }) => {
+		for (const path of ['/', '/courses', '/pricing', '/workshops', '/cka', '/ckad', '/de']) {
+			expect((await page.goto(path))?.status(), path).toBe(200);
+			await page.waitForLoadState('networkidle');
+			const cut = await page.evaluate(() =>
+				[...document.querySelectorAll('main :is(h1, h2, h3, p, li, a, button)')]
+					// Decoration and the marquee run past the edge by design.
+					.filter((e) => !e.closest('[aria-hidden="true"], [inert], .marquee'))
+					.filter((e) => e.getBoundingClientRect().right > innerWidth + 1)
+					.map((e) => `${e.tagName} ${e.textContent!.trim().slice(0, 40)}`)
+			);
+			expect(cut, path).toEqual([]);
+		}
+	});
+});
+
 test('the exercise marquee shows a focused link and resets when focus leaves', async ({ page }) => {
 	await open(page, '/');
 	// The far end of a row, thousands of pixels out. The inert loop copy is not a link here.
@@ -41,4 +61,13 @@ test('the exercise marquee shows a focused link and resets when focus leaves', a
 	await expect(link).toBeInViewport();
 	await page.getByRole('link', { name: 'See all exercises' }).focus();
 	expect(await link.evaluate((a) => a.closest('.overflow-hidden')!.scrollLeft)).toBe(0);
+});
+
+test('the audience tabs move with the arrow keys', async ({ page }) => {
+	await open(page, '/');
+	await page.getByRole('tab', { name: 'Learners' }).focus();
+	await page.keyboard.press('ArrowLeft');
+	const trainers = page.getByRole('tab', { name: 'Trainers' });
+	await expect(trainers).toBeFocused();
+	await expect(trainers).toHaveAttribute('aria-selected', 'true');
 });

@@ -48,7 +48,7 @@
 
 <Seo
 	title="{x.short} practice: hands-on exercises on a real cluster · KubeLab"
-	description="Practise for the {x.name} ({x.short}) on a Kubernetes cluster of your own. Exercises for {x.covered} of {x.total} competencies of the {x.short} {x.version} curriculum, with automatic checks."
+	description="Practice for the {x.name} ({x.short}) on a Kubernetes cluster of your own. Exercises for {x.covered} of {x.total} competencies of the {x.short} {x.version} curriculum, with automatic checks."
 	image={ogImage(x.id)}
 	imageAlt="{x.short} practice on KubeLab"
 	ld={[faqPage(faq), breadcrumbs(data.origin, [[`${x.short} practice`, `/${x.id}`]])]}
@@ -60,7 +60,7 @@
 	<div class="lg:col-span-6">
 		<p class="eyebrow">{x.short} preparation</p>
 		<h1 class="mt-3 max-w-3xl text-4xl font-semibold text-balance md:text-5xl">
-			Practise for the {x.short} on a real cluster
+			Practice for the {x.short} on a real cluster
 		</h1>
 		<p class="mt-4 max-w-2xl text-lg text-fg-2">
 			Hands-on exercises for the {x.name} curriculum {x.version}. Each one runs on a VM of your own
@@ -114,7 +114,7 @@
 	</h2>
 	<p class="mt-2 max-w-2xl text-fg-2">
 		The percentage is the domain's share of the exam. Open a competency to see the exercises that
-		practise it.
+		practice it.
 	</p>
 	<div class="mt-6 grid gap-5 lg:grid-cols-2">
 		{#each x.domains as d (d.name)}
@@ -162,7 +162,7 @@
 	</div>
 	{#if missing.length}
 		<p class="mt-5 max-w-2xl text-sm text-fg-2">
-			Not in the courses yet: {missing.join('; ')}. Practise these on a cluster you build yourself,
+			Not in the courses yet: {missing.join('; ')}. Practice these on a cluster you build yourself,
 			for example with kubeadm.
 		</p>
 	{/if}
