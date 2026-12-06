@@ -343,7 +343,8 @@ test('a sign-up password joins only from the browser that confirms the address',
 		const since = Date.now();
 		await page.getByRole('button', { name: 'Email me a link' }).click();
 		await expect(page.getByText(`We sent a link to ${email}.`)).toBeVisible();
-		await page.goto(await fromMail(email, /(https?:\/\/\S+reset-password\S+)/, since));
+		// open waits for hydration: a click before it would post the form natively.
+		await open(page, await fromMail(email, /(https?:\/\/\S+reset-password\S+)/, since));
 		await page.getByLabel('New password').fill(`${PASSWORD}-${t}`);
 		await page.getByRole('button', { name: 'Save password' }).click();
 		await page.waitForURL('**/login');
