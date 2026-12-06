@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import postgres from 'postgres';
-import { PASSWORD, fromMail, signUp } from './helpers.ts';
+import { MAILPIT, PASSWORD, fromMail, open, signUp } from './helpers.ts';
+import { signId } from '../src/lib/server/token.ts';
 
 // Lifecycle mail. /api/dev/mail-jobs runs the reminder jobs at a given time (dev only).
 test('streak and workshop reminders go out once', async ({ page, request }) => {
@@ -124,5 +125,60 @@ test('a withdrawal receipt that failed to send goes out from the mail job, once'
 	const [{ n }] = await sql`SELECT count(*)::int AS n FROM event
 		WHERE user_id = ${u.id} AND name = 'mail_withdraw' AND props->>'purchase' = ${purchase}`;
 	expect(n).toBe(1);
+	await sql.end();
+});
+
+test('a reminder unsubscribes with one click, without a sign-in', async ({
+	page,
+	request,
+	browser
+}) => {
+	const email = `e2e-unsub-${Date.now()}@example.test`;
+	const zone = page.waitForResponse((r) => r.url().endsWith('/app/timezone'));
+	await signUp(page, email, `${PASSWORD}-${Date.now()}`);
+	await zone;
+	const at = new Date(Date.now() + 4 * 86400_000);
+	at.setUTCHours(19, 0, 0, 0);
+	const day = (n: number) => new Date(at.getTime() - n * 86400_000);
+	const sql = postgres(process.env.DATABASE_URL!);
+	const [u] = await sql`SELECT id FROM "user" WHERE email = ${email}`;
+	await sql`UPDATE user_pref SET timezone = 'UTC' WHERE user_id = ${u.id}`;
+	await sql`INSERT INTO xp_event (user_id, amount, reason, created_at)
+		VALUES (${u.id}, 1, 'e2e', ${day(1)}), (${u.id}, 1, 'e2e', ${day(2)})`;
+	await request.get(`/api/dev/mail-jobs?at=${at.toISOString()}`);
+
+	// The streak mail carries RFC 8058 headers with the same signed link as its footer.
+	const url = await fromMail(email, /Unsubscribe: (\S+\/mail\/unsubscribe\?t=\S+)/);
+	const { messages } = await (
+		await fetch(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:"${email}"`)}`)
+	).json();
+	const headers = await Promise.all(
+		messages.map(async (m: { ID: string }) =>
+			(await fetch(`${MAILPIT}/api/v1/message/${m.ID}/headers`)).json()
+		)
+	);
+	const streak = headers.find((h) => h['List-Unsubscribe']?.[0] === `<${url}>`);
+	expect(streak?.['List-Unsubscribe-Post']).toEqual(['List-Unsubscribe=One-Click']);
+
+	// What a mail provider sends: a POST without a session.
+	const post = await request.post(url, { form: { 'List-Unsubscribe': 'One-Click' } });
+	expect(post.status()).toBe(200);
+	const prefs = async () =>
+		(await sql`SELECT streak_mail, workshop_mail FROM user_pref WHERE user_id = ${u.id}`)[0];
+	expect(await prefs()).toEqual({ streak_mail: false, workshop_mail: true });
+
+	// A person presses the button on the page, in the mail's language.
+	const anon = await browser.newContext();
+	const p = await anon.newPage();
+	const t = signId(process.env.NEWSLETTER_SECRET!, 'mail-unsubscribe', `workshop:${u.id}`);
+	await open(p, `/de/mail/unsubscribe?t=${t}`);
+	await p.getByRole('button', { name: 'Abmelden' }).click();
+	await expect(p.getByRole('heading', { name: 'Abgemeldet' })).toBeVisible();
+	expect(await prefs()).toEqual({ streak_mail: false, workshop_mail: false });
+
+	// A forged link does nothing.
+	await open(p, `/mail/unsubscribe?t=streak:${u.id}.forged`);
+	await expect(p.getByRole('heading', { name: 'This link does not work' })).toBeVisible();
+	await anon.close();
 	await sql.end();
 });

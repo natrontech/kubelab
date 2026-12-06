@@ -1,10 +1,10 @@
 // SvelteKit's origin check for form posts (kit/src/runtime/server/csrf.js), run in
 // hooks.server.ts instead of by SvelteKit (vite.config.ts: trustedOrigins ['*']) so that
 // one request can skip it: RFC 8058 one-click unsubscribe, which mail providers POST without
-// an Origin header. It runs only that page's default action, which acts on nothing but the
+// an Origin header. It runs only these pages' default actions, which act on nothing but the
 // signed token in the URL. A `?/name` key would pick another action or a remote form, so
 // any such key keeps the check.
-export const ONE_CLICK = '/newsletter/unsubscribe';
+export const ONE_CLICK = ['/newsletter/unsubscribe', '/mail/unsubscribe', '/de/mail/unsubscribe'];
 
 const MUTATING = ['POST', 'PUT', 'PATCH', 'DELETE'];
 // Content types a browser sends cross-site without a preflight, as in SvelteKit 3.4.
@@ -24,7 +24,7 @@ export function crossSiteForm(request: Request, url: URL) {
 		(!type || UNCHECKED.includes(type)) &&
 		request.headers.get('origin') !== url.origin &&
 		!(
-			url.pathname === ONE_CLICK &&
+			ONE_CLICK.includes(url.pathname) &&
 			![...url.searchParams.keys()].some((k) => k.startsWith('/'))
 		)
 	);

@@ -1,5 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { mark, urlGoals } from './goals.ts';
+import { mark, tracked, urlGoals } from './goals.ts';
+
+it('keeps pages whose links carry a token off Plausible', () => {
+	for (const p of [
+		'/newsletter/confirm',
+		'/newsletter/unsubscribe',
+		'/mail/unsubscribe',
+		'/de/mail/unsubscribe',
+		'/confirm-email',
+		'/sign-in-link',
+		'/reset-password',
+		'/de/reset-password'
+	])
+		expect(tracked(p), p).toBe(false);
+	for (const p of ['/', '/de', '/newsletter', '/courses', '/de/pricing', '/app'])
+		expect(tracked(p), p).toBe(true);
+});
 
 describe('urlGoals', () => {
 	it('counts a confirmed email sign-up and drops the marker', () => {

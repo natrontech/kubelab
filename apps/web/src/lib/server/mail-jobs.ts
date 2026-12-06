@@ -1,17 +1,46 @@
 // Lifecycle mail: welcome, streak and workshop reminders, and withdrawal receipts sent again.
 // Every mail is logged as an event, so a run that repeats sends nothing twice.
-// Preferences: Settings, Notifications.
-import { ORIGIN } from '$app/env/private';
-import { sql } from 'drizzle-orm';
+// Preferences: Settings, Notifications, or the signed one-click link in each reminder.
+import { NEWSLETTER_SECRET, ORIGIN } from '$app/env/private';
+import { eq, sql } from 'drizzle-orm';
 import { alone, db } from '#lib/server/db/index.ts';
+import { user, userPref } from '#lib/server/db/schema.ts';
 import { layout, mailError, send } from '#lib/server/email.ts';
 import { track } from '#lib/server/events.ts';
 import { forgetUnconfirmed } from '#lib/server/newsletter.ts';
 import type { Receipt } from '#lib/server/withdrawal.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type { Locale } from '#lib/paraglide/runtime.js';
+import { signId, verifyId } from '#lib/server/token.ts';
 
 const prefs = `${ORIGIN}/app/settings/notifications`;
+
+// RFC 8058 one-click unsubscribe for the reminders, without a sign-in. The link signs the
+// kind and the user id; the newsletter secret signs it under its own purpose.
+export type Reminder = 'streak' | 'workshop';
+const PURPOSE = 'mail-unsubscribe';
+export const unsubscribeLink = (kind: Reminder, userId: string, locale: Locale) =>
+	`${ORIGIN}${locale === 'de' ? '/de' : ''}/mail/unsubscribe?t=${signId(NEWSLETTER_SECRET, PURPOSE, `${kind}:${userId}`)}`;
+
+/** The reminder and user a link stands for, or null. */
+export function reminderFrom(token: string) {
+	const id = verifyId(NEWSLETTER_SECRET, PURPOSE, token) ?? '';
+	const [kind, userId] = [id.slice(0, id.indexOf(':')), id.slice(id.indexOf(':') + 1)];
+	return (kind === 'streak' || kind === 'workshop') && userId
+		? { kind: kind as Reminder, userId }
+		: null;
+}
+
+/** Turns one reminder off, as unticking it in Settings, Notifications does. */
+export async function stopReminder(kind: Reminder, userId: string) {
+	const set = kind === 'streak' ? { streakMail: false } : { workshopMail: false };
+	const [u] = await db.select({ id: user.id }).from(user).where(eq(user.id, userId));
+	if (!u) return; // A deleted account gets no more mail anyway.
+	await db
+		.insert(userPref)
+		.values({ userId, ...set })
+		.onConflictDoUpdate({ target: userPref.userId, set: { ...set, updatedAt: new Date() } });
+}
 /** The language the learner signed up in (user.locale, ADR 0013). */
 const lang = (locale: unknown): Locale => (locale === 'de' ? 'de' : 'en');
 
@@ -22,13 +51,25 @@ async function mail(
 	title: string,
 	body: string,
 	url: string,
-	cta: string
+	cta: string,
+	unsubscribe?: string
 ) {
 	await send({
 		to,
 		subject,
-		text: `${body}\n\n${cta}: ${url}\n\n${m.mail_prefs({ url: prefs }, { locale })}`,
-		html: layout(title, body, { label: cta, url }, { unsubscribe: prefs, locale })
+		text: `${body}\n\n${cta}: ${url}\n\n${m.mail_prefs({ url: prefs }, { locale })}${unsubscribe ? `\n${m.mail_unsubscribe({}, { locale })}: ${unsubscribe}` : ''}`,
+		html: layout(
+			title,
+			body,
+			{ label: cta, url },
+			{ unsubscribe: unsubscribe ?? prefs, locale }
+		),
+		headers: unsubscribe
+			? {
+					'List-Unsubscribe': `<${unsubscribe}>`,
+					'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click'
+				}
+			: undefined
 	});
 }
 
@@ -102,7 +143,8 @@ export async function streakReminders(now = new Date()) {
 			m.mail_streak_title({}, { locale }),
 			m.mail_streak_body({}, { locale }),
 			`${ORIGIN}/app`,
-			m.mail_streak_button({}, { locale })
+			m.mail_streak_button({}, { locale }),
+			unsubscribeLink('streak', String(r.id), locale)
 		);
 		await track('mail_streak', String(r.id), { day: String(r.today) });
 	});
@@ -169,7 +211,8 @@ export async function workshopReminders(now = new Date()) {
 			m.mail_workshop_title({ title }, { locale }),
 			m.mail_workshop_body({ when, tz: String(r.tz).replace(/_/g, ' ') }, { locale }),
 			`${ORIGIN}/join/${r.code}`,
-			m.mail_workshop_button({}, { locale })
+			m.mail_workshop_button({}, { locale }),
+			unsubscribeLink('workshop', String(r.id), locale)
 		);
 		await track('mail_workshop', String(r.id), { workshop: String(r.workshop) });
 	});

@@ -5,7 +5,7 @@
 	import Feedback from '#lib/components/Feedback.svelte';
 	import ImpersonationBanner from '#lib/components/ImpersonationBanner.svelte';
 	import { afterNavigate, beforeNavigate, goto, onNavigate } from '$app/navigation';
-	import { goal, urlGoals } from '#lib/goals.ts';
+	import { goal, tracked, urlGoals } from '#lib/goals.ts';
 	import { navigating, page } from '$app/state';
 	import { WifiOff } from '@lucide/svelte';
 	import { net } from '#lib/net.svelte.ts';
@@ -56,8 +56,7 @@
 	<!-- A file, not inlined: search engines fetch the icon by URL. -->
 	<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
 	<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-	<!-- These links carry a token in the query: it stays off Plausible, in both languages. -->
-	{#if PUBLIC_PLAUSIBLE_DOMAIN && !/^(\/de)?\/(newsletter\/.|confirm-email|sign-in-link|reset-password)/.test(page.url.pathname)}
+	{#if PUBLIC_PLAUSIBLE_DOMAIN && tracked(page.url.pathname)}
 		<script
 			defer
 			data-domain={PUBLIC_PLAUSIBLE_DOMAIN}

@@ -1,6 +1,12 @@
 // Plausible custom events for the sign-up funnel (kubelab-ops growth/FUNNEL.md).
 // Plausible sets no cookies. Props hold a method or a plan, never anything personal.
 type Props = Record<string, string>;
+
+/** Pages whose links carry a token in the query stay off Plausible, in both languages. */
+export const tracked = (path: string) =>
+	!/^(\/de)?\/(newsletter\/.|mail\/unsubscribe|confirm-email|sign-in-link|reset-password)/.test(
+		path
+	);
 type Plausible = ((name: string, opts?: { props: Props }) => void) & { q?: unknown[][] };
 
 export function goal(name: string, props?: Props) {
