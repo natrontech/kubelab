@@ -72,7 +72,7 @@ export const actions = {
 		});
 		// Only passwordless accounts see this form: saved means the link went out. The mail
 		// limit or a failed send would otherwise read as sent.
-		if ((await resetMail(event)) === false)
+		if ((await resetMail(event)) !== true)
 			return fail(503, {
 				password: {
 					error: 'We could not send the link right now. Try again in an hour.',

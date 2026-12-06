@@ -2,7 +2,7 @@ import { fail } from '@sveltejs/kit';
 import { APIError } from 'better-auth/api';
 import { and, asc, desc, eq, gt, isNull } from 'drizzle-orm';
 import { device } from '#lib/device.ts';
-import { auth } from '#lib/server/auth.ts';
+import { auth, forgetTrustedBrowsers } from '#lib/server/auth.ts';
 import { db } from '#lib/server/db/index.ts';
 import { account, passkey, session } from '#lib/server/db/schema.ts';
 
@@ -45,6 +45,8 @@ export const load = async ({ locals, url }) => {
 			active: s.updatedAt,
 			current: s.id === locals.session!.id
 		})),
+		// Support looks, it cannot sign the learner out (hooks refuse the POST).
+		impersonating: !!locals.session!.impersonatedBy,
 		twoFactor: !!u.twoFactorEnabled,
 		admin: u.role === 'admin',
 		hasPassword: pw.length > 0,
@@ -54,9 +56,11 @@ export const load = async ({ locals, url }) => {
 
 export const actions = {
 	// A device left signed in somewhere: a learner without a password has nothing to change.
-	signOutOthers: async ({ request }) => {
+	signOutOthers: async ({ request, locals }) => {
 		try {
 			await auth.api.revokeOtherSessions({ headers: request.headers });
+			// A browser that skips the two-factor code would otherwise sign in again with the password.
+			await forgetTrustedBrowsers(locals.user!.id);
 		} catch (e) {
 			if (!(e instanceof APIError)) throw e;
 			return fail(400, {

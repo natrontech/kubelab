@@ -15,6 +15,13 @@ test('a learner sees where they are signed in and signs out everywhere else', as
 	const p2 = await other.newPage();
 	await login(p2, email, password);
 
+	// A browser trusted to skip the two-factor code.
+	const sql = postgres(process.env.DATABASE_URL!);
+	const [u] = await sql`SELECT id FROM "user" WHERE email = ${email}`;
+	const trust = `trust-device-e2e-${t}`;
+	await sql`INSERT INTO verification (id, identifier, value, expires_at, created_at, updated_at)
+		VALUES (${trust}, ${trust}, ${u.id}, now() + interval '30 days', now(), now())`;
+
 	await open(page, '/app/settings/security');
 	const card = page.getByRole('region', { name: 'Signed-in devices' });
 	await expect(card.getByRole('listitem')).toHaveCount(2);
@@ -22,6 +29,8 @@ test('a learner sees where they are signed in and signs out everywhere else', as
 	await card.getByRole('button', { name: 'Sign out everywhere else' }).click();
 	await expect(card.getByText('You are signed out everywhere else.')).toBeVisible();
 	await expect(card.getByRole('listitem')).toHaveCount(1);
+	expect(await sql`SELECT 1 FROM verification WHERE id = ${trust}`).toHaveLength(0);
+	await sql.end();
 
 	await p2.goto('/app/settings/security');
 	await p2.waitForURL('**/login**');

@@ -537,7 +537,7 @@
 			{/if}
 			<button
 				class="btn-secondary btn-sm"
-				disabled={signingOut || data.sessions.length < 2}
+				disabled={signingOut || data.sessions.length < 2 || data.impersonating}
 				aria-busy={signingOut}
 			>
 				{signingOut ? 'Signing out' : 'Sign out everywhere else'}

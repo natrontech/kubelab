@@ -15,7 +15,7 @@ import { passkey } from '@better-auth/passkey';
 import { sveltekitCookies } from 'better-auth/svelte-kit';
 import { getRequestEvent } from '$app/server';
 import { db } from '#lib/server/db/index.ts';
-import { send, layout } from '#lib/server/email.ts';
+import { layout, mailError, send } from '#lib/server/email.ts';
 import { track } from '#lib/server/events.ts';
 import { welcome } from '#lib/server/mail-jobs.ts';
 import { recordReferral, REF_COOKIE } from '#lib/server/referral.ts';
@@ -112,7 +112,7 @@ export const auth = betterAuth({
 				sent.then(
 					() => true,
 					(e) => {
-						console.error('reset mail failed', e);
+						console.error('reset mail failed', mailError(e));
 						return false;
 					}
 				)
@@ -593,7 +593,7 @@ export async function allowPasskey(headers: Headers, code: string) {
 }
 
 /** Two-factor's "trust this browser" records: verification rows keyed by user id. */
-async function forgetTrustedBrowsers(userId: string) {
+export async function forgetTrustedBrowsers(userId: string) {
 	await db
 		.delete(verification)
 		.where(
