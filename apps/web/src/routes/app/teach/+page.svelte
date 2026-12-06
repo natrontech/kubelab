@@ -13,6 +13,18 @@
 			: w.startsAt <= now
 				? { label: 'Live', cls: 'bg-success-50 text-success-600' }
 				: { label: 'Upcoming', cls: 'bg-accent-50 text-accent-700' };
+
+	// Live first, then upcoming from the soonest, then ended from the latest.
+	const order: Record<string, number> = { Live: 0, Upcoming: 1, Ended: 2 };
+	const workshops = $derived(
+		data.workshops.toSorted((a, b) => {
+			const [x, y] = [status(a).label, status(b).label];
+			return (
+				order[x] - order[y] ||
+				(x === 'Upcoming' ? a.startsAt - b.startsAt : b.startsAt - a.startsAt)
+			);
+		})
+	);
 </script>
 
 <svelte:head><title>Teach · KubeLab</title></svelte:head>
@@ -27,7 +39,7 @@
 		<h2 id="mine" class="text-base font-semibold">Your workshops</h2>
 		{#if data.workshops.length}
 			<ul class="mt-3 card-list">
-				{#each data.workshops as w (w.id)}
+				{#each workshops as w (w.id)}
 					{@const s = status(w)}
 					<li>
 						<a

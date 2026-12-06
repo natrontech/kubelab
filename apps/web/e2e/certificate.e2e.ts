@@ -130,3 +130,14 @@ test('a certificate keeps its exercise count and follows a name change', async (
 		await sql.end();
 	}
 });
+
+test.describe('before the page script runs', () => {
+	test.use({ javaScriptEnabled: false, viewport: { width: 375, height: 800 } });
+
+	test('a phone shows no cut-off certificate', async ({ page }) => {
+		await page.goto(`/c/${await certId()}`);
+		await expect(page.getByText('Issued to Grace Hopper')).toBeVisible();
+		// Unscaled, the 640 px card runs off the screen: it waits for the script to scale it.
+		await expect(page.getByRole('article', { name: 'Certificate' })).toBeHidden();
+	});
+});

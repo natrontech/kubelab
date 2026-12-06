@@ -114,10 +114,14 @@
 	</div>
 
 	<div class="mt-8 grid gap-6 lg:grid-cols-[1fr_16rem] print:mt-0 print:block">
-		<!-- Phones get the 640 px layout scaled down: at full width the text overflows. -->
+		<!-- Phones get the 640 px layout scaled down: at full width the text overflows.
+		     Until the width is measured, the card stays hidden there: unscaled, it shows cut off. -->
 		<div class="relative aspect-[1.414] sm:contents print:contents" bind:clientWidth={certW}>
 			<div
-				class="max-sm:absolute max-sm:top-0 max-sm:left-0 max-sm:w-[640px] max-sm:origin-top-left print:static print:w-auto"
+				class={[
+					'max-sm:absolute max-sm:top-0 max-sm:left-0 max-sm:w-[640px] max-sm:origin-top-left print:static print:w-auto',
+					!certW && 'max-sm:invisible'
+				]}
 				style:transform={certW && certW < 640 ? `scale(${certW / 640})` : null}
 			>
 				<Certificate

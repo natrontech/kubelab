@@ -297,3 +297,46 @@ test('a participant reaches no trainer endpoint, and asks only once per kind', a
 		await sql.end();
 	}
 });
+
+test('the console lists live workshops first, then the next ones, then ended ones', async ({
+	page
+}) => {
+	const t = Date.now();
+	const sql = postgres(process.env.DATABASE_URL!);
+	const add = (title: string, starts: string, ends: string) =>
+		sql`INSERT INTO workshop (organization_id, owner_id, title, code, course_id, seats, starts_at, ends_at)
+			SELECT organization_id, owner_id, ${`${title} ${t}`}, ${`${title.toUpperCase()}${t}`}, course_id, 1,
+				now() + ${starts}::interval, now() + ${ends}::interval
+			FROM workshop WHERE code = 'DEMO-2026'`;
+	try {
+		await add('Later', '9 days', '9 days 4 hours');
+		await add('Soon', '2 days', '2 days 4 hours');
+		await add('Past', '-2 days', '-2 days 4 hours');
+		await login(page, 'teacher@example.test');
+		await open(page, '/app/teach');
+		const titles = await page
+			.getByRole('region', { name: 'Your workshops' })
+			.getByRole('listitem')
+			.locator('p.font-medium')
+			.allTextContents();
+		// The seeded DEMO-2026 runs now.
+		const at = (title: string) => titles.indexOf(title);
+		expect(at('Kubernetes basics, half day')).toBeGreaterThanOrEqual(0);
+		expect(at(`Soon ${t}`)).toBeGreaterThan(at('Kubernetes basics, half day'));
+		expect(at(`Later ${t}`)).toBeGreaterThan(at(`Soon ${t}`));
+		expect(at(`Past ${t}`)).toBeGreaterThan(at(`Later ${t}`));
+	} finally {
+		await sql`DELETE FROM workshop WHERE title LIKE ${`% ${t}`}`;
+		await sql.end();
+	}
+});
+
+test('the trainer opening the join link gets the console, not a seat', async ({ page }) => {
+	await login(page, 'teacher@example.test');
+	await open(page, '/join/DEMO-2026');
+	await expect(page.getByText('You run this workshop.')).toBeVisible();
+	await expect(page.getByText('You are in.')).toHaveCount(0);
+	await page.getByRole('link', { name: 'Open the console' }).click();
+	await expect(page.getByRole('heading', { name: 'Kubernetes basics, half day' })).toBeVisible();
+	await expect(page).toHaveURL(/\/app\/teach\/[0-9a-f-]{36}$/);
+});
