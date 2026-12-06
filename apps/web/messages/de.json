@@ -227,6 +227,7 @@
 	"workshops_two": "Zwei Tage",
 	"workshops_two_time": "Rund 14 Stunden",
 	"workshops_two_text": "Tag eins wie oben. Tag zwei: Sicherheit und RBAC, Helm, Kustomize, Autoscaling und Fehlersuche im Cluster.",
+	"workshops_day": "Tag {n}",
 	"workshops_unsure": "Noch offen",
 	"workshops_gets": "Was dein Team bekommt",
 	"workshops_gets_trainer": "Eine Kursleitung von Natron Tech, remote oder vor Ort",
