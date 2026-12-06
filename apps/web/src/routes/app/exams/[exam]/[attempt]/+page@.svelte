@@ -66,10 +66,10 @@
 		return p;
 	}
 
-	async function setup(p: number) {
-		if (ready[p] || finishing || timeUp) return;
+	async function setup(p: number, again = false) {
+		if ((ready[p] && !again) || finishing || timeUp) return;
 		preparing = p;
-		const r = await post('setup', { position: p }, 200_000);
+		const r = await post('setup', { position: p, again }, 200_000);
 		preparing = null;
 		if (r.ok) ready = { ...ready, [p]: true };
 		else setupError = { ...setupError, [p]: r.message };
@@ -77,7 +77,18 @@
 
 	function retry(p: number) {
 		setupError = { ...setupError, [p]: '' };
-		lab(() => setup(p));
+		lab(() => setup(p, ready[p]));
+	}
+
+	// A lab that restarted may have lost the setups: its VM died before the save, or the
+	// restore failed. The learner sees it first.
+	async function setupAgain(p: number) {
+		const yes = await ask({
+			title: `Set up task ${p} again?`,
+			body: 'This runs the task setup in your lab once more. Changes you made for this task may be lost.',
+			ok: 'Set up again'
+		});
+		if (yes) lab(() => setup(p, true));
 	}
 
 	// Every task is set up right away, the open one first, so switching tasks never waits.
@@ -151,10 +162,13 @@
 		finishError = '';
 		announce = auto ? 'Time is up. Running the checks.' : 'Running the checks.';
 		await lab(async () => {
-			const todo = data.tasks.filter((t) => ready[t.position]);
-			for (const [i, t] of todo.entries()) {
+			// The open task first: its work has not been saved by leaving it.
+			const todo = [current, ...data.tasks.map((t) => t.position)]
+				.filter((p, i, all) => all.indexOf(p) === i)
+				.filter((p) => ready[p]);
+			for (const [i, p] of todo.entries()) {
 				finishStep = `Checking task ${i + 1} of ${todo.length}`;
-				await post('check', { position: t.position }, 100_000);
+				await post('check', { position: p }, 100_000);
 			}
 		});
 		finishStep = 'Scoring your exam';
@@ -261,7 +275,7 @@
 					? 'border-warning-200 bg-warning-50 text-warning-700'
 					: 'border-line bg-canvas text-fg'}"
 				role="timer"
-				aria-label="Time left"
+				aria-label="Time left: {clock(left)}"
 			>
 				{clock(left)}
 			</span>
@@ -391,6 +405,14 @@
 						Kubernetes docs
 					</a> are allowed.
 				</p>
+				{#if ready[current] && env.state === 'ready' && preparing !== current && !finishing}
+					<p class="mt-2 text-sm text-muted">
+						Lab restarted and this task's resources are gone?
+						<button class="underline underline-offset-2" onclick={() => setupAgain(current)}>
+							Set up this task again
+						</button>
+					</p>
+				{/if}
 			</div>
 
 			<footer class="flex shrink-0 items-center gap-2 border-t border-line bg-surface px-6 py-3">
