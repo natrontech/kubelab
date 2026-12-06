@@ -27,7 +27,8 @@ for (const path of [
 	'/signup',
 	'/de/login',
 	'/de/signup',
-	'/legal/privacy'
+	'/legal/privacy',
+	'/de/legal/terms'
 ]) {
 	test(`${path} has no axe violations`, ({ page }) => audit(page, path));
 }
