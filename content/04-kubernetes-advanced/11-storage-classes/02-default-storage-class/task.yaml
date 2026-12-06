@@ -51,10 +51,12 @@ checks:
     expect: exit == 0 && stdout.trim() == params.sc
     fail: 'The default StorageClasses are [{{stdout}}]. Only {{sc}} should be the default.'
   - id: pvc
-    title: The PVC {{pvc}} without a class got {{sc}}
+    title: The PVC {{pvc}} asks for 1Gi and uses {{sc}}
     k8s: { kind: persistentvolumeclaim, name: '{{pvc}}', namespace: '{{ns}}' }
-    expect: exists && object.spec.?storageClassName.orValue('') == params.sc
-    fail: 'The PVC {{pvc}} is missing or has the class {{object.spec.storageClassName}}. Expected {{sc}}. The class of a claim never changes: delete it and create it again once {{sc}} is the default.'
+    expect: >-
+      exists && object.spec.?storageClassName.orValue('') == params.sc &&
+      object.spec.resources.requests.storage == '1Gi'
+    fail: 'The PVC {{pvc}} is missing or has the class {{object.spec.storageClassName}}. Expected {{sc}} and 1Gi. The class of a claim never changes: delete it and create it again once {{sc}} is the default.'
 hints:
   - '`kubectl get storageclass` marks the default class with `(default)`. The mark comes from an annotation: look at `kubectl get storageclass local-path -o yaml`.'
   - 'Set the annotation `storageclass.kubernetes.io/is-default-class` to `"true"` on {{sc}} and to `"false"` on local-path. `kubectl annotate` with `--overwrite` changes an existing annotation. Then create the claim without `storageClassName`.'

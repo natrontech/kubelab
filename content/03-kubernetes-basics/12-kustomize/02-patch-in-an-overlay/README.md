@@ -4,6 +4,6 @@ An overlay changes fields of the base with [patches](https://kubernetes.io/docs/
 
 - Base: `~/exercise/kustomize-{{app}}/base`
 - Overlay: `~/exercise/kustomize-{{app}}/overlays/prod`, already applied to the namespace `kustomize-{{app}}`
-- Container `web`: CPU request `{{cpu}}`, memory limit `{{mem}}`
+- Container `web`: CPU request `{{cpu}}`, memory limit `{{mem}}`, written exactly like this
 - The rollout finishes with all pods available.
 - Leave the files in `base` unchanged.

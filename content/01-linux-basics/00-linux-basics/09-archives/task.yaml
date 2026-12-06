@@ -43,6 +43,7 @@ checks:
     expect: >-
       exit == 0 &&
       ['project/src/main.sh', 'project/src/util.sh', 'project/docs/README.md'].all(p, stdout.contains(p + '\n')) &&
+      stdout.trim().split('\n').all(l, l.startsWith('project/')) &&
       !stdout.contains('project/' + params.skip + '/')
     fail: 'project.tar.gz should be a gzip-compressed tar archive with project/src and project/docs, and nothing from project/{{skip}}. Paths start with project/. tar lists: {{stdout}}{{stderr}}'
   - id: list

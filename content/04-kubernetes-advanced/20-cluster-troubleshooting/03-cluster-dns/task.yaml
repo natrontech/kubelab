@@ -111,6 +111,16 @@ checks:
         echo "client cannot resolve registry.{{corp}} to 10.20.30.{{octet}}: $(echo "$out" | grep -m1 -E "can't find|timed out|no servers|Address: [0-9]" | sed 's/^[*; ]*//')"; exit 1
     fail: '{{stdout}}'
     within: 120s
+  - id: corefile-kept
+    title: The ConfigMap coredns still holds the Corefile k3s deployed
+    command:
+      run: |
+        m=/var/lib/rancher/k3s/server/manifests/coredns.yaml
+        want=$(yq 'select(.kind == "ConfigMap" and .metadata.name == "coredns") | .data.Corefile' "$m")
+        have=$(kubectl -n kube-system get configmap coredns -o jsonpath='{.data.Corefile}')
+        [ "$want" = "$have" ] && exit 0
+        echo "The ConfigMap coredns differs from what k3s deployed. k3s writes it back on every start, so the entry would be gone. Leave coredns alone and put the entry into coredns-custom."; exit 1
+    fail: '{{stdout}}'
 hints:
   - 'Pods send every DNS query to the Service `kube-dns` in `kube-system`: `/etc/resolv.conf` in a pod shows its address. Look at the pods behind that Service, their status and their logs.'
   - 'The log names a plugin that is used twice. The k3s Corefile in the ConfigMap `coredns` already has a `hosts` block, and it imports every `*.override` key of the ConfigMap `coredns-custom` into that same server block. A `*.server` key starts a server block of its own, for its own zone, where a `hosts` block is allowed. CoreDNS reads the ConfigMaps when it starts, so restart it after the change.'

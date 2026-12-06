@@ -35,7 +35,7 @@ checks:
       exists &&
       object.spec.?volumes.orValue([]).exists(v, v.?secret.?secretName.orValue('') == params.secret &&
         object.spec.containers.exists(c, c.?volumeMounts.orValue([]).exists(m,
-          m.name == v.name && m.mountPath == '/' + params.dir)))
+          m.name == v.name && m.mountPath in ['/' + params.dir, '/' + params.dir + '/'])))
     fail: 'Pod {{pod}} in {{ns}} has no container that mounts a volume of the Secret {{secret}} at /{{dir}}.'
   - id: file
     title: The file /{{dir}}/username holds the decoded username

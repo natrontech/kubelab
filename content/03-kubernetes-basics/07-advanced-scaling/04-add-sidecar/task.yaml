@@ -59,9 +59,9 @@ checks:
       exists &&
       (object.spec.containers + object.spec.?initContainers.orValue([]).filter(c, c.?restartPolicy.orValue('') == 'Always'))
         .exists(c, c.name == 'count-log-2' &&
-          c.?volumeMounts.orValue([]).exists(m, m.mountPath == '/var/log' &&
+          c.?volumeMounts.orValue([]).exists(m, m.mountPath in ['/var/log', '/var/log/'] &&
             object.spec.containers.exists(x, x.name == 'count' &&
-              x.?volumeMounts.orValue([]).exists(v, v.mountPath == '/var/log' && v.name == m.name))))
+              x.?volumeMounts.orValue([]).exists(v, v.mountPath in ['/var/log', '/var/log/'] && v.name == m.name))))
     fail: 'Pod {{pod}} has no container count-log-2 that mounts the volume of the count container at /var/log.'
   - id: logs
     title: count-log-2 streams the lines of /var/log/2.log
