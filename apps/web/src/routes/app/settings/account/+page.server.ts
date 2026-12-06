@@ -1,7 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { APIError } from 'better-auth/api';
 import { and, eq, gt, inArray, isNull } from 'drizzle-orm';
-import { FRESH_SIGN_IN, auth, socialProviders } from '#lib/server/auth.ts';
+import { FRESH_SIGN_IN, auth, resetMail, socialProviders } from '#lib/server/auth.ts';
 import { purgeAccount } from '#lib/server/account.ts';
 import { BillingError, cancelForDeletion, checkDeletion } from '#lib/server/billing.ts';
 import { db } from '#lib/server/db/index.ts';
@@ -63,14 +63,25 @@ export const actions = {
 
 	// For accounts that sign in by email or GitHub: /forgot-password is closed while signed in.
 	// The link goes to the mailbox, so a stolen session alone cannot set a password.
-	setPassword: async ({ locals }) => {
-		const u = locals.user!;
+	setPassword: async (event) => {
+		const u = event.locals.user!;
 		const w = limited(`set-password:${u.id}`, 3);
 		if (w) return fail(429, { password: { error: tryLater(w), saved: false } });
 		await auth.api.requestPasswordReset({
 			body: { email: u.email, redirectTo: '/reset-password' }
 		});
-		// Only passwordless accounts see this form: saved means the link went out.
+		// Only passwordless accounts see this form: saved means the link went out. The mail
+		// limit or a failed send would otherwise read as sent.
+		try {
+			await resetMail(event);
+		} catch {
+			return fail(503, {
+				password: {
+					error: 'We could not send the link right now. Try again in an hour.',
+					saved: false
+				}
+			});
+		}
 		return { password: { error: '', saved: true } };
 	},
 
