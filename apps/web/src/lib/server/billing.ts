@@ -39,7 +39,12 @@ import {
 } from '#lib/server/db/schema.ts';
 import { auth } from '#lib/server/auth.ts';
 import { hourPack, packsPerMonth, passLoss, plans } from '#lib/plans.ts';
-import { changeFromEvent, unrecordedPacks, type Change } from '#lib/server/billing-events.ts';
+import {
+	changeFromEvent,
+	purchaseOf,
+	unrecordedPacks,
+	type Change
+} from '#lib/server/billing-events.ts';
 import { packsBoughtThisMonth, planFor } from '#lib/server/lab.ts';
 import { clampWorkshops } from '#lib/server/workshop.ts';
 import { takeBackCertificates } from '#lib/server/progress.ts';
@@ -859,7 +864,19 @@ export async function handleWebhook(body: string, signature: string | null) {
 			.values({ id: event.id, type: event.type })
 			.onConflictDoNothing()
 			.returning({ id: stripeEvent.id });
-		if (fresh.length) await apply(tx, changeFromEvent(event));
+		if (!fresh.length) return;
+		await apply(tx, changeFromEvent(event));
+		// A paid learner checkout: purchase-mail.ts confirms the contract.
+		const p = purchaseOf(event);
+		if (p)
+			await tx.execute(sql`INSERT INTO event (name, user_id, props)
+				SELECT 'purchase', u.id, ${JSON.stringify({ purchase: p.purchase, kind: p.kind })}::jsonb
+				FROM "user" u WHERE u.id = ${p.userId}`);
 	});
+	// After the commit, so the row is there. Loaded here: purchase-mail imports this module.
+	if (purchaseOf(event))
+		void import('#lib/server/purchase-mail.ts')
+			.then((x) => x.purchaseConfirmations())
+			.catch((e) => console.error('purchase mail', e));
 	return event;
 }

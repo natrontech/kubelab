@@ -186,6 +186,8 @@ export function startMailJobs() {
 				streakReminders(),
 				workshopReminders(),
 				withdrawalReceipts(),
+				// Loaded here for the same import cycle as withdrawalReceipts.
+				import('#lib/server/purchase-mail.ts').then((x) => x.purchaseConfirmations()),
 				forgetUnconfirmed()
 			])
 		)
@@ -193,11 +195,13 @@ export function startMailJobs() {
 				if (!r) return;
 				for (const x of r)
 					if (x.status === 'rejected') console.error('mail job failed', x.reason);
-				const [s, w, d] = r.map((x) =>
+				const [s, w, d, p] = r.map((x) =>
 					x.status === 'fulfilled' ? Number(x.value) || 0 : 0
 				);
-				if (s || w || d)
-					console.info(`mail jobs sent ${s} streak, ${w} workshop, ${d} withdrawal`);
+				if (s || w || d || p)
+					console.info(
+						`mail jobs sent ${s} streak, ${w} workshop, ${d} withdrawal, ${p} purchase`
+					);
 			})
 			.catch((e) => console.error('mail jobs failed', e));
 	timer = setInterval(run, 15 * 60_000);

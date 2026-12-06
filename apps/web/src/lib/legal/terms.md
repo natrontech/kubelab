@@ -24,7 +24,7 @@ We delete an account that nobody used for 24 months. We email you 30 days before
 2. Stripe's checkout page shows what you buy, the price and the billing period. For an hour pack it shows the date the hours expire. You can correct your entries there, or go back without paying.
 3. You accept these terms with a checkbox. For Pro, the Exam Pass and hour packs, the same checkbox asks us to start at once, within the withdrawal period below.
 4. The contract is made when you confirm the payment.
-5. Stripe emails you a receipt, and Settings, Billing shows your plan.
+5. Stripe emails you a receipt, and Settings, Billing shows your plan. For Pro, the Exam Pass and hour packs we also email you a confirmation with these terms and how to withdraw.
 
 ## Acceptable use
 
