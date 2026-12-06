@@ -159,7 +159,7 @@
 			<p class="mt-2 text-sm {featured ? 'text-white/85' : 'text-muted'}">
 				{tagline[p.id]?.() ?? p.tagline}
 			</p>
-			<p class="mt-5 flex items-baseline gap-1.5">
+			<p class="mt-5 flex flex-wrap items-baseline gap-x-1.5">
 				{#if p.id === 'free'}
 					<span class="text-4xl font-semibold tabular-nums">
 						{money(0, pricing.pro?.currency ?? 'CHF')}

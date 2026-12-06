@@ -133,3 +133,19 @@ test('the footer newsletter field is wide enough on a tablet', async ({ page }) 
 		expect(box!.width, `${width} px`).toBeGreaterThan(180);
 	}
 });
+
+// A long command, a long word in a title, the German header and a German table.
+for (const path of [
+	'/courses/kubernetes-basics/helm/update-helm-release',
+	'/courses/kubernetes-basics/storage/create-pvc-for-deployment',
+	'/de',
+	'/de/legal/subprocessors'
+]) {
+	test(`${path} fits a 320 px phone`, async ({ page }) => {
+		await page.setViewportSize({ width: 320, height: 700 });
+		await open(page, path);
+		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+			320
+		);
+	});
+}

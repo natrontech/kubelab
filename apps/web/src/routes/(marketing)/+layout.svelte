@@ -75,7 +75,7 @@
 		? 'bg-surface/80 shadow-[inset_0_-1px_0_var(--color-line)] backdrop-blur'
 		: ''} {onBlue ? 'on-dark text-white' : ''}"
 >
-	<div class="mx-auto flex h-topbar max-w-page items-center gap-8 px-4 md:px-8">
+	<div class="mx-auto flex h-topbar max-w-page items-center gap-2 px-4 md:gap-8 md:px-8">
 		<Logo href={href('/')} inverse={onBlue} />
 		<nav
 			class="hidden gap-6 text-sm font-medium md:flex {onBlue ? 'text-white' : 'text-fg-2'}"

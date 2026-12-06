@@ -306,6 +306,8 @@
 		scroll-padding-top: calc(var(--spacing-topbar) + 1rem);
 		/* No rubber band: it showed the canvas above the blue hero and around the app. */
 		overscroll-behavior: none;
+		/* A word wider than the screen (PersistentVolumeClaim, Nutzungsbedingungen) breaks. */
+		overflow-wrap: break-word;
 	}
 	/* Dark tokens. Same names, new values. */
 	[data-theme='dark'] {
@@ -385,6 +387,13 @@
 		padding: 0.05em 0.3em;
 		font-weight: 500;
 		font-size: 0.86em;
+		/* Long commands and URLs wrap instead of widening the page on a phone. */
+		overflow-wrap: anywhere;
+		hyphens: manual;
+	}
+	/* A table on a phone: long words (Unterauftragsverarbeiter) hyphenate. */
+	& :where(th, td) {
+		hyphens: auto;
 	}
 	/* File paths in the task open in the lab editor. */
 	& button.file-link {
@@ -395,7 +404,6 @@
 		border-radius: var(--radius-xs);
 	}
 	& button.file-link code {
-		overflow-wrap: anywhere;
 		color: var(--color-accent-600);
 		text-decoration: underline dotted;
 		text-underline-offset: 3px;
@@ -403,6 +411,14 @@
 	& button.file-link:hover code {
 		border-color: var(--color-accent-200);
 		background: var(--color-accent-50);
+	}
+}
+/* What still does not fit scrolls inside the table instead of the page. Outside
+   the utility, so the class sorter keeps prose-kubelab where it is. */
+@media (width < 40rem) {
+	.prose-kubelab table {
+		display: block;
+		overflow-x: auto;
 	}
 }
 
