@@ -175,12 +175,15 @@
 		</p>
 	</div>
 	<div class="flex flex-wrap items-center gap-2">
-		<span class="mr-1 text-sm text-muted">
-			Code <span class="font-mono text-base font-semibold tracking-wider text-fg">{w.code}</span>
-		</span>
-		<button class="btn-secondary btn-sm" onclick={() => codeDlg?.showModal()}>
-			<Maximize2 class="size-4" aria-hidden="true" /> Show
-		</button>
+		<!-- Nobody can join an ended workshop: its code would only invite a dead end. -->
+		{#if !ended}
+			<span class="mr-1 text-sm text-muted">
+				Code <span class="font-mono text-base font-semibold tracking-wider text-fg">{w.code}</span>
+			</span>
+			<button class="btn-secondary btn-sm" onclick={() => codeDlg?.showModal()}>
+				<Maximize2 class="size-4" aria-hidden="true" /> Show
+			</button>
+		{/if}
 		<button class="btn-secondary btn-sm" onclick={openCast} disabled={ended}>
 			<Megaphone class="size-4" aria-hidden="true" /> Broadcast
 		</button>
@@ -249,14 +252,18 @@
 				<span class="flex size-10 items-center justify-center rounded-full bg-subtle">
 					<Users class="size-5 text-faint" aria-hidden="true" />
 				</span>
-				<p class="mt-3 text-sm font-semibold">No participants yet</p>
-				<p class="mt-1 max-w-md text-sm text-muted">
-					Share the code <span class="font-mono text-fg">{w.code}</span> or the link
-					<span class="break-all text-fg">{data.joinUrl}</span>.
-				</p>
-				<button class="mt-4 btn-secondary btn-sm" onclick={() => codeDlg?.showModal()}>
-					Show code
-				</button>
+				{#if ended}
+					<p class="mt-3 text-sm font-semibold">Nobody joined this workshop</p>
+				{:else}
+					<p class="mt-3 text-sm font-semibold">No participants yet</p>
+					<p class="mt-1 max-w-md text-sm text-muted">
+						Share the code <span class="font-mono text-fg">{w.code}</span> or the link
+						<span class="break-all text-fg">{data.joinUrl}</span>.
+					</p>
+					<button class="mt-4 btn-secondary btn-sm" onclick={() => codeDlg?.showModal()}>
+						Show code
+					</button>
+				{/if}
 			</div>
 		{:else if !live.exercises.length}
 			<p class="card p-5 text-sm text-muted">

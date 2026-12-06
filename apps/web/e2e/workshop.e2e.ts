@@ -145,3 +145,23 @@ test('a trainer frees a seat, and an owner who left the team loses the console',
 		await sql.end();
 	}
 });
+
+test('an ended workshop no longer offers its join code', async ({ page }) => {
+	const t = Date.now();
+	const sql = postgres(process.env.DATABASE_URL!);
+	try {
+		const [w] =
+			await sql`INSERT INTO workshop (organization_id, owner_id, title, code, course_id, seats, starts_at, ends_at, ended_at)
+			SELECT organization_id, owner_id, ${`Ended ${t}`}, ${`END${t}`}, course_id, 5,
+				now() - interval '3 hours', now() - interval '1 hour', now() - interval '1 hour'
+			FROM workshop WHERE code = 'DEMO-2026' RETURNING id`;
+		await login(page, 'teacher@example.test');
+		await open(page, `/app/teach/${w.id}`);
+		await expect(page.getByText('Nobody joined this workshop')).toBeVisible();
+		await expect(page.getByText(`END${t}`).filter({ visible: true })).toHaveCount(0);
+		await expect(page.getByRole('button', { name: 'Show code' })).toHaveCount(0);
+	} finally {
+		await sql`DELETE FROM workshop WHERE code = ${`END${t}`}`;
+		await sql.end();
+	}
+});
