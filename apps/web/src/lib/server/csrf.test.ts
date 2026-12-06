@@ -32,8 +32,11 @@ test('same-origin posts, reads and JSON pass', () => {
 });
 
 test('only the default action on the one-click path skips the check', () => {
-	expect(crossSiteForm(...req('/newsletter/unsubscribe?t=x', { type: form }))).toBe(false);
+	for (const p of ['/newsletter/unsubscribe', '/mail/unsubscribe', '/de/mail/unsubscribe'])
+		expect(crossSiteForm(...req(`${p}?t=x`, { type: form })), p).toBe(false);
 	for (const p of [
+		'/mail/unsubscribe?/stop&t=x',
+		'/de/mail/unsubscribe/',
 		'/newsletter/unsubscribe/',
 		'/de/newsletter/unsubscribe',
 		'/newsletter',
