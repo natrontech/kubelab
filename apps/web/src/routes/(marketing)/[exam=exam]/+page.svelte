@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { CircleCheck, CircleDashed, GraduationCap, Timer } from '@lucide/svelte';
+	import { CircleCheck, CircleDashed, GraduationCap } from '@lucide/svelte';
 	import ExamMock from '#lib/components/landing/ExamMock.svelte';
 	import Seo from '#lib/components/Seo.svelte';
 	import { COLORS, hue } from '#lib/course-look.ts';
@@ -141,8 +141,7 @@
 		{/each}
 		{#each data.practice as p (p.id)}
 			<div class="flex flex-col card p-6">
-				<Timer class="size-5 text-accent-600" aria-hidden="true" />
-				<h3 class="mt-3 text-lg font-semibold">{p.title}</h3>
+				<h3 class="text-lg font-semibold">{p.title}</h3>
 				<p class="mt-1 text-sm text-fg-2">
 					{p.tasks} tasks in {p.minutes} minutes on your own cluster, scored by the checks.
 				</p>
