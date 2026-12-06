@@ -1,6 +1,8 @@
 import nodemailer from 'nodemailer';
 import { MAIL_FROM, RESEND_API_KEY, SMTP_URL } from '$app/env/private';
 import { sendResend } from '#lib/server/resend.ts';
+import { m } from '#lib/paraglide/messages.js';
+import type { Locale } from '#lib/paraglide/runtime.js';
 
 // Production sends through Resend's HTTPS API; without a key (local dev, e2e), SMTP to Mailpit.
 const transport = RESEND_API_KEY ? null : nodemailer.createTransport(SMTP_URL);
@@ -31,18 +33,21 @@ export const isAddress = (s: string) =>
 	!s.endsWith('.') &&
 	/^[^\s@,;:<>"'()[\]\\]+@[^\s@,;:<>"'()[\]\\]+\.[^\s@,;:<>"'()[\]\\]+$/.test(s);
 
-/** A plain, accessible HTML mail with one button. Blank lines in `body` start new paragraphs. */
+/**
+ * A plain, accessible HTML mail with one button. Blank lines in `body` start new paragraphs.
+ * `locale` sets the lang attribute and the footer; the caller writes the rest in that language.
+ */
 export function layout(
 	title: string,
 	body: string,
 	action?: { label: string; url: string },
-	unsubscribe?: string
+	{ unsubscribe, locale = 'en' }: { unsubscribe?: string; locale?: Locale } = {}
 ) {
 	const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 	const button = action
 		? `<p style="margin:28px 0"><a href="${esc(action.url)}" style="background:#0f172a;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600">${esc(action.label)}</a></p>`
 		: '';
-	return `<!doctype html><html><body style="margin:0;background:#f6f7f9;font-family:-apple-system,Segoe UI,Inter,sans-serif;color:#0f172a">
+	return `<!doctype html><html lang="${locale}"><body style="margin:0;background:#f6f7f9;font-family:-apple-system,Segoe UI,Inter,sans-serif;color:#0f172a">
 <div style="max-width:520px;margin:0 auto;padding:40px 24px">
 <p style="font-weight:700;font-size:18px;margin:0 0 24px">KubeLab</p>
 <div style="background:#fff;border-radius:12px;padding:28px;border:1px solid #e5e7eb">
@@ -52,6 +57,6 @@ ${body
 	.map((p) => `<p style="line-height:1.6;margin:0 0 12px;white-space:pre-line">${esc(p)}</p>`)
 	.join('')}${button}
 </div>
-<p style="font-size:12px;color:#64748b;margin-top:24px">KubeLab by Natron Tech AG, Bern, Switzerland.${unsubscribe ? ` <a href="${esc(unsubscribe)}" style="color:#64748b">Unsubscribe</a>` : ''}</p>
+<p style="font-size:12px;color:#64748b;margin-top:24px">${esc(m.mail_footer({}, { locale }))}${unsubscribe ? ` <a href="${esc(unsubscribe)}" style="color:#64748b">${esc(m.mail_unsubscribe({}, { locale }))}</a>` : ''}</p>
 </div></body></html>`;
 }

@@ -145,7 +145,7 @@
 						: m.login_with_code()
 					: busy
 						? m.login_sending_code()
-						: m.login_email_code()
+						: m.login_send_code()
 				: busy
 					? m.login_signing_in()
 					: m.auth_sign_in()

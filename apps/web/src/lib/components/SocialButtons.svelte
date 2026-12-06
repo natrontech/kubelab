@@ -3,6 +3,7 @@
 	import { mark } from '#lib/goals.ts';
 	import { href } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 	let { providers, next = '/app' }: { providers: string[]; next?: string } = $props();
 	const names: Record<string, string> = { github: 'GitHub', google: 'Google' };
 </script>
@@ -18,7 +19,9 @@
 						provider: p as 'github' | 'google',
 						callbackURL: next,
 						newUserCallbackURL: mark(next, 'welcome', 'social'),
-						errorCallbackURL: href('/login')
+						errorCallbackURL: href('/login'),
+						// A new account keeps the page language for its mails (auth.ts).
+						additionalData: { locale: getLocale() }
 					})}
 			>
 				{m.auth_continue_with({ provider: names[p] ?? p })}
