@@ -3,7 +3,7 @@
 import { needsTwoFactorSetup } from '#lib/mfa.ts';
 import { randomInt } from 'node:crypto';
 import { error, fail } from '@sveltejs/kit';
-import { and, asc, count, desc, eq, gt, inArray, isNull, max, sql } from 'drizzle-orm';
+import { and, asc, count, eq, gt, inArray, isNull, max, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import {
 	checkRun,
@@ -57,6 +57,15 @@ export async function teachScope(u: Who) {
 }
 
 export const mayTeach = async (u: Who) => (await teachScope(u)).allowed;
+
+/**
+ * Owned by this user. An organization's workshop stays its owner's only while they
+ * administer that organization: a removed or demoted admin loses it.
+ */
+export const owned = (userId: string) =>
+	sql`(${workshop.ownerId} = ${userId} and (${workshop.organizationId} is null or exists (
+		select 1 from ${member} where ${member.organizationId} = ${workshop.organizationId}
+		and ${member.userId} = ${userId} and string_to_array(${member.role}, ',') && array['owner', 'admin'])))`;
 
 /** Assigned trainers are instructor members of the workshop. */
 export const assigned = (userId: string) =>
@@ -155,7 +164,13 @@ export const teachable = (s: { admin: boolean; orgIds: string[] }) =>
  * assigned to it. Removing the trainer role ends the assignment's power too.
  */
 export async function canManage(u: Who, w: Pick<Workshop, 'id' | 'ownerId' | 'organizationId'>) {
-	if (w.ownerId === u.id) return true;
+	if (w.ownerId === u.id) {
+		const [o] = await db
+			.select({ id: workshop.id })
+			.from(workshop)
+			.where(and(eq(workshop.id, w.id), owned(u.id)));
+		if (o) return true;
+	}
 	const s = await teachScope(u);
 	const [m] = s.trainer
 		? await db
@@ -242,7 +257,8 @@ export async function playerWorkshop(userId: string, exerciseId?: string) {
 				gt(workshop.endsAt, new Date())
 			)
 		)
-		.orderBy(desc(workshop.startsAt))
+		// Back-to-back days overlap (a workshop opens a day early): the one ending first runs now.
+		.orderBy(asc(workshop.endsAt))
 		.limit(1);
 	if (!w) return null;
 	const open = exerciseId

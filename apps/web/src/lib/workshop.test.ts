@@ -68,4 +68,9 @@ describe('mayManage', () => {
 		expect(mayManage({ ...none, orgIds: ['org1'] }, 'x', teamWs, null)).toBe(true);
 		expect(mayManage({ ...none, orgIds: ['org2'] }, 'x', teamWs, null)).toBe(false);
 	});
+	it('drops the owner of a team workshop who no longer runs the team', () => {
+		const teamWs = { ownerId: 'o', organizationId: 'org1' };
+		expect(mayManage(none, 'o', teamWs, null)).toBe(false);
+		expect(mayManage({ ...none, orgIds: ['org1'] }, 'o', teamWs, null)).toBe(true);
+	});
 });
