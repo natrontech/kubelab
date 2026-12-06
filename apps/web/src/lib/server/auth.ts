@@ -279,11 +279,19 @@ export const auth = betterAuth({
 				});
 				await requireCode(ctx.headers, String(ctx.body?.code ?? ''), s.user.id);
 			}
-			// A passkey counts as both factors, so a stolen session alone must not add one.
+			// A passkey counts as both factors, so a stolen session alone must not add one:
+			// a current code, or without two-factor a recent sign-in (as for account delete).
 			if (ctx.path === '/passkey/verify-registration') {
 				const s = await sessionOrThrow(ctx);
 				if ((s.user as Who).twoFactorEnabled)
 					await requireCode(ctx.headers, ctx.headers?.get(CODE_HEADER) ?? '', s.user.id);
+				else if (Date.now() - new Date(s.session.createdAt).getTime() > FRESH_SIGN_IN)
+					throw new APIError('FORBIDDEN', {
+						// Better Auth's own code for this: the security page already explains it.
+						code: 'SESSION_NOT_FRESH',
+						message:
+							'Sign out and sign in again, then add the passkey within 10 minutes.'
+					});
 			}
 			// With a session, these only finish enrollment. Once two-factor is on, a session's
 			// code checks go through requireCode and its per-user limit. Our own nested calls
@@ -384,6 +392,9 @@ export const auth = betterAuth({
 });
 
 export type Session = typeof auth.$Infer.Session;
+
+/** How recent a sign-in must be to add a passkey or delete an account without a password or code. */
+export const FRESH_SIGN_IN = 10 * 60_000;
 
 const CODE_FAILS = 10;
 const CODE_LOCK_MS = 15 * 60_000;

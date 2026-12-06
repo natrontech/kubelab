@@ -129,7 +129,8 @@ export const actions = {
 			console.error('team invite: mail failed', mailError(e));
 			await auth.api
 				.cancelInvitation({ body: { invitationId: inv.id }, headers: request.headers })
-				.catch(() => {});
+				// The owner can still withdraw it from the list.
+				.catch((c) => console.error('team invite: cancel failed', (c as Error)?.name));
 			return fail(502, {
 				invite: {
 					email,

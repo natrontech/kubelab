@@ -90,12 +90,9 @@ const app: Handle = async ({ event, resolve }) => {
 	if (path.startsWith('/admin') && event.locals.user?.role !== 'admin') {
 		redirect(303, '/app');
 	}
-	// Admins need two-factor on, for the console and for Better Auth's admin API.
-	if (event.locals.user && needsTwoFactorSetup(event.locals.user)) {
-		if (path.startsWith('/admin')) redirect(303, '/app/settings/security?required=admin');
-		if (path.startsWith('/api/auth/admin/'))
-			return new Response('Turn on two-factor sign-in first.', { status: 403 });
-	}
+	// Admins need two-factor on for the console.
+	if (path.startsWith('/admin') && event.locals.user && needsTwoFactorSetup(event.locals.user))
+		redirect(303, '/app/settings/security?required=admin');
 
 	// An impersonating admin looks, nothing more: no writes and no auth API besides
 	// reading the session, so no sign-in method, token, setting, team or bill changes.

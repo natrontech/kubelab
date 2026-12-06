@@ -293,10 +293,24 @@ test('a passkey signs in on its own', async ({ page }) => {
 		}
 	});
 
-	await signUp(page, unique('passkey'), `${PASSWORD}-${Date.now()}`);
+	const email = unique('passkey');
+	await signUp(page, email, `${PASSWORD}-${Date.now()}`);
 	await open(page, '/app/settings/security');
 	await expect(page.getByText('No passkeys yet.')).toBeVisible();
 	await page.getByLabel(/Name for the new passkey/).fill('Test key');
+	// Without two-factor, a passkey needs a recent sign-in: an old stolen session cannot add one.
+	const sql = postgres(process.env.DATABASE_URL!);
+	const age = (
+		minutes: number
+	) => sql`UPDATE session SET created_at = now() - make_interval(mins => ${minutes})
+		WHERE user_id = (SELECT id FROM "user" WHERE email = ${email})`;
+	await age(11);
+	await page.getByRole('button', { name: 'Add a passkey' }).click();
+	await expect(page.getByRole('alert')).toHaveText(
+		'Sign in again first. We ask for a recent sign-in before this change.'
+	);
+	await age(0);
+	await sql.end();
 	await page.getByRole('button', { name: 'Add a passkey' }).click();
 	await expect(page.getByText('Passkey added')).toBeVisible();
 	await expect(page.getByText('Test key')).toBeVisible();

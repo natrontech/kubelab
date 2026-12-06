@@ -1,7 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { APIError } from 'better-auth/api';
 import { and, eq, gt, inArray, isNull } from 'drizzle-orm';
-import { auth, socialProviders } from '#lib/server/auth.ts';
+import { FRESH_SIGN_IN, auth, socialProviders } from '#lib/server/auth.ts';
 import { purgeAccount } from '#lib/server/account.ts';
 import { BillingError, cancelForDeletion } from '#lib/server/billing.ts';
 import { db } from '#lib/server/db/index.ts';
@@ -12,8 +12,6 @@ import { forgive, wait as limited } from '#lib/server/limit.ts';
 // Form actions call auth.api, which skips Better Auth's rate limit: a stolen session
 // could guess the password here without end. Every try counts up front, so parallel
 // guesses cannot slip past; a right one is forgiven.
-/** How recent a sign-in must be to delete an account that has no password. */
-const FRESH = 10 * 60_000;
 const tooMany = (userId: string) => limited(`password:${userId}`, 10);
 const wasRight = (userId: string) => forgive(`password:${userId}`);
 const tryLater = (w: number) => `Too many tries. Try again in ${w} minute${w === 1 ? '' : 's'}.`;
@@ -133,7 +131,7 @@ export const actions = {
 				return fail(400, { del: { error: 'Your password is not correct.' } });
 			}
 			wasRight(u.id);
-		} else if (Date.now() - locals.session!.createdAt.getTime() > FRESH) {
+		} else if (Date.now() - locals.session!.createdAt.getTime() > FRESH_SIGN_IN) {
 			// No password to ask for: a recent sign-in stands in for it, so a stolen cookie is not enough.
 			return fail(403, {
 				del: { error: 'Sign out and sign in again, then delete within 10 minutes.' }
