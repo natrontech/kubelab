@@ -77,7 +77,7 @@
 	let solutionBtn = $state<HTMLButtonElement>();
 	let checkBtn = $state<HTMLButtonElement | null>(null);
 	let completed = $state(false);
-	let termState = $state<'connecting' | 'open' | 'closed'>('connecting');
+	let termState = $state<'connecting' | 'open' | 'closed' | 'failing'>('connecting');
 	let tab = $state<'task' | 'terminal' | 'files'>('task');
 	let filesOpen = $state(false); // wide screens: the editor above the terminal
 	let files = $state<FilePane>();
@@ -135,7 +135,7 @@
 			dragging = null;
 		}
 	});
-	const filesReady = $derived(env.state === 'ready' && !!env.terminal);
+	const filesReady = $derived(env.state === 'ready');
 
 	/** File paths in the task text, like `~/exercise/pod.yaml`, open in the editor. */
 	const filePath = /^(~|\/)[\w.@+-]*(\/[\w.@+-]+)*\/?$/;
@@ -241,10 +241,16 @@
 	const xpNow = $derived(earnedXp(ex.xp, hints.length, false));
 	const hintCost = $derived(xpNow - earnedXp(ex.xp, hints.length + 1, false));
 
+	// The lab holds one exercise at a time: each setup deletes the other exercises'
+	// namespaces. Setup is skipped only for the exercise set up last in this lab, in any tab.
+	const setupKey = (envId: string) => `kubelab:setup:${envId}`;
+
 	async function prepare(force = false) {
 		const k = want;
-		if (!k || preparing) return;
-		if (!force && sessionStorage.getItem(`kubelab:setup:${k}`)) {
+		const envId = env.status?.env?.id;
+		const id = ex.id;
+		if (!k || !envId || preparing) return;
+		if (!force && localStorage.getItem(setupKey(envId)) === id) {
 			prepared = k;
 			return;
 		}
@@ -262,22 +268,28 @@
 		prepError = '';
 		const r = await post('start');
 		preparing = false;
-		if (!r.ok) return (prepError = r.message);
-		sessionStorage.setItem(`kubelab:setup:${k}`, '1');
+		if (!r.ok) {
+			prepFor = k;
+			return (prepError = r.message);
+		}
+		localStorage.setItem(setupKey(envId), id);
 		prepared = k;
 		results = null;
 	}
 
+	// An error belongs to the lab and exercise it came from: a new lab sets up again.
+	let prepFor = '';
 	$effect(() => {
-		if (env.state === 'ready' && want && prepared !== want && !prepError) prepare();
+		if (env.state === 'ready' && want && prepared !== want && !(prepError && prepFor === want))
+			prepare();
 	});
 
 	async function post(action: string, extra: object = {}) {
 		const r = await request(`/api/exercise/${action}`, {
 			method: 'POST',
 			json: { id: ex.id, ...extra },
-			// setup and checks run in the VM: the server gives them up to 90 s
-			timeout: action === 'check' || action === 'start' ? 100_000 : 15_000
+			// Setup and checks run in the VM: the server waits up to 210 s for them.
+			timeout: action === 'check' || action === 'start' ? 220_000 : 15_000
 		});
 		return { ...r.data, ok: r.ok, message: r.message };
 	}
@@ -384,6 +396,20 @@
 			startLab(true);
 	};
 
+	// Stop and Cancel vanish with the click: focus goes to Start once the stopped screen shows.
+	let startBtn = $state<HTMLButtonElement>();
+	let refocus = $state(false);
+	async function stopLab() {
+		refocus = true;
+		await env.stop();
+	}
+	$effect(() => {
+		if (refocus && startBtn) {
+			startBtn.focus();
+			refocus = false;
+		}
+	});
+
 	onMount(() => {
 		size = localStorage.getItem('kl_size') ?? 'small';
 		env.poll().then(() => {
@@ -435,6 +461,8 @@
 			return { dot: 'bg-danger-600', text: 'Lab failed' };
 		// detail hides on phones, where the bar has no room for it
 		if (ready) return { dot: 'bg-success-600', text: 'Running', detail: `${sessionLeft} min left` };
+		if (env.state === 'ready' && !ready)
+			return { dot: 'bg-warning-500 animate-pulse', text: 'Setting up' };
 		if (starting)
 			return { dot: 'bg-warning-500 animate-pulse', text: 'Booting', detail: `${elapsed} s` };
 		if (env.state === 'stopping') return { dot: 'bg-warning-500 animate-pulse', text: 'Saving' };
@@ -650,6 +678,7 @@
 			>
 				<span class="size-2 rounded-full {pill.dot}"></span>{pill.text}{#if pill.detail}<span
 						class="max-sm:hidden"
+						aria-hidden="true"
 					>
 						&nbsp;·&nbsp;{pill.detail}
 					</span>{/if}
@@ -665,7 +694,7 @@
 			{#if env.state === 'ready'}
 				<button
 					class="btn-ghost btn-sm"
-					onclick={() => env.stop()}
+					onclick={stopLab}
 					disabled={env.busy}
 					title="Stop the lab and save your work"
 				>
@@ -1273,6 +1302,17 @@
 										Try again
 									</button>{/if}
 							</div>
+						{:else if termState === 'failing'}
+							<div
+								class="absolute inset-x-0 top-0 flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-term-line bg-term-chrome/95 px-4 py-2.5 text-sm text-term-muted"
+								role="status"
+							>
+								Your lab does not answer. We keep trying; if it stays like this, stop it and start
+								again.
+								<button class="text-term-fg underline" onclick={stopLab} disabled={env.busy}>
+									Stop lab
+								</button>
+							</div>
 						{:else if termState === 'closed'}
 							<div
 								class="absolute inset-x-0 top-0 border-b border-term-line bg-term-chrome/95 px-4 py-2.5 text-sm text-term-muted"
@@ -1314,7 +1354,20 @@
 									</ol>
 									{#if env.status?.env?.queue}<p class="mt-5 text-sm">
 											Every lab VM is busy. Keep this tab open and the lab starts on its own.
+										</p>{:else if env.state === 'provisioning' && elapsed > 120}<p
+											class="mt-5 text-sm"
+										>
+											This takes longer than usual. Wait a little more, or cancel and start again.
 										</p>{/if}
+									{#if env.state !== 'ready'}
+										<button
+											class="mt-5 text-sm underline underline-offset-4 hover:text-term-fg"
+											onclick={stopLab}
+											disabled={env.busy}
+										>
+											Cancel
+										</button>
+									{/if}
 								{:else if env.state === 'stopping'}
 									<p class="text-lg font-semibold text-term-fg">Saving your lab</p>
 									<p class="mt-2 text-sm">
@@ -1352,7 +1405,12 @@
 												/>
 											</div>
 										{/if}
-										<button class="mt-6 btn-primary" onclick={() => startLab()} disabled={env.busy}>
+										<button
+											bind:this={startBtn}
+											class="mt-6 btn-primary"
+											onclick={() => startLab()}
+											disabled={env.busy}
+										>
 											<Play class="size-4" />
 											{env.status?.lastError ? 'Try again' : 'Start lab'}
 										</button>

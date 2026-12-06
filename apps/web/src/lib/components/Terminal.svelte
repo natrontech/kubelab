@@ -10,7 +10,8 @@
 		tabMoves = false
 	}: {
 		connect: () => Promise<Conn | null>;
-		onstate?: (s: 'connecting' | 'open' | 'closed') => void;
+		/** failing: five tries in a row closed without output. The lab does not answer. */
+		onstate?: (s: 'connecting' | 'open' | 'closed' | 'failing') => void;
 		tabMoves?: boolean;
 	} = $props();
 
@@ -22,6 +23,7 @@
 		let retry = 0;
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		let waiting = false;
+		let focused = false;
 		const enc = new TextEncoder();
 		let term: import('@xterm/xterm').Terminal;
 		let fit: import('@xterm/addon-fit').FitAddon;
@@ -31,9 +33,9 @@
 		// The shell exited, the network dropped or no token came back: try again with a fresh
 		// token. The state stays 'closed' until a socket opens, so the banner stays up.
 		function again() {
-			onstate?.('closed');
 			if (disposed) return;
 			retry = Math.min(retry + 1, 5);
+			onstate?.(retry >= 5 ? 'failing' : 'closed');
 			waiting = true;
 			timer = setTimeout(open, retry * 1000);
 		}
@@ -48,17 +50,27 @@
 				`${c.url}?token=${encodeURIComponent(c.token)}&cols=${term.cols}&rows=${term.rows}`
 			);
 			ws.binaryType = 'arraybuffer';
+			// The gateway accepts the socket even when the lab's agent is gone, then closes it.
+			// Only output from the shell counts as connected.
+			let live = false;
 			ws.onopen = () => {
-				retry = 0;
-				onstate?.('open');
-				term.focus();
 				// The shell outlives the socket. A real size change makes bash redraw its prompt
 				// on the blank screen after a reload; a same-size signal does not.
 				send({ type: 'resize', cols: term.cols, rows: term.rows - 1 });
 				setTimeout(() => send({ type: 'resize', cols: term.cols, rows: term.rows }), 100);
 			};
-			ws.onmessage = (m) =>
+			ws.onmessage = (m) => {
+				if (!live) {
+					live = true;
+					retry = 0;
+					onstate?.('open');
+					// Once, and never out of an editor or a form the learner is typing in.
+					const a = document.activeElement;
+					if (!focused && (!a || a === document.body || el.contains(a))) term.focus();
+					focused = true;
+				}
 				term.write(typeof m.data === 'string' ? m.data : new Uint8Array(m.data));
+			};
 			ws.onclose = again;
 		}
 
