@@ -59,12 +59,12 @@ export const actions = {
 				.toLowerCase() !== 'stop labs'
 		)
 			return fail(400, { error: 'Type "stop labs" to confirm.' });
+		await audit(pause ? 'admin_labs_paused' : 'admin_labs_resumed', u.id);
 		const value = { value: String(pause), updatedBy: u.id, updatedAt: new Date() };
 		await db
 			.insert(setting)
 			.values({ key: 'labs_paused', ...value })
 			.onConflictDoUpdate({ target: setting.key, set: value });
-		await audit(pause ? 'admin_labs_paused' : 'admin_labs_resumed', u.id);
 		return { paused: pause };
 	}
 };

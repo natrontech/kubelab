@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { ArrowDown, ArrowUp, CircleAlert, Loader, OctagonX } from '@lucide/svelte';
 	import { money } from '#lib/money.ts';
@@ -52,6 +53,9 @@
 			if (result.type === 'success') {
 				killDlg?.close();
 				confirmText = '';
+				// The button pressed is gone: focus its counterpart.
+				await tick();
+				document.getElementById(data.kill.paused ? 'resume-labs' : 'stop-labs')?.focus();
 			}
 		};
 	};
@@ -127,7 +131,14 @@
 		{#if empty}
 			<p class="mt-6 text-sm text-muted">No data for this range.</p>
 		{:else}
-			<div class="mt-4 max-h-96 overflow-y-auto">
+			<!-- Focusable so keyboard users can scroll a long table (WCAG 2.1.1). -->
+			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+			<div
+				class="mt-4 max-h-96 overflow-y-auto"
+				tabindex="0"
+				role="region"
+				aria-label="Sign-ups by day"
+			>
 				<table class="w-full text-sm">
 					<thead class="sticky top-0 bg-surface text-xs text-muted">
 						<tr>
@@ -250,7 +261,14 @@
 				No price set for {c.price.unpriced.join(', ')}. The estimate leaves those hours out.
 			</p>
 		{/if}
-		<div class="mt-4 max-h-96 overflow-y-auto">
+		<!-- Focusable so keyboard users can scroll a long table (WCAG 2.1.1). -->
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+		<div
+			class="mt-4 max-h-96 overflow-y-auto"
+			tabindex="0"
+			role="region"
+			aria-label="Machine hours by day"
+		>
 			<table class="w-full text-sm">
 				<thead class="sticky top-0 bg-surface text-xs text-muted">
 					<tr>
@@ -312,7 +330,7 @@
 		</p>
 		<form method="POST" action="?/labs&range={data.range}" class="mt-4" use:enhance={act}>
 			<input type="hidden" name="pause" value="false" />
-			<button class="btn-primary" disabled={busy} aria-busy={busy}>
+			<button id="resume-labs" class="btn-primary" disabled={busy} aria-busy={busy}>
 				{#if busy}<Loader class="size-4 animate-spin" aria-hidden="true" />{/if}
 				Resume labs
 			</button>
@@ -326,7 +344,9 @@
 					the end of their paid hour.
 				</p>
 			</div>
-			<button class="btn-danger" onclick={() => killDlg?.showModal()}> Stop all new labs </button>
+			<button id="stop-labs" class="btn-danger" onclick={() => killDlg?.showModal()}>
+				Stop all new labs
+			</button>
 		</div>
 	{/if}
 </section>

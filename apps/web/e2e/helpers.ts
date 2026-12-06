@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { createHmac } from 'node:crypto';
 import { expect, type Page } from '@playwright/test';
 
@@ -158,4 +159,21 @@ export async function passTwoFactor(page: Page) {
 		await page.getByRole('button', { name: 'Continue' }).click();
 		await page.waitForURL('**/app', { timeout: 3_000 });
 	}).toPass({ intervals: [5_000], timeout: 40_000 });
+}
+
+/** WCAG 2.2 A and AA rules that axe can decide on its own. */
+export async function axe(page: Page, path: string) {
+	// The hero terminal fades its lines in on a loop: axe would measure them mid-fade.
+	// Under reduced motion every line shows its final colours.
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	// An error page would pass the audit and hide the page it stands for.
+	expect((await page.goto(path))?.status(), path).toBe(200);
+	await page.waitForLoadState('networkidle');
+	const { violations } = await new AxeBuilder({ page })
+		.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+		.analyze();
+	const found = violations.map(
+		(v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`
+	);
+	expect(found, path).toEqual([]);
 }

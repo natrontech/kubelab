@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import postgres from 'postgres';
 import {
+	axe,
 	captchaSolved,
 	PASSWORD,
 	emailCode,
@@ -41,6 +42,66 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 		await expect(
 			page.getByRole('heading', { name: 'Lab machine hours, last 30 days' })
 		).toBeVisible();
+	});
+
+	await test.step('the kill switch pauses new labs, and focus follows', async () => {
+		await page.getByRole('button', { name: 'Stop all new labs' }).click();
+		const dlg = page.getByRole('dialog');
+		await dlg.getByLabel('Confirmation').fill('stop labs');
+		await dlg.getByRole('button', { name: 'Stop all new labs' }).click();
+		await expect(page.getByText('New labs are paused.')).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Resume labs' })).toBeFocused();
+		await page.getByRole('button', { name: 'Resume labs' }).click();
+		await expect(page.getByRole('button', { name: 'Stop all new labs' })).toBeFocused();
+		const sql = postgres(process.env.DATABASE_URL!);
+		const [k] = await sql`SELECT value FROM setting WHERE key = 'labs_paused'`;
+		expect(k.value).toBe('false');
+		await sql.end();
+	});
+
+	await test.step('suspend signs a learner out, unsuspend lets them back', async () => {
+		const learner = `e2e-suspend-${Date.now()}@example.test`;
+		const password = `${PASSWORD}-${Date.now()}`;
+		const other = await browser.newPage();
+		await signUp(other, learner, password);
+		await open(page, `/admin/users?q=${encodeURIComponent(learner)}`);
+		await page.getByRole('button', { name: `Suspend ${learner}` }).click();
+		await page.getByRole('dialog').getByRole('button', { name: 'Suspend' }).click();
+		await expect(page.getByText('Account suspended.')).toBeFocused();
+		await other.goto('/app');
+		await other.waitForURL('**/login**');
+		await page.getByRole('button', { name: `Unsuspend ${learner}` }).click();
+		await expect(page.getByText('Account active again.')).toBeFocused();
+		const sql = postgres(process.env.DATABASE_URL!);
+		const rows = await sql`SELECT e.name FROM event e JOIN "user" u ON e.props->>'user' = u.id
+			WHERE u.email = ${learner} AND e.name IN ('admin_ban', 'admin_unban') ORDER BY e.created_at`;
+		expect(rows.map((r) => r.name)).toEqual(['admin_ban', 'admin_unban']);
+		await sql.end();
+		await other.close();
+	});
+
+	await test.step('the admin pages have no axe violations', async () => {
+		for (const path of [
+			'/admin',
+			'/admin/users',
+			'/admin/orgs',
+			'/admin/content',
+			'/admin/fleet',
+			'/admin/support',
+			'/admin/newsletter',
+			'/admin/workshops',
+			'/admin/workshops/new'
+		])
+			await axe(page, path);
+		await open(page, '/admin/users?q=learner%40example.test');
+		await page.getByRole('link', { name: 'Grace Hopper' }).click();
+		await page.waitForURL(/\/admin\/users\/[^/?]+$/);
+		await axe(page, new URL(page.url()).pathname);
+		await open(page, '/admin/orgs');
+		await page.getByRole('link', { name: 'Demo Corp' }).click();
+		await page.waitForURL(/\/admin\/orgs\/[^/?]+$/);
+		await axe(page, new URL(page.url()).pathname);
+		await open(page, '/admin');
 	});
 
 	await test.step('organizations link to their members', async () => {
