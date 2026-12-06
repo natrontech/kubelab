@@ -103,9 +103,13 @@
 							>
 								<Circle class="size-4 shrink-0 text-faint" />
 								<span class="min-w-0 flex-1 text-pretty" lang="en">{e.title}</span>
-								<span class="hidden text-xs text-muted capitalize sm:inline" lang="en">
-									{e.difficulty}
-								</span>
+								<!-- Only where it differs from the course, as in the app. -->
+								{#if e.difficulty !== c.level}<span
+										class="hidden text-xs text-muted capitalize sm:inline"
+										lang="en"
+									>
+										{e.difficulty}
+									</span>{/if}
 								<span class="w-14 text-right text-xs text-muted">{e.minutes} min</span>
 							</a>
 						</li>
