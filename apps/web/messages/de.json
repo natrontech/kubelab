@@ -423,5 +423,9 @@
 	"mail_workshop_body": "Dein Workshop beginnt am {when} ({tz}). Öffne KubeLab ein paar Minuten früher, dann ist dein Lab bereit, wenn du beitrittst.",
 	"mail_workshop_button": "Workshop öffnen",
 	"sign_in_link_page_title": "Anmelden · KubeLab",
-	"sign_in_link_new": "Fordere auf der Anmeldeseite einen neuen an."
+	"sign_in_link_new": "Fordere auf der Anmeldeseite einen neuen an.",
+	"check_email_known": "Hast du mit dieser Adresse schon ein Konto? Dann kommt keine Mail.",
+	"check_email_sign_in": "Melde dich an",
+	"check_email_or": "oder",
+	"check_email_reset": "setz dein Passwort zurück"
 }

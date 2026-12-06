@@ -423,5 +423,9 @@
 	"mail_workshop_body": "Your workshop starts on {when} ({tz}). Open KubeLab a few minutes early; your lab is ready when you join.",
 	"mail_workshop_button": "Open the workshop",
 	"sign_in_link_page_title": "Sign in · KubeLab",
-	"sign_in_link_new": "Ask for a new one on the sign-in page."
+	"sign_in_link_new": "Ask for a new one on the sign-in page.",
+	"check_email_known": "Already have an account with this address? Then no mail comes.",
+	"check_email_sign_in": "Sign in",
+	"check_email_or": "or",
+	"check_email_reset": "reset your password"
 }
