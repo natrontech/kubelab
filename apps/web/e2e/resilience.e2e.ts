@@ -317,3 +317,21 @@ test('a start that waited too long for a VM says so', async ({ page }) => {
 	await expect(page.getByText('No lab VM was free')).toBeVisible();
 	await expect(page.getByText(/stayed busy for 10 minutes/)).toBeVisible();
 });
+
+// These forms post through JavaScript; the routes have no form action. A click before the
+// page hydrates would post natively and get a 405 page, so the server sends them disabled.
+test('auth forms arrive with their submit disabled until the page runs', async ({ request }) => {
+	for (const path of ['/login', '/forgot-password', '/reset-password?token=x', '/two-factor']) {
+		const res = await request.get(path, { maxRedirects: 0 });
+		expect(res.status(), path).toBe(200);
+		const html = await res.text();
+		const submits = [...html.matchAll(/<button\b(?![^>]*type="button")[^>]*>/g)].map(
+			(b) => b[0]
+		);
+		expect(submits.length, path).toBeGreaterThan(0);
+		expect(
+			submits.filter((b) => !/\sdisabled(=|\s|>)/.test(b)),
+			path
+		).toEqual([]);
+	}
+});

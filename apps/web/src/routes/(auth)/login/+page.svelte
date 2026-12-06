@@ -20,6 +20,9 @@
 	let mode = $state<'password' | 'link' | 'code'>('password');
 	let codeSent = $state(false);
 	let busy = $state(false);
+	// Disabled until hydrated: a click before that posts the form natively, and the route has no action (405).
+	let ready = $state(false);
+	onMount(() => (ready = true));
 	let error = $state(signInError(page.url.searchParams.get('error')));
 	let unverified = $state(false);
 	let passkeys = $state(false);
@@ -261,7 +264,7 @@
 					</button>{/if}
 			</div>
 		{/if}
-		<button id="login-submit" class="btn-primary w-full" disabled={busy} aria-busy={busy}>
+		<button id="login-submit" class="btn-primary w-full" disabled={busy || !ready} aria-busy={busy}>
 			{label}
 		</button>
 		<div class="grid grid-cols-2 gap-2">
