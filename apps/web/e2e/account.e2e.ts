@@ -148,3 +148,29 @@ test('a Pro subscriber cannot buy Exam Pass on top', async ({ page }) => {
 		await sql.end();
 	}
 });
+
+test('Pro and hour pack checkouts open through Stripe', async ({ page }) => {
+	test.skip(!process.env.STRIPE_SECRET_KEY, 'needs the Stripe env of make e2e');
+	const email = `e2e-checkout-${Date.now()}@example.test`;
+	const sql = postgres(process.env.DATABASE_URL!);
+	try {
+		await signUp(page, email, `${PASSWORD}-${Date.now()}`);
+		const buy = (plan: string) =>
+			page.request.post('/api/billing/checkout', {
+				data: { plan, interval: 'month' },
+				headers: { origin: new URL(page.url()).origin }
+			});
+		// stripe-mock answers every list with one open session: both checkouts expire it first.
+		const pro = await buy('pro');
+		expect(pro.status(), await pro.text()).toBe(200);
+		expect((await pro.json()).url).toBeTruthy();
+		const [u] = await sql`SELECT id FROM "user" WHERE email = ${email}`;
+		await sql`INSERT INTO subscription (id, user_id, stripe_customer_id, plan, status, seats, current_period_end)
+			VALUES (${'sub_' + u.id}, ${u.id}, 'cus_e2e', 'pro', 'active', 1, ${new Date(Date.now() + 20 * 86400_000)})`;
+		const hours = await buy('hours');
+		expect(hours.status(), await hours.text()).toBe(200);
+	} finally {
+		await sql`DELETE FROM "user" WHERE email = ${email}`;
+		await sql.end();
+	}
+});
