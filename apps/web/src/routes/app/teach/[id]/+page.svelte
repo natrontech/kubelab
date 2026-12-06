@@ -172,7 +172,8 @@
 </a>
 
 <header class="mt-3 flex flex-wrap items-start gap-x-6 gap-y-4">
-	<div class="min-w-0 flex-1">
+	<!-- The full row: next to seven actions a title had 250 px and broke over two lines. -->
+	<div class="min-w-0 basis-full">
 		<h1 id="ws-title" class="text-2xl font-semibold outline-none" tabindex="-1">{w.title}</h1>
 		<p class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
 			<span>{w.course}</span>
