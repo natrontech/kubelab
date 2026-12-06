@@ -7,7 +7,7 @@ import { alone, db } from '#lib/server/db/index.ts';
 import { layout, mailError, send } from '#lib/server/email.ts';
 import { track } from '#lib/server/events.ts';
 import { forgetUnconfirmed } from '#lib/server/newsletter.ts';
-import { withdrawalMail, type Receipt } from '#lib/server/withdrawal.ts';
+import type { Receipt } from '#lib/server/withdrawal.ts';
 
 const prefs = `${ORIGIN}/app/settings/notifications`;
 const footer = `\n\nChange which mails you get: ${prefs}`;
@@ -115,6 +115,9 @@ export async function withdrawalReceipts(now = new Date()) {
 		AND NOT EXISTS (SELECT 1 FROM event m WHERE m.name = 'mail_withdraw'
 			AND m.user_id = e.user_id AND m.props->>'purchase' = e.props->>'purchase')
 		LIMIT 100`)) as unknown as Row[];
+	// Loaded here: a static import closes auth.ts → mail-jobs → withdrawal → billing → auth.ts,
+	// and the production build then runs tsyringe before its reflect-metadata polyfill.
+	const { withdrawalMail } = await import('#lib/server/withdrawal.ts');
 	return each(rows, 'withdrawal', (r) =>
 		withdrawalMail(
 			{ id: String(r.id), name: String(r.name ?? ''), email: String(r.email) },
