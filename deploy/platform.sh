@@ -167,6 +167,10 @@ deploy() {
 	fi
 
 	[ "$env" = dev ] && restore_certs
+	# Prod checks its Secrets before the first apply: the ScheduledBackup fires its
+	# immediate backup once, and without credentials that backup fails for good.
+	[ "$env" = dev ] || quiet k -n kubelab get secret kubelab-web kubelab-gateway kubelab-orchestrator kubelab-backup-s3 ||
+		{ echo "Secrets missing: create namespace kubelab and apply them from sops first (docs/runbooks/platform.md, Secrets)" >&2; exit 1; }
 	echo "== apply (CRD-backed objects retry until their add-ons are installed)"
 	local i
 	for i in $(seq 30); do
@@ -212,10 +216,6 @@ EOF
 		# Pods that started before their Secrets existed pick them up on restart.
 		k -n kubelab rollout restart deploy/kubelab-web deploy/kubelab-gateway deploy/kubelab-orchestrator >/dev/null
 	fi
-	# Without it Postgres runs, and archives nothing.
-	[ "$env" = dev ] || quiet k -n kubelab get secret kubelab-backup-s3 ||
-		{ echo "Secret kubelab-backup-s3 missing: apply it from sops first (docs/runbooks/platform.md)" >&2; exit 1; }
-
 	echo "== wait"
 	local ok=1
 	k -n kubelab wait cluster.postgresql.cnpg.io/kubelab-db --for=condition=Ready --timeout=600s >/dev/null || ok=0
@@ -241,6 +241,9 @@ smoke() {
 	check() { # what, expected, actual
 		if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: got '$3', want '$2'"; fail=1; fi
 	}
+	warn() { # the same, reported only: never a reason to roll back
+		if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "WARN $1: got '$3', want '$2'"; fi
+	}
 	# Certificates can take a minute after the first deploy.
 	for _ in $(seq 18); do quiet curl -fsS "https://$host/healthz" && break; sleep 10; done
 	check "web over IPv4 with a valid certificate" 200 "$(curl -s -o /dev/null -w '%{http_code}' "https://$host/healthz")"
@@ -264,13 +267,16 @@ smoke() {
 	# k3s does not enforce the pod's IPv6 rules, so nginx must not resolve AAAA.
 	check "proxy resolves upstreams over IPv4 only" 2 "$($e grep -c 'ipv6=off' /run/egress/nginx.conf)"
 	if [ "$env" = prod ]; then
-		# A wrong or rotated storage key fails archiving while Postgres stays Ready.
-		check "Postgres archives WAL" True \
-			"$(k -n kubelab get cluster kubelab-db -o json | jq -r '.status.conditions[]? | select(.type == "ContinuousArchiving") | .status')"
+		# A wrong or rotated storage key fails archiving while Postgres stays Ready. Backups
+		# warn only: a failed nightly backup must not revert a good release, nor a rollback
+		# during an incident. A WARN needs a look the same day.
+		archiving() { k -n kubelab get cluster kubelab-db -o json | jq -r '.status.conditions[]? | select(.type == "ContinuousArchiving") | .status'; }
 		backed() { k -n kubelab get backup -o json | jq -r '[.items[] | select(.status.phase == "completed"
 			and (.status.stoppedAt | fromdateiso8601) > now - 26 * 3600)] | length > 0'; }
-		for _ in $(seq 30); do [ "$(backed)" = true ] && break; sleep 20; done
-		check "a base backup completed in the last 26 hours" true "$(backed)"
+		# CNPG sets the condition after the first WAL archive; the first deploy starts a backup.
+		for _ in $(seq 15); do [ "$(archiving)" = True ] && [ "$(backed)" = true ] && break; sleep 20; done
+		warn "Postgres archives WAL" True "$(archiving)"
+		warn "a base backup completed in the last 26 hours" true "$(backed)"
 	fi
 	return $fail
 }

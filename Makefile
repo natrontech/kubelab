@@ -57,7 +57,8 @@ env-image: ## Build the learner environment image (docker driver)
 .PHONY: snapshot
 snapshot: ## Build the Hetzner snapshot (needs HCLOUD_TOKEN of the kubelab project; VERSION=x)
 	@# A release snapshot carries the agent of that release: the tag, nothing uncommitted.
-	@if [ -n "$(VERSION)" ]; then \
+	@# Other names, like dev-1, build from the working tree.
+	@if echo "$(VERSION)" | grep -Eq '^[0-9]{2}\.([1-9]|1[0-2])\.[0-9]+$$'; then \
 	  [ -z "$$(git status --porcelain -- services/lab images/env)" ] || { echo "snapshot VERSION=$(VERSION): commit services/lab and images/env first" >&2; exit 1; }; \
 	  [ "$$(git describe --exact-match --tags HEAD 2>/dev/null)" = "$(VERSION)" ] || { echo "snapshot VERSION=$(VERSION): check out the tag $(VERSION) first" >&2; exit 1; }; \
 	fi
