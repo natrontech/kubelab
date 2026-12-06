@@ -352,6 +352,19 @@ func (o *O) async(env string, fn func()) {
 	}()
 }
 
+// still reports whether the environment and its VM are as a snapshot read them. The
+// list is read before the loop starts goroutines: a run that finished in between
+// leaves a stale row, and acting on it would restore over a ready lab or archive
+// and delete a VM that already went to the next learner.
+func (o *O) still(ctx context.Context, e envVM, state string) bool {
+	var ok bool
+	o.cfg.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM environment e
+		LEFT JOIN vm v ON v.id = e.vm_id AND v.env_id = e.id
+		WHERE e.id = $1::uuid AND e.state = $2 AND coalesce(v.id::text,'') = $3 AND coalesce(v.state,'') = $4)`,
+		e.env, state, e.vm, e.vmState).Scan(&ok)
+	return ok
+}
+
 func stateKey(user string) string { return "state/" + user + ".tar.gz" }
 
 // activate restores state into a freshly claimed VM and waits for Kubernetes.
@@ -366,6 +379,9 @@ func (o *O) activate(ctx context.Context) error {
 			defer cancel()
 			o.activating.Store(e.env, cancel)
 			defer o.activating.Delete(e.env)
+			if !o.still(ctx, e, "provisioning") {
+				return
+			}
 			// Restored workloads run before the terminal opens: log who holds
 			// the address from here. No log, no lab.
 			var logged bool
@@ -394,7 +410,8 @@ func (o *O) activate(ctx context.Context) error {
 					// Never archive over state we failed to restore.
 					o.m.failures.WithLabelValues("restore").Inc()
 					slog.Error("restore failed, environment starts fresh", "env", e.env, "err", err)
-					o.cfg.DB.Exec(ctx, `UPDATE environment SET persist = false, error = 'restore failed' WHERE id = $1::uuid`, e.env)
+					o.cfg.DB.Exec(ctx, `UPDATE environment SET persist = false, error = 'restore failed'
+						WHERE id = $1::uuid AND state = 'provisioning' AND vm_id = $2::uuid`, e.env, e.vm)
 				}
 			}
 			if _, err := o.gateway(ctx, "/internal/exec", map[string]any{"vm_id": e.vm, "script": waitScript, "timeout": 180, "kind": "wait"}); err != nil {
@@ -403,14 +420,16 @@ func (o *O) activate(ctx context.Context) error {
 				}
 				o.m.failures.WithLabelValues("cluster_start").Inc()
 				slog.Error("cluster did not start, stopping environment", "env", e.env, "err", err)
-				o.cfg.DB.Exec(ctx, `UPDATE environment SET state = 'stopping', persist = false, error = 'cluster did not start', updated_at = now() WHERE id = $1::uuid`, e.env)
+				o.cfg.DB.Exec(ctx, `UPDATE environment SET state = 'stopping', persist = false, error = 'cluster did not start', updated_at = now()
+					WHERE id = $1::uuid AND state = 'provisioning' AND vm_id = $2::uuid`, e.env, e.vm)
 				return
 			}
 			var waited float64
 			// The session runs from ready: queue and boot time do not shorten it.
 			if o.cfg.DB.QueryRow(ctx, `UPDATE environment SET state = 'ready', ready_at = now(), last_activity_at = now(),
 				expires_at = now() + (expires_at - requested_at), updated_at = now()
-				WHERE id = $1::uuid AND state = 'provisioning' RETURNING extract(epoch FROM now() - requested_at)::float8`, e.env).Scan(&waited) == nil {
+				WHERE id = $1::uuid AND state = 'provisioning' AND vm_id = $2::uuid
+				RETURNING extract(epoch FROM now() - requested_at)::float8`, e.env, e.vm).Scan(&waited) == nil {
 				o.m.ready.Observe(waited)
 			}
 			slog.Info("environment ready", "env", e.env, "vm", e.vm)
@@ -424,8 +443,9 @@ func (o *O) activate(ctx context.Context) error {
 // waits its turn, up to archiveGiveUp after the stop, so a stuck archive
 // cannot keep a VM running for ever.
 var (
-	archiveRetry  = 3 * time.Minute
-	archiveGiveUp = 20 * time.Minute
+	archiveRetry      = 3 * time.Minute
+	archiveGiveUp     = 20 * time.Minute
+	archiveBusyGiveUp = time.Hour
 )
 
 // release archives state and recycles or deletes the VM (sched.OnRelease).
@@ -442,17 +462,26 @@ func (o *O) release(ctx context.Context) error {
 		o.async(e.env, func() {
 			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Minute)
 			defer cancel()
+			if !o.still(ctx, e, "stopping") {
+				return
+			}
 			// Archive only what activation finished restoring: a fresh cluster
 			// must never overwrite a saved lab.
 			if e.persist && e.wasReady && e.vmState == "ready" {
 				if code, err := o.gateway(ctx, "/internal/archive", map[string]any{"vm_id": e.vm, "key": stateKey(e.user), "script": archiveScript, "timeout": 300}); err != nil {
 					// A gateway rollout or an agent reconnect passes: try again next tick.
-					first := time.Now()
-					if code != http.StatusTooManyRequests {
+					first, giveUp := time.Now(), archiveGiveUp
+					if code == http.StatusTooManyRequests {
+						// Waiting for a slot is no failure of this lab: agents that hold
+						// every slot must not cost other learners their work.
+						// ponytail: VMs wait up to an hour; a per-archive throughput floor if slots stay taken.
+						giveUp = archiveBusyGiveUp
+					} else {
 						v, _ := o.archiveErr.LoadOrStore(e.env, first)
 						first = v.(time.Time)
 					}
-					if time.Since(first) < archiveRetry && time.Since(e.stopped) < archiveGiveUp {
+					// Too large stays too large: retrying only streams the 2 GiB again.
+					if code != http.StatusRequestEntityTooLarge && time.Since(first) < archiveRetry && time.Since(e.stopped) < giveUp {
 						slog.Warn("archive failed, retrying", "env", e.env, "err", err)
 						return
 					}
@@ -537,8 +566,11 @@ func (o *O) poolState(ctx context.Context, size string) (avail, target int, err 
 		(SELECT count(*) / 4.0 FROM environment WHERE size = $1 AND requested_at > now() - interval '28 days'
 			AND extract(isodow FROM requested_at) = extract(isodow FROM now())
 			AND extract(hour FROM requested_at) = extract(hour FROM now())),
-		(SELECT coalesce(sum(count), 0) FROM pool_reservation WHERE size = $1
-			AND starts_at - interval '10 minutes' < now() AND ends_at > now())`, size).Scan(&avail, &lambda, &reserved)
+		-- A workshop learner's lab holds a reserved VM: it is no longer idle, nor still owed.
+		(SELECT coalesce(sum(greatest(r.count - (SELECT count(*) FROM environment e WHERE e.workshop_id = r.workshop_id
+				AND e.size = r.size AND e.state IN ('requested','provisioning','ready')), 0)), 0)
+			FROM pool_reservation r WHERE r.size = $1
+			AND r.starts_at - interval '10 minutes' < now() AND r.ends_at > now())`, size).Scan(&avail, &lambda, &reserved)
 	// Demand warms only the sizes in LAB_MIN_POOL. Others get VMs on request and
 	// for workshop reservations: an idle medium or large VM costs too much.
 	if _, ok := o.cfg.MinPool[size]; !ok {
@@ -586,10 +618,11 @@ func (o *O) pool(ctx context.Context) error {
 		// Paid-hour boundary: extend or drop (sched.AtBoundary).
 		// A warm VM silent at its boundary is dropped, never extended: when no
 		// agent is left to prove the gateway up, reap cannot judge it. So is a VM
-		// whose environment is gone (account deleted): nobody would ever stop it.
+		// whose environment is gone (account deleted) or moved to another VM:
+		// nobody would ever stop it.
 		rows, err := o.cfg.DB.Query(ctx, `SELECT id::text, env_id IS NOT NULL, coalesce(provider_id,''), paid_until,
 			(env_id IS NULL AND state = 'ready' AND last_seen_at < now() - interval '75 seconds')
-			OR (env_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM environment e WHERE e.id = vm.env_id)) FROM vm
+			OR (env_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM environment e WHERE e.id = vm.env_id AND e.vm_id = vm.id)) FROM vm
 			WHERE size = $1 AND state IN ('booting','ready') AND paid_until < now() + $2::interval ORDER BY paid_until`,
 			size, fmt.Sprintf("%d seconds", int(sched.DeleteMargin.Seconds())))
 		if err != nil {
@@ -700,8 +733,12 @@ func (o *O) reap(ctx context.Context) error {
 		slog.Warn("reaping stuck VM", "vm", x.id)
 		o.m.reaped.Inc()
 		if x.env != "" {
-			o.cfg.DB.Exec(ctx, `UPDATE environment SET vm_id = NULL, state = 'requested', updated_at = now()
-				WHERE id = $1::uuid AND state = 'provisioning'`, x.env)
+			// Only while the environment still waits on this VM: a delete retried later
+			// must not pull it off the VM it moved to. The wait starts over, with the
+			// session length kept, or expire fails the request as 'no capacity'.
+			o.cfg.DB.Exec(ctx, `UPDATE environment SET vm_id = NULL, state = 'requested',
+				expires_at = expires_at + (now() - requested_at), requested_at = now(), updated_at = now()
+				WHERE id = $1::uuid AND state = 'provisioning' AND vm_id = $2::uuid`, x.env, x.id)
 		}
 		if err := o.deleteVM(ctx, x.id, x.pid); err != nil {
 			slog.Error("reap delete failed", "vm", x.id, "err", err)
