@@ -215,15 +215,6 @@ func runPTY(ctx context.Context, c *websocket.Conn, o proto.Open) error {
 	}
 }
 
-type frameWriter struct {
-	ctx context.Context
-	c   *websocket.Conn
-}
-
-func (w frameWriter) Write(p []byte) (int, error) {
-	return len(p), w.c.Write(w.ctx, websocket.MessageBinary, p)
-}
-
 type capped struct {
 	bytes.Buffer
 	max int
@@ -247,7 +238,37 @@ func runExec(ctx context.Context, c *websocket.Conn, o proto.Open) error {
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = 3 * time.Second
 	stderr := &capped{max: proto.MaxStderr}
-	cmd.Stdout, cmd.Stderr = frameWriter{ctx, c}, stderr
+	// Stdout is our own pipe, copied below. Through exec's copy, WaitDelay would
+	// cut the stream 3 s after the script exits even while the socket is only
+	// slow: the gateway stops reading while it uploads a 16 MiB archive part.
+	pr, pw, err := os.Pipe()
+	if err != nil {
+		return err
+	}
+	defer pr.Close()
+	cmd.Stdout, cmd.Stderr = pw, stderr
+	var writing atomic.Bool
+	var last atomic.Int64 // when stdout last moved, in Unix nanoseconds
+	copied := make(chan struct{})
+	go func() {
+		defer close(copied)
+		buf := make([]byte, 32<<10)
+		for {
+			n, err := pr.Read(buf)
+			if n > 0 {
+				writing.Store(true)
+				werr := c.Write(ctx, websocket.MessageBinary, buf[:n])
+				writing.Store(false)
+				last.Store(time.Now().UnixNano())
+				if werr != nil {
+					return
+				}
+			}
+			if err != nil {
+				return
+			}
+		}
+	}()
 
 	if o.Stdin {
 		pr, pw := io.Pipe()
@@ -274,13 +295,39 @@ func runExec(ctx context.Context, c *websocket.Conn, o proto.Open) error {
 	}
 
 	code := 0
-	if err := cmd.Run(); err != nil {
+	err = cmd.Start()
+	pw.Close() // the script holds its own copy: EOF comes when it and its children exit
+	if err == nil {
+		err = cmd.Wait()
+	}
+	// The script exited 0 and a background process held stderr past WaitDelay:
+	// its exit code stands, the rest of that stderr is dropped.
+	if errors.Is(err, exec.ErrWaitDelay) {
+		err = nil
+	}
+	if err != nil {
 		var ee *exec.ExitError
 		if errors.As(err, &ee) && ee.ExitCode() >= 0 {
 			code = ee.ExitCode()
 		} else {
 			code = 124 // timeout or start failure
 			stderr.Write([]byte("\n" + err.Error()))
+		}
+	}
+	// Send the rest of stdout. A process the script left in the background may
+	// hold it open forever: stop once it has been silent for 3 s. A socket
+	// write that waits for the reader is no silence.
+	last.Store(time.Now().UnixNano())
+	for drained := false; !drained; {
+		select {
+		case <-copied:
+			drained = true
+		case <-time.After(250 * time.Millisecond):
+			if !writing.Load() && time.Since(time.Unix(0, last.Load())) > 3*time.Second {
+				pr.Close()
+				<-copied
+				drained = true
+			}
 		}
 	}
 	wsjson.Write(context.Background(), c, proto.Ctrl{Type: "exit", Code: code, Stderr: stderr.String()})
