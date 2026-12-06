@@ -402,3 +402,15 @@ test('on a phone, the trainer list keeps each workshop title readable', async ({
 	// Before, code, seats and status kept the line and squeezed the title to about 60 px.
 	expect((await title.boundingBox())!.width).toBeGreaterThan(150);
 });
+
+test('the console title keeps one line next to its actions', async ({ page }) => {
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await login(page, 'teacher@example.test');
+	await page.goto('/app/teach');
+	await page.getByRole('link', { name: /DEMO-2026/ }).click();
+	const title = page.getByRole('heading', { level: 1 });
+	await expect(title).toHaveText('Kubernetes basics, half day');
+	const { height } = (await title.boundingBox())!;
+	const line = await title.evaluate((h) => parseFloat(getComputedStyle(h).lineHeight));
+	expect(height).toBeLessThan(line * 1.5);
+});
