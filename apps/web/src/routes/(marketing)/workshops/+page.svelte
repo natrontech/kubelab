@@ -9,6 +9,7 @@
 	import { money } from '#lib/money.ts';
 	import { noAnswer } from '#lib/net.svelte.ts';
 	import { ogImage } from '#lib/og.ts';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { breadcrumbs, faqPage, org } from '#lib/seo.ts';
 	import { href } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -47,7 +48,7 @@
 <Seo
 	title={m.workshops_seo_title()}
 	description={m.workshops_seo_description()}
-	image={ogImage('workshops')}
+	image={ogImage(getLocale() === 'de' ? 'de-workshops' : 'workshops')}
 	imageAlt={m.workshops_ld_name()}
 	ld={[
 		{

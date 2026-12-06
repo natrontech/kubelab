@@ -50,6 +50,24 @@ export function cards(courses: Course[]): Record<string, Card> {
 			sub: 'A trainer, a cluster for every participant, remote or on site.',
 			rows: ['Half day', 'One day', 'Two days']
 		},
+		// ponytail: German cards only for the German sales pages. Course content is English.
+		'de-pricing': {
+			eyebrow: 'Preise',
+			title: 'Kostenlos starten. Bezahlen, wenn du mehr willst.',
+			sub: `Probier es mit ${free.hours} Lab-Stunden aus. Ohne Kreditkarte.`,
+			rows: [
+				`${free.name}: ${free.hours} Lab-Stunden zum Ausprobieren`,
+				`${pro.name}: ${pro.hours} Stunden pro Monat, alle Kurse`,
+				`${pass.name}: ${pass.passDays} Tage, einmal bezahlen`,
+				`${team.name}: ab ${team.minSeats} Plätzen, eine Rechnung`
+			]
+		},
+		'de-workshops': {
+			eyebrow: 'Workshops',
+			title: 'Kubernetes-Workshops auf echten Clustern',
+			sub: 'Eine Kursleitung und ein Cluster für alle Teilnehmenden, remote oder vor Ort.',
+			rows: ['Halber Tag', 'Ein Tag', 'Zwei Tage']
+		},
 		...Object.fromEntries(
 			EXAM_PAGES.map((id) => [
 				id,

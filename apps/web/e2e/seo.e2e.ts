@@ -164,6 +164,11 @@ test('German pages describe their preview in German', async ({ page }) => {
 		name: 'KubeLab-Workshops',
 		serviceType: 'Kubernetes-Schulung'
 	});
+	// The preview card's text is German too.
+	const image = page.locator('meta[property="og:image"]');
+	await expect(image).toHaveAttribute('content', /\/og\/de-workshops\.png$/);
+	await page.goto('/de/pricing');
+	await expect(image).toHaveAttribute('content', /\/og\/de-pricing\.png$/);
 
 	// Plans renew: each subscription price says its period. Offers need PRICING (ops repo).
 	await page.goto('/pricing');
