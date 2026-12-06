@@ -42,6 +42,8 @@ export function signInError(code: string | null) {
 	// Our session hook refused the session: the account has two-factor on.
 	if (code === 'failed_to_create_session' || code === 'unable_to_create_session')
 		return m.auth_err_two_factor();
+	// A sign-in link that expired (5 minutes) or was used already.
+	if (code === 'INVALID_TOKEN') return `${m.auth_link_expired()} ${m.sign_in_link_new()}`;
 	return m.auth_err_sign_in();
 }
 

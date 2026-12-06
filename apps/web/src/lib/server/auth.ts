@@ -379,11 +379,14 @@ export const auth = betterAuth({
 		magicLink({
 			disableSignUp: true,
 			// Better Auth mails any address; disableSignUp applies only to the click.
-			sendMagicLink: async ({ email, url }) => {
+			// The mail links to a page with a button, like the confirmation: a mail scanner that
+			// opens the link must not use up the token before the learner clicks.
+			sendMagicLink: async ({ email, url: api }) => {
 				const { internalAdapter } = await auth.$context;
 				const found = await internalAdapter.findUserByEmail(email);
 				if (!found || !mailable(email)) return;
 				const locale = lang(found.user);
+				const url = `${ORIGIN}${locale === 'de' ? '/de' : ''}/sign-in-link${new URL(api).search}`;
 				void send({
 					to: email,
 					subject: m.mail_link_subject({}, { locale }),

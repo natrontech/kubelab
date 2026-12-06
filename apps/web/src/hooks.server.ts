@@ -16,7 +16,7 @@ import { germanRoute, href } from '#lib/i18n.ts';
 const LINK_ERRORS = ['TOKEN_EXPIRED', 'INVALID_TOKEN', 'USER_NOT_FOUND', 'INVALID_USER'];
 // Pages that read ?error= themselves (sign-in links, password resets).
 const AUTH_PAGE =
-	/^\/(login|signup|check-email|confirm-email|forgot-password|reset-password|two-factor)$/;
+	/^\/(login|signup|check-email|confirm-email|forgot-password|reset-password|two-factor|sign-in-link)$/;
 
 // Webhooks authenticate with signatures, not cookies.
 const WEBHOOKS = ['/api/stripe/webhook', '/api/inbound'];

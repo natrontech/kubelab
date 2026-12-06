@@ -55,7 +55,7 @@
 <svelte:head>
 	<link rel="icon" href={favicon} />
 	<!-- These links carry a token in the query: it stays off Plausible, in both languages. -->
-	{#if PUBLIC_PLAUSIBLE_DOMAIN && !/^(\/de)?\/(newsletter\/.|confirm-email|reset-password)/.test(page.url.pathname)}
+	{#if PUBLIC_PLAUSIBLE_DOMAIN && !/^(\/de)?\/(newsletter\/.|confirm-email|sign-in-link|reset-password)/.test(page.url.pathname)}
 		<script
 			defer
 			data-domain={PUBLIC_PLAUSIBLE_DOMAIN}

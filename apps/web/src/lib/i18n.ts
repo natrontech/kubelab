@@ -9,7 +9,7 @@ const GERMAN = [
 	/^\/courses\/[^/]+$/,
 	/^\/pricing$/,
 	/^\/workshops$/,
-	/^\/(login|signup|check-email|confirm-email|forgot-password|reset-password|two-factor)$/
+	/^\/(login|signup|check-email|confirm-email|forgot-password|reset-password|two-factor|sign-in-link)$/
 ];
 
 const hasGerman = (route: string) => GERMAN.some((r) => r.test(route));
