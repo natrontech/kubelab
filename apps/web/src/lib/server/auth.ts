@@ -23,6 +23,7 @@ import { CODE_HEADER, needsTwoFactorSetup, refusedSession, type Who } from '#lib
 import { and, count, eq, gt, like, lte } from 'drizzle-orm';
 import { verification } from '#lib/server/db/auth.schema.ts';
 import { ipAddress } from '#lib/server/client-ip.ts';
+import { takePassword } from '#lib/server/pending-password.ts';
 
 // Passkeys are bound to the public host, so dev, kind and prod each get their own.
 const site = new URL(ORIGIN);
@@ -71,6 +72,21 @@ export const auth = betterAuth({
 	emailVerification: {
 		sendOnSignUp: true,
 		autoSignInAfterVerification: true,
+		// The sign-up password joins only from the browser that chose it (pending-password.ts).
+		beforeEmailVerification: async (u) => {
+			const hash = await takePassword(getRequestEvent().cookies, u.id);
+			if (!hash) return;
+			const { internalAdapter } = await auth.$context;
+			if (await internalAdapter.findCredentialAccount(u.id))
+				await internalAdapter.updatePassword(u.id, hash);
+			else
+				await internalAdapter.linkAccount({
+					userId: u.id,
+					providerId: 'credential',
+					accountId: u.id,
+					password: hash
+				});
+		},
 		afterEmailVerification: async (u) => {
 			await track('email_verified', u.id, { method: 'email' });
 			welcome(u);

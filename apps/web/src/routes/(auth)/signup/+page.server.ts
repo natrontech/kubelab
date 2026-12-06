@@ -1,10 +1,12 @@
 import { dev } from '$app/env';
 import { fail, redirect } from '@sveltejs/kit';
-import { APIError } from 'better-auth/api';
-import { and, eq } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { auth } from '#lib/server/auth.ts';
 import { db } from '#lib/server/db/index.ts';
-import { account, user } from '#lib/server/db/schema.ts';
+import { user } from '#lib/server/db/schema.ts';
+import { holdPassword } from '#lib/server/pending-password.ts';
+import { hasEnded, workshopByCode } from '#lib/server/workshop.ts';
+import { isCode } from '#lib/workshop.ts';
 import { captchaEnabled, captchaPassed } from '#lib/server/altcha.ts';
 import { isDisposable } from '#lib/server/disposable.ts';
 import { safeNext } from '#lib/next.ts';
@@ -44,11 +46,15 @@ export const actions = {
 				...values,
 				error: 'The spam check did not pass. Wait a second and try again.'
 			});
+		const next = safeNext(event.url.searchParams.get('next'));
 		// Dev and e2e sign up from one address many times an hour. A class behind one NAT
-		// signs up together, so the network gets more than one inbox.
+		// signs up together for its workshop, so a live join code lifts the network's cap.
+		const code = /^\/join\/([\w-]+)$/.exec(next)?.[1] ?? '';
+		const w = isCode(code) ? await workshopByCode(code) : null;
 		const wait = dev
 			? 0
-			: limited(`signup:${client(event)}`, 30) || limited(`signup:${inbox(email)}`, 3);
+			: limited(`signup:${client(event)}`, w && !hasEnded(w) ? 30 : 5) ||
+				limited(`signup:${inbox(email)}`, 3);
 		if (wait)
 			return fail(429, {
 				...values,
@@ -59,34 +65,31 @@ export const actions = {
 		const callbackURL = mark(
 			/^(pro-(month|year)|pass|team)$/.test(plan)
 				? `/pricing?checkout=${plan}`
-				: safeNext(event.url.searchParams.get('next')),
+				: next,
 			'welcome',
 			'email'
 		);
-		// Someone signed up with this address before and never confirmed it. That password is
-		// unproven: the owner's click on the link would confirm a stranger's password. Drop it
-		// and send the link again; the owner signs in through it and sets a password later.
-		const [pending] = await db
-			.select({ id: user.id })
+		// The password waits until this browser confirms the address (pending-password.ts).
+		// A confirmed address gets no mail; the answer must not tell it apart, so the hash
+		// runs and the cookie goes out either way, and the mail is not awaited.
+		const ctx = await auth.$context;
+		const hash = await ctx.password.hash(password);
+		const [known] = await db
+			.select({ id: user.id, verified: user.emailVerified })
 			.from(user)
-			.where(and(eq(user.email, email), eq(user.emailVerified, false)));
-		try {
-			if (pending) {
-				await db
-					.delete(account)
-					.where(
-						and(eq(account.userId, pending.id), eq(account.providerId, 'credential'))
-					);
-				await auth.api.sendVerificationEmail({ body: { email, callbackURL } });
-			} else
-				await auth.api.signUpEmail({
-					body: { name, email, password, callbackURL },
-					headers: event.request.headers
-				});
-		} catch (e) {
-			// Do not reveal whether an account exists.
-			if (!(e instanceof APIError)) throw e;
+			.where(eq(user.email, email));
+		let id: string | undefined;
+		if (!known?.verified) {
+			id = known
+				? known.id
+				: (await ctx.internalAdapter.createUser({ name, email, emailVerified: false })).id;
+			if (known) await db.update(user).set({ name }).where(eq(user.id, id));
 		}
+		await holdPassword(event.cookies, id, hash);
+		if (id)
+			auth.api
+				.sendVerificationEmail({ body: { email, callbackURL } })
+				.catch((e) => console.error('verification mail failed', e));
 		// The address goes in a short-lived cookie, never in the URL.
 		event.cookies.set('kl_check', email, {
 			path: '/check-email',
