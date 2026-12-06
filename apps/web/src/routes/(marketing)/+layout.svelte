@@ -20,6 +20,8 @@
 				? { href: v.en, lang: 'en', label: 'English' }
 				: { href: v.de, lang: 'de', label: 'Deutsch' })
 	);
+	// The landing and the newsletter page have their own form: no second one in the footer.
+	const ownForm = $derived(v.en === '/' || v.en === '/newsletter');
 	// Over the blue hero the header goes white until the page scrolls.
 	const onBlue = $derived(v.en === '/' && !scrolled && !open);
 	const links = [
@@ -165,9 +167,11 @@
 	<div class="mx-auto grid max-w-page gap-8 px-4 py-12 sm:grid-cols-2 md:grid-cols-6 md:px-8">
 		<div class="sm:col-span-2">
 			<Logo href={href('/')} />
-			<p class="mt-6 text-sm font-medium">{m.footer_newsletter()}</p>
-			<p class="mt-1 text-sm text-fg-2">{m.footer_newsletter_text()}</p>
-			<div class="mt-3 max-w-sm"><NewsletterForm id="footer" captcha={data.captcha} /></div>
+			{#if !ownForm}
+				<p class="mt-6 text-sm font-medium">{m.footer_newsletter()}</p>
+				<p class="mt-1 text-sm text-fg-2">{m.footer_newsletter_text()}</p>
+				<div class="mt-3 max-w-sm"><NewsletterForm id="footer" captcha={data.captcha} /></div>
+			{/if}
 		</div>
 		{#each footer as [title, items] (title)}
 			<div>
