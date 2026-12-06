@@ -55,7 +55,8 @@
 				[m.footer_privacy(), href('/legal/privacy')],
 				[m.footer_terms(), href('/legal/terms')],
 				[m.footer_imprint(), href('/legal/imprint')],
-				[m.footer_subprocessors(), href('/legal/subprocessors')]
+				[m.footer_subprocessors(), href('/legal/subprocessors')],
+				[m.footer_cancel(), href('/cancel')]
 			]
 		],
 		[m.footer_source(), [['GitHub', 'https://github.com/natrontech/kubelab']]]

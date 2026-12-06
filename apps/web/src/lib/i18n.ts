@@ -9,6 +9,7 @@ const GERMAN = [
 	/^\/courses\/[^/]+$/,
 	/^\/pricing$/,
 	/^\/workshops$/,
+	/^\/cancel$/,
 	/^\/legal\/(terms|privacy|imprint|subprocessors)$/,
 	/^\/mail\/unsubscribe$/,
 	/^\/(login|signup|check-email|confirm-email|forgot-password|reset-password|two-factor|sign-in-link)$/

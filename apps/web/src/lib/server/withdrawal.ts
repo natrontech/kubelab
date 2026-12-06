@@ -222,7 +222,8 @@ export async function withdrawable(userId: string, now = new Date()) {
 	return items.filter((w): w is Withdrawable => !!w);
 }
 
-const swiss = (d: Date, time = false, locale = 'en') =>
+/** A date (and time) as Swiss readers write it, in Swiss time. */
+export const swiss = (d: Date, time = false, locale = 'en') =>
 	d.toLocaleString(locale === 'de' ? 'de-CH' : 'en-CH', {
 		day: 'numeric',
 		month: 'long',

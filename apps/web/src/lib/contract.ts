@@ -12,3 +12,10 @@ export function contractName(kind: 'pro' | 'pass' | 'hours', english: string, lo
 		? m.contract_pro_year({}, { locale })
 		: m.contract_pro_month({}, { locale });
 }
+
+/** A contract on the cancel page (cancel.ts), in the reader's language. */
+export function planName(kind: 'pro' | 'team' | 'pass' | 'hours', locale: 'en' | 'de') {
+	if (kind === 'pro') return 'Pro';
+	if (kind === 'team') return 'Team';
+	return contractName(kind, '', locale);
+}
