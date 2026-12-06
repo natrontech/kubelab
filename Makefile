@@ -10,6 +10,10 @@ export BETTER_AUTH_SECRET ?= dev-only-secret-not-for-production-0000
 export NEWSLETTER_SECRET ?= dev-only-newsletter-secret-not-for-production
 export LAB_INTERNAL_TOKEN ?= dev-internal-token
 export LAB_TERMINAL_SECRET ?= dev-terminal-secret
+# The dev tokens above are public, and the gateway runs any script as root in a lab
+# container: it listens on loopback only. Docker Desktop forwards host.docker.internal
+# there. On a Linux Docker host, use the docker0 address (LAB_ADDR=172.17.0.1:8081).
+export LAB_ADDR ?= 127.0.0.1:8081
 export LAB_GATEWAY_API ?= http://127.0.0.1:8081
 export LAB_GATEWAY_WS ?= ws://localhost:8081
 export LAB_GATEWAY_PUBLIC ?= http://host.docker.internal:8081
