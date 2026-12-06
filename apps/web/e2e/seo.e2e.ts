@@ -216,8 +216,10 @@ test('a German course page describes the course in German, within 160 characters
 	expect(de.length).toBeLessThanOrEqual(160);
 });
 
-// Search results cut titles past about 60 characters and descriptions past about 160.
-test('every page in the sitemap has a title and a description that fit a search result', async ({
+// Search results cut titles past about 60 characters and descriptions past about 160. Two pages
+// with one title compete for the same search, so every title is unique (German course pages had
+// the English one).
+test('every page in the sitemap has its own title and a description that fit a search result', async ({
 	request
 }) => {
 	const text = (s = '') =>
@@ -229,12 +231,15 @@ test('every page in the sitemap has a title and a description that fit a search 
 	const paths = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => new URL(m[1]).pathname);
 	expect(paths.length).toBeGreaterThan(100);
 	const long: string[] = [];
+	const seen = new Map<string, string>();
 	for (const p of paths) {
 		const html = await (await request.get(p)).text();
 		const title = text(html.match(/<title>([^<]*)<\/title>/)?.[1]);
 		const description = text(html.match(/<meta name="description" content="([^"]*)"/)?.[1]);
 		if (!title || title.length > 60 || !description || description.length > 160)
 			long.push(`${p}: title ${title.length}, description ${description.length}`);
+		if (seen.has(title)) long.push(`${p}: same title as ${seen.get(title)}`);
+		seen.set(title, p);
 	}
 	expect(long).toEqual([]);
 });
