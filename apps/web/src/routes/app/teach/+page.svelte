@@ -41,7 +41,8 @@
 							href="/app/teach/{w.id}"
 							class="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-4 transition-colors hover:bg-accent-50"
 						>
-							<div class="min-w-0 flex-1">
+							<!-- At least 12rem: on a phone the code, seats and status wrap below the title. -->
+							<div class="min-w-48 flex-1">
 								<p class="truncate font-medium">{w.title}</p>
 								<p class="mt-0.5 text-sm text-muted">{w.course} · {span(w.startsAt, w.endsAt)}</p>
 							</div>
