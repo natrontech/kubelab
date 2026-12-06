@@ -488,9 +488,12 @@ async function billingToEnd(userId: string) {
 			)
 		)
 		.limit(1);
-	const customer =
-		(await customerOf(userId)) ??
-		(await stripe().customers.search({ query: `metadata['user_id']:'${userId}'` })).data[0]?.id;
+	// Without Stripe set up, no customer can exist.
+	const customer = STRIPE_SECRET_KEY
+		? ((await customerOf(userId)) ??
+			(await stripe().customers.search({ query: `metadata['user_id']:'${userId}'` })).data[0]
+				?.id)
+		: undefined;
 	const subs = customer
 		? (await stripe().subscriptions.list({ customer, status: 'all', limit: 100 })).data.filter(
 				(s) => s.status !== 'canceled' && s.status !== 'incomplete_expired'
