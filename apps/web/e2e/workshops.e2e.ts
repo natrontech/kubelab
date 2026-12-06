@@ -115,3 +115,13 @@ test('the German calendar names the topics as its text does', async ({ page }) =
 	await expect(day2.first()).toHaveText(/RBAC & Sicherheit\s*09:00–11:00/);
 	await expect(day2.last()).toHaveText(/Fehlersuche im Cluster\s*15:00–17:00/);
 });
+
+test('the request form and the questions next to it start their headings level', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await open(page, '/workshops');
+	const top = async (name: string) =>
+		(await page.getByRole('heading', { level: 2, name, exact: true }).boundingBox())!.y;
+	expect(await top('Request a workshop')).toBe(await top('Questions'));
+});
