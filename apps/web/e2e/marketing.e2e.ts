@@ -97,3 +97,12 @@ test('the audience tabs move with the arrow keys', async ({ page }) => {
 	await expect(trainers).toBeFocused();
 	await expect(trainers).toHaveAttribute('aria-selected', 'true');
 });
+
+test('a public course page names a level only where it differs from the course', async ({
+	page
+}) => {
+	await open(page, '/courses/kubernetes-basics');
+	const rows = page.getByRole('main').getByRole('listitem');
+	await expect(rows.filter({ hasText: /intermediate/i }).first()).toBeVisible();
+	await expect(rows.filter({ hasText: /beginner/i })).toHaveCount(0);
+});
