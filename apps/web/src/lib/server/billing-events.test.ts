@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import Stripe from 'stripe';
-import { changeFromEvent, planByLookupKey } from './billing-events.ts';
+import { changeFromEvent, planByLookupKey, unrecordedPacks } from './billing-events.ts';
 
 const stripe = new Stripe('sk_test_123');
 const secret = 'whsec_test';
@@ -261,5 +261,24 @@ describe('changeFromEvent', () => {
 			})
 		);
 		expect(c).toBeNull();
+	});
+});
+
+describe('unrecordedPacks', () => {
+	const session = (id: string, plan: string, payment_status: string, mode = 'payment') =>
+		({ id, mode, payment_status, metadata: { plan } }) as unknown as Stripe.Checkout.Session;
+
+	it('counts paid hour packs that have no pack row yet', () => {
+		const done = [
+			session('cs_recorded', 'hours', 'paid'),
+			session('cs_lagging', 'hours', 'paid'),
+			session('cs_promo', 'hours', 'no_payment_required'),
+			session('cs_debit_pending', 'hours', 'unpaid'),
+			session('cs_pass', 'pass', 'paid'),
+			session('cs_pro', 'hours', 'paid', 'subscription')
+		];
+		expect(unrecordedPacks(done, new Set(['cs_recorded']))).toBe(2);
+		expect(unrecordedPacks(done, new Set(['cs_recorded', 'cs_lagging', 'cs_promo']))).toBe(0);
+		expect(unrecordedPacks([], new Set())).toBe(0);
 	});
 });

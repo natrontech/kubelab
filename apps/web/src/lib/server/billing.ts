@@ -39,7 +39,7 @@ import {
 } from '#lib/server/db/schema.ts';
 import { auth } from '#lib/server/auth.ts';
 import { hourPack, packsPerMonth, passLoss, plans } from '#lib/plans.ts';
-import { changeFromEvent, type Change } from '#lib/server/billing-events.ts';
+import { changeFromEvent, unrecordedPacks, type Change } from '#lib/server/billing-events.ts';
 import { packsBoughtThisMonth, planFor } from '#lib/server/lab.ts';
 import { clampWorkshops } from '#lib/server/workshop.ts';
 import { takeBackCertificates } from '#lib/server/progress.ts';
@@ -216,6 +216,31 @@ async function expireOpen(customer: string) {
 		await stripe().checkout.sessions.expire(s.id);
 }
 
+/** This month's paid hour packs that no checkout event has recorded yet. */
+async function packsInFlight(customer: string) {
+	const now = new Date();
+	const since = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1) / 1000;
+	const done: Stripe.Checkout.Session[] = [];
+	for await (const s of stripe().checkout.sessions.list({
+		customer,
+		status: 'complete',
+		created: { gte: since },
+		limit: 100
+	}))
+		done.push(s);
+	if (!done.length) return 0;
+	const rows = await db
+		.select({ id: labPack.id })
+		.from(labPack)
+		.where(
+			inArray(
+				labPack.id,
+				done.map((s) => s.id)
+			)
+		);
+	return unrecordedPacks(done, new Set(rows.map((r) => r.id)));
+}
+
 /** An hour pack, valid for hourPack.days, only on a plan that has one. */
 async function hoursCheckout(u: Buyer) {
 	const { plan } = await planFor(u.id);
@@ -229,7 +254,7 @@ async function hoursCheckout(u: Buyer) {
 	const box = termsBox(false);
 	// Parallel requests must not all pass the cap before any checkout exists.
 	const session = await oneCheckout(u.id, async () => {
-		if ((await packsBoughtThisMonth(u.id)) >= most)
+		if ((await packsBoughtThisMonth(u.id)) + (await packsInFlight(customer)) >= most)
 			throw new BillingError(
 				plan.once
 					? `You added ${most * hourPack.hours} hours this month, the most we sell on ${plan.name}. Pro includes ${plans.pro.hours} hours every month.`
