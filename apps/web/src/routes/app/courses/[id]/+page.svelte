@@ -141,7 +141,7 @@
 									/>
 								{:else}<CircleDashed class="size-4 shrink-0 text-muted" aria-hidden="true" />{/if}
 								<span class="sr-only">{shut ? 'Locked' : STATUS[e.status]}:</span>
-								<span class="min-w-0 flex-1 truncate {e.status === 'done' ? 'text-muted' : ''}">
+								<span class="min-w-0 flex-1 text-pretty {e.status === 'done' ? 'text-muted' : ''}">
 									{e.title}
 								</span>
 								{#if upNext}<span class="font-mono text-2xs font-medium text-accent-700 uppercase">
