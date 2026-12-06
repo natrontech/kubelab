@@ -13,7 +13,8 @@ export LAB_TERMINAL_SECRET ?= dev-terminal-secret
 # The dev tokens above are public, and the gateway runs any script as root in a lab
 # container: on a Mac it listens on loopback, where Docker Desktop forwards
 # host.docker.internal. Native Linux Docker maps that name to docker0, so there the
-# gateway listens on all interfaces: keep port 8081 closed in the host firewall.
+# gateway listens on all interfaces: open port 8081 to docker0 only (with ufw:
+# `ufw allow in on docker0 to any port 8081`), so labs reach it and the network does not.
 export LAB_ADDR ?= $(if $(filter Linux,$(shell uname -s)),:8081,127.0.0.1:8081)
 export LAB_GATEWAY_API ?= http://127.0.0.1:8081
 export LAB_GATEWAY_WS ?= ws://localhost:8081
