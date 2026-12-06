@@ -4,7 +4,7 @@ import { ORIGIN } from '$app/env/private';
 import { eq, lt, sql } from 'drizzle-orm';
 import { auth } from '#lib/server/auth.ts';
 import { BillingError, cancelForDeletion } from '#lib/server/billing.ts';
-import { db } from '#lib/server/db/index.ts';
+import { alone, db } from '#lib/server/db/index.ts';
 import { event, setting, supportMessage } from '#lib/server/db/schema.ts';
 import { layout, send } from '#lib/server/email.ts';
 import { track } from '#lib/server/events.ts';
@@ -126,6 +126,25 @@ async function warn(r: Idle, now: Date) {
 	await track('mail_inactive', r.id);
 }
 
+/**
+ * Email sign-ups never confirmed within 7 days. The confirm link expired long ago, and the
+ * account was never used: it has no session, and no GitHub login, which signs in even
+ * when GitHub has not verified the address. Someone may have typed another person's
+ * address, so they get no mail. The same address can sign up again.
+ */
+export async function unconfirmedAccounts(now = new Date()) {
+	const rows = (await db.execute(sql`
+		SELECT u.id FROM "user" u
+		WHERE NOT u.email_verified
+		AND u.created_at < ${new Date(now.getTime() - 7 * DAY).toISOString()}
+		AND coalesce(u.role, 'user') <> 'admin'
+		AND NOT EXISTS (SELECT 1 FROM session s WHERE s.user_id = u.id)
+		AND NOT EXISTS (SELECT 1 FROM account a WHERE a.user_id = u.id AND a.provider_id <> 'credential')
+		LIMIT 500`)) as unknown as { id: string }[];
+	for (const r of rows) await purgeAccount(r.id);
+	return rows.length;
+}
+
 /** Support and workshop requests are kept 12 months (privacy policy, "How long"). */
 export const oldSupportMessages = (now = Date.now()) =>
 	db.delete(supportMessage).where(lt(supportMessage.createdAt, new Date(now - 365 * DAY)));
@@ -133,15 +152,20 @@ export const oldSupportMessages = (now = Date.now()) =>
 let timer: ReturnType<typeof setInterval> | undefined;
 /** Once a minute after start, then daily. Repeating a run warns and deletes nothing twice. */
 export function startRetentionJob() {
-	// ponytail: in-process timer for one web replica, like the mail jobs.
 	if (timer) return;
 	const run = () =>
-		oldSupportMessages()
-			.then(() => inactiveAccounts())
+		alone('retention', async () => {
+			await oldSupportMessages();
+			const unconfirmed = await unconfirmedAccounts();
+			return { ...(await inactiveAccounts()), unconfirmed };
+		})
 			.then(
-				({ warned, deleted }) =>
-					(warned || deleted) &&
-					console.info(`retention warned ${warned}, deleted ${deleted}`)
+				(r) =>
+					r &&
+					(r.warned || r.deleted || r.unconfirmed) &&
+					console.info(
+						`retention warned ${r.warned}, deleted ${r.deleted}, unconfirmed ${r.unconfirmed}`
+					)
 			)
 			.catch((e) => console.error('retention job failed', e));
 	timer = setInterval(run, DAY);

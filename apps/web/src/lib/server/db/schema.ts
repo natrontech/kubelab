@@ -340,7 +340,11 @@ export const event = pgTable(
 		props: jsonb('props'),
 		createdAt: created()
 	},
-	(t) => [index('event_name_created').on(t.name, t.createdAt)]
+	// event_user: the retention job reads each account's last activity, deletion unlinks events.
+	(t) => [
+		index('event_name_created').on(t.name, t.createdAt),
+		index('event_user').on(t.userId, t.createdAt)
+	]
 );
 
 // Inbound support mail (Resend webhook). Read by the support agent.

@@ -36,6 +36,7 @@ export const load = async ({ params, locals }) => {
 	return {
 		code,
 		state,
+		member,
 		me: me && { name: me.name, verified: me.emailVerified },
 		workshop: {
 			title: w.title,
