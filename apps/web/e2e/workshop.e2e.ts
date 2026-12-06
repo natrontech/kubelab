@@ -164,6 +164,39 @@ test('an admin who loses the role loses the workshops they created', async ({ pa
 	}
 });
 
+test('ending a workshop before its start cancels it and frees its machines', async ({ page }) => {
+	const t = Date.now();
+	const sql = postgres(process.env.DATABASE_URL!);
+	try {
+		const [w] =
+			await sql`INSERT INTO workshop (organization_id, owner_id, title, code, course_id, seats, starts_at, ends_at)
+			SELECT organization_id, owner_id, ${`Later ${t}`}, ${`CAN${t}`}, course_id, 5,
+				now() + interval '3 days', now() + interval '3 days 4 hours'
+			FROM workshop WHERE code = 'DEMO-2026' RETURNING id, starts_at, ends_at`;
+		await sql`INSERT INTO pool_reservation (workshop_id, size, count, starts_at, ends_at)
+			VALUES (${w.id}, 'small', 5, ${w.starts_at}, ${w.ends_at})`;
+		await login(page, 'teacher@example.test');
+		await open(page, `/app/teach/${w.id}`);
+		await page.getByRole('button', { name: 'Cancel workshop' }).click();
+		const dlg = page.getByRole('dialog', { name: 'Cancel this workshop?' });
+		await dlg.getByRole('button', { name: 'Cancel workshop' }).click();
+		await expect(page.locator('header').getByText('Canceled', { exact: true })).toBeVisible();
+		const [r] =
+			await sql`SELECT ends_at <= now() AS freed FROM pool_reservation WHERE workshop_id = ${w.id}`;
+		expect(r.freed).toBe(true);
+		await open(page, '/app/teach');
+		await expect(
+			page
+				.getByRole('listitem')
+				.filter({ hasText: `Later ${t}` })
+				.getByText('Canceled')
+		).toBeVisible();
+	} finally {
+		await sql`DELETE FROM workshop WHERE code = ${`CAN${t}`}`;
+		await sql.end();
+	}
+});
+
 test('an ended workshop no longer offers its join code', async ({ page }) => {
 	const t = Date.now();
 	const sql = postgres(process.env.DATABASE_URL!);
@@ -240,14 +273,14 @@ test('a trainer stops only the labs their workshop pays for', async ({ browser }
 		await sql`INSERT INTO environment (user_id, size, state, expires_at)
 			VALUES (${own}, 'small', 'ready', now() + interval '1 hour')`;
 
-		// Ending the workshop stops the lab it granted and leaves the learner's own.
+		// Canceling the workshop before its start stops the lab it granted and leaves the learner's own.
 		await open(page, `/app/teach/${ws.id}`);
-		await page.getByRole('button', { name: 'End workshop' }).click();
+		await page.getByRole('button', { name: 'Cancel workshop' }).click();
 		await page
-			.getByRole('dialog', { name: 'End this workshop?' })
-			.getByRole('button', { name: 'End workshop' })
+			.getByRole('dialog', { name: 'Cancel this workshop?' })
+			.getByRole('button', { name: 'Cancel workshop' })
 			.click();
-		await expect(page.getByText('The workshop has ended.')).toBeVisible();
+		await expect(page.getByText('The workshop is canceled.')).toBeVisible();
 		await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
 		expect((await lab(email)).state).toBe('stopping');
 		expect((await lab(own)).state).toBe('ready');

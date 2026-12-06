@@ -1,15 +1,10 @@
 <script lang="ts">
 	import { Presentation } from '@lucide/svelte';
-	import { span } from '#lib/workshop.ts';
+	import { span, workshopStatus } from '#lib/workshop.ts';
 
 	let { data } = $props();
 	const now = Date.now();
-	const status = (w: (typeof data.workshops)[number]) =>
-		w.endedAt || w.endsAt <= now
-			? { label: 'Ended', cls: 'bg-subtle text-fg-2' }
-			: w.startsAt <= now
-				? { label: 'Live', cls: 'bg-success-50 text-success-600' }
-				: { label: 'Upcoming', cls: 'bg-accent-50 text-accent-700' };
+	const status = (w: (typeof data.workshops)[number]) => workshopStatus(w, now);
 </script>
 
 <svelte:head><title>Workshops · Admin · KubeLab</title></svelte:head>
