@@ -20,7 +20,8 @@ import { track } from '#lib/server/events.ts';
 import { welcome } from '#lib/server/mail-jobs.ts';
 import { recordReferral, REF_COOKIE } from '#lib/server/referral.ts';
 import { CODE_HEADER, needsTwoFactorSetup, refusedSession, type Who } from '#lib/mfa.ts';
-import { and, count, eq, gt, like, lte, ne } from 'drizzle-orm';
+import { and, count, eq, gt, inArray, isNull, like, lte, ne } from 'drizzle-orm';
+import { workshop, workshopMember } from '#lib/server/db/schema.ts';
 import {
 	account,
 	passkey as passkeys,
@@ -349,7 +350,34 @@ export const auth = betterAuth({
 			// as both factors.
 			authenticatorSelection: { residentKey: 'required', userVerification: 'required' }
 		}),
-		organization({ allowUserToCreateOrganization: true }),
+		organization({
+			allowUserToCreateOrganization: true,
+			organizationHooks: {
+				// A removed member no longer teaches the team's open workshops: their instructor
+				// row would keep the workshop plan and the team's private course. Before, not
+				// after: a failure here keeps the membership, so the admin can retry.
+				beforeRemoveMember: async ({ member: m, organization: o }) => {
+					await db.delete(workshopMember).where(
+						and(
+							eq(workshopMember.userId, m.userId),
+							eq(workshopMember.role, 'instructor'),
+							inArray(
+								workshopMember.workshopId,
+								db
+									.select({ id: workshop.id })
+									.from(workshop)
+									.where(
+										and(
+											eq(workshop.organizationId, o.id),
+											isNull(workshop.endedAt)
+										)
+									)
+							)
+						)
+					);
+				}
+			}
+		}),
 		admin(),
 		sveltekitCookies(getRequestEvent) // must stay last
 	]

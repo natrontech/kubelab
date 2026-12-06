@@ -1,11 +1,11 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { APIError } from 'better-auth/api';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNull } from 'drizzle-orm';
 import { auth, socialProviders } from '#lib/server/auth.ts';
 import { purgeAccount } from '#lib/server/account.ts';
 import { BillingError, cancelForDeletion } from '#lib/server/billing.ts';
 import { db } from '#lib/server/db/index.ts';
-import { account, environment } from '#lib/server/db/schema.ts';
+import { account, environment, workshop } from '#lib/server/db/schema.ts';
 import { activeEnv } from '#lib/server/lab.ts';
 import { forgive, wait as limited } from '#lib/server/limit.ts';
 
@@ -95,6 +95,24 @@ export const actions = {
 		const typed = String(f.get('confirm') ?? '').trim();
 		if (typed.toLowerCase() !== u.email.toLowerCase())
 			return fail(400, { del: { error: 'Type your email address exactly as shown.' } });
+		// The workshop goes with the account: its learners would find the code dead.
+		const [open] = await db
+			.select({ title: workshop.title })
+			.from(workshop)
+			.where(
+				and(
+					eq(workshop.ownerId, u.id),
+					isNull(workshop.endedAt),
+					gt(workshop.endsAt, new Date())
+				)
+			)
+			.limit(1);
+		if (open)
+			return fail(409, {
+				del: {
+					error: `Your workshop "${open.title}" has not ended. End it under Teach first: deleting your account deletes it for its participants.`
+				}
+			});
 		// A session alone must not be enough: whoever has the password confirms with it.
 		const [pw] = await db
 			.select({ id: account.id })

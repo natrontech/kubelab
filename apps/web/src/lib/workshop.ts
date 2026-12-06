@@ -19,7 +19,8 @@ export function mayManage(
 	w: { ownerId: string; organizationId: string | null },
 	memberRole: string | null
 ) {
-	if (w.ownerId === userId || s.admin) return true;
+	// An organization's owner is checked by the caller: only while they administer it.
+	if ((w.ownerId === userId && w.organizationId == null) || s.admin) return true;
 	if (w.organizationId != null && s.orgIds.includes(w.organizationId)) return true;
 	return s.trainer && memberRole === 'instructor';
 }

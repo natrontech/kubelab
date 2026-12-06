@@ -90,3 +90,54 @@ test('workshops at the same time share the seats of the team', async ({ page }) 
 		await sql.end();
 	}
 });
+
+test('a trainer frees a seat, and an owner who left the team loses the console', async ({
+	browser
+}) => {
+	const page = await browser.newPage();
+	const t = Date.now();
+	const sql = postgres(process.env.DATABASE_URL!);
+	const team = (owner: string, code: string) => sql`
+		INSERT INTO workshop (organization_id, owner_id, title, code, course_id, seats, starts_at, ends_at)
+		SELECT organization_id, (SELECT id FROM "user" WHERE email = ${owner}), ${`Next week ${t}`}, ${code},
+			course_id, 4, now() + interval '7 days', now() + interval '7 days 4 hours'
+		FROM workshop WHERE code = 'DEMO-2026' RETURNING id`;
+	try {
+		const [ws] = await team('teacher@example.test', `E2EA${t}`);
+		await sql`INSERT INTO workshop_member (workshop_id, user_id, role)
+			SELECT ${ws.id}, id, 'learner' FROM "user" WHERE email = 'new@example.test'`;
+		await login(page, 'teacher@example.test');
+		await open(page, `/app/teach/${ws.id}`);
+		await expect(page.getByText('Upcoming', { exact: true })).toBeVisible();
+		await page.getByRole('button', { name: 'Remove Alan Turing' }).click();
+		await page
+			.getByRole('dialog', { name: 'Remove Alan Turing?' })
+			.getByRole('button', { name: 'Remove' })
+			.click();
+		await expect(page.getByText('Participant removed. Their seat is free.')).toBeVisible();
+		await expect(page.getByRole('rowheader', { name: /Alan Turing/ })).toBeHidden();
+
+		// A co-trainer removed from the team stops teaching its open workshops.
+		const id = `e2e-trainer-${t}`;
+		await sql`INSERT INTO "user" (id, name, email, email_verified, created_at, updated_at)
+			VALUES (${id}, ${`Trainer ${t}`}, ${`${id}@example.test`}, true, now(), now())`;
+		await sql`INSERT INTO member (id, organization_id, user_id, role, created_at)
+			SELECT ${id}, organization_id, ${id}, 'member', now() FROM workshop WHERE id = ${ws.id}`;
+		await sql`INSERT INTO workshop_member (workshop_id, user_id, role) VALUES (${ws.id}, ${id}, 'instructor')`;
+		await open(page, '/app/settings/team');
+		await page.getByRole('button', { name: `Remove Trainer ${t}` }).click();
+		await expect(page.getByText('Member removed. Their seat is free.')).toBeVisible();
+		expect(await sql`SELECT 1 FROM workshop_member WHERE user_id = ${id}`).toHaveLength(0);
+
+		// Learner Grace created this one for the team, but she does not administer it.
+		const [gone] = await team('learner@example.test', `E2EB${t}`);
+		const grace = await browser.newPage();
+		await login(grace, 'learner@example.test');
+		const r = await grace.goto(`/app/teach/${gone.id}`);
+		expect(r?.status()).toBe(404);
+	} finally {
+		await sql`DELETE FROM workshop WHERE code IN (${`E2EA${t}`}, ${`E2EB${t}`})`;
+		await sql`DELETE FROM "user" WHERE id = ${`e2e-trainer-${t}`}`;
+		await sql.end();
+	}
+});

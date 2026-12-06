@@ -8,6 +8,7 @@ import { track } from '#lib/server/events.ts';
 import {
 	assigned,
 	insertWorkshop,
+	owned,
 	readWorkshopForm,
 	teachable,
 	teachScope,
@@ -42,7 +43,7 @@ export const load = async ({ locals }) => {
 		.from(workshop)
 		.where(
 			or(
-				eq(workshop.ownerId, u.id),
+				owned(u.id),
 				scope.orgIds.length ? inArray(workshop.organizationId, scope.orgIds) : undefined,
 				scope.trainer ? assigned(u.id) : undefined
 			)

@@ -15,9 +15,12 @@
 	let waiting = $state(false);
 	const started = $derived(w ? w.startsAt <= now : false);
 
-	// The waiting room moves to the player when the workshop starts.
+	// The waiting room moves to the player when the workshop starts. Joining reloads the
+	// data on this same page, so this runs on every change, not once on mount.
+	$effect(() => {
+		if (data.state === 'member' && !started) waiting = true;
+	});
 	onMount(() => {
-		waiting = data.state === 'member' && !started;
 		const t = setInterval(() => (now = Date.now()), 5000);
 		return () => clearInterval(t);
 	});

@@ -20,9 +20,11 @@
 		SquareTerminal,
 		Trophy,
 		Users,
+		X,
 		Zap
 	} from '@lucide/svelte';
 	import { ago, awards, ranking, shortName, span } from '#lib/workshop.ts';
+	import { ask } from '#lib/confirm.svelte.ts';
 	import type { ConsoleData } from '#lib/server/workshop.ts';
 
 	let { data, form } = $props();
@@ -63,15 +65,19 @@
 		};
 	});
 
-	/** Busy flag, keep form values, and run `after` on success. */
+	/**
+	 * Busy flag, keep form values, and run `close` once the server answers. A refusal closes the
+	 * dialog too: its error shows on the page, which the open dialog would cover.
+	 */
 	const act =
-		(after?: () => void): SubmitFunction =>
-		() => {
+		(close?: () => void, confirm?: Parameters<typeof ask>[0]): SubmitFunction =>
+		async ({ cancel }) => {
+			if (confirm && !(await ask(confirm))) return cancel();
 			busy = true;
 			return async ({ result, update }) => {
 				await update({ reset: false });
 				busy = false;
-				if (result.type === 'success') after?.();
+				if (result.type === 'success' || result.type === 'failure') close?.();
 			};
 		};
 
@@ -146,6 +152,10 @@
 			<span>{span(w.startsAt, w.endsAt)}</span>
 			{#if ended}
 				<span class="rounded-xs bg-subtle px-2 py-0.5 text-xs font-medium text-fg-2">Ended</span>
+			{:else if w.startsAt > now}
+				<span class="rounded-xs bg-accent-50 px-2 py-0.5 text-xs font-medium text-accent-700">
+					Upcoming
+				</span>
 			{:else}
 				<span
 					class="inline-flex items-center gap-1.5 font-medium {online
@@ -341,9 +351,34 @@
 							<tr class="group">
 								<th
 									scope="row"
-									class="sticky left-0 z-[5] h-11 max-w-48 truncate border-b border-line bg-surface px-4 text-left font-medium group-hover:bg-subtle"
+									class="sticky left-0 z-[5] h-11 max-w-48 border-b border-line bg-surface pr-1 pl-4 text-left font-medium group-hover:bg-subtle"
 								>
-									{r.name}
+									<span class="flex items-center gap-1">
+										<span class="truncate">{r.name}</span>
+										{#if !ended}
+											<form
+												method="POST"
+												action="?/remove"
+												class="ml-auto"
+												use:enhance={act(undefined, {
+													title: `Remove ${r.name}?`,
+													body: 'Their seat is free again and their lab stops. They keep their progress and can join again with the code.',
+													ok: 'Remove',
+													danger: true
+												})}
+											>
+												<input type="hidden" name="user" value={r.id} />
+												<button
+													class="rounded-xs p-1 text-muted hover:text-danger-700 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"
+													aria-label="Remove {r.name}"
+													title="Remove from the workshop"
+													disabled={busy}
+												>
+													<X class="size-3.5" aria-hidden="true" />
+												</button>
+											</form>
+										{/if}
+									</span>
 								</th>
 								<td class="border-b border-line px-3 whitespace-nowrap text-fg-2">
 									<span class="inline-flex items-center gap-1.5">
@@ -486,7 +521,11 @@
 		<p id="code-title" class="text-2xl text-fg-2">
 			Go to <span class="font-semibold text-fg">{data.joinHost}</span> and enter
 		</p>
-		<p class="font-mono text-6xl font-semibold tracking-widest text-fg sm:text-8xl">{w.code}</p>
+		<p
+			class="font-mono text-5xl font-semibold tracking-wider text-fg sm:text-8xl sm:tracking-widest"
+		>
+			{w.code}
+		</p>
 		<p class="text-lg break-all text-muted">or open {data.joinUrl}</p>
 		<button class="btn-secondary" onclick={() => codeDlg?.close()}>Close</button>
 	</div>

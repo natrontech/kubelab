@@ -695,7 +695,8 @@
 			>
 				<Search class="size-4" aria-hidden="true" />
 			</button>
-			{#if ws}
+			<!-- Only the workshop's own course: the console lists those exercises alone. -->
+			{#if ws && ws.courseId === data.course.id}
 				<button class="btn-ghost btn-sm" onclick={() => askDlg?.showModal()}>
 					<Hand class="size-4" aria-hidden="true" />
 					<span class="max-sm:sr-only">{ws.open.length ? 'Trainer notified' : 'Ask trainer'}</span>
