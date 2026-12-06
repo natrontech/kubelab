@@ -1,6 +1,6 @@
 import { fail } from '@sveltejs/kit';
 import { APIError } from 'better-auth/api';
-import { and, asc, eq, gt, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray } from 'drizzle-orm';
 import { ORIGIN, PRICING } from '$app/env/private';
 import { auth, leaveTeamWorkshops } from '#lib/server/auth.ts';
 import { db } from '#lib/server/db/index.ts';
@@ -110,6 +110,17 @@ export const actions = {
 				invite: { email, error: 'All seats are taken. Add seats first.', sent: '' }
 			});
 
+		// In the invitee's language if they have an account (ADR 0013), else the inviter's.
+		// Before the invite: a failed lookup must not leave an invite without a mail.
+		const [known] = await db
+			.select({ locale: user.locale })
+			.from(user)
+			.where(eq(user.email, email));
+		const locale = (known ? known.locale : u.locale) === 'de' ? 'de' : 'en';
+		// Names are free text: a line break would add a paragraph to a mail from our domain.
+		const flat = (s: string) => s.replace(/\s+/g, ' ').trim().slice(0, 80);
+		const names = { inviter: flat(u.name), team: flat(org.name) };
+
 		let inv;
 		try {
 			inv = await auth.api.createInvitation({
@@ -128,13 +139,6 @@ export const actions = {
 		}
 		// ponytail: we send the mail here; auth.ts has no sendInvitationEmail hook.
 		const url = `${ORIGIN}/app/team/accept/${inv.id}`;
-		// In the invitee's language if they have an account (ADR 0013), else the inviter's.
-		const [known] = await db
-			.select({ locale: user.locale })
-			.from(user)
-			.where(sql`lower(${user.email}) = ${email}`);
-		const locale = (known ? known.locale : u.locale) === 'de' ? 'de' : 'en';
-		const names = { inviter: u.name, team: org.name };
 		try {
 			await send({
 				to: email,

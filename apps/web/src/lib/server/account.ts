@@ -33,6 +33,11 @@ export async function purgeAccount(userId: string) {
 			AND m.user_id <> ${userId} AND m.role = 'owner')
 		AND NOT EXISTS (SELECT 1 FROM subscription s WHERE s.organization_id = o.id
 			AND s.status IN ('active', 'trialing', 'past_due', 'unpaid', 'incomplete'))`);
+	// Invites to the address are the person's too: a later owner of the address would
+	// see them in an export. The ones they sent cascade on inviter_id.
+	await db.execute(sql`
+		DELETE FROM invitation WHERE lower(email) =
+			(SELECT lower(email) FROM "user" WHERE id = ${userId})`);
 	// Better Auth's own delete endpoint is off; the internal adapter deletes the
 	// user, sessions and accounts. Our tables cascade on user_id.
 	await (await auth.$context).internalAdapter.deleteUser(userId);

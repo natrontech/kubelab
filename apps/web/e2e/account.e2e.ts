@@ -17,6 +17,13 @@ test('a learner deletes their account in Settings', async ({ page }) => {
 	await sql`INSERT INTO organization (id, name, slug, created_at) VALUES (${org}, 'Gone Corp', ${org}, now())`;
 	await sql`INSERT INTO member (id, organization_id, user_id, role, created_at)
 		VALUES (${crypto.randomUUID()}, ${org}, ${u.id}, 'owner', now())`;
+	// An invite to their address from a team that stays goes too.
+	const [demo] = await sql`SELECT m.organization_id AS id, m.user_id FROM member m
+		JOIN organization o ON o.id = m.organization_id
+		WHERE o.slug = 'demo-corp' AND m.role = 'owner' LIMIT 1`;
+	const inv = crypto.randomUUID();
+	await sql`INSERT INTO invitation (id, organization_id, email, role, status, expires_at, created_at, inviter_id)
+		VALUES (${inv}, ${demo.id}, ${email.toUpperCase()}, 'member', 'accepted', now(), now(), ${demo.user_id})`;
 
 	await open(page, '/app/settings/account');
 	await page.getByLabel(/to confirm/).fill(email);
@@ -30,6 +37,7 @@ test('a learner deletes their account in Settings', async ({ page }) => {
 	expect(await sql`SELECT 1 FROM "user" WHERE id = ${u.id}`).toHaveLength(0);
 	expect(await sql`SELECT 1 FROM event WHERE user_id = ${u.id}`).toHaveLength(0);
 	expect(await sql`SELECT 1 FROM organization WHERE id = ${org}`).toHaveLength(0);
+	expect(await sql`SELECT 1 FROM invitation WHERE id = ${inv}`).toHaveLength(0);
 	await sql.end();
 });
 
