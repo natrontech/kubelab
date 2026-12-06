@@ -9,6 +9,7 @@
 	import { money } from '#lib/money.ts';
 	import Seo from '#lib/components/Seo.svelte';
 	import { ogImage } from '#lib/og.ts';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { href } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -145,7 +146,7 @@
 <Seo
 	title={m.pricing_seo_title()}
 	description={m.pricing_seo_description({ hours: plans.free.hours })}
-	image={ogImage('pricing')}
+	image={ogImage(getLocale() === 'de' ? 'de-pricing' : 'pricing')}
 	imageAlt={m.pricing_image_alt()}
 	ld={offers.length
 		? [
