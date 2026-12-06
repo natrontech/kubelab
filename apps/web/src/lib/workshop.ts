@@ -31,12 +31,16 @@ export const isCode = (s: string) => /^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(s);
 export const REQUEST_KINDS = ['help', 'question', 'problem'] as const;
 export type RequestKind = (typeof REQUEST_KINDS)[number];
 
+// The server renders Swiss time, where workshops run, not its own UTC. The browser then
+// shows its own zone. ponytail: outside Swiss time, the time changes once the page hydrates.
+const timeZone = typeof window === 'undefined' ? 'Europe/Zurich' : undefined;
 const dayFmt = new Intl.DateTimeFormat('en-GB', {
 	weekday: 'short',
 	day: 'numeric',
-	month: 'short'
+	month: 'short',
+	timeZone
 });
-const timeFmt = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
+const timeFmt = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', timeZone });
 
 export const day = (t: number | Date) => dayFmt.format(t);
 export const time = (t: number | Date) => timeFmt.format(t);

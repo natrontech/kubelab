@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { awards, mayManage, ranking, shortName, type Standing } from './workshop.ts';
+import { awards, mayManage, ranking, shortName, span, type Standing } from './workshop.ts';
 
 const row = (name: string, s: Partial<Standing>): Standing => ({
 	id: name,
@@ -72,5 +72,17 @@ describe('mayManage', () => {
 		const teamWs = { ownerId: 'o', organizationId: 'org1' };
 		expect(mayManage(none, 'o', teamWs, null)).toBe(false);
 		expect(mayManage({ ...none, orgIds: ['org1'] }, 'o', teamWs, null)).toBe(true);
+	});
+});
+
+describe('span', () => {
+	it('renders Swiss time on the server, whatever zone the server runs in', () => {
+		// 12:00 UTC on a December day is 13:00 in Bern.
+		expect(span(Date.UTC(2026, 11, 7, 12), Date.UTC(2026, 11, 7, 16))).toBe(
+			'Mon 7 Dec, 13:00 to 17:00'
+		);
+		expect(span(Date.UTC(2026, 11, 7, 22, 30), Date.UTC(2026, 11, 8, 1))).toBe(
+			'Mon 7 Dec, 23:30 to Tue 8 Dec, 02:00'
+		);
 	});
 });
