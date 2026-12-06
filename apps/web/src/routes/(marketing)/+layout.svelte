@@ -10,7 +10,7 @@
 	let { data, children } = $props();
 	let scrolled = $state(false);
 	let open = $state(false);
-	let toggle = $state<HTMLButtonElement>();
+	let menu = $state<HTMLElement>();
 	const v = $derived(versions(page.url.pathname));
 	// The other language of this page, when it has one. A full load switches the language.
 	const de = getLocale() === 'de';
@@ -57,20 +57,14 @@
 		],
 		[m.footer_source(), [['GitHub', 'https://github.com/natrontech/kubelab']]]
 	];
+	// A link in the menu navigates without a page load: close it then.
 	$effect(() => {
 		void page.url.pathname;
-		open = false;
+		if (menu?.matches(':popover-open')) menu.hidePopover();
 	});
 </script>
 
-<svelte:window
-	onscroll={() => (scrolled = scrollY > 8)}
-	onkeydown={(e) => {
-		if (e.key !== 'Escape' || !open) return;
-		open = false;
-		toggle?.focus();
-	}}
-/>
+<svelte:window onscroll={() => (scrolled = scrollY > 8)} />
 
 <header
 	class="sticky top-0 z-40 transition-colors {scrolled || open
@@ -121,46 +115,48 @@
 					{m.cta_start_free()}
 				</a>
 			{/if}
+			<!-- A native popover: it opens before the page script has loaded, and
+			     closes on Escape and on a tap outside. -->
 			<button
-				bind:this={toggle}
-				class="btn-ghost btn-sm md:hidden"
-				onclick={() => (open = !open)}
-				aria-expanded={open}
-				aria-controls="mobile-nav"
+				popovertarget="mobile-nav"
+				class="btn-ghost btn-sm md:hidden {onBlue
+					? 'text-white hover:bg-white/10 hover:text-white'
+					: ''}"
 				aria-label={m.nav_menu()}
 			>
 				{#if open}<X class="size-5" />{:else}<Menu class="size-5" />{/if}
 			</button>
 		</div>
 	</div>
-	{#if open}
-		<nav
-			id="mobile-nav"
-			class="border-t border-line bg-surface px-4 py-3 md:hidden"
-			aria-label={m.nav_mobile()}
-		>
-			{#each links as l (l.href)}<a
-					href={l.href}
-					class="block rounded-md px-3 py-2.5 font-medium hover:bg-subtle"
-				>
-					{l.label}
-				</a>{/each}
-			{#if !data.user}<a
-					href={href('/login')}
-					class="block rounded-md px-3 py-2.5 font-medium hover:bg-subtle"
-				>
-					{m.nav_login()}
-				</a>{/if}
-			{#if other}<a
-					href={other.href}
-					hreflang={other.lang}
-					lang={other.lang}
-					class="block rounded-md px-3 py-2.5 font-medium hover:bg-subtle"
-				>
-					{other.label}
-				</a>{/if}
-		</nav>
-	{/if}
+	<nav
+		id="mobile-nav"
+		popover
+		bind:this={menu}
+		ontoggle={(e) => (open = e.newState === 'open')}
+		class="inset-x-0 top-topbar bottom-auto m-0 w-full border-0 border-t border-line bg-surface px-4 py-3 text-fg shadow-md md:hidden"
+		aria-label={m.nav_mobile()}
+	>
+		{#each links as l (l.href)}<a
+				href={l.href}
+				class="block rounded-md px-3 py-2.5 font-medium hover:bg-subtle"
+			>
+				{l.label}
+			</a>{/each}
+		{#if !data.user}<a
+				href={href('/login')}
+				class="block rounded-md px-3 py-2.5 font-medium hover:bg-subtle"
+			>
+				{m.nav_login()}
+			</a>{/if}
+		{#if other}<a
+				href={other.href}
+				hreflang={other.lang}
+				lang={other.lang}
+				class="block rounded-md px-3 py-2.5 font-medium hover:bg-subtle"
+			>
+				{other.label}
+			</a>{/if}
+	</nav>
 </header>
 
 <main>{@render children()}</main>
