@@ -13,6 +13,7 @@ import {
 	signUpForm,
 	totp,
 	confirmEmail,
+	captchaSolved,
 	verifyLink
 } from './helpers.ts';
 
@@ -497,4 +498,31 @@ test('a sign-in link to an address the server refuses says so', async ({ page })
 	await page.getByRole('button', { name: 'Email me a sign-in link' }).click();
 	await expect(page.getByRole('alert')).toContainText('We could not send the link.');
 	await expect(page).toHaveURL(/\/login/);
+});
+
+test('a resent confirmation keeps where the sign-up was going', async ({ page }) => {
+	// The login page hands its destination to sign-up.
+	await open(page, '/login?next=%2Fjoin%2FDEMO-2026');
+	await expect(page.getByRole('link', { name: 'Create a free account' })).toHaveAttribute(
+		'href',
+		'/signup?next=%2Fjoin%2FDEMO-2026'
+	);
+
+	const email = unique('resend-plan');
+	await open(page, '/signup?plan=pass');
+	await page.getByLabel('Name').fill('E2E Learner');
+	await page.getByLabel('Work or personal email').fill(email);
+	await page.getByLabel('Password').fill(`${PASSWORD}-${Date.now()}`);
+	await page.getByRole('checkbox', { name: /I accept the terms/ }).check();
+	await captchaSolved(page);
+	await page.getByRole('button', { name: 'Create account', exact: true }).click();
+	await page.waitForURL(/\/check-email\?next=%2Fpricing%3Fcheckout%3Dpass$/);
+	await verifyLink(email);
+
+	const since = Date.now();
+	await page.getByRole('button', { name: 'Send it again' }).click();
+	const link = await fromMail(email, /(https?:\/\/\S+confirm-email\S+)/, since);
+	expect(new URL(link).searchParams.get('callbackURL')).toBe(
+		'/pricing?checkout=pass&welcome=email'
+	);
 });

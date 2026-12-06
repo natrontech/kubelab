@@ -147,7 +147,7 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 	await learner.getByRole('checkbox', { name: /I accept the terms/ }).check();
 	await captchaSolved(learner);
 	await learner.getByRole('button', { name: 'Create account', exact: true }).click();
-	await learner.waitForURL('**/check-email');
+	await learner.waitForURL(/\/check-email(\?|$)/);
 	await learner.close();
 
 	await test.step('resend the confirmation mail', async () => {
