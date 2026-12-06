@@ -266,5 +266,10 @@
 	"landing_faq_local": "Why pay when minikube and kind are free?",
 	"landing_faq_local_a": "They are great for trying things out. KubeLab gives you ready exercises with a setup, checks, hints and a solution. You skip the setup and your lab is saved between sessions.",
 	"landing_faq_pass": "Do I need a subscription?",
-	"landing_faq_pass_a": "No. The Exam Pass is a one-time payment and gives you everything in Pro for 90 days."
+	"landing_faq_pass_a": "No. The Exam Pass is a one-time payment and gives you everything in Pro for 90 days.",
+	"newsletter_err_email": "Enter a valid email.",
+	"newsletter_err_captcha": "The spam check did not pass. Wait a second and try again.",
+	"newsletter_err_busy": "Too many sign-ups right now. Try again in a few minutes.",
+	"newsletter_no_answer": "KubeLab did not answer. Try again.",
+	"newsletter_offline": "You are offline. Try again when you are back online."
 }

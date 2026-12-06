@@ -14,16 +14,20 @@ export const actions = {
 		const email = String(f.get('email') ?? '')
 			.trim()
 			.toLowerCase();
-		if (!isAddress(email)) return fail(400, { email, error: 'Enter a valid email.' });
+		// code lets the form show the message in the page's language.
+		if (!isAddress(email))
+			return fail(400, { email, code: 'email', error: 'Enter a valid email.' });
 		if (!(await captchaPassed(f)))
 			return fail(400, {
 				email,
+				code: 'captcha',
 				error: 'The spam check did not pass. Wait a second and try again.'
 			});
 		const minutes = dev ? 0 : wait(`newsletter:${client(event)}`, 5) || wait('newsletter', 100);
 		if (minutes)
 			return fail(429, {
 				email,
+				code: 'busy',
 				error: `Too many sign-ups right now. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`
 			});
 		// Same answer for every address, so the form tells nobody who is subscribed.

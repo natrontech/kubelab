@@ -28,11 +28,13 @@ export const load = async ({ params, locals }) => {
 		course: {
 			id: c.courseId,
 			title: course?.title ?? c.courseId,
-			exercises: course?.exercises.length ?? 0,
+			exercises: c.exercises ?? course?.exercises.length ?? 0,
 			track: course?.track ?? null,
 			...courseLook(course?.icon, course?.color),
 			// Shared links show the course's preview card. Private courses have none.
-			image: course?.visibility === 'public' ? ogImage(`course-${c.courseId}`) : '/og.png'
+			image: course?.visibility === 'public' ? ogImage(`course-${c.courseId}`) : '/og.png',
+			// Private and removed courses have no public page to link to.
+			public: course?.visibility === 'public'
 		},
 		origin: ORIGIN,
 		owner: locals.user?.id === c.userId

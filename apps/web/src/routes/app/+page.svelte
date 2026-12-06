@@ -68,6 +68,21 @@
 				</span>
 			</div>
 		</a>
+	{:else}
+		<div class="card p-7 lg:col-span-2">
+			<p class="text-sm font-semibold text-accent-600">All done</p>
+			<h2 class="mt-4 text-2xl font-semibold">
+				{data.locked ? 'You finished every course on your plan' : 'You finished every course'}
+			</h2>
+			<p class="mt-2 text-sm text-fg-2">
+				{data.locked
+					? `${data.locked} more course${data.locked === 1 ? '' : 's'} open with a paid plan.`
+					: 'New exercises land here. Practise for the exam in the meantime.'}
+			</p>
+			<a class="mt-6 btn-primary" href={data.locked ? '/pricing' : '/app/exams'}>
+				{data.locked ? 'See plans' : 'Practice exams'}
+			</a>
+		</div>
 	{/if}
 
 	<div id="progress" class="relative flex scroll-mt-24 flex-col card">
