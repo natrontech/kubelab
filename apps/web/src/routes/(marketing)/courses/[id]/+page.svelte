@@ -15,13 +15,19 @@
 			? `/app/courses/${c.id}`
 			: href(`/signup?next=${encodeURIComponent(`/app/courses/${c.id}`)}`)
 	);
-	// Search results cut descriptions past about 160 characters: long ones keep the summary.
-	const about = $derived(m.course_seo_description({ summary: c.summary, exercises: c.total }));
+	// The page's language first, then the summary. Search results cut past about 160
+	// characters, so a longer one ends at a word.
+	const about = $derived.by(() => {
+		const s = m.course_seo_description({ summary: c.summary, exercises: c.total });
+		return s.length <= 160
+			? s
+			: `${s.slice(0, s.lastIndexOf(' ', 159)).replace(/[\s,.;:]+$/, '')}…`;
+	});
 </script>
 
 <Seo
 	title="{c.title} · KubeLab"
-	description={about.length > 160 ? c.summary : about}
+	description={about}
 	image={ogImage(`course-${c.id}`)}
 	imageAlt={m.course_image_alt({ title: c.title })}
 	ld={[
