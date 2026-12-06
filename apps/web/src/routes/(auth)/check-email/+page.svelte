@@ -2,8 +2,9 @@
 	import { page } from '$app/state';
 	import { MailCheck } from '@lucide/svelte';
 	import AuthShell from '#lib/components/AuthShell.svelte';
-	import { authClient, noAnswerError } from '#lib/auth-client.ts';
-
+	import { authClient, authError, noAnswerError } from '#lib/auth-client.ts';
+	import { href } from '#lib/i18n.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import { onMount } from 'svelte';
 
 	let { data } = $props();
@@ -19,37 +20,36 @@
 		const { error: err } = isLink
 			? await authClient.signIn.magicLink({ email, callbackURL: '/app' })
 			: await authClient.sendVerificationEmail({ email, callbackURL: '/app' });
-		if (err) error = noAnswerError(err) ?? err.message ?? 'Something went wrong. Try again.';
+		if (err) error = noAnswerError(err) ?? authError(err);
 		else sent = true;
 	}
 </script>
 
-<svelte:head><title>Check your email · KubeLab</title></svelte:head>
+<svelte:head><title>{m.check_email_page_title()}</title></svelte:head>
 
 <AuthShell
-	title="Check your email"
-	subtitle={isLink ? 'Your sign-in link is on its way.' : 'One click and your first lab is ready.'}
+	title={m.check_email_title()}
+	subtitle={isLink ? m.check_email_link_on_way() : m.auth_one_click()}
 >
 	<div class="flex gap-4 card p-5">
 		<MailCheck class="size-6 shrink-0 text-accent-600" />
 		<p class="text-sm leading-6">
-			We sent a link to <strong class="break-all">{email || 'your inbox'}</strong>. It can take a
-			minute. Check your spam folder if nothing arrives.
-			{#if !isLink}
-				Open it in this browser to keep the password you chose. Opened elsewhere, it signs you in
-				without one, and you can add it under Settings.
-			{/if}
+			{m.check_email_sent_before()}
+			<strong class="break-all">
+				{email || m.check_email_inbox()}
+			</strong>{m.check_email_sent_after()}
+			{#if !isLink}{m.check_email_browser()}{/if}
 		</p>
 	</div>
 	<div class="mt-6 flex items-center justify-between text-sm">
-		<a class="text-muted underline" href="/login">Back to sign in</a>
+		<a class="text-muted underline" href={href('/login')}>{m.auth_back()}</a>
 		{#if email}
 			<button
 				class="font-medium text-accent-600 disabled:text-muted"
 				disabled={sent}
 				onclick={resend}
 			>
-				{sent ? 'Sent again' : 'Send it again'}
+				{sent ? m.check_email_resent() : m.auth_resend()}
 			</button>
 		{/if}
 	</div>

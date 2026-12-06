@@ -100,3 +100,64 @@ test('German pricing, workshops and course pages', async ({ page }) => {
 		'/de/courses'
 	);
 });
+
+test('German sign-in and sign-up pages link each other and the public pages link them', async ({
+	page
+}) => {
+	await page.goto('/de/login');
+	await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+	await expect(page.getByRole('heading', { level: 1, name: 'Anmelden' })).toBeVisible();
+	await expect(page.getByLabel('Passwort')).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Vergessen?' })).toHaveAttribute(
+		'href',
+		'/de/forgot-password'
+	);
+	await expect(page.getByRole('link', { name: 'Kostenloses Konto erstellen' })).toHaveAttribute(
+		'href',
+		'/de/signup'
+	);
+
+	await page.goto('/de/signup');
+	await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+	await expect(page.getByRole('heading', { level: 1, name: 'Erstell dein Konto' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Konto erstellen' })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Anmelden' })).toHaveAttribute(
+		'href',
+		/^\/de\/login\?next=/
+	);
+
+	await page.goto('/de/forgot-password');
+	await expect(
+		page.getByRole('heading', { level: 1, name: 'Passwort zurücksetzen' })
+	).toBeVisible();
+
+	await page.goto('/de');
+	const header = page.getByRole('banner');
+	await expect(header.getByRole('link', { name: 'Anmelden' })).toHaveAttribute(
+		'href',
+		'/de/login'
+	);
+	await expect(header.getByRole('link', { name: 'Kostenlos starten' })).toHaveAttribute(
+		'href',
+		'/de/signup'
+	);
+	await page.goto('/de/pricing');
+	await expect(
+		page.getByRole('main').getByRole('link', { name: 'Kostenlos starten' })
+	).toHaveAttribute('href', '/de/signup');
+});
+
+test('the German sign-up form answers in German', async ({ page }) => {
+	await page.goto('/de/signup');
+	await page.waitForLoadState('networkidle');
+	await page.getByLabel('Name').fill('E2E');
+	await page
+		.getByLabel('Geschäftliche oder private E-Mail')
+		.fill(`e2e-${Date.now()}@mailinator.com`);
+	await page.getByLabel('Passwort').fill('e2e-password-123');
+	await page.getByRole('checkbox', { name: /Ich akzeptiere die Nutzungsbedingungen/ }).check();
+	await page.getByRole('button', { name: 'Konto erstellen' }).click();
+	await expect(page.getByRole('alert')).toHaveText(
+		'Wegwerfadressen nehmen wir nicht an. Verwende eine dauerhafte E-Mail-Adresse.'
+	);
+});

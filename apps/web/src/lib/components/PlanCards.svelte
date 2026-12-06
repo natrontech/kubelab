@@ -4,6 +4,7 @@
 	import { planIcon } from '#lib/plan-icons.ts';
 	import { money } from '#lib/money.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { href } from '#lib/i18n.ts';
 
 	// Plan names stay as they are; the tagline follows the page language.
 	const tagline: Record<string, () => string> = {
@@ -73,7 +74,8 @@
 		// The card shows the monthly price when no yearly one is set: buy what it shows.
 		const interval =
 			plan === 'pro' ? ((yearly || !pro?.monthly) && pro?.yearly ? 'year' : 'month') : undefined;
-		if (!signedIn) return (location.href = `/signup?plan=${plan}${interval ? `-${interval}` : ''}`);
+		if (!signedIn)
+			return (location.href = href(`/signup?plan=${plan}${interval ? `-${interval}` : ''}`));
 		busy = plan;
 		error = '';
 		try {
@@ -205,7 +207,7 @@
 			{:else if p.id === 'free'}
 				<a
 					class="plausible-event-name=Choose+plan plausible-event-plan=free mt-5 btn-secondary w-full"
-					href={signedIn ? '/app' : '/signup'}
+					href={signedIn ? '/app' : href('/signup')}
 				>
 					{signedIn ? m.nav_open() : m.cta_start_free()}
 				</a>

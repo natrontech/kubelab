@@ -1,4 +1,5 @@
 // Client network helpers: the browser's online state, and a fetch that never throws.
+import { m } from '#lib/paraglide/messages.js';
 
 export const net = $state({ online: true });
 if (typeof window !== 'undefined') {
@@ -7,11 +8,8 @@ if (typeof window !== 'undefined') {
 	addEventListener('offline', () => (net.online = false));
 }
 
-/** What to tell people when a request got no answer at all. */
-export const noAnswer = () =>
-	navigator.onLine
-		? 'KubeLab did not answer. Try again.'
-		: 'You are offline. Try again when you are back online.';
+/** What to tell people when a request got no answer at all, in the page's language. */
+export const noAnswer = () => (navigator.onLine ? m.net_no_answer() : m.net_offline());
 
 /**
  * fetch with a timeout. A dropped network or a timeout comes back as `ok: false`,

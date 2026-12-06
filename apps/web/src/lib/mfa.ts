@@ -1,3 +1,5 @@
+import { m } from '#lib/paraglide/messages.js';
+
 // Sign-in strength rules (ADR 0011). Better Auth asks for the second factor only
 // after a password sign-in, so for accounts with two-factor on only these auth paths
 // may create a session. Anything else, also a plugin added later, is refused.
@@ -39,8 +41,8 @@ export function signInError(code: string | null) {
 	if (!code) return '';
 	// Our session hook refused the session: the account has two-factor on.
 	if (code === 'failed_to_create_session' || code === 'unable_to_create_session')
-		return 'This account uses two-factor sign-in. Sign in with your password and a code, or with a passkey.';
-	return 'That sign-in did not work. Try again or pick another way.';
+		return m.auth_err_two_factor();
+	return m.auth_err_sign_in();
 }
 
 /** The error code of a Better Auth client error; not every error type has one. */

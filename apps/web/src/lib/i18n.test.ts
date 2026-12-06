@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
-import { germanRoute, versions } from './i18n.ts';
+import { getLocale, overwriteGetLocale } from '#lib/paraglide/runtime.js';
+import { germanRoute, href, versions } from './i18n.ts';
 
 const keys = (locale: string) =>
 	Object.keys(JSON.parse(readFileSync(`messages/${locale}.json`, 'utf8'))).sort();
@@ -13,6 +14,8 @@ test('only pages with a German version exist under /de', () => {
 	expect(germanRoute('/de/courses')).toBe('/courses');
 	expect(germanRoute('/de')).toBe('/');
 	expect(germanRoute('/de/courses/linux-basics')).toBe('/courses/linux-basics');
+	expect(germanRoute('/de/login')).toBe('/login');
+	expect(germanRoute('/de/two-factor')).toBe('/two-factor');
 	for (const p of [
 		'/courses',
 		'/de/api/progress',
@@ -20,7 +23,9 @@ test('only pages with a German version exist under /de', () => {
 		'/de/app',
 		'/dex/courses',
 		'/de/help',
-		'/de/courses/linux-basics/shell/ls'
+		'/de/courses/linux-basics/shell/ls',
+		'/de/login/x',
+		'/de/signupx'
 	])
 		expect(germanRoute(p)).toBeUndefined();
 });
@@ -31,4 +36,20 @@ test('a page knows its URL in each language', () => {
 	expect(versions('/de/courses')).toEqual({ en: '/courses', de: '/de/courses' });
 	expect(versions('/pricing')).toEqual({ en: '/pricing', de: '/de/pricing' });
 	expect(versions('/help')).toEqual({ en: '/help', de: undefined });
+	expect(versions('/de/signup')).toEqual({ en: '/signup', de: '/de/signup' });
+});
+
+test('a German link keeps its query and hash, and stays English without a German page', () => {
+	const before = getLocale;
+	overwriteGetLocale(() => 'de');
+	try {
+		expect(href('/signup?plan=team')).toBe('/de/signup?plan=team');
+		expect(href('/login#top')).toBe('/de/login#top');
+		expect(href('/')).toBe('/de');
+		expect(href('/app?x=1')).toBe('/app?x=1');
+		expect(href('/legal/terms')).toBe('/legal/terms');
+	} finally {
+		overwriteGetLocale(before);
+	}
+	expect(href('/signup?plan=team')).toBe('/signup?plan=team');
 });
