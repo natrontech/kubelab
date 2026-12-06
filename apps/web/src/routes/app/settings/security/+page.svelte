@@ -40,7 +40,8 @@
 			headers: { 'content-type': 'application/json' },
 			body: JSON.stringify({ code: keyCode.trim() })
 		}).catch(() => null);
-		if (r?.ok) return null;
+		// Signed out, the request follows a redirect to the login page: that is no pass.
+		if (r?.ok && !r.redirected) return null;
 		const { code = '' } = (await r?.json().catch(() => ({}))) ?? {};
 		return { code, status: r?.status ?? 0 };
 	}

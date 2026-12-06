@@ -249,11 +249,12 @@ test('with two-factor on, a passkey needs a code and trust ends with promotion',
 		[]
 	);
 	// The registration itself still wants a checked code: calling it directly is refused.
-	const direct = await page.evaluate(async () => {
-		const r = await fetch('/api/auth/passkey/generate-register-options');
-		return [r.status, (await r.json()).code];
-	});
-	expect(direct).toEqual([400, 'CODE_REQUIRED']);
+	const options = () =>
+		page.evaluate(async () => {
+			const r = await fetch('/api/auth/passkey/generate-register-options');
+			return [r.status, (await r.json()).code];
+		});
+	expect(await options()).toEqual([400, 'CODE_REQUIRED']);
 	await code.fill(totp(secret));
 	await expect(async () => {
 		await add.click();
@@ -261,6 +262,8 @@ test('with two-factor on, a passkey needs a code and trust ends with promotion',
 			timeout: 3_000
 		});
 	}).toPass({ intervals: [5_000], timeout: 30_000 });
+	// The code let this browser ask for options once: a second ask needs a new code.
+	expect(await options()).toEqual([400, 'CODE_REQUIRED']);
 
 	// Without the authenticator, passkey autofill on /login cannot sign in by itself.
 	await cdp.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId });
