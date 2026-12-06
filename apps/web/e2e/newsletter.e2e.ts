@@ -52,3 +52,28 @@ test('subscribe in the footer, confirm, unsubscribe', async ({ page }) => {
 	expect(await pending()).toHaveLength(0);
 	await sql.end();
 });
+
+test('a submit the server refused gets a new spam check', async ({ page }) => {
+	await open(page, '/pricing');
+	const footer = page.getByRole('contentinfo');
+	await footer
+		.getByLabel('Email for the newsletter')
+		.fill(`news-again-${Date.now()}@example.test`);
+	test.skip(!(await footer.locator('altcha-widget').count()), 'Runs with ALTCHA_HMAC_KEY set.');
+	await captchaSolved(page);
+	// The server uses the solution up, and the answer is a refusal, as after a rate limit.
+	await page.route(
+		'**/newsletter',
+		async (route) => {
+			await route.fetch();
+			const data = JSON.stringify([{ code: 1 }, 'busy']);
+			await route.fulfill({ json: { type: 'failure', status: 429, data } });
+		},
+		{ times: 1 }
+	);
+	await footer.getByRole('button', { name: 'Subscribe' }).click();
+	await expect(footer.getByRole('alert')).toContainText('Too many');
+	await captchaSolved(page);
+	await footer.getByRole('button', { name: 'Subscribe' }).click();
+	await expect(footer.getByText('Check your inbox and confirm')).toBeVisible();
+});

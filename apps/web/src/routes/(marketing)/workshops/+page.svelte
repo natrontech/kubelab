@@ -247,8 +247,7 @@
 						maxlength="4000"
 						value={form?.message ?? ''}></textarea>
 				</div>
-				<!-- A refused request used up the solution: start a fresh one. -->
-				{#key form}<Captcha enabled={data.captcha} />{/key}
+				<Captcha enabled={data.captcha} />
 				{#if lost || form?.error}<p
 						class="rounded-lg bg-danger-50 px-3 py-2 text-sm text-danger-600"
 						role="alert"
