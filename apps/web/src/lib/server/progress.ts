@@ -7,7 +7,8 @@ import {
 	checkRun,
 	exerciseProgress,
 	user,
-	xpEvent
+	xpEvent,
+	userPref
 } from '#lib/server/db/schema.ts';
 import { allCourses, courseById, exerciseById, mayOpen } from '#lib/server/catalog.ts';
 import { renderExercise, type Exercise } from '#lib/server/content.ts';
@@ -27,14 +28,24 @@ export { earnedXp, streakFromDays };
 
 export type CheckResult = { id: string; title: string; passed: boolean; output: string };
 
+/** Today's date (YYYY-MM-DD) in a time zone. */
+const todayIn = (tz: string) =>
+	new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date());
+
 export async function stats(userId: string) {
+	// Streak days end at midnight in the learner's time zone (Settings, Profile).
+	const [pref] = await db
+		.select({ tz: userPref.timezone })
+		.from(userPref)
+		.where(eq(userPref.userId, userId));
+	const tz = pref?.tz ?? 'UTC';
 	const [{ xp }] = await db
 		.select({ xp: sql<number>`coalesce(sum(${xpEvent.amount}), 0)::int` })
 		.from(xpEvent)
 		.where(eq(xpEvent.userId, userId));
 	const days = await db
 		.selectDistinct({
-			d: sql<string>`to_char(${xpEvent.createdAt} at time zone 'UTC', 'YYYY-MM-DD')`
+			d: sql<string>`to_char(${xpEvent.createdAt} at time zone ${tz}, 'YYYY-MM-DD')`
 		})
 		.from(xpEvent)
 		.where(
@@ -53,7 +64,10 @@ export async function stats(userId: string) {
 	return {
 		xp,
 		level: level(xp),
-		streak: streakFromDays(days.map((d) => d.d)),
+		streak: streakFromDays(
+			days.map((d) => d.d),
+			new Date(`${todayIn(tz)}T00:00:00Z`)
+		),
 		progress: new Map(done.map((p) => [p.id, p])),
 		badges: badges.map((b) => b.badge)
 	};
@@ -214,7 +228,15 @@ async function issueCertificates(
 	const [u] = await q.select({ name: user.name }).from(user).where(eq(user.id, userId));
 	return q
 		.insert(certificate)
-		.values(courses.map((c) => ({ userId, courseId: c.id, name: u?.name ?? '', purchase })))
+		.values(
+			courses.map((c) => ({
+				userId,
+				courseId: c.id,
+				name: u?.name ?? '',
+				purchase,
+				exercises: c.exercises.length
+			}))
+		)
 		.onConflictDoNothing()
 		.returning({ id: certificate.id });
 }

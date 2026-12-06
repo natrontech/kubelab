@@ -26,7 +26,7 @@
 			itemListElement: data.facts.courses.map((c, i) => ({
 				'@type': 'ListItem',
 				position: i + 1,
-				url: `${data.origin}/courses/${c.id}`
+				url: `${data.origin}${href(`/courses/${c.id}`)}`
 			}))
 		},
 		breadcrumbs(data.origin, [[m.courses_title(), href('/courses')]])

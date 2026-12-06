@@ -118,7 +118,7 @@ Nothing scrapes them yet. A Prometheus server, Grafana or any other new componen
 | `kubelab_pool_ready`, `kubelab_pool_target` | size | Idle ready VMs, and what the pool aims for |
 | `kubelab_environments` | state | Requested, provisioning, ready and stopping environments |
 | `kubelab_environment_ready_seconds` | | Histogram: request to ready |
-| `kubelab_environment_failures_total` | reason | `no_capacity`, `cluster_start`, `assignment_log`, `restore` |
+| `kubelab_environment_failures_total` | reason | `no_capacity`, `cluster_start`, `assignment_log`, `restore`, `archive` |
 | `kubelab_provider_errors_total` | op | `create`, `rebuild`, `delete`, `list`, `firewall` |
 | `kubelab_reconcile_errors_total` | step | Failed reconcile steps |
 | `kubelab_sweeper_deleted_total`, `kubelab_vms_reaped_total` | | Orphan servers deleted; VMs that never came up |

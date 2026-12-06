@@ -204,7 +204,7 @@
 	</p>
 	<div class="mt-10 grid gap-5 md:grid-cols-2 xl:grid-cols-4">
 		{#each f.courses as c (c.id)}
-			<a href="/courses/{c.id}" class="group flex flex-col card p-6 hover:bg-accent-50">
+			<a href={href(`/courses/${c.id}`)} class="group flex flex-col card p-6 hover:bg-accent-50">
 				<!-- Course text stays English (ADR 0013). -->
 				<span class="badge w-fit capitalize" lang="en">
 					{c.level}

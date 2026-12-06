@@ -43,7 +43,7 @@
 		class="absolute -right-[6%] -bottom-[12%] -z-10 w-[42%] text-(--hue) opacity-[0.06]"
 	/>
 	<div class="flex items-start justify-between">
-		<Logo href="" /><span class="font-mono text-xs text-muted">{short}</span>
+		<Logo href={null} /><span class="font-mono text-xs text-muted">{short}</span>
 	</div>
 	<div class="mt-[6%] flex items-center gap-3">
 		<CourseMark icon={course.icon} color={course.color} />

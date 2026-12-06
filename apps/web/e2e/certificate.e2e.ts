@@ -97,3 +97,36 @@ test('a learner who finished on Free gets the certificate once they upgrade', as
 	await sql`DELETE FROM "user" WHERE id = ${u.id}`; // cascades
 	await sql.end();
 });
+
+test('a certificate keeps its exercise count and follows a name change', async ({ page }) => {
+	const t = Date.now();
+	const email = `e2e-cert-${t}@example.test`;
+	await signUp(page, email, `${PASSWORD}-${t}`);
+	const sql = postgres(process.env.DATABASE_URL!);
+	try {
+		// Issued when the course had 3 exercises: the page must not show today's count.
+		const [c] = await sql`INSERT INTO certificate (user_id, course_id, name, exercises)
+			SELECT id, 'linux-basics', 'jdoe42', 3 FROM "user" WHERE email = ${email} RETURNING id`;
+		await open(page, '/app/settings/profile');
+		await page.getByLabel('Name', { exact: true }).fill(`Jane Doe ${t}`);
+		await page.getByRole('button', { name: 'Save' }).click();
+		await expect(page.getByText('Saved')).toBeVisible();
+		await open(page, `/c/${c.id}`);
+		await expect(page.getByText(`Issued to Jane Doe ${t}`)).toBeVisible();
+		await expect(
+			page.getByText('3 hands-on exercises, each in a VM of its own.')
+		).toBeVisible();
+		// On a phone the certificate scales down instead of overflowing.
+		await page.setViewportSize({ width: 375, height: 800 });
+		const cert = page.getByRole('article', { name: 'Certificate' });
+		// Laid out at 640 px, so the text fits; shown at the screen's width.
+		expect(await cert.evaluate((e) => (e as HTMLElement).offsetWidth)).toBe(640);
+		await expect.poll(async () => (await cert.boundingBox())?.width).toBeLessThanOrEqual(343);
+		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+			375
+		);
+	} finally {
+		await sql`DELETE FROM "user" WHERE email = ${email}`;
+		await sql.end();
+	}
+});

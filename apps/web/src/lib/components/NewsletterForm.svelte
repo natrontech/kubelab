@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import Captcha from '#lib/components/Captcha.svelte';
-	import { noAnswer } from '#lib/net.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	// Double opt-in sign-up. Posts to /newsletter, which also answers without JavaScript.
@@ -31,12 +30,23 @@
 				busy = false;
 				error = noAnswer();
 			}, 20_000);
+			// Messages in the page's language; the server's text is English.
+			const noAnswer = () => (navigator.onLine ? m.newsletter_no_answer() : m.newsletter_offline());
 			return async ({ result }) => {
 				clearTimeout(t);
 				busy = false;
 				if (result.type === 'success') sent = true;
-				else if (result.type === 'failure') error = String(result.data?.error ?? noAnswer());
-				else error = noAnswer();
+				else if (result.type === 'failure') {
+					const d = result.data ?? {};
+					error =
+						d.code === 'email'
+							? m.newsletter_err_email()
+							: d.code === 'captcha'
+								? m.newsletter_err_captcha()
+								: d.code === 'busy'
+									? m.newsletter_err_busy()
+									: noAnswer();
+				} else error = noAnswer();
 			};
 		}}
 	>

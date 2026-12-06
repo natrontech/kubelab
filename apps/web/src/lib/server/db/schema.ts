@@ -195,7 +195,10 @@ export const certificate = pgTable(
 		revokedAt: ts('revoked_at'),
 		// The learner's own subscription row whose plan issued it (Pro or a pass). A withdrawal
 		// or refund of that purchase takes it back. Null: Team, a workshop, or issued before.
-		purchase: text('purchase')
+		purchase: text('purchase'),
+		// Exercises in the course at issue: a course that grows must not change the claim.
+		// Null for certificates issued before this column.
+		exercises: integer('exercises')
 	},
 	(t) => [uniqueIndex('certificate_user_course').on(t.userId, t.courseId)]
 );

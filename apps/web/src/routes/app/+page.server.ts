@@ -21,8 +21,9 @@ export const load = async ({ locals }) => {
 	// course the learner touched last; else the next course on the learning path; else
 	// the very first Kubernetes exercise.
 	const path = nextCourse(courses);
-	// Only courses the plan opens: a locked one would start a lab that cannot set up.
-	const usable = courses.filter((c) => !c.locked);
+	// Only courses the plan opens and the learner has not finished: a locked one would start
+	// a lab that cannot set up, a finished one would offer an exercise already done.
+	const usable = courses.filter((c) => !c.locked && c.completed < c.total);
 	const courseOf = (id: string) => exerciseById(id)?.courseId;
 	const open = recent.find(
 		(r) => !r.completedAt && usable.some((c) => c.id === courseOf(r.exerciseId))
@@ -48,6 +49,8 @@ export const load = async ({ locals }) => {
 				}
 			: null,
 		fresh: recent.length === 0,
+		// Nothing left on this plan: the dashboard offers the locked courses instead.
+		locked: courses.filter((c) => c.locked && c.completed < c.total).length,
 		badges: s.badges,
 		lab: { used, total },
 		done: [...s.progress.values()].filter((p) => p.completedAt).length

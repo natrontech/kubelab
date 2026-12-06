@@ -4,6 +4,9 @@ import { login, open } from './helpers.ts';
 
 /** WCAG 2.2 A and AA rules that axe can decide on its own. */
 async function audit(page: Page, path: string) {
+	// The hero terminal fades its lines in on a loop: axe would measure them mid-fade.
+	// Under reduced motion every line shows its final colours.
+	await page.emulateMedia({ reducedMotion: 'reduce' });
 	await open(page, path);
 	const { violations } = await new AxeBuilder({ page })
 		.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
