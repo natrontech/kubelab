@@ -27,6 +27,6 @@ export const POST = async (event) => {
 				: [];
 			sub = s?.id;
 		}
-		return { url: await portal(u.id, sub) };
+		return { url: await portal(u, sub) };
 	});
 };
