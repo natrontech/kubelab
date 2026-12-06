@@ -217,9 +217,10 @@ async function expireOpen(customer: string) {
 }
 
 /** This month's paid hour packs that no checkout event has recorded yet. */
-async function packsInFlight(customer: string) {
+async function packsInFlight(customer: string, userId: string) {
 	const now = new Date();
-	const since = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1) / 1000;
+	// A checkout opened before the month starts (it lives 31 minutes) can be paid in it.
+	const since = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1) / 1000 - 31 * 60;
 	const done: Stripe.Checkout.Session[] = [];
 	for await (const s of stripe().checkout.sessions.list({
 		customer,
@@ -238,7 +239,7 @@ async function packsInFlight(customer: string) {
 				done.map((s) => s.id)
 			)
 		);
-	return unrecordedPacks(done, new Set(rows.map((r) => r.id)));
+	return unrecordedPacks(done, new Set(rows.map((r) => r.id)), userId);
 }
 
 /** An hour pack, valid for hourPack.days, only on a plan that has one. */
@@ -254,7 +255,9 @@ async function hoursCheckout(u: Buyer) {
 	const box = termsBox(false);
 	// Parallel requests must not all pass the cap before any checkout exists.
 	const session = await oneCheckout(u.id, async () => {
-		if ((await packsBoughtThisMonth(u.id)) + (await packsInFlight(customer)) >= most)
+		// Stripe first: a pack recorded between the two reads then counts twice, never zero times.
+		const inFlight = await packsInFlight(customer, u.id);
+		if ((await packsBoughtThisMonth(u.id)) + inFlight >= most)
 			throw new BillingError(
 				plan.once
 					? `You added ${most * hourPack.hours} hours this month, the most we sell on ${plan.name}. Pro includes ${plans.pro.hours} hours every month.`

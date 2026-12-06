@@ -49,11 +49,16 @@ const settled = (s: Stripe.Checkout.Session) =>
 /** Paid hour-pack checkouts without a pack row yet: their checkout event can lag, or retry
  *  for days while the webhook is down. The monthly pack cap counts them too. A pending bank
  *  debit does not count until it settles. */
-export const unrecordedPacks = (sessions: Stripe.Checkout.Session[], recorded: Set<string>) =>
+export const unrecordedPacks = (
+	sessions: Stripe.Checkout.Session[],
+	recorded: Set<string>,
+	userId: string
+) =>
 	sessions.filter(
 		(s) =>
 			s.mode === 'payment' &&
 			s.metadata?.plan === 'hours' &&
+			s.metadata.user_id === userId &&
 			settled(s) &&
 			!recorded.has(s.id)
 	).length;
