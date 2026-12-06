@@ -31,7 +31,7 @@ The switch from the legacy site to KubeLab 2.0. Work top to bottom. Each step na
 
 ## 3. The day
 
-1. `make release`. It tags the next CalVer version (`26.12.1`, then `26.12.2`; a new month starts at `.1`). Wait for the release workflow: images in GHCR, release notes on GitHub.
+1. `make release`. It tags the next CalVer version (`26.12.1`, then `26.12.2`; a new month starts at `.1`). Wait for the release workflow: images in GHCR, release notes on GitHub. The first release creates the packages `kubelab-web`, `kubelab-lab`, `kubelab-env` and `kubelab-demo` as private: make each public (package settings, "Change visibility") (**owner**). The node pulls without a login, and the prod deploy stops before the apply until it can.
 2. Prepend the release notes to `CHANGELOG.md` and rename "Unreleased".
 3. `make snapshot VERSION=26.12.1` in the labs project. Note the snapshot id.
 4. `make platform-up ENV=prod` once. It prints the node's addresses.
