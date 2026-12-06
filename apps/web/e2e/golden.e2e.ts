@@ -88,7 +88,7 @@ test('a free learner who opens an advanced exercise lands on its course page', a
 	await page.waitForURL('**/app/courses/kubernetes-advanced');
 	await expect(page.getByRole('heading', { name: 'Kubernetes advanced' })).toBeVisible();
 	// The first exercise of a locked course is free to try.
-	await page.getByRole('link', { name: 'Try the first exercise free' }).first().click();
+	await page.getByRole('link', { name: 'Try the first exercise free' }).last().click();
 	await page.waitForURL('**/app/learn/kubernetes-advanced/autoscaling/create-hpa');
 });
 

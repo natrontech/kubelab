@@ -44,10 +44,13 @@
 
 {#snippet cta(extra: string)}
 	{#if data.locked}
-		<a href="/pricing" class="btn-primary w-full {extra}">Unlock with Pro</a>
-		{#if data.taster}<a href="/app/learn/{data.taster}" class="mt-2 btn-secondary w-full">
-				Try the first exercise free
-			</a>{/if}
+		<!-- One block, so lg:hidden hides the taster link with the button. -->
+		<div class="grid w-full gap-2 {extra}">
+			<a href="/pricing" class="btn-primary w-full">Unlock with Pro</a>
+			{#if data.taster}<a href="/app/learn/{data.taster}" class="btn-secondary w-full">
+					Try the first exercise free
+				</a>{/if}
+		</div>
 	{:else if c.next}
 		<!-- A finished course hands the primary button to the next course on the path. -->
 		<a
