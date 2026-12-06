@@ -463,7 +463,7 @@
 	"mail_purchase_terms": "Unsere Nutzungsbedingungen, wie du sie akzeptiert hast, auch unter {url}:",
 	"mail_streak_subject": "Dein KubeLab-Streak endet heute Nacht",
 	"mail_streak_title": "Halte deinen Streak",
-	"mail_streak_body": "Du hast an jedem der letzten Tage gelernt. Eine Übung vor Mitternacht hält den Streak am Leben.",
+	"mail_streak_body": "Du hast gestern und vorgestern gelernt. Eine Übung vor Mitternacht hält den Streak am Leben.",
 	"mail_streak_button": "Weiterlernen",
 	"mail_workshop_subject": "Erinnerung: {title} beginnt bald",
 	"mail_workshop_title": "{title} beginnt bald",
