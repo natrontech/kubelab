@@ -15,9 +15,11 @@ case "${1:-}" in
   wait)
     export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
     for _ in $(seq 170); do
+      # CoreDNS too: without it no Pod resolves a name, and every exercise fails.
       if kubectl get --raw /readyz >/dev/null 2>&1 \
         && kubectl get nodes 2>/dev/null | grep -q ' Ready' \
-        && kubectl -n default get serviceaccount default >/dev/null 2>&1; then exit 0; fi
+        && kubectl -n default get serviceaccount default >/dev/null 2>&1 \
+        && kubectl -n kube-system get deploy coredns -o jsonpath='{.status.availableReplicas}' 2>/dev/null | grep -q '^[1-9]'; then exit 0; fi
       sleep 1
     done
     echo "k3s not ready after 170s" >&2; exit 1 ;;
