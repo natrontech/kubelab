@@ -19,7 +19,7 @@ import { send, layout } from '#lib/server/email.ts';
 import { track } from '#lib/server/events.ts';
 import { welcome } from '#lib/server/mail-jobs.ts';
 import { recordReferral, REF_COOKIE } from '#lib/server/referral.ts';
-import { CODE_HEADER, needsTwoFactorSetup, refusedSession, type Who } from '#lib/mfa.ts';
+import { needsTwoFactorSetup, refusedSession, type Who } from '#lib/mfa.ts';
 import { and, count, eq, gt, inArray, isNull, like, lte, ne } from 'drizzle-orm';
 import { workshop, workshopMember } from '#lib/server/db/schema.ts';
 import {
@@ -335,8 +335,8 @@ export const auth = betterAuth({
 				await requireCode(ctx.headers, String(ctx.body?.code ?? ''), s.user.id);
 			}
 			// A passkey counts as both factors, so a stolen session alone must not add one:
-			// a current code, or without two-factor a recent sign-in (as for account delete).
-			// The sign-in age is checked before the options too: once the browser has created
+			// a current code (allowPasskey), or without two-factor a recent sign-in (as for
+			// account delete). Both are checked before the options: once the browser has created
 			// the credential, a refusal leaves a passkey in the learner's manager that we never stored.
 			if (
 				ctx.path === '/passkey/verify-registration' ||
@@ -344,12 +344,24 @@ export const auth = betterAuth({
 			) {
 				const s = await sessionOrThrow(ctx);
 				if ((s.user as Who).twoFactorEnabled) {
-					if (ctx.path === '/passkey/verify-registration')
-						await requireCode(
-							ctx.headers,
-							ctx.headers?.get(CODE_HEADER) ?? '',
-							s.user.id
-						);
+					// The options use the pass up. Better Auth then finishes the registration only
+					// with the signed challenge cookie of that call: the browser that spent the pass.
+					if (ctx.path === '/passkey/generate-register-options') {
+						const [ok] = await db
+							.delete(verification)
+							.where(
+								and(
+									eq(verification.identifier, passkeyPass(s.session.id)),
+									gt(verification.expiresAt, new Date())
+								)
+							)
+							.returning({ id: verification.id });
+						if (!ok)
+							throw new APIError('BAD_REQUEST', {
+								code: 'CODE_REQUIRED',
+								message: 'Type a code from your authenticator app or a backup code.'
+							});
+					}
 				} else if (Date.now() - new Date(s.session.createdAt).getTime() > FRESH_SIGN_IN)
 					throw new APIError('FORBIDDEN', {
 						// Better Auth's own code for this: the security page already explains it.
@@ -534,6 +546,30 @@ async function requireCode(headers: Headers | undefined, code: string, userId: s
 		throw e;
 	}
 	await db.delete(verification).where(eq(verification.identifier, id));
+}
+
+const passkeyPass = (sessionId: string) => `passkey-code-${sessionId}`;
+
+/**
+ * Checks the two-factor code for a new passkey before the browser makes the credential, and
+ * lets this session ask for passkey options once in the next minute (the passkey hook above).
+ */
+export async function allowPasskey(headers: Headers, code: string) {
+	const s = await auth.api.getSession({ headers });
+	if (!s) throw new APIError('UNAUTHORIZED', { code: 'UNAUTHORIZED', message: 'Sign in first.' });
+	await requireCode(headers, code, s.user.id);
+	// One pass per session, and older ones of this user go: unused passes do not pile up.
+	await db
+		.delete(verification)
+		.where(
+			and(eq(verification.value, s.user.id), like(verification.identifier, 'passkey-code-%'))
+		);
+	await db.insert(verification).values({
+		id: crypto.randomUUID(),
+		identifier: passkeyPass(s.session.id),
+		value: s.user.id,
+		expiresAt: new Date(Date.now() + 60_000)
+	});
 }
 
 /** Two-factor's "trust this browser" records: verification rows keyed by user id. */
