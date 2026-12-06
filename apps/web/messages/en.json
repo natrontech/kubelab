@@ -343,7 +343,7 @@
 	"login_code_new": "Send a new code",
 	"login_new": "New to KubeLab?",
 	"login_create": "Create a free account",
-	"login_err_passkey_cancelled": "Passkey sign-in was cancelled. Try again or use another way.",
+	"login_err_passkey_cancelled": "Passkey sign-in was canceled. Try again or use another way.",
 	"login_err_passkey": "That passkey did not work. Try again or use another way.",
 	"login_err_codes": "Too many codes. Wait a minute, then try again.",
 	"login_err_code_send": "We could not send a code. Try again.",

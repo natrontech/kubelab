@@ -107,7 +107,7 @@
 		<CheckoutDone plan={bought} {arrived} />
 	{:else if checkout === 'canceled'}
 		<p class="rounded-md border border-line bg-subtle p-3 text-sm text-fg-2" role="status">
-			Checkout was cancelled. We charged nothing.
+			Checkout was canceled. We charged nothing.
 		</p>
 	{/if}
 	<!-- In the page from the start, so screen readers announce what appears in it.

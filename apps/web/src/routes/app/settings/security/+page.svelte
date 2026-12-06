@@ -82,7 +82,7 @@
 												'AUTH_CANCELLED',
 												'ERROR_PASSTHROUGH_SEE_CAUSE_PROPERTY'
 										  ].includes(c)
-										? 'Adding the passkey was cancelled.'
+										? 'Adding the passkey was canceled.'
 										: 'We could not add the passkey. Try again.';
 			return;
 		}

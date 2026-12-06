@@ -206,7 +206,7 @@
 						<li>your support messages</li>
 						<li>teams only you own, with their member lists and invites</li>
 						<li>your lab environment (we stop it first)</li>
-						<li>your plan: a subscription is cancelled now, without a refund</li>
+						<li>your plan: a subscription is canceled now, without a refund</li>
 					</ul>
 					<p class="mt-2 text-sm text-muted">
 						We keep your invoices for our accounting. The newsletter needs no account: if you

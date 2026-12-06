@@ -271,7 +271,7 @@ export async function withdraw(u: Learner, id: string) {
 		if (s.status !== 'canceled') await stripe().subscriptions.cancel(w.id);
 	}
 	// A partial refund leaves packs and passes running (billing-events.ts), so end them here.
-	// Stripe has refunded and cancelled by now, so the purchase no longer counts as
+	// Stripe has refunded and canceled by now, so the purchase no longer counts as
 	// withdrawable: a retry by the learner would be refused. Retry here instead.
 	// ponytail: covers a passing database error; a lasting one goes to support, as the message says.
 	const record = () =>
