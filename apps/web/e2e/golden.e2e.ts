@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import postgres from 'postgres';
+import { loadContent } from '../src/lib/server/content.ts';
 import { captchaSolved, PASSWORD, fromMail, login, open, signUp, verifyLink } from './helpers.ts';
 
 test('public pages render', async ({ page }) => {
@@ -51,6 +52,22 @@ test('a learner with progress sees streak, level and the next exercise', async (
 	await expect(page.getByRole('heading', { name: /Welcome back, Grace/ })).toBeVisible();
 	await expect(page.getByText(/^(Continue|Up next)$/).first()).toBeVisible();
 	await expect(page.getByText('Finished Linux basics')).toBeVisible();
+});
+
+test('after a course, Up next follows the learning path', async ({ page }) => {
+	const email = `path-${Date.now()}@example.test`;
+	await signUp(page, email, PASSWORD);
+	// Linux basics done and nothing else started: Containers follows it (course.yaml `after`).
+	const linux = loadContent('../../content').find((c) => c.id === 'linux-basics')!;
+	const sql = postgres(process.env.DATABASE_URL!);
+	const [u] = await sql`SELECT id FROM "user" WHERE email = ${email}`;
+	for (const e of linux.exercises)
+		await sql`INSERT INTO exercise_progress (user_id, exercise_id, checks_total, checks_passed, completed_at)
+			VALUES (${u.id}, ${e.id}, 1, 1, now())`;
+	await sql.end();
+	await page.reload();
+	await expect(page.getByText('Up next', { exact: true })).toBeVisible();
+	await expect(page.getByText(/^Containers · \d+ min$/)).toBeVisible();
 });
 
 test('a teacher sees the live workshop', async ({ page }) => {

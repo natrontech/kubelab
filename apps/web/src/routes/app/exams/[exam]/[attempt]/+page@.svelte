@@ -60,7 +60,7 @@
 			? Math.round(
 					(new Date(env.status.env.lastActivityAt).getTime() +
 						env.status.env.idleMinutes * 60_000 -
-						now) /
+						(now + skew)) /
 						1000
 				)
 			: Infinity
@@ -74,7 +74,10 @@
 	const starting = $derived(env.state === 'requested' || env.state === 'provisioning');
 	const elapsed = $derived(
 		env.status?.env && starting
-			? Math.max(0, Math.round((now - new Date(env.status.env.requestedAt).getTime()) / 1000))
+			? Math.max(
+					0,
+					Math.round((now + skew - new Date(env.status.env.requestedAt).getTime()) / 1000)
+				)
 			: 0
 	);
 
@@ -341,6 +344,14 @@
 				Keep running
 			</button>
 		</div>
+	{/if}
+	{#if env.error && env.state === 'ready'}
+		<p
+			class="shrink-0 border-b border-danger-200 bg-danger-50 px-4 py-2 text-sm text-danger-700"
+			role="alert"
+		>
+			{env.error}
+		</p>
 	{/if}
 
 	<div

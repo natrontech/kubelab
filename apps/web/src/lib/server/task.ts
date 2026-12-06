@@ -257,8 +257,8 @@ export const checkScript = (spec: ReturnType<typeof checkSpec>) =>
 
 export type CheckOutput = { id: string; passed: boolean; message?: string };
 
-/** Parses `lab check` output; anything else is one failed result per check. */
-export function parseCheckOutput(task: Task, stdout: string, why: string): CheckOutput[] {
+/** Parses `lab check` output. Null when there is none to parse: the run itself failed. */
+export function parseCheckOutput(task: Task, stdout: string): CheckOutput[] | null {
 	try {
 		// Output of the learner's VM: hostile. Keep ids, booleans and short text only.
 		const res = JSON.parse(stdout.trim().split('\n').pop() ?? '') as CheckOutput[];
@@ -274,5 +274,5 @@ export function parseCheckOutput(task: Task, stdout: string, why: string): Check
 	} catch {
 		// fall through
 	}
-	return task.checks.map((c) => ({ id: c.id, passed: false, message: clean(why.slice(-300)) }));
+	return null;
 }

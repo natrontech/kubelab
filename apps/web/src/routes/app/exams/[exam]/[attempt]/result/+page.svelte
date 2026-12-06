@@ -6,7 +6,8 @@
 	const completed = $derived(
 		data.tasks.filter((t) => t.checked && t.total > 0 && t.passed === t.total).length
 	);
-	const day = (d: Date) => new Date(d).toLocaleDateString('en-GB', { dateStyle: 'medium' });
+	const day = (d: Date) =>
+		new Date(d).toLocaleDateString('en-GB', { dateStyle: 'medium', timeZone: 'Europe/Zurich' });
 </script>
 
 <svelte:head><title>Result · {data.exam.title} · KubeLab</title></svelte:head>

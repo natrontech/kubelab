@@ -123,7 +123,15 @@ export async function execChecks(
 	if (!ex.task) return [];
 	const r = renderExercise(ex, seed);
 	const out = await exec(envId, checkScript(checkSpec(ex.task, r.params)), 60, 'check');
-	return parseCheckOutput(ex.task, out.stdout, out.stderr || out.stdout).map((x, i) => ({
+	const res = parseCheckOutput(ex.task, out.stdout);
+	// A timeout or a broken `lab check` is no wrong answer: say so, and store nothing.
+	if (!res) {
+		console.error('lab check failed', out.exit_code, JSON.stringify(out.stderr.slice(-300)));
+		throw new LabError(
+			'The checks could not run in your lab. Try again. If it fails again, reset the lab.'
+		);
+	}
+	return res.map((x, i) => ({
 		id: x.id,
 		title: r.checks[i].title,
 		passed: x.passed,

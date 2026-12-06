@@ -32,7 +32,7 @@ export const load = async ({ locals }) => {
 	const nextId =
 		open?.exerciseId ??
 		usable.find((c) => c.id === lastCourse && c.completed < c.total)?.next ??
-		nextCourse(usable)?.next ??
+		usable.find((c) => c.id === path?.id)?.next ??
 		usable.find((c) => c.track === 'ckad')?.next ??
 		usable[0]?.next;
 	const next = nextId ? exerciseById(nextId) : undefined;

@@ -273,7 +273,9 @@
 	const hintCost = $derived(xpNow - earnedXp(ex.xp, hints.length + 1, false));
 
 	// The lab holds one exercise at a time: each setup deletes the other exercises'
-	// namespaces. Setup is skipped only for the exercise set up last in this lab, in any tab.
+	// namespaces. The server skips the setup when the lab holds this exercise already; it
+	// knows best, since an exam or another device may have changed the lab. The key tells
+	// other tabs which exercise this lab holds.
 	const setupKey = (envId: string) => `kubelab:setup:${envId}`;
 
 	async function prepare(force = false) {
@@ -281,10 +283,6 @@
 		const envId = env.status?.env?.id;
 		const id = ex.id;
 		if (!k || !envId || preparing) return;
-		if (!force && localStorage.getItem(setupKey(envId)) === id) {
-			prepared = k;
-			return;
-		}
 		if (
 			force &&
 			prepared === k &&
@@ -493,7 +491,7 @@
 		addEventListener('online', wake);
 		addEventListener('storage', displaced);
 		document.addEventListener('visibilitychange', wake);
-		const clock = setInterval(() => (now = Date.now()), 1000);
+		const clock = setInterval(() => (now = Date.now() + env.skew), 1000);
 		return () => {
 			removeEventListener('keydown', onKey, true);
 			removeEventListener('online', wake);
@@ -799,7 +797,9 @@
 					This session ends in {sessionLeft} min.{unsaved
 						? ''
 						: ' Your work is saved when it stops.'}
-					Start the lab again to keep going.
+					{env.minutesLeft - sessionLeft < 5
+						? 'Your lab hours run out with it.'
+						: 'Start the lab again to keep going.'}
 				</span>
 			{/if}
 		</div>
@@ -814,6 +814,15 @@
 				We could not restore your saved lab, so this one started empty. Work in this lab is not
 				saved.
 			</span>
+		</p>
+	{/if}
+	{#if env.error && env.state === 'ready'}
+		<p
+			class="flex shrink-0 items-start gap-2 border-b border-danger-200 bg-danger-50 px-4 py-2 text-sm text-danger-700"
+			role="alert"
+		>
+			<TriangleAlert class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+			<span class="min-w-0">{env.error}</span>
 		</p>
 	{/if}
 
@@ -1451,7 +1460,8 @@
 										{/each}
 									</ol>
 									{#if env.status?.env?.queue}<p class="mt-5 text-sm">
-											Every lab VM is busy. Keep this tab open and the lab starts on its own.
+											Every lab VM is busy. Keep this tab open: the lab starts as soon as one is
+											free. We wait up to 10 minutes.
 										</p>{:else if env.state === 'provisioning' && elapsed > 120}<p
 											class="mt-5 text-sm"
 										>
@@ -1475,7 +1485,12 @@
 										in a moment.
 									</p>
 								{:else}
-									{#if env.status?.lastError}
+									{#if env.status?.lastError === 'no capacity'}
+										<p class="text-lg font-semibold text-term-fg">No lab VM was free</p>
+										<p class="mt-2 text-sm">
+											Every lab VM stayed busy for 10 minutes. Try again in a few minutes.
+										</p>
+									{:else if env.status?.lastError}
 										<p class="text-lg font-semibold text-term-fg">Your lab did not start</p>
 										<p class="mt-2 text-sm">
 											This is on our side. Try again; if it fails twice, use the feedback button.
