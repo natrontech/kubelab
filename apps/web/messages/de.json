@@ -285,7 +285,7 @@
 	"course_start_title": "Diesen Kurs starten",
 	"course_start_text": "Jede Übung läuft auf einem eigenen Cluster. Checks zeigen dir, wann eine Aufgabe erledigt ist.",
 	"course_free": "Im Free-Plan enthalten.",
-	"course_paid": "In Pro, Exam Pass und Team enthalten.",
+	"course_paid": "In Pro, Exam Pass und Team enthalten. Die erste Übung kannst du kostenlos ausprobieren.",
 	"course_open": "Kurs öffnen",
 	"course_need": "Was du brauchst",
 	"course_need_text": "Einen Browser. Dein Lab ist ein k3s-Cluster mit einem Node auf einer eigenen VM. Die Übungen sind auf Englisch.",

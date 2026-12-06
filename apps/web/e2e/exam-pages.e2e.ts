@@ -31,7 +31,11 @@ test('/cka names what the courses do not cover', async ({ page, request }) => {
 	await open(page, '/cka');
 	await expect(page.getByText('Not in the courses yet').first()).toBeVisible();
 	await expect(page.getByText(/Install and upgrade clusters with kubeadm/).first()).toBeVisible();
-	await expect(page.getByText('Kubernetes advanced needs Pro, Exam Pass or Team.')).toBeVisible();
+	await expect(
+		page.getByText(
+			'Kubernetes advanced needs Pro, Exam Pass or Team. The first exercise of the course is free to try.'
+		)
+	).toBeVisible();
 	const xml = await (await request.get('/sitemap.xml')).text();
 	for (const exam of ['ckad', 'cka', 'cks']) expect(xml).toContain(`/${exam}</loc>`);
 	expect((await request.get('/cksx')).status()).toBe(404);

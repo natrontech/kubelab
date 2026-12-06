@@ -27,12 +27,17 @@
 			...(data.practice.length ? ['the practice exam'] : [])
 		];
 		const rest = paid.join(' and ').replace(/^./, (s) => s.toUpperCase());
+		// The Free plan opens the first exercise of every paid course (plans.ts opens()).
+		const tasters = data.courses.filter((c) => !c.free).length;
 		return [
 			...free,
-			paid.length ? `${rest} ${paid.length === 1 ? 'needs' : 'need'} Pro, Exam Pass or Team.` : ''
+			paid.length ? `${rest} ${paid.length === 1 ? 'needs' : 'need'} Pro, Exam Pass or Team.` : '',
+			tasters
+				? `The first exercise of ${tasters === 1 ? 'the course' : 'each course'} is free to try.`
+				: ''
 		]
-			.join(' ')
-			.trim();
+			.filter(Boolean)
+			.join(' ');
 	});
 	const faq = $derived<[string, string][]>([
 		[
