@@ -81,3 +81,25 @@ test('a workshop request with an unknown option or a second address is refused',
 		expect(status, JSON.stringify(bad)).toBe(400);
 	}
 });
+
+test('the formats show each day on a clock, one format at a time', async ({ page }) => {
+	await open(page, '/workshops');
+	const panel = page.locator('#format-panel');
+	const block = (text: string) => panel.getByRole('listitem').filter({ hasText: text });
+	// One day opens first: lunch at noon, and the day ends at 17:00.
+	await expect(page.getByRole('tab', { name: 'One day' })).toHaveAttribute(
+		'aria-selected',
+		'true'
+	);
+	await expect(block('Lunch')).toContainText('12:00–13:00');
+	await expect(block('Troubleshooting')).toContainText('15:00–17:00');
+	// Arrow keys move between formats, as in every tab list.
+	await page.getByRole('tab', { name: 'One day' }).press('ArrowRight');
+	await expect(page.getByRole('tab', { name: 'Two days' })).toBeFocused();
+	await expect(
+		panel.getByRole('list', { name: 'Day 2' }).getByRole('listitem').first()
+	).toHaveText(/RBAC & Security\s*09:00–11:00/);
+	await page.getByRole('tab', { name: 'Half day' }).click();
+	await expect(block('Services')).toContainText('12:00–13:00');
+	await expect(panel).toContainText('Afternoon free');
+});
