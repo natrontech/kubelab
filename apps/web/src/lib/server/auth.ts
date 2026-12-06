@@ -354,8 +354,9 @@ export const auth = betterAuth({
 			allowUserToCreateOrganization: true,
 			organizationHooks: {
 				// A removed member no longer teaches the team's open workshops: their instructor
-				// row would keep the workshop plan and the team's private course.
-				afterRemoveMember: async ({ member: m, organization: o }) => {
+				// row would keep the workshop plan and the team's private course. Before, not
+				// after: a failure here keeps the membership, so the admin can retry.
+				beforeRemoveMember: async ({ member: m, organization: o }) => {
 					await db.delete(workshopMember).where(
 						and(
 							eq(workshopMember.userId, m.userId),
