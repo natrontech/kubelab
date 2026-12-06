@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { m } from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 	// Team settings in miniature: seats, members and a pending invite.
 	const team: [string, string, string][] = [
 		['MK', 'Mara Keller', 'Owner'],
@@ -47,11 +49,13 @@
 			</li>
 		</ul>
 	</div>
+	<!-- The app screen above is English, as the app is. This note is the page's own copy. -->
 	<div
 		class="float absolute -right-2 -bottom-6 rounded-2xl bg-surface p-4 shadow-lg ring-1 ring-line sm:-right-5"
+		lang={getLocale()}
 	>
-		<p class="text-sm font-semibold">Every seat gets Pro</p>
-		<p class="text-sm text-muted">One invoice for the team</p>
+		<p class="text-sm font-semibold">{m.landing_team_mock_seats()}</p>
+		<p class="text-sm text-muted">{m.landing_team_mock_invoice()}</p>
 	</div>
 </div>
 
