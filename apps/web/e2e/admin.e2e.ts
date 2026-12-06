@@ -183,6 +183,12 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 		await expect(page.getByRole('heading', { name: 'Organizations', level: 1 })).toBeVisible();
 		await page.getByRole('link', { name: 'Demo Corp' }).click();
 		await expect(page.getByRole('heading', { name: 'Demo Corp', level: 1 })).toBeVisible();
+		// Numbers and words share one size, as on a user's page: "None" stood out in 30 px.
+		const sizes = await page
+			.locator('dt + dd')
+			.evaluateAll((dds) => dds.map((d) => getComputedStyle(d).fontSize));
+		expect(sizes).toHaveLength(4);
+		expect(new Set(sizes).size).toBe(1);
 		await page.getByRole('link', { name: 'Katherine Johnson' }).click();
 		await expect(
 			page.getByRole('heading', { name: 'Katherine Johnson', level: 1 })
