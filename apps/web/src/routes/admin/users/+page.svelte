@@ -76,6 +76,8 @@
 	<p
 		class="mt-4 flex gap-2 rounded-md border border-danger-200 bg-danger-50 p-3 text-sm text-danger-700"
 		role="alert"
+		tabindex="-1"
+		{@attach (el) => el.focus()}
 	>
 		<CircleAlert class="mt-0.5 size-4 shrink-0" aria-hidden="true" />{form.error}
 	</p>
@@ -140,7 +142,7 @@
 										use:enhance={act(
 											u.id,
 											u.role === 'admin'
-												? undefined
+												? `Remove admin rights from ${u.email}? They become a plain user and stop teaching workshops they were assigned to.`
 												: `Make ${u.email} an admin? Admins see every user and can stop all labs.`
 										)}
 									>

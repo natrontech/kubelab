@@ -24,7 +24,12 @@
 	{#if form?.done}<p class="mt-4 text-sm text-success-600">{form.done}</p>{/if}
 </div>
 {#if form?.error}
-	<p class="mt-4 flex gap-2 text-sm text-danger-700" role="alert">
+	<p
+		class="mt-4 flex gap-2 text-sm text-danger-700"
+		role="alert"
+		tabindex="-1"
+		{@attach (el) => el.focus()}
+	>
 		<CircleAlert class="mt-0.5 size-4 shrink-0" aria-hidden="true" />{form.error}
 	</p>
 {/if}

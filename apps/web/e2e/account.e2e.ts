@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import postgres from 'postgres';
-import { PASSWORD, fromMail, open, signUp } from './helpers.ts';
+import { PASSWORD, emailCode, fromMail, open, signUp } from './helpers.ts';
 
 test('a learner deletes their account in Settings', async ({ page }) => {
 	const email = `e2e-delete-${Date.now()}@example.test`;
@@ -25,6 +25,32 @@ test('a learner deletes their account in Settings', async ({ page }) => {
 	expect(await sql`SELECT 1 FROM "user" WHERE id = ${u.id}`).toHaveLength(0);
 	expect(await sql`SELECT 1 FROM event WHERE user_id = ${u.id}`).toHaveLength(0);
 	await sql.end();
+});
+
+test('an account without a password is deleted only right after a sign-in', async ({ page }) => {
+	const id = `e2e-nopw-${Date.now()}`;
+	const email = `${id}@example.test`;
+	const sql = postgres(process.env.DATABASE_URL!);
+	await sql`INSERT INTO "user" (id, name, email, email_verified, created_at, updated_at)
+		VALUES (${id}, 'No password', ${email}, true, now(), now())`;
+	try {
+		await emailCode(page, email);
+		await page.waitForURL(/\/app/);
+		await sql`UPDATE session SET created_at = now() - interval '11 minutes' WHERE user_id = ${id}`;
+		await open(page, '/app/settings/account');
+		await page.getByLabel(/to confirm/).fill(email);
+		await page.getByRole('button', { name: 'Delete my account' }).click();
+		await expect(page.getByRole('alert')).toHaveText(
+			'Sign out and sign in again, then delete within 10 minutes.'
+		);
+		await sql`UPDATE session SET created_at = now() WHERE user_id = ${id}`;
+		await page.getByRole('button', { name: 'Delete my account' }).click();
+		await page.waitForURL((url) => url.pathname === '/');
+		expect(await sql`SELECT 1 FROM "user" WHERE id = ${id}`).toHaveLength(0);
+	} finally {
+		await sql`DELETE FROM "user" WHERE id = ${id}`;
+		await sql.end();
+	}
 });
 
 test('inactive accounts get a warning, then are deleted after 30 days', async ({ request }) => {

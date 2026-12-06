@@ -1,7 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { APIError } from 'better-auth/api';
 import { and, eq, gt, inArray, isNull } from 'drizzle-orm';
-import { auth, socialProviders } from '#lib/server/auth.ts';
+import { FRESH_SIGN_IN, auth, socialProviders } from '#lib/server/auth.ts';
 import { purgeAccount } from '#lib/server/account.ts';
 import { BillingError, cancelForDeletion } from '#lib/server/billing.ts';
 import { db } from '#lib/server/db/index.ts';
@@ -131,6 +131,11 @@ export const actions = {
 				return fail(400, { del: { error: 'Your password is not correct.' } });
 			}
 			wasRight(u.id);
+		} else if (Date.now() - locals.session!.createdAt.getTime() > FRESH_SIGN_IN) {
+			// No password to ask for: a recent sign-in stands in for it, so a stolen cookie is not enough.
+			return fail(403, {
+				del: { error: 'Sign out and sign in again, then delete within 10 minutes.' }
+			});
 		}
 
 		// The lab goes first. Deleting the user removes its environment row, and a VM

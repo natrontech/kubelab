@@ -112,7 +112,7 @@ test('an admin turns on two-factor, then needs a code to sign in', async ({ page
 		[password, totp(secret)]
 	);
 	expect(status).toBe(403);
-	// update-user is closed, and set-role knows only two roles.
+	// The admin API is closed over HTTP: /admin form actions call it in-process.
 	const post = (url: string, body: object) =>
 		page.evaluate(
 			async ([url, body]) =>
@@ -134,7 +134,11 @@ test('an admin turns on two-factor, then needs a code to sign in', async ({ page
 	expect(await post('/api/auth/admin/update-user/', { userId: 'x', data: {} })).toBe(404);
 	// remove-user skips the lab stop and the Stripe cancel of account deletion.
 	expect(await post('/api/auth/admin/remove-user', { userId: 'x' })).toBe(404);
-	expect(await post('/api/auth/admin/set-role', { userId: 'x', role: 'user,admin' })).toBe(400);
+	expect(await post('/api/auth/admin/set-role', { userId: 'x', role: 'user,admin' })).toBe(404);
+	// It would sign this admin in as the learner with write access, outside impersonation.
+	expect(await post('/api/auth/admin/set-user-password', { userId: 'x', newPassword: 'x' })).toBe(
+		404
+	);
 
 	// One-factor email sign-in no longer works for this account.
 	await page.context().clearCookies();
@@ -289,10 +293,24 @@ test('a passkey signs in on its own', async ({ page }) => {
 		}
 	});
 
-	await signUp(page, unique('passkey'), `${PASSWORD}-${Date.now()}`);
+	const email = unique('passkey');
+	await signUp(page, email, `${PASSWORD}-${Date.now()}`);
 	await open(page, '/app/settings/security');
 	await expect(page.getByText('No passkeys yet.')).toBeVisible();
 	await page.getByLabel(/Name for the new passkey/).fill('Test key');
+	// Without two-factor, a passkey needs a recent sign-in: an old stolen session cannot add one.
+	const sql = postgres(process.env.DATABASE_URL!);
+	const age = (
+		minutes: number
+	) => sql`UPDATE session SET created_at = now() - make_interval(mins => ${minutes})
+		WHERE user_id = (SELECT id FROM "user" WHERE email = ${email})`;
+	await age(11);
+	await page.getByRole('button', { name: 'Add a passkey' }).click();
+	await expect(page.getByRole('alert')).toHaveText(
+		'Sign in again first. We ask for a recent sign-in before this change.'
+	);
+	await age(0);
+	await sql.end();
 	await page.getByRole('button', { name: 'Add a passkey' }).click();
 	await expect(page.getByText('Passkey added')).toBeVisible();
 	await expect(page.getByText('Test key')).toBeVisible();

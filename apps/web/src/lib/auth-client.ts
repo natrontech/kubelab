@@ -1,10 +1,5 @@
 import { createAuthClient } from 'better-auth/svelte';
-import {
-	magicLinkClient,
-	adminClient,
-	emailOTPClient,
-	twoFactorClient
-} from 'better-auth/client/plugins';
+import { magicLinkClient, emailOTPClient, twoFactorClient } from 'better-auth/client/plugins';
 import { passkeyClient } from '@better-auth/passkey/client';
 import { noAnswer } from '#lib/net.svelte.ts';
 
@@ -28,11 +23,5 @@ export const noAnswerError = (err: { code?: string; message?: string } | null | 
 
 export const authClient = createAuthClient({
 	fetchOptions: { customFetchImpl: softFetch },
-	plugins: [
-		magicLinkClient(),
-		emailOTPClient(),
-		twoFactorClient(),
-		passkeyClient(),
-		adminClient()
-	]
+	plugins: [magicLinkClient(), emailOTPClient(), twoFactorClient(), passkeyClient()]
 });
