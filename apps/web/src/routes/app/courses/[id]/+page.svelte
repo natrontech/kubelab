@@ -42,6 +42,21 @@
 	<ArrowLeft class="size-4" /> Home
 </a>
 
+{#snippet cta(extra: string)}
+	{#if data.locked}
+		<a href="/pricing" class="btn-primary w-full {extra}">Unlock with Pro</a>
+	{:else if c.next}
+		<!-- A finished course hands the primary button to the next course on the path. -->
+		<a
+			href="/app/learn/{c.next}"
+			class="w-full {finished && data.following.length ? 'btn-secondary' : 'btn-primary'} {extra}"
+		>
+			{finished ? 'Review from the start' : c.completed ? 'Continue' : 'Start course'}
+			<ArrowRight class="size-4" />
+		</a>
+	{/if}
+{/snippet}
+
 <div class="mt-4 grid gap-8 lg:grid-cols-[1fr_300px]">
 	<div class="min-w-0">
 		<header
@@ -64,6 +79,8 @@
 						<Award class="size-3.5" aria-hidden="true" /> Completed
 					</span>{/if}
 			</div>
+			<!-- On phones the progress card comes after every module: the button goes up here too. -->
+			{#if !finished}{@render cta('mt-5 lg:hidden')}{/if}
 		</header>
 
 		{#each data.modules as m, mi (m.id)}
@@ -147,21 +164,12 @@
 				{c.completed} of {c.total} exercises · {c.modules}
 				{c.modules === 1 ? 'module' : 'modules'} · {duration(c.minutes)}
 			</p>
-			{#if data.locked}
-				<a href="/pricing" class="mt-5 btn-primary w-full">Unlock with Pro</a>
-			{:else if c.next}
-				<!-- A finished course hands the primary button to the next course on the path. -->
-				<a
-					href="/app/learn/{c.next}"
-					class="mt-5 w-full {finished && data.following.length ? 'btn-secondary' : 'btn-primary'}"
+			{@render cta('mt-5')}
+			{#if !data.locked && c.next && nextTitle && !finished}<p
+					class="mt-2 truncate text-xs text-muted"
 				>
-					{finished ? 'Review from the start' : c.completed ? 'Continue' : 'Start course'}
-					<ArrowRight class="size-4" />
-				</a>
-				{#if nextTitle && !finished}<p class="mt-2 truncate text-xs text-muted">
-						Up next: {nextTitle}
-					</p>{/if}
-			{/if}
+					Up next: {nextTitle}
+				</p>{/if}
 		</div>
 		{#if finished && (data.following.length || data.practice)}
 			<section class="mt-4 card p-5 text-sm" aria-labelledby="path-h">
