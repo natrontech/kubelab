@@ -553,6 +553,15 @@ func (o *O) recycle(ctx context.Context, e envVM) error {
 	if err != nil {
 		return err
 	}
+	// The pool may have paid the next hour while the archive ran: e.paid is from before it.
+	if err := o.cfg.DB.QueryRow(ctx, `SELECT paid_until FROM vm WHERE id = $1::uuid`, e.vm).Scan(&e.paid); err != nil {
+		return err
+	}
+	// An hour the pool extended into is billed once it starts: before that,
+	// deleting costs nothing more than the hour that runs now.
+	if time.Now().Before(e.paid.Add(-time.Hour)) {
+		e.paid = e.paid.Add(-time.Hour)
+	}
 	if sched.OnRelease(e.paid, time.Now(), avail < target) == sched.Rebuild && !o.cfg.Paused() && o.firewallOK() {
 		// Swap both keys first: neither the old agent nor a process the last
 		// learner left behind with the old boot key may serve the next learner.
