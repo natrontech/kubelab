@@ -12,7 +12,7 @@ The first release of KubeLab 2.0, rebuilt from scratch.
 - Podman also answers to `docker`. Build an image and run it in your cluster on the same VM. The demo web app `kubelab-demo` is on every VM and published as an image.
 - Your shell survives a page reload and a dropped connection.
 - Stopping a lab saves your cluster and your home directory. The next start restores them. **Start fresh** deletes the saved lab when it is broken.
-- Lab VMs run at Hetzner. Each one is rebuilt from a clean image before the next learner uses it.
+- Each lab VM is rebuilt from a clean image before the next learner uses it.
 - Outgoing traffic from a lab goes through an allowlist and a bandwidth cap.
 
 ### Learning
@@ -46,5 +46,5 @@ The first release of KubeLab 2.0, rebuilt from scratch.
 
 ### Running it
 
-- Kustomize manifests, a kind setup for local tests and a platform node on Hetzner.
+- Kustomize manifests, a kind setup for local tests and a single platform node for production.
 - Weekly checks find outdated pins, vulnerable dependencies and retired server types. An agent answers each finding with a pull request or an issue.
