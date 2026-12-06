@@ -249,7 +249,14 @@
 
 <section class="mx-auto max-w-page px-4 py-16 md:px-8 md:py-24">
 	<h2 class="text-2xl font-semibold">{m.pricing_compare()}</h2>
-	<div class="mt-6 overflow-x-auto rounded-lg border border-line bg-surface">
+	<!-- Focusable so keyboard users can scroll the table on a phone (WCAG 2.1.1). -->
+	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+	<div
+		class="mt-6 overflow-x-auto rounded-lg border border-line bg-surface"
+		tabindex="0"
+		role="region"
+		aria-label={m.pricing_compare()}
+	>
 		<table class="w-full min-w-[40rem] text-sm">
 			<thead class="sticky top-0 bg-subtle text-left">
 				<tr>
