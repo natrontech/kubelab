@@ -104,6 +104,18 @@ test('a paid course page says that its first exercise is free to try', async ({ 
 	await expect(page.getByText('Die erste Übung kannst du kostenlos ausprobieren.')).toBeVisible();
 });
 
+for (const [path, compute] of [
+	['/', 'The labs can also run on your own compute'],
+	['/de', 'Die Labs laufen auf Wunsch auch auf deiner eigenen Infrastruktur']
+]) {
+	test(`${path} offers your own compute and names no hosting provider`, async ({ page }) => {
+		await open(page, path);
+		await expect(page.getByText(compute)).toBeVisible();
+		// The provider belongs in the subprocessor list, not on the landing or in its FAQ data.
+		expect(await page.content()).not.toMatch(/hetzner/i);
+	});
+}
+
 test('the audience tabs move with the arrow keys', async ({ page }) => {
 	await open(page, '/');
 	await page.getByRole('tab', { name: 'Learners' }).focus();
