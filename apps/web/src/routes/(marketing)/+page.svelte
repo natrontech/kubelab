@@ -23,6 +23,17 @@
 		[Code, m.landing_trust_source(), m.landing_trust_source_text()]
 	];
 
+	// Official CNCF project icons, unmodified (LF trademark guidelines): only tools the labs use.
+	const tools = [
+		['kubernetes', 'Kubernetes'],
+		['helm', 'Helm'],
+		['k3s', 'k3s'],
+		['containerd', 'containerd'],
+		['coredns', 'CoreDNS'],
+		['falco', 'Falco'],
+		['podman', 'Podman']
+	] as const;
+
 	const f = $derived(data.facts);
 	const faq: [string, string][] = (
 		[
@@ -105,6 +116,26 @@
 			<div class="lg:absolute lg:top-24 lg:left-0"><HeroPlayer /></div>
 		</div>
 	</div>
+</section>
+
+<section aria-labelledby="tools" class="mx-auto max-w-page px-4 pt-14 md:px-8 md:pt-20">
+	<h2 id="tools" class="text-center text-sm font-semibold text-fg-2">{m.landing_tools_title()}</h2>
+	<ul
+		class="mt-6 grid grid-cols-4 gap-x-2 gap-y-6 sm:flex sm:flex-wrap sm:justify-center sm:gap-x-12"
+	>
+		{#each tools as [file, name] (file)}
+			<li class="flex flex-col items-center gap-2 text-sm text-fg-2">
+				<img
+					src="/logos/{file}.svg"
+					alt=""
+					width="56"
+					height="40"
+					class="h-10 w-14 object-contain"
+				/>
+				{name}
+			</li>
+		{/each}
+	</ul>
 </section>
 
 <section class="mx-auto max-w-page px-4 py-16 md:px-8 md:py-28">
