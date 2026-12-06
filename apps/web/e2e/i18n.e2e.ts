@@ -201,6 +201,9 @@ test('a German sign-up gets German mail, also when an English page asks for it l
 	await expect(page.locator('html')).toHaveAttribute('lang', 'de');
 	await page.getByRole('button', { name: 'E-Mail-Adresse bestätigen' }).click();
 	await page.waitForURL('**/app**');
+	const hello = await mail(email, /^Willkommen bei KubeLab$/);
+	expect(hello.HTML).toContain('<html lang="de">');
+	expect(hello.Text).toContain('Welche Mails du bekommst');
 
 	// /api/auth URLs carry no /de: the language stored at sign-up picks the mail.
 	const origin = new URL(process.env.ORIGIN ?? 'http://localhost:5173').origin;

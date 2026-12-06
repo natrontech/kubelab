@@ -408,5 +408,18 @@
 	"auth_link_expired": "This link has expired or was already used.",
 	"login_err_link_send": "We could not send the link. Check the address and try again.",
 	"two_factor_err_too_many": "Too many wrong codes. Sign in again.",
-	"login_password_saved": "Password saved. Sign in with your new password."
+	"login_password_saved": "Password saved. Sign in with your new password.",
+	"mail_prefs": "Change which mails you get: {url}",
+	"mail_welcome_subject": "Welcome to KubeLab",
+	"mail_welcome_title": "Your first lab is one click away",
+	"mail_welcome_body": "Pick a course and start the first exercise. A real machine boots in seconds, you work in the browser terminal, and Check tells you what is still missing.",
+	"mail_welcome_button": "Start learning",
+	"mail_streak_subject": "Your KubeLab streak ends tonight",
+	"mail_streak_title": "Keep your streak",
+	"mail_streak_body": "You learned on each of the last days. One exercise before midnight keeps the streak going.",
+	"mail_streak_button": "Continue",
+	"mail_workshop_subject": "Reminder: {title} starts soon",
+	"mail_workshop_title": "{title} starts soon",
+	"mail_workshop_body": "Your workshop starts on {when} ({tz}). Open KubeLab a few minutes early; your lab is ready when you join.",
+	"mail_workshop_button": "Open the workshop"
 }

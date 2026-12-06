@@ -8,12 +8,16 @@ import { layout, mailError, send } from '#lib/server/email.ts';
 import { track } from '#lib/server/events.ts';
 import { forgetUnconfirmed } from '#lib/server/newsletter.ts';
 import type { Receipt } from '#lib/server/withdrawal.ts';
+import { m } from '#lib/paraglide/messages.js';
+import type { Locale } from '#lib/paraglide/runtime.js';
 
 const prefs = `${ORIGIN}/app/settings/notifications`;
-const footer = `\n\nChange which mails you get: ${prefs}`;
+/** The language the learner signed up in (user.locale, ADR 0013). */
+const lang = (locale: unknown): Locale => (locale === 'de' ? 'de' : 'en');
 
 async function mail(
 	to: string,
+	locale: Locale,
 	subject: string,
 	title: string,
 	body: string,
@@ -23,20 +27,22 @@ async function mail(
 	await send({
 		to,
 		subject,
-		text: `${body}\n\n${cta}: ${url}${footer}`,
-		html: layout(title, body, { label: cta, url }, { unsubscribe: prefs })
+		text: `${body}\n\n${cta}: ${url}\n\n${m.mail_prefs({ url: prefs }, { locale })}`,
+		html: layout(title, body, { label: cta, url }, { unsubscribe: prefs, locale })
 	});
 }
 
 /** Once per account, after the email is confirmed (or a provider confirmed it). */
-export function welcome(u: { id: string; email: string }) {
+export function welcome(u: { id: string; email: string; locale?: unknown }) {
+	const locale = lang(u.locale);
 	mail(
 		u.email,
-		'Welcome to KubeLab',
-		'Your first lab is one click away',
-		'Pick a course and start the first exercise. A real machine boots in seconds, you work in the browser terminal, and Check tells you what is still missing.',
+		locale,
+		m.mail_welcome_subject({}, { locale }),
+		m.mail_welcome_title({}, { locale }),
+		m.mail_welcome_body({}, { locale }),
 		`${ORIGIN}/app`,
-		'Start learning'
+		m.mail_welcome_button({}, { locale })
 	)
 		.then(() => track('mail_welcome', u.id))
 		.catch((e) => console.error('welcome mail failed', e));
@@ -65,8 +71,8 @@ async function each(rows: Row[], what: string, mailOne: (r: Row) => Promise<unkn
  */
 export async function streakReminders(now = new Date()) {
 	const rows = (await db.execute(sql`
-		SELECT a.id, a.email, to_char(a.today, 'YYYY-MM-DD') AS today FROM (
-			SELECT u.id, u.email, l.tz, l.at, l.at::date AS today
+		SELECT a.id, a.email, a.locale, to_char(a.today, 'YYYY-MM-DD') AS today FROM (
+			SELECT u.id, u.email, u.locale, l.tz, l.at, l.at::date AS today
 			FROM "user" u
 			LEFT JOIN user_pref p ON p.user_id = u.id
 			-- A zone Postgres does not know would fail the query for everyone: count it as UTC.
@@ -88,13 +94,15 @@ export async function streakReminders(now = new Date()) {
 			AND e.props->>'day' = to_char(a.today, 'YYYY-MM-DD'))
 		LIMIT 500`)) as unknown as Row[];
 	return each(rows, 'streak', async (r) => {
+		const locale = lang(r.locale);
 		await mail(
 			String(r.email),
-			'Your KubeLab streak ends tonight',
-			'Keep your streak',
-			'You learned on each of the last days. One exercise before midnight keeps the streak going.',
+			locale,
+			m.mail_streak_subject({}, { locale }),
+			m.mail_streak_title({}, { locale }),
+			m.mail_streak_body({}, { locale }),
 			`${ORIGIN}/app`,
-			'Continue'
+			m.mail_streak_button({}, { locale })
 		);
 		await track('mail_streak', String(r.id), { day: String(r.today) });
 	});
@@ -131,7 +139,7 @@ export async function workshopReminders(now = new Date()) {
 	const from = now.toISOString();
 	const soon = new Date(now.getTime() + 24 * 3600_000).toISOString();
 	const rows = (await db.execute(sql`
-		SELECT u.id, u.email, w.id AS workshop, w.title, w.code, w.starts_at, coalesce(p.timezone, 'UTC') AS tz
+		SELECT u.id, u.email, u.locale, w.id AS workshop, w.title, w.code, w.starts_at, coalesce(p.timezone, 'UTC') AS tz
 		FROM workshop w
 		JOIN workshop_member m ON m.workshop_id = w.id AND m.role = 'learner'
 		JOIN "user" u ON u.id = m.user_id
@@ -142,18 +150,21 @@ export async function workshopReminders(now = new Date()) {
 			AND e.props->>'workshop' = w.id::text)
 		LIMIT 1000`)) as unknown as Row[];
 	return each(rows, 'workshop', async (r) => {
-		const when = new Intl.DateTimeFormat('en-GB', {
+		const locale = lang(r.locale);
+		const when = new Intl.DateTimeFormat(locale === 'de' ? 'de-CH' : 'en-GB', {
 			dateStyle: 'full',
 			timeStyle: 'short',
 			timeZone: String(r.tz)
 		}).format(new Date(String(r.starts_at)));
+		const title = String(r.title);
 		await mail(
 			String(r.email),
-			`Reminder: ${r.title} starts soon`,
-			`${r.title} starts soon`,
-			`Your workshop starts on ${when} (${r.tz}). Open KubeLab a few minutes early; your lab is ready when you join.`,
+			locale,
+			m.mail_workshop_subject({ title }, { locale }),
+			m.mail_workshop_title({ title }, { locale }),
+			m.mail_workshop_body({ when, tz: String(r.tz) }, { locale }),
 			`${ORIGIN}/join/${r.code}`,
-			'Open the workshop'
+			m.mail_workshop_button({}, { locale })
 		);
 		await track('mail_workshop', String(r.id), { workshop: String(r.workshop) });
 	});
