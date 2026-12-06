@@ -1,6 +1,6 @@
 # Changelog
 
-What changed in KubeLab, newest first. Each release adds its notes from `scripts/release-notes.sh` on top.
+What changed in KubeLab, newest first.
 
 ## Unreleased
 
