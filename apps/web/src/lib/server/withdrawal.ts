@@ -8,7 +8,7 @@ import { db } from '#lib/server/db/index.ts';
 import { event, labPack, subscription } from '#lib/server/db/schema.ts';
 import { hourPack, plans } from '#lib/plans.ts';
 import { money } from '#lib/money.ts';
-import { minutesUsed, packsOf, stopEnv } from '#lib/server/lab.ts';
+import { minutesUsed, packMinutesSince, packsOf, stopEnv } from '#lib/server/lab.ts';
 import { BillingError, pullLaterPasses, stripe } from '#lib/server/billing.ts';
 import { takeBackCertificates } from '#lib/server/progress.ts';
 import { layout, mailError, send } from '#lib/server/email.ts';
@@ -47,6 +47,10 @@ export function planShare(elapsed: number, period: number, minutes: number, hour
 	const months = Math.max(1, Math.round(period / (30 * DAY)));
 	return Math.max(elapsed / period, minutes / (hours * 60 * months));
 }
+
+/** Lab minutes the plan paid for since `from`. Hours from packs are refunded with the pack. */
+const planMinutes = async (userId: string, from: Date) =>
+	Math.max(0, (await minutesUsed(userId, false, from)) - (await packMinutesSince(userId, from)));
 
 export type Withdrawable = {
 	/** Stripe subscription id, pass_<checkout session> or the hour pack's checkout session. */
@@ -96,7 +100,7 @@ async function pro(id: string, userId: string, now: Date): Promise<Withdrawable 
 	).data;
 	const pi =
 		payment?.payment.type === 'payment_intent' ? idOf(payment.payment.payment_intent) : null;
-	const [m, minutes] = await Promise.all([paidBy(pi), minutesUsed(userId, false, boughtAt)]);
+	const [m, minutes] = await Promise.all([paidBy(pi), planMinutes(userId, boughtAt)]);
 	const period = (item.current_period_end - item.current_period_start) * 1000;
 	return {
 		id,
@@ -128,10 +132,7 @@ async function pass(
 	const days = (plans.pass.passDays ?? 90) * DAY;
 	// A second pass starts when the first ends, so its own start counts, not the purchase.
 	const start = row.currentPeriodEnd.getTime() - days;
-	const [m, minutes] = await Promise.all([
-		paidBy(pi),
-		minutesUsed(userId, false, new Date(start))
-	]);
+	const [m, minutes] = await Promise.all([paidBy(pi), planMinutes(userId, new Date(start))]);
 	return {
 		id: row.id,
 		kind: 'pass',
@@ -265,49 +266,67 @@ export async function withdraw(u: { id: string; name: string; email: string }, i
 		if (s.status !== 'canceled') await stripe().subscriptions.cancel(w.id);
 	}
 	// A partial refund leaves packs and passes running (billing-events.ts), so end them here.
-	const first = await db.transaction(async (tx) => {
-		await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'withdraw:' + w.id}))`);
-		const [done] = await tx
-			.select({ id: event.id })
-			.from(event)
-			.where(and(eq(event.name, 'withdraw'), sql`${event.props}->>'purchase' = ${w.id}`))
-			.limit(1);
-		if (done) return false;
-		if (w.kind === 'hours')
-			await tx
-				.update(labPack)
-				.set({ expiresAt: now })
-				.where(and(eq(labPack.id, w.id), gt(labPack.expiresAt, now)));
-		else {
-			const [was] = await tx
-				.update(subscription)
-				.set({ status: w.kind === 'pass' ? 'refunded' : 'canceled', updatedAt: now })
-				.where(
-					and(
-						eq(subscription.id, w.id),
-						inArray(subscription.status, ['active', 'trialing', 'paid'])
+	// Stripe has refunded and cancelled by now, so the purchase no longer counts as
+	// withdrawable: a retry by the learner would be refused. Retry here instead.
+	// ponytail: covers a passing database error; a lasting one goes to support, as the message says.
+	const record = () =>
+		db.transaction(async (tx) => {
+			await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'withdraw:' + w.id}))`);
+			const [done] = await tx
+				.select({ id: event.id })
+				.from(event)
+				.where(and(eq(event.name, 'withdraw'), sql`${event.props}->>'purchase' = ${w.id}`))
+				.limit(1);
+			if (done) return false;
+			if (w.kind === 'hours')
+				await tx
+					.update(labPack)
+					.set({ expiresAt: now })
+					.where(and(eq(labPack.id, w.id), gt(labPack.expiresAt, now)));
+			else {
+				const [was] = await tx
+					.update(subscription)
+					.set({ status: w.kind === 'pass' ? 'refunded' : 'canceled', updatedAt: now })
+					.where(
+						and(
+							eq(subscription.id, w.id),
+							inArray(subscription.status, ['active', 'trialing', 'paid'])
+						)
 					)
-				)
-				.returning({ end: subscription.currentPeriodEnd });
-			// A partial refund skips billing.ts revoke, so passes bought ahead move back here.
-			if (w.kind === 'pass' && was?.end) await pullLaterPasses(tx, u.id, was.end, now);
-			await takeBackCertificates(u.id, w.id, tx);
-		}
-		await tx.insert(event).values({
-			name: 'withdraw',
-			userId: u.id,
-			// contract and bought let the mail job send the receipt again (withdrawalMail).
-			props: {
-				purchase: w.id,
-				kind: w.kind,
-				refund,
-				currency: w.currency,
-				contract: w.name,
-				bought: w.boughtAt.toISOString()
+					.returning({ end: subscription.currentPeriodEnd });
+				// A partial refund skips billing.ts revoke, so passes bought ahead move back here.
+				if (w.kind === 'pass' && was?.end) await pullLaterPasses(tx, u.id, was.end, now);
+				await takeBackCertificates(u.id, w.id, tx);
 			}
+			await tx.insert(event).values({
+				name: 'withdraw',
+				userId: u.id,
+				// contract and bought let the mail job send the receipt again (withdrawalMail).
+				props: {
+					purchase: w.id,
+					kind: w.kind,
+					refund,
+					currency: w.currency,
+					contract: w.name,
+					bought: w.boughtAt.toISOString()
+				}
+			});
+			return true;
 		});
-		return true;
-	});
+	let first = false;
+	for (let i = 0; ; i++) {
+		try {
+			first = await record();
+			break;
+		} catch (e) {
+			console.error(`withdrawal ${w.id}: refunded, record failed (try ${i + 1})`, e);
+			if (i === 2)
+				throw new BillingError(
+					`${refund ? 'We refunded your payment' : 'We ended the purchase'}, but could not finish the record. Write to ${SUPPORT_ADDRESS} and we complete it.`
+				);
+			await new Promise((r) => setTimeout(r, 500 * 2 ** i));
+		}
+	}
 	// A running lab was sized by the hours before the withdrawal and would run on to its end.
 	await stopEnv(u.id);
 	// The withdrawal stands even if the mail fails: the event row is the record, and the

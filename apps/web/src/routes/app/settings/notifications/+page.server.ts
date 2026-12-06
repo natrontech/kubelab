@@ -6,13 +6,12 @@ export const load = async ({ locals }) => {
 	const [p] = await db
 		.select({
 			streakMail: userPref.streakMail,
-			productMail: userPref.productMail,
 			workshopMail: userPref.workshopMail
 		})
 		.from(userPref)
 		.where(eq(userPref.userId, locals.user!.id));
 	// Same defaults as the schema.
-	return { prefs: p ?? { streakMail: true, productMail: false, workshopMail: true } };
+	return { prefs: p ?? { streakMail: true, workshopMail: true } };
 };
 
 export const actions = {
@@ -20,7 +19,6 @@ export const actions = {
 		const f = await request.formData();
 		const prefs = {
 			streakMail: f.has('streakMail'),
-			productMail: f.has('productMail'),
 			workshopMail: f.has('workshopMail')
 		};
 		await db

@@ -441,24 +441,7 @@ export const auth = betterAuth({
 				// row would keep the workshop plan and the team's private course. Before, not
 				// after: a failure here keeps the membership, so the admin can retry.
 				beforeRemoveMember: async ({ member: m, organization: o }) => {
-					await db.delete(workshopMember).where(
-						and(
-							eq(workshopMember.userId, m.userId),
-							eq(workshopMember.role, 'instructor'),
-							inArray(
-								workshopMember.workshopId,
-								db
-									.select({ id: workshop.id })
-									.from(workshop)
-									.where(
-										and(
-											eq(workshop.organizationId, o.id),
-											isNull(workshop.endedAt)
-										)
-									)
-							)
-						)
-					);
+					await leaveTeamWorkshops(m.userId, o.id);
 				}
 			}
 		}),
@@ -468,6 +451,23 @@ export const auth = betterAuth({
 });
 
 export type Session = typeof auth.$Infer.Session;
+
+/** A member who leaves a team stops teaching its open workshops. Leaving runs no hook. */
+export function leaveTeamWorkshops(userId: string, orgId: string) {
+	return db.delete(workshopMember).where(
+		and(
+			eq(workshopMember.userId, userId),
+			eq(workshopMember.role, 'instructor'),
+			inArray(
+				workshopMember.workshopId,
+				db
+					.select({ id: workshop.id })
+					.from(workshop)
+					.where(and(eq(workshop.organizationId, orgId), isNull(workshop.endedAt)))
+			)
+		)
+	);
+}
 
 /** How recent a sign-in must be to add a passkey or delete an account without a password or code. */
 export const FRESH_SIGN_IN = 10 * 60_000;

@@ -2,10 +2,11 @@ import { fail } from '@sveltejs/kit';
 import { APIError } from 'better-auth/api';
 import { and, asc, eq, gt, inArray } from 'drizzle-orm';
 import { ORIGIN, PRICING } from '$app/env/private';
-import { auth } from '#lib/server/auth.ts';
+import { auth, leaveTeamWorkshops } from '#lib/server/auth.ts';
 import { db } from '#lib/server/db/index.ts';
 import { invitation, member, organization, subscription, user } from '#lib/server/db/schema.ts';
 import { layout, mailError, send } from '#lib/server/email.ts';
+import { planFor } from '#lib/server/lab.ts';
 import { plans } from '#lib/plans.ts';
 
 /** The first team the user runs (owner or admin). */
@@ -61,10 +62,23 @@ async function team(orgId: string) {
 	return { members, invites, sub: sub ?? null };
 }
 
+/** The team a plain member is in, and whether its plan covers them. */
+async function memberOf(userId: string) {
+	const [m] = await db
+		.select({ id: organization.id, name: organization.name })
+		.from(member)
+		.innerJoin(organization, eq(organization.id, member.organizationId))
+		.where(and(eq(member.userId, userId), eq(member.role, 'member')))
+		.orderBy(asc(member.createdAt))
+		.limit(1);
+	return m ? { ...m, covered: (await planFor(userId)).source === 'team' } : null;
+}
+
 export const load = async ({ locals }) => {
 	const org = await adminOrg(locals.user!.id);
 	return {
 		org,
+		membership: org ? null : await memberOf(locals.user!.id),
 		me: locals.user!.id,
 		minSeats: plans.team.minSeats ?? 1,
 		price: PRICING.team ?? null,
@@ -151,6 +165,23 @@ export const actions = {
 			return fail(400, { list: { error: 'The invite could not be withdrawn.', done: '' } });
 		}
 		return { list: { error: '', done: 'Invite withdrawn.' } };
+	},
+
+	leave: async ({ request, locals }) => {
+		const u = locals.user!;
+		const m = await memberOf(u.id);
+		if (!m) return fail(400, { leave: { error: 'You are not a member of a team.' } });
+		await leaveTeamWorkshops(u.id, m.id);
+		try {
+			await auth.api.leaveOrganization({
+				body: { organizationId: m.id },
+				headers: request.headers
+			});
+		} catch (e) {
+			if (!(e instanceof APIError)) throw e;
+			return fail(400, { leave: { error: 'You could not leave the team. Try again.' } });
+		}
+		return { leave: { error: '' } };
 	},
 
 	remove: async ({ request, locals }) => {

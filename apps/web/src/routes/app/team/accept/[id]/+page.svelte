@@ -14,7 +14,11 @@
 	</span>
 	{#if data.state === 'ok'}
 		<h1 class="mt-4 text-lg font-semibold">Join {data.team}</h1>
-		<p class="mt-1 text-sm text-muted">You get Pro for as long as you are in the team.</p>
+		<p class="mt-1 text-sm text-muted">
+			{data.seat
+				? 'The team plan covers you for as long as you are in the team: everything in Pro.'
+				: 'The team plan has no free seat right now. You join on your own plan until an admin adds a seat.'}
+		</p>
 		<form
 			method="POST"
 			class="mt-6"
@@ -34,8 +38,8 @@
 	{:else if data.state === 'other'}
 		<h1 class="mt-4 text-lg font-semibold">This invite is for another email</h1>
 		<p class="mt-1 text-sm text-muted">
-			It was sent to <span class="font-mono">{data.invited}</span>. Sign out, then sign in or sign
-			up with that address and open the link again.
+			It was sent to <span class="font-mono break-all">{data.invited}</span>. Sign out, then sign in
+			or sign up with that address and open the link again.
 		</p>
 		<a class="mt-6 btn-secondary w-full" href="/app">Back to KubeLab</a>
 	{:else}

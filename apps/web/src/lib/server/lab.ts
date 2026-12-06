@@ -142,6 +142,24 @@ export async function bonusMinutes(userId: string) {
 	return Math.max(0, Number.parseInt(r?.v ?? '0', 10) || 0);
 }
 
+// Minutes a lab ran past the plan hours it started with: they come from hour packs.
+const draw = sql<number>`greatest(0, extract(epoch from (least(coalesce(${environment.stoppedAt}, now()), coalesce(${environment.planUntil}, 'infinity'::timestamptz)) - ${environment.readyAt})) / 60 - ${environment.planLeft})::int`;
+
+/** Lab minutes since `from` that hour packs paid for, not the plan. */
+export async function packMinutesSince(userId: string, from: Date) {
+	const [r] = await db
+		.select({ m: sql<number>`coalesce(sum(${draw}), 0)::int` })
+		.from(environment)
+		.where(
+			and(
+				eq(environment.userId, userId),
+				isNotNull(environment.planLeft),
+				gte(environment.readyAt, from)
+			)
+		);
+	return r?.m ?? 0;
+}
+
 /** Hour packs not yet expired, with the minutes left in each. */
 export async function packsOf(userId: string, now = new Date()) {
 	// A draw counts against the packs valid when it happened: read one validity further back.
@@ -158,7 +176,6 @@ export async function packsOf(userId: string, now = new Date()) {
 	// Most learners hold no pack: skip the labs query (GET /api/env polls this).
 	if (!packs.some((p) => p.expiresAt > now)) return [];
 	const first = new Date(Math.min(...packs.map((p) => +p.boughtAt)));
-	const draw = sql<number>`greatest(0, extract(epoch from (least(coalesce(${environment.stoppedAt}, now()), coalesce(${environment.planUntil}, 'infinity'::timestamptz)) - ${environment.readyAt})) / 60 - ${environment.planLeft})::int`;
 	const draws = await db
 		.select({ at: environment.readyAt, minutes: draw })
 		.from(environment)

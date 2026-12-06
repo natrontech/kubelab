@@ -3,7 +3,7 @@ import { APIError } from 'better-auth/api';
 import { and, eq, gt, inArray, isNull } from 'drizzle-orm';
 import { FRESH_SIGN_IN, auth, socialProviders } from '#lib/server/auth.ts';
 import { purgeAccount } from '#lib/server/account.ts';
-import { BillingError, cancelForDeletion } from '#lib/server/billing.ts';
+import { BillingError, cancelForDeletion, checkDeletion } from '#lib/server/billing.ts';
 import { db } from '#lib/server/db/index.ts';
 import { account, environment, workshop } from '#lib/server/db/schema.ts';
 import { activeEnv } from '#lib/server/lab.ts';
@@ -136,6 +136,14 @@ export const actions = {
 			return fail(403, {
 				del: { error: 'Sign out and sign in again, then delete within 10 minutes.' }
 			});
+		}
+
+		// A team plan blocks the deletion: find out before the lab stops for nothing.
+		try {
+			await checkDeletion(u.id);
+		} catch (e) {
+			if (e instanceof BillingError) return fail(409, { del: { error: e.message } });
+			throw e;
 		}
 
 		// The lab goes first. Deleting the user removes its environment row, and a VM
