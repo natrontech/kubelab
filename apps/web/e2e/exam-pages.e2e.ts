@@ -60,3 +60,21 @@ test('a signed-in learner starts an exam page course in the app, not at sign-up'
 		/^\/app\/courses\/[\w-]+$/
 	);
 });
+
+test('/cka draws each domain at its exam weight, filled by its coverage', async ({ page }) => {
+	await open(page, '/cka');
+	const bars = await page
+		.locator('.weights > div:first-child > div')
+		.evaluateAll((els) =>
+			els.map((e) => [
+				Number(getComputedStyle(e).flexGrow),
+				(e.firstElementChild as HTMLElement).style.width
+			])
+		);
+	const cards = page.locator('#curriculum .card h3');
+	expect(bars).toHaveLength(await cards.count());
+	// The weights add up to the whole exam, and kubeadm is missing, so one domain is not full.
+	expect(bars.reduce((sum, [grow]) => sum + (grow as number), 0)).toBe(100);
+	expect(bars.some(([, width]) => width !== '100%')).toBe(true);
+	expect(bars.every(([, width]) => /^\d+(\.\d+)?%$/.test(width as string))).toBe(true);
+});
