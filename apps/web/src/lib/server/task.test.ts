@@ -99,11 +99,14 @@ describe('task format v3', () => {
 	});
 
 	it('treats VM output as hostile', () => {
-		const one = (stdout: string) => parseCheckOutput(task, stdout, 'why')[0];
+		const one = (stdout: string) => parseCheckOutput(task, stdout)![0];
 		expect(one('[{"id":"a","passed":"true"}]').passed).toBe(false);
 		expect(one('[{"id":"a","passed":true}]').passed).toBe(true);
-		expect(one('not json').passed).toBe(false);
-		expect(one('[{"id":"a","passed":true},{"id":"b","passed":true}]').passed).toBe(false);
+		// No result list for this task: the run failed, which is no answer at all.
+		expect(parseCheckOutput(task, 'not json')).toBeNull();
+		expect(
+			parseCheckOutput(task, '[{"id":"a","passed":true},{"id":"b","passed":true}]')
+		).toBeNull();
 		const m = one(
 			JSON.stringify([{ id: 'a', passed: false, message: 'x\u0000y' + '😀'.repeat(400) }])
 		);

@@ -2,7 +2,8 @@
 	import { ArrowRight, Lock, Timer } from '@lucide/svelte';
 
 	let { data } = $props();
-	const day = (d: Date) => new Date(d).toLocaleDateString('en-GB', { dateStyle: 'medium' });
+	const day = (d: Date) =>
+		new Date(d).toLocaleDateString('en-GB', { dateStyle: 'medium', timeZone: 'Europe/Zurich' });
 </script>
 
 <svelte:head><title>Practice exams · KubeLab</title></svelte:head>

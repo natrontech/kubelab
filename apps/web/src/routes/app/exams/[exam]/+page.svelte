@@ -17,7 +17,7 @@
 
 	onMount(() => {
 		if (canStart) env.poll();
-		const t = setInterval(() => (now = Date.now()), 1000);
+		const t = setInterval(() => (now = Date.now() + env.skew), 1000);
 		return () => {
 			clearInterval(t);
 			env.dispose();
@@ -77,7 +77,8 @@
 	}
 
 	$effect(() => {
-		if (starting && env.status?.lastError && env.state === 'none') {
+		// Not while the start is posting: the error of the lab before would end this start.
+		if (starting && !env.busy && env.status?.lastError && env.state === 'none') {
 			starting = false;
 			startError = 'Your lab did not start. Try again.';
 		}

@@ -66,7 +66,8 @@ async function status(userId: string, impersonated = false) {
 			minutesUsed: used,
 			sizes: plan.sizes,
 			once: !!plan.once
-		}
+		},
+		now: Date.now()
 	};
 }
 

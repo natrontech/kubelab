@@ -19,13 +19,33 @@ async function fakeLab(page: Page) {
 		keeps: 0,
 		unsaved: false,
 		stopReason: null as string | null,
+		lastError: null as string | null,
+		/** Minutes to the session end, and lab minutes left on the plan. */
+		session: 60,
+		left: 6000,
+		/** The server's clock runs ahead of the browser's by this many ms. */
+		skew: 0,
+		/** Status codes for a failing start (POST) or stop (DELETE). */
+		failPost: 0,
+		failDelete: 0,
 		starts: [] as string[],
 		sockets: [] as WebSocketRoute[]
 	};
 	await page.route('**/api/env', (r) => {
 		if (lab.down) return r.abort('internetdisconnected');
 		if (lab.fail) return r.fulfill({ status: lab.fail, json: { message: 'Bad gateway' } });
-		const now = Date.now();
+		const method = r.request().method();
+		if (method === 'POST' && lab.failPost)
+			return r.fulfill({
+				status: lab.failPost,
+				json: { message: 'The start failed in the test.' }
+			});
+		if (method === 'DELETE' && lab.failDelete)
+			return r.fulfill({
+				status: lab.failDelete,
+				json: { message: 'The stop failed in the test.' }
+			});
+		const now = Date.now() + lab.skew;
 		const ready = lab.state === 'ready';
 		if (r.request().method() === 'PATCH') {
 			lab.keeps++;
@@ -37,7 +57,7 @@ async function fakeLab(page: Page) {
 					id: 'e2e-env',
 					state: lab.state,
 					size: 'small',
-					expiresAt: new Date(now + 3600_000).toISOString(),
+					expiresAt: new Date(now + lab.session * 60_000).toISOString(),
 					requestedAt: new Date(now - 5000).toISOString(),
 					readyAt: ready ? new Date(now).toISOString() : null,
 					idleMinutes: 30,
@@ -45,7 +65,7 @@ async function fakeLab(page: Page) {
 					unsaved: lab.unsaved,
 					queue: 0
 				},
-				lastError: null,
+				lastError: lab.lastError,
 				stopReason: lab.stopReason,
 				saved: !lab.unsaved,
 				terminal: ready ? { url: 'ws://localhost/e2e-term', token: 't' } : null,
@@ -53,15 +73,19 @@ async function fakeLab(page: Page) {
 					id: 'pro',
 					name: 'Pro',
 					minutesTotal: 6000,
-					minutesUsed: 0,
+					minutesUsed: 6000 - lab.left,
 					sizes: ['small']
-				}
+				},
+				now
 			}
 		});
 	});
 	await page.route('**/api/exercise/**', (r) => {
 		if (lab.down) return r.abort('internetdisconnected');
-		if (r.request().url().endsWith('/start')) lab.starts.push(r.request().postDataJSON().id);
+		if (r.request().url().endsWith('/start')) {
+			const body = r.request().postDataJSON();
+			lab.starts.push(body.id + (body.fresh ? ' fresh' : ''));
+		}
 		return r.fulfill({ json: {} });
 	});
 	await page.routeWebSocket(/e2e-term/, (ws) => {
@@ -200,15 +224,16 @@ test('going back to an exercise sets it up again after another ran', async ({ pa
 	await login(page, 'learner@example.test');
 	await open(page, EX);
 	await expect.poll(() => lab.starts).toEqual([EX_ID]);
-	// A reload keeps the learner's work: no second setup.
+	// A reload asks the server, which keeps the learner's work when the lab holds this
+	// exercise already (keepIfSetUp). It knows when an exam or another device changed the lab.
 	await page.reload();
 	await expect(check(page)).toBeEnabled();
-	expect(lab.starts).toEqual([EX_ID]);
+	expect(lab.starts).toEqual([EX_ID, EX_ID]);
 	// Another exercise's setup deletes this one's namespace: back here, it runs again.
 	await open(page, OTHER);
-	await expect.poll(() => lab.starts).toEqual([EX_ID, OTHER_ID]);
+	await expect.poll(() => lab.starts).toEqual([EX_ID, EX_ID, OTHER_ID]);
 	await open(page, EX);
-	await expect.poll(() => lab.starts).toEqual([EX_ID, OTHER_ID, EX_ID]);
+	await expect.poll(() => lab.starts).toEqual([EX_ID, EX_ID, OTHER_ID, EX_ID]);
 });
 
 test('an idle lab warns before it stops, and Keep running holds it', async ({ page }) => {
@@ -235,4 +260,60 @@ test('a lab says when its restore failed and why it stopped', async ({ page }) =
 	await page.getByRole('button', { name: 'Stop', exact: true }).click();
 	await expect(page.getByText('Lab stopped after idle time')).toBeVisible();
 	await expect(page.getByText(/This lab was not saved/)).toBeVisible();
+});
+
+test('a failed start or stop stays on screen after the next poll', async ({ page }) => {
+	const lab = await fakeLab(page);
+	lab.state = 'none';
+	lab.failPost = 503;
+	await login(page, 'learner@example.test');
+	await open(page, EX);
+	// The page starts the lab on its own; the poll after the failure must not clear it.
+	const started = page.getByText('The start failed in the test.');
+	await expect(started).toBeVisible();
+	await page.waitForTimeout(2000);
+	await expect(started).toBeVisible();
+
+	lab.failPost = 0;
+	lab.state = 'ready';
+	lab.failDelete = 503;
+	await page.getByRole('button', { name: 'Start lab' }).click();
+	await expect(started).toBeHidden();
+	await page.getByRole('button', { name: 'Stop', exact: true }).click();
+	// The lab still runs: the message shows above the terminal.
+	const stopped = page.getByRole('alert').filter({ hasText: 'The stop failed in the test.' });
+	await expect(stopped).toBeVisible();
+	await page.waitForTimeout(2000);
+	await expect(stopped).toBeVisible();
+});
+
+test('countdowns run on the server clock', async ({ page }) => {
+	const lab = await fakeLab(page);
+	// The browser is 4 minutes behind: by its own clock the idle stop is 5.5 minutes away.
+	lab.skew = 4 * 60_000;
+	lab.idle = 28.5;
+	await login(page, 'learner@example.test');
+	await open(page, EX);
+	await expect(page.getByText(/stops in 2 min to save your hours/)).toBeVisible();
+});
+
+test('the session warning says when the hours run out with it', async ({ page }) => {
+	const lab = await fakeLab(page);
+	lab.session = 4;
+	lab.left = 6;
+	await login(page, 'learner@example.test');
+	await open(page, EX);
+	await expect(page.getByText(/This session ends in 4 min/).last()).toContainText(
+		'Your lab hours run out with it.'
+	);
+});
+
+test('a start that waited too long for a VM says so', async ({ page }) => {
+	const lab = await fakeLab(page);
+	lab.state = 'none';
+	lab.lastError = 'no capacity';
+	await login(page, 'learner@example.test');
+	await open(page, EX);
+	await expect(page.getByText('No lab VM was free')).toBeVisible();
+	await expect(page.getByText(/stayed busy for 10 minutes/)).toBeVisible();
 });

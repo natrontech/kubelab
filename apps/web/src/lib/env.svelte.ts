@@ -33,6 +33,8 @@ export type EnvStatus = {
 	};
 	/** On POST: this was the account's first lab. */
 	first?: boolean;
+	/** The server's clock (ms): countdowns run on it, not on the browser's. */
+	now: number;
 };
 
 export class Env {
@@ -41,6 +43,8 @@ export class Env {
 	busy = $state(false);
 	/** The last call got no answer. Polling goes on with backoff until one does. */
 	lost = $state(false);
+	/** Server clock minus browser clock, in ms. */
+	skew = $state(0);
 	#timer: ReturnType<typeof setTimeout> | undefined;
 	#gen = 0;
 	#fails = 0;
@@ -53,15 +57,24 @@ export class Env {
 		return p ? Math.max(0, p.minutesTotal - p.minutesUsed) : 0;
 	}
 
+	// A failed start, stop or keep stays on screen until the next of them: the poll that
+	// follows it must not clear it. A failed poll clears with the next answer.
+	#sticky = false;
+
 	async #call(method: string, body?: object) {
 		const r = await request('/api/env', { method, json: body });
 		this.lost = r.status === 0;
 		if (!r.ok) {
 			this.error = r.message;
+			this.#sticky = method !== 'GET';
 			return null;
 		}
-		this.error = '';
+		if (method !== 'GET' || !this.#sticky) {
+			this.error = '';
+			this.#sticky = false;
+		}
 		this.status = r.data;
+		if (r.data.now) this.skew = r.data.now - Date.now();
 		return r.data as EnvStatus;
 	}
 

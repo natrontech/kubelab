@@ -224,7 +224,9 @@
 								? new Date(cert.issuedAt).toLocaleDateString('en-GB', {
 										day: 'numeric',
 										month: 'long',
-										year: 'numeric'
+										year: 'numeric',
+										// As on /c: the date must not move by viewer.
+										timeZone: 'Europe/Zurich'
 									})
 								: ''}
 							preview={!cert}
