@@ -16,8 +16,8 @@ Each exercise shows its XP next to the time estimate. You earn it the first time
 
 Hints come one at a time. The first one nudges, the last one is close to the command.
 
-- Each hint you open lowers the XP for that exercise by 20 % of its full value.
-- You always keep at least 30 % of it, however many hints you open.
+- Each hint you open lowers the XP for that exercise by 20% of its full value.
+- You always keep at least 30% of it, however many hints you open.
 - After you passed an exercise, hints cost nothing.
 
 ## Solution

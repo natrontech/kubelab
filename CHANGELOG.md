@@ -17,14 +17,14 @@ The first release of KubeLab 2.0, rebuilt from scratch.
 
 ### Learning
 
-- 94 exercises in four courses: Linux basics, Containers, Kubernetes basics and Kubernetes advanced. CI runs every exercise's setup, checks and solution.
+- 120 exercises in five courses: Linux basics, Containers, Kubernetes basics, Kubernetes advanced and Kubernetes security. CI runs every exercise's setup, checks and solution.
 - Every exercise links the documentation page it needs, as in the real exam.
 - Named checks that show the cluster's own output when they fail.
 - Hints one at a time, and a solution that explains why it works.
 - XP, levels, daily streaks, badges and completion certificates with a public page.
-- Timed practice exams: ten random tasks in one lab, 60 minutes, no hints, the Kubernetes docs allowed, a score at the end.
+- Timed practice exams for the CKAD and CKS: ten random tasks in one lab, 60 or 90 minutes, no hints, the Kubernetes docs allowed, a score at the end.
 - Pro and Team pick a bigger lab: up to 4 vCPU and 8 GB.
-- A welcome mail, a reminder before a streak ends and one before a workshop starts. Turn each off in Settings.
+- A welcome mail, a reminder before a streak ends and one before a workshop starts. Turn each off in Settings or with one click in the mail.
 
 ### Accounts and plans
 
@@ -40,7 +40,8 @@ The first release of KubeLab 2.0, rebuilt from scratch.
 
 ### Website
 
-- Landing page, pricing, a public course catalog and legal pages.
+- Landing page, pricing, a public course catalog, pages for the CKA, CKAD and CKS, and legal pages.
+- The landing, pricing, workshop, course, sign-in and legal pages also in German.
 - Help pages, this changelog, a sitemap and link previews.
 - A new design: the blue field, the flask logo and form controls that look the same in every browser.
 
