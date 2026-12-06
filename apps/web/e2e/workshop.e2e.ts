@@ -414,3 +414,23 @@ test('the console title keeps one line next to its actions', async ({ page }) =>
 	const line = await title.evaluate((h) => parseFloat(getComputedStyle(h).lineHeight));
 	expect(height).toBeLessThan(line * 1.5);
 });
+
+test('a participant with progress continues from the join page where the course page does', async ({
+	page
+}) => {
+	await login(page, 'learner@example.test');
+	await open(page, '/app/courses/kubernetes-basics');
+	const next = await page
+		.getByRole('link', { name: 'Continue', exact: true })
+		.getAttribute('href');
+	await open(page, '/join/DEMO-2026');
+	await expect(page.getByRole('link', { name: 'Continue', exact: true })).toHaveAttribute(
+		'href',
+		next!
+	);
+	// The agenda is the whole course: folded until asked for.
+	const first = page.getByText('Check the kubectl version', { exact: true });
+	await expect(first).toBeHidden();
+	await page.locator('summary', { hasText: 'Agenda: 63 exercises' }).click();
+	await expect(first).toBeVisible();
+});
