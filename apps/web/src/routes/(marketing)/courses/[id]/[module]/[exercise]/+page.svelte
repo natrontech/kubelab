@@ -8,10 +8,12 @@
 	const e = $derived(data.exercise);
 	const learn = $derived(`/app/learn/${e.id}`);
 	const start = $derived(data.user ? learn : `/signup?next=${encodeURIComponent(learn)}`);
+	// Search results cut titles past about 60 characters: long ones drop the course name.
+	const full = $derived(`${e.title} · ${c.title} · KubeLab`);
 </script>
 
 <Seo
-	title="{e.title} · {c.title} · KubeLab"
+	title={full.length > 60 ? `${e.title} · KubeLab` : full}
 	description="{e.summary} Solve it on your own VM with automatic checks."
 	type="article"
 	image={ogImage(`course-${c.id}`)}

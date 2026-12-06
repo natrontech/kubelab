@@ -47,8 +47,8 @@
 </script>
 
 <Seo
-	title="{x.short} practice: hands-on exercises on a real cluster · KubeLab"
-	description="Practice for the {x.name} ({x.short}) on a Kubernetes cluster of your own. Exercises for {x.covered} of {x.total} competencies of the {x.short} {x.version} curriculum, with automatic checks."
+	title="{x.short} practice exercises on a real cluster · KubeLab"
+	description="Practice for the {x.short} on a Kubernetes cluster of your own. Exercises for {x.covered} of {x.total} competencies of the {x.short} {x.version} curriculum, with automatic checks."
 	image={ogImage(x.id)}
 	imageAlt="{x.short} practice on KubeLab"
 	ld={[faqPage(faq), breadcrumbs(data.origin, [[`${x.short} practice`, `/${x.id}`]])]}

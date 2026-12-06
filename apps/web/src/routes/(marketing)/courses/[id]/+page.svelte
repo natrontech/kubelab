@@ -15,11 +15,13 @@
 			? `/app/courses/${c.id}`
 			: href(`/signup?next=${encodeURIComponent(`/app/courses/${c.id}`)}`)
 	);
+	// Search results cut descriptions past about 160 characters: long ones keep the summary.
+	const about = $derived(m.course_seo_description({ summary: c.summary, exercises: c.total }));
 </script>
 
 <Seo
 	title="{c.title} · KubeLab"
-	description={m.course_seo_description({ summary: c.summary, exercises: c.total })}
+	description={about.length > 160 ? c.summary : about}
 	image={ogImage(`course-${c.id}`)}
 	imageAlt={m.course_image_alt({ title: c.title })}
 	ld={[

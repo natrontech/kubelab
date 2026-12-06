@@ -1,6 +1,6 @@
 {
 	"$schema": "https://inlang.com/schema/inlang-message-format",
-	"courses_seo_title": "Kubernetes-, Container- und Linux-Kurse mit Übungen am Cluster · KubeLab",
+	"courses_seo_title": "Kubernetes-, Container- und Linux-Kurse · KubeLab",
 	"courses_seo_description": "{courses} Kurse mit {exercises} praktischen Übungen, von den Shell-Grundlagen über Container bis zur Fehlersuche im Cluster. Jede Übung läuft auf deiner eigenen VM.",
 	"courses_title": "Kurse",
 	"courses_intro": "{exercises} praktische Übungen in {courses} Kursen. Jede Übung läuft auf einer eigenen VM und wird automatisch geprüft. Die Übungen sind auf Englisch.",
@@ -211,7 +211,7 @@
 	"pricing_pack_price": "Mehr Stunden nötig? In bezahlten Plänen kaufst du unter Settings → Billing {hours} Lab-Stunden für {price} dazu.",
 	"pricing_pack_valid": "Ein Paket ist {days} Tage gültig und zählt nach den Monatsstunden des Plans.",
 	"workshops_seo_title": "Kubernetes-Workshops für Teams · KubeLab",
-	"workshops_seo_description": "Praxisnahe Kubernetes- und Linux-Workshops mit Kursleitung, remote oder vor Ort in der Schweiz. Ein halber Tag, ein Tag oder zwei Tage. Alle Teilnehmenden bekommen einen eigenen Cluster.",
+	"workshops_seo_description": "Kubernetes- und Linux-Workshops mit Kursleitung, remote oder vor Ort in der Schweiz. Ein halber bis zwei Tage. Alle bekommen einen eigenen Cluster.",
 	"workshops_title": "Praxisnahes Kubernetes-Training für dein Team",
 	"workshops_intro": "Eine Kursleitung von Natron schult dein Team, remote oder vor Ort in der Schweiz. Alle Teilnehmenden arbeiten auf einem eigenen Cluster. Die Kursleitung sieht, wer festsitzt, und hilft sofort. Nach dem Workshop behalten alle ihr Konto und ihren Fortschritt.",
 	"workshops_from": "Ab {price}",
