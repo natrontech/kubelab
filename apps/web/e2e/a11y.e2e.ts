@@ -7,7 +7,9 @@ async function audit(page: Page, path: string) {
 	// The hero terminal fades its lines in on a loop: axe would measure them mid-fade.
 	// Under reduced motion every line shows its final colours.
 	await page.emulateMedia({ reducedMotion: 'reduce' });
-	await open(page, path);
+	// An error page would pass the audit and hide the page it stands for.
+	expect((await page.goto(path))?.status(), path).toBe(200);
+	await page.waitForLoadState('networkidle');
 	const { violations } = await new AxeBuilder({ page })
 		.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
 		.analyze();
@@ -32,6 +34,7 @@ for (const path of [
 	'/help',
 	'/help/getting-started',
 	'/join',
+	'/join/DEMO-2026',
 	'/forgot-password',
 	'/changelog',
 	'/login',
@@ -53,9 +56,17 @@ test('the learner app has no axe violations', async ({ page }) => {
 		'/app/settings/billing',
 		'/app/settings/profile',
 		'/app/settings/security',
-		'/app/settings/notifications'
+		'/app/settings/notifications',
+		// The exercise player, before the lab is ready.
+		'/app/learn/kubernetes-basics/first-steps/run-pod',
+		// The seeded workshop, as a member.
+		'/join/DEMO-2026'
 	])
 		await audit(page, path);
+	// The public page of the seeded Linux basics certificate.
+	await open(page, '/app/courses/linux-basics');
+	const certificate = await page.locator('a[href^="/c/"]').first().getAttribute('href');
+	await audit(page, certificate!);
 });
 
 test('the trainer pages have no axe violations', async ({ page }) => {
