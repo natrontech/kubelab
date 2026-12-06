@@ -623,3 +623,11 @@ test('check-email tells someone with an account why no mail comes', async ({ pag
 		'/forgot-password'
 	);
 });
+
+test('on a phone, the passkey name field keeps its width', async ({ page }) => {
+	await page.setViewportSize({ width: 375, height: 800 });
+	await login(page, 'learner@example.test');
+	await open(page, '/app/settings/security');
+	const { width } = (await page.getByLabel('Name for the new passkey (optional)').boundingBox())!;
+	expect(width).toBeGreaterThan(250);
+});
