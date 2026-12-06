@@ -37,14 +37,20 @@ export const load = async ({ locals, url }) => {
 			)
 			.orderBy(desc(session.updatedAt))
 	]);
-	return {
-		passkeys,
-		sessions: sessions.map((s) => ({
+	// This device first, then the latest. Sessions live a week, so an account that signs
+	// in often (a shared demo, a script) would otherwise list hundreds.
+	const list = sessions
+		.map((s) => ({
 			device: device(s.userAgent),
 			since: s.createdAt,
 			active: s.updatedAt,
 			current: s.id === locals.session!.id
-		})),
+		}))
+		.sort((a, b) => Number(b.current) - Number(a.current));
+	return {
+		passkeys,
+		sessions: list.slice(0, 10),
+		moreSessions: Math.max(0, list.length - 10),
 		// Support looks, it cannot sign the learner out (hooks refuse the POST).
 		impersonating: !!locals.session!.impersonatedBy,
 		twoFactor: !!u.twoFactorEnabled,

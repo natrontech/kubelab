@@ -515,6 +515,13 @@
 					</li>
 				{/each}
 			</ul>
+			{#if data.moreSessions}
+				<p class="mt-1 text-sm text-muted">
+					{data.moreSessions === 1
+						? '1 more browser is signed in.'
+						: `${data.moreSessions} more browsers are signed in.`}
+				</p>
+			{/if}
 		</div>
 		<form
 			method="POST"
