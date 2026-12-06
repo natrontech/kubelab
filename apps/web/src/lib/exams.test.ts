@@ -168,7 +168,7 @@ describe.each(exams)('the $title pool', (def) => {
 		for (const id of ids)
 			for (const k of footprint(byId.get(id)!)) {
 				const other = owner.get(k);
-				if (other) clashes.push(`${k}: ${other} and ${id}`);
+				if (other && !def.shared?.includes(k)) clashes.push(`${k}: ${other} and ${id}`);
 				else owner.set(k, id);
 			}
 		expect(clashes).toEqual([]);

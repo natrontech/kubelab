@@ -76,7 +76,13 @@ test('start an exam, work and flag tasks, finish, read the result', async ({ pag
 	// Start
 	await open(page, '/app/exams');
 	await expect(page.getByRole('heading', { name: 'Practice exams' })).toBeVisible();
-	await page.getByRole('link', { name: /^Start/ }).click();
+	await page
+		.locator('.card')
+		.filter({
+			has: page.getByRole('heading', { name: 'Kubernetes practice exam', exact: true })
+		})
+		.getByRole('link', { name: /^Start/ })
+		.click();
 	await expect(page.getByRole('heading', { name: 'Kubernetes practice exam' })).toBeVisible();
 	await page.getByRole('button', { name: 'Start exam' }).click();
 	await page.waitForURL(/\/app\/exams\/kubernetes\/[0-9a-f-]{36}$/);

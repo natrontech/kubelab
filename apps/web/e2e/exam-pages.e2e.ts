@@ -27,18 +27,34 @@ test('/ckad maps the curriculum to exercises and links them', async ({ page }) =
 	);
 });
 
-test('/cka names what the courses do not cover, and /cks has no page', async ({
-	page,
-	request
-}) => {
+test('/cka names what the courses do not cover', async ({ page, request }) => {
 	await open(page, '/cka');
 	await expect(page.getByText('Not in the courses yet').first()).toBeVisible();
 	await expect(page.getByText(/Install and upgrade clusters with kubeadm/).first()).toBeVisible();
 	await expect(page.getByText('Kubernetes advanced needs Pro, Exam Pass or Team.')).toBeVisible();
-	expect((await request.get('/cks')).status()).toBe(404);
 	const xml = await (await request.get('/sitemap.xml')).text();
-	expect(xml).toContain('/ckad</loc>');
-	expect(xml).toContain('/cka</loc>');
+	for (const exam of ['ckad', 'cka', 'cks']) expect(xml).toContain(`/${exam}</loc>`);
+	expect((await request.get('/cksx')).status()).toBe(404);
+});
+
+test('/cks has the security course, its practice exam and the k3s paths', async ({ page }) => {
+	await open(page, '/cks');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+		'Practice for the CKS on a real cluster'
+	);
+	await expect(page.getByRole('link', { name: /Kubernetes security/ }).first()).toHaveAttribute(
+		'href',
+		'/courses/kubernetes-security'
+	);
+	await expect(
+		page.getByRole('heading', { name: 'Kubernetes security practice exam' })
+	).toBeVisible();
+	await expect(page.getByText(/Upgrade Kubernetes/).first()).toBeVisible();
+	await expect(page.getByText(/\/etc\/rancher\/k3s\/config\.yaml/)).toBeVisible();
+	await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
+		'content',
+		/\/og\/cks\.png$/
+	);
 });
 
 test('a course on a track links to its exam page', async ({ page }) => {

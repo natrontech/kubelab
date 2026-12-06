@@ -10,6 +10,7 @@ for (const path of [
 	'/courses',
 	'/ckad',
 	'/cka',
+	'/cks',
 	'/de',
 	'/de/courses',
 	'/de/courses/kubernetes-basics',

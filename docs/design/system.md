@@ -169,8 +169,9 @@ Each one submits through a hidden input with `name`, so form actions need no cha
 | Containers          | `container` | `teal`   |
 | Kubernetes basics   | `helm`      | `indigo` |
 | Kubernetes advanced | `cluster`   | `violet` |
+| Kubernetes security | `shield`    | `slate`  |
 
-Spare for new courses: `gateway`, `layers` and `slate`. The icons are drawn for KubeLab on a 24 px grid; the helm has seven spokes as a nod to Kubernetes, not its logo. Do not add third-party logos without checking their trademark rules (CNCF artwork has its own).
+Spare for new courses: `gateway`, `layers` and `plum`. The exam pages give each curriculum domain a hue in list order; the CKS has six domains, so the list has six hues. The icons are drawn for KubeLab on a 24 px grid; the helm has seven spokes as a nod to Kubernetes, not its logo. Do not add third-party logos without checking their trademark rules (CNCF artwork has its own).
 
 The hue appears in these places only. Blue keeps meaning XP and links, green keeps meaning success:
 

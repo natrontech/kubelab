@@ -12,7 +12,7 @@ export const ICONS = [
 	'shield'
 ] as const;
 /** Course hues in layout.css (`--color-course-*`). Blue and green stay with progress and success. */
-export const COLORS = ['ink', 'teal', 'indigo', 'violet', 'slate'] as const;
+export const COLORS = ['ink', 'teal', 'indigo', 'violet', 'slate', 'plum'] as const;
 
 export type CourseIcon = (typeof ICONS)[number];
 export type CourseColor = (typeof COLORS)[number];

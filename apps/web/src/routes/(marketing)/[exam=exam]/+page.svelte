@@ -45,7 +45,9 @@
 		],
 		[
 			'How is the lab different from the exam?',
-			'In the exam you switch between several clusters. Your lab is one k3s cluster with a single node. kubectl, YAML and the Kubernetes API work the same.'
+			x.id === 'cks'
+				? 'The exam runs kubeadm clusters. Your lab is one k3s cluster with a single node: API server and kubelet flags go into /etc/rancher/k3s/config.yaml instead of the static Pod manifests, and Secrets live in SQLite instead of etcd. Each exercise names both places. kubectl, YAML, AppArmor, seccomp, Falco and Trivy work the same.'
+				: 'In the exam you switch between several clusters. Your lab is one k3s cluster with a single node. kubectl, YAML and the Kubernetes API work the same.'
 		],
 		['What does it cost?', cost]
 	]);
