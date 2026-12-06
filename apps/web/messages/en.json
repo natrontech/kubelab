@@ -285,7 +285,7 @@
 	"course_start_title": "Start this course",
 	"course_start_text": "Every exercise runs on a cluster of your own. Checks tell you when a task is done.",
 	"course_free": "Included in the Free plan.",
-	"course_paid": "Included in Pro, Exam Pass and Team.",
+	"course_paid": "Included in Pro, Exam Pass and Team. The first exercise is free to try.",
 	"course_open": "Open course",
 	"course_need": "What you need",
 	"course_need_text": "A browser. Your lab is a single-node k3s cluster on a VM of your own.",

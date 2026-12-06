@@ -97,6 +97,13 @@ test('the exercise marquee keeps drifting after a click and shows whole chips', 
 	expect(await still.evaluate((c) => getComputedStyle(c).overflowX)).toBe('auto');
 });
 
+test('a paid course page says that its first exercise is free to try', async ({ page }) => {
+	await open(page, '/courses/kubernetes-security');
+	await expect(page.getByText('The first exercise is free to try.')).toBeVisible();
+	await open(page, '/de/courses/kubernetes-security');
+	await expect(page.getByText('Die erste Übung kannst du kostenlos ausprobieren.')).toBeVisible();
+});
+
 test('the audience tabs move with the arrow keys', async ({ page }) => {
 	await open(page, '/');
 	await page.getByRole('tab', { name: 'Learners' }).focus();
