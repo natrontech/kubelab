@@ -33,6 +33,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Before any downloaded tool runs, so the read-only token stays out of its reach.
+      # pins.sh downloads Falco archives to check their signatures: here, not in the job that writes.
+      - name: Pins
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p maintenance
+          scripts/pins.sh >out 2>&1 ||
+            { printf '## %s\n\n~~~\n' 'Pins Dependabot does not see (scripts/pins.sh)'; head -c 20000 out; printf '\n~~~\n\n'; } >>maintenance/report.md
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: services/lab/go.mod
@@ -66,7 +75,7 @@ jobs:
     name: File
     needs: detect
     runs-on: ubuntu-latest
-    # The only job with a write right. It runs this repository's pins.sh and gh, nothing downloaded.
+    # The only job with a write right. It runs gh and nothing downloaded.
     permissions:
       contents: read
       issues: write
@@ -76,7 +85,7 @@ jobs:
         with:
           persist-credentials: false
       # A Claude Code session picks the report up from the issue (ADR 0014).
-      - name: Pins and the report
+      - name: Report
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -84,8 +93,6 @@ jobs:
         run: |
           mkdir -p maintenance
           printf %s "$REPORT" | base64 -d >maintenance/report.md
-          scripts/pins.sh >out 2>&1 ||
-            { printf '## %s\n\n~~~\n' 'Pins Dependabot does not see (scripts/pins.sh)'; head -c 20000 out; printf '\n~~~\n\n'; } >>maintenance/report.md
           cat maintenance/report.md
           [ -s maintenance/report.md ] || exit 0
           body=$(head -c 60000 maintenance/report.md)

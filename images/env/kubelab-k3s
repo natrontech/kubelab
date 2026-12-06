@@ -1,5 +1,5 @@
 #!/bin/sh
-# start | stop | wait: manage k3s under systemd (VM) or without it (container).
+# start | stop | restart | wait: manage k3s under systemd (VM) or without it (container).
 # net: before k3s starts on a VM (k3s.service).
 set -u
 systemd() { [ -d /run/systemd/system ]; }
@@ -12,6 +12,14 @@ case "${1:-}" in
     if systemd; then systemctl stop k3s; else pkill -f 'k3s server'; fi
     for _ in $(seq 60); do pgrep -f 'k3s server' >/dev/null || break; sleep 1; done
     pkill -f containerd-shim 2>/dev/null; true ;;
+  restart)
+    # Applies a changed /etc/rancher/k3s/config.yaml. Pods keep running, like
+    # systemctl restart k3s on a VM (KillMode=process).
+    if systemd; then systemctl restart k3s; else
+      pkill -f '^k3s server'
+      for _ in $(seq 60); do pgrep -f '^k3s server' >/dev/null || break; sleep 1; done
+      nohup k3s server >>/var/log/k3s.log 2>&1 &
+    fi ;;
   wait)
     export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
     k() { kubectl --request-timeout=5s "$@"; }
@@ -54,5 +62,5 @@ flannel-ipv6-masq: true
 flannel-iface: kl0
 CFG
     ;;
-  *) echo "usage: kubelab-k3s start|stop|wait|net" >&2; exit 2 ;;
+  *) echo "usage: kubelab-k3s start|stop|restart|wait|net" >&2; exit 2 ;;
 esac

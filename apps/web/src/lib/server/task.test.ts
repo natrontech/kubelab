@@ -40,6 +40,12 @@ describe('task format v3', () => {
 		expect(p.n).toBeLessThanOrEqual(4);
 	});
 
+	it('marks a task that needs a real VM (ADR 0016)', () => {
+		expect(task.vm).toBe(false);
+		const { vm: _, ...rest } = task;
+		expect(taskSchema.parse({ ...rest, vm: true }).vm).toBe(true);
+	});
+
 	it('rejects unsafe params and ranges', () => {
 		const bad = (params: unknown) => !taskSchema.safeParse({ ...task, params }).success;
 		expect(bad({ x: { pick: ['a b'] } })).toBe(true);
