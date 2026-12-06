@@ -13,6 +13,7 @@ export const GET = async (ev) => {
 	const own = (table: PgTable & { userId: PgColumn }) =>
 		db.select().from(table).where(eq(table.userId, id));
 	const attempts = await db.select().from(t.examAttempt).where(eq(t.examAttempt.userId, id));
+	const ended = attempts.filter((a) => a.state !== 'active');
 	const data = {
 		exportedAt: new Date().toISOString(),
 		profile: (
@@ -78,14 +79,15 @@ export const GET = async (ev) => {
 			.from(t.helpRequest)
 			.where(eq(t.helpRequest.userId, id)),
 		exams: attempts,
-		examTasks: attempts.length
+		// Check results stay on the server until the exam ends: none from a running attempt.
+		examTasks: ended.length
 			? await db
 					.select()
 					.from(t.examTask)
 					.where(
 						inArray(
 							t.examTask.attemptId,
-							attempts.map((a) => a.id)
+							ended.map((a) => a.id)
 						)
 					)
 			: [],

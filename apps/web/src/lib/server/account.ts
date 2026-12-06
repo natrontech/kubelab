@@ -23,7 +23,9 @@ export async function purgeAccount(userId: string) {
 		WHERE EXISTS (SELECT 1 FROM member m WHERE m.organization_id = o.id
 			AND m.user_id = ${userId} AND m.role = 'owner')
 		AND NOT EXISTS (SELECT 1 FROM member m WHERE m.organization_id = o.id
-			AND m.user_id <> ${userId} AND m.role = 'owner')`);
+			AND m.user_id <> ${userId} AND m.role = 'owner')
+		AND NOT EXISTS (SELECT 1 FROM subscription s WHERE s.organization_id = o.id
+			AND s.status IN ('active', 'trialing', 'past_due', 'unpaid', 'incomplete'))`);
 	// Better Auth's own delete endpoint is off; the internal adapter deletes the
 	// user, sessions and accounts. Our tables cascade on user_id.
 	await (await auth.$context).internalAdapter.deleteUser(userId);

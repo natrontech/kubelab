@@ -19,8 +19,9 @@ export const load = async ({ params, locals }) => {
 		.where(eq(invitation.id, params.id));
 	const open = !!i && i.status === 'pending' && i.expiresAt > new Date();
 	// Members beyond the seats join without the plan (planFor): say so before they accept.
+	// Only to the invited address: the team's plan is not the business of another account.
 	let seat = false;
-	if (open) {
+	if (open && i.email.toLowerCase() === locals.user!.email.toLowerCase()) {
 		const [[sub], [members]] = await Promise.all([
 			db
 				.select({ seats: subscription.seats })
@@ -35,7 +36,7 @@ export const load = async ({ params, locals }) => {
 				),
 			db.select({ n: count() }).from(member).where(eq(member.organizationId, i.org))
 		]);
-		seat = !!sub && members.n < (sub.seats ?? 0);
+		seat = !!sub && members.n < sub.seats;
 	}
 	return {
 		seat,

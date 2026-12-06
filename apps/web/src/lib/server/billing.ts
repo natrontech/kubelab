@@ -15,6 +15,7 @@ import {
 	max,
 	ne,
 	notLike,
+	or,
 	sql
 } from 'drizzle-orm';
 import {
@@ -476,9 +477,14 @@ async function billingToEnd(userId: string) {
 		.from(subscription)
 		.where(
 			and(
-				eq(subscription.userId, userId),
 				isNotNull(subscription.organizationId),
-				inArray(subscription.status, LIVE)
+				inArray(subscription.status, LIVE),
+				// The payer, or the owner after a hand-over: deleting the owner deletes the team.
+				or(
+					eq(subscription.userId, userId),
+					sql`${subscription.organizationId} in (select organization_id from ${member}
+						where user_id = ${userId} and role = 'owner')`
+				)
 			)
 		)
 		.limit(1);

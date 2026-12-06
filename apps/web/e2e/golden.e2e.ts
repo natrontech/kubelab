@@ -85,7 +85,17 @@ test('an admin without two-factor is sent to set it up', async ({ page }) => {
 
 test('a learner downloads their data without secrets', async ({ page }) => {
 	await login(page, 'learner@example.test');
-	const res = await page.request.get('/app/settings/account/export');
+	// A running exam keeps its check results on the server: the export must not show them.
+	const sql = postgres(process.env.DATABASE_URL!);
+	const [a] = await sql`INSERT INTO exam_attempt (user_id, exam_id, seed, deadline_at)
+		SELECT id, 'kubernetes', 1, now() + interval '1 hour' FROM "user" WHERE email = 'learner@example.test'
+		RETURNING id`;
+	await sql`INSERT INTO exam_task (attempt_id, position, exercise_id, checks_passed, checks_total)
+		VALUES (${a.id}, 1, 'kubernetes-basics/first-steps/run-pod', 2, 3)`;
+	const res = await page.request.get('/app/settings/account/export').finally(async () => {
+		await sql`DELETE FROM exam_attempt WHERE id = ${a.id}`;
+		await sql.end();
+	});
 	expect(res.headers()['content-disposition']).toContain('attachment');
 	const body = await res.text();
 	const data = JSON.parse(body);
@@ -93,6 +103,8 @@ test('a learner downloads their data without secrets', async ({ page }) => {
 	expect(data.progress.length).toBeGreaterThan(0);
 	for (const k of ['exams', 'examTasks', 'workshopsYouRan', 'newsletter'])
 		expect(data).toHaveProperty(k);
+	expect(data.exams.map((x: { id: string }) => x.id)).toContain(a.id);
+	expect(data.examTasks.filter((x: { attemptId: string }) => x.attemptId === a.id)).toEqual([]);
 	expect(body).not.toContain('resolvedBy');
 	expect(body).not.toMatch(/"(password|token|accessToken|refreshToken|secret|publicKey)"/);
 });
