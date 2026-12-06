@@ -229,3 +229,19 @@ test('an exercise title breaks a long kind between its words, not inside one', a
 		expect(bad, `at ${width} px`).toEqual([]);
 	}
 });
+
+test('the landing course cards end on one line, track badge or not', async ({ page }) => {
+	// Five cards in a row: a badge under the meta line pushed it up in three of them.
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await open(page, '/');
+	const path = page
+		.locator('ol')
+		.filter({ has: page.locator('a[href="/courses/linux-basics"]') });
+	const metas = path.getByText(/^\d+ exercises · /);
+	await expect(metas).toHaveCount(5);
+	const tops = await metas.evaluateAll((es) =>
+		es.map((e) => Math.round(e.getBoundingClientRect().top))
+	);
+	expect(new Set(tops).size, tops.join(', ')).toBe(1);
+	await expect(path.getByText('CKAD', { exact: true })).toBeVisible();
+});
