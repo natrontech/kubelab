@@ -5,7 +5,7 @@
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import Feedback from '#lib/components/Feedback.svelte';
 	import ImpersonationBanner from '#lib/components/ImpersonationBanner.svelte';
-	import { afterNavigate, beforeNavigate, onNavigate, replaceState } from '$app/navigation';
+	import { afterNavigate, beforeNavigate, goto, onNavigate } from '$app/navigation';
 	import { goal, urlGoals } from '#lib/goals.ts';
 	import { navigating, page } from '$app/state';
 	import { WifiOff } from '@lucide/svelte';
@@ -36,7 +36,7 @@
 		if (!to) return;
 		const { goals, clean } = urlGoals(to.url);
 		for (const [name, props] of goals) goal(name, props);
-		if (clean) replaceState(clean, page.state);
+		if (clean) goto(clean, { state: page.state, shallow: true, replace: true });
 	});
 
 	// Cross-fade between pages where the browser supports it. Reduced motion skips it.

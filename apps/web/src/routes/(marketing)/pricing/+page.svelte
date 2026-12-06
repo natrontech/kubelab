@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
-	import { replaceState } from '$app/navigation';
+	import { goto } from '$app/navigation';
 	import { Check, Minus } from '@lucide/svelte';
 	import { planIcon } from '#lib/plan-icons.ts';
 	import PlanCards from '#lib/components/PlanCards.svelte';
@@ -50,13 +50,13 @@
 	}
 
 	// After sign-up with ?plan=…, the verification link lands here and opens checkout.
-	onMount(() => {
+	onMount(async () => {
 		const want = page.url.searchParams.get('checkout');
 		if (!want || !data.user) return;
 		// Once: a reload or Back must not open checkout again.
 		const url = new URL(page.url.href);
 		url.searchParams.delete('checkout');
-		replaceState(url, {});
+		await goto(url, { shallow: true, replace: true });
 		const [plan, interval] = want.split('-');
 		if (plan === 'team') buyTeam();
 		else if (plan === 'pro' || plan === 'pass') checkout({ plan, interval });
