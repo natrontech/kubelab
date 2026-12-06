@@ -452,6 +452,10 @@ export const auth = betterAuth({
 		}),
 		organization({
 			allowUserToCreateOrganization: true,
+			// Better Auth stops at 100 members and 100 open invites. Checkout sells up to
+			// 1000 seats (billing.ts), and the seat check runs before every invite.
+			membershipLimit: 1000,
+			invitationLimit: 1000,
 			organizationHooks: {
 				// A removed member no longer teaches the team's open workshops: their instructor
 				// row would keep the workshop plan and the team's private course. Before, not

@@ -78,7 +78,9 @@ export const load = async ({ locals }) => {
 	const org = await adminOrg(locals.user!.id);
 	return {
 		org,
-		membership: org ? null : await memberOf(locals.user!.id),
+		// A team of one's own (even an empty one from an abandoned checkout) does not
+		// hide the team one is a member of.
+		membership: await memberOf(locals.user!.id),
 		me: locals.user!.id,
 		minSeats: plans.team.minSeats ?? 1,
 		price: PRICING.team ?? null,
@@ -117,10 +119,16 @@ export const actions = {
 			});
 		} catch (e) {
 			if (!(e instanceof APIError)) throw e;
+			const known = [
+				'USER_IS_ALREADY_A_MEMBER_OF_THIS_ORGANIZATION',
+				'USER_IS_ALREADY_INVITED_TO_THIS_ORGANIZATION'
+			];
 			return fail(400, {
 				invite: {
 					email,
-					error: 'This person is already in the team or already invited.',
+					error: known.includes(e.body?.code ?? '')
+						? 'This person is already in the team or already invited.'
+						: 'The invite could not be created. Try again.',
 					sent: ''
 				}
 			});

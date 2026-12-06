@@ -2,6 +2,7 @@ import { fail, redirect } from '@sveltejs/kit';
 import { APIError } from 'better-auth/api';
 import { and, count, eq, gt, inArray } from 'drizzle-orm';
 import { auth } from '#lib/server/auth.ts';
+import { currentSub } from '#lib/server/billing.ts';
 import { db } from '#lib/server/db/index.ts';
 import { invitation, member, organization, subscription } from '#lib/server/db/schema.ts';
 
@@ -38,8 +39,11 @@ export const load = async ({ params, locals }) => {
 		]);
 		seat = !!sub && members.n < sub.seats;
 	}
+	// Joining does not end a Pro the invitee pays for: say so before they accept.
+	const own = seat ? await currentSub(locals.user!.id) : null;
 	return {
 		seat,
+		ownPro: own?.plan === 'pro' && !own.organizationId,
 		team: i?.team ?? null,
 		state: !open
 			? 'gone'

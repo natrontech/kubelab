@@ -90,7 +90,7 @@
 		<p class="text-sm text-success-600" role="status">You left the team.</p>
 	{/if}
 
-	{#if !data.sub && !data.membership}
+	{#if !data.sub && (data.org || !data.membership)}
 		<section class="card" aria-labelledby="start-h">
 			<div class="p-5">
 				{#if !data.org}

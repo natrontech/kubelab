@@ -106,7 +106,22 @@ export async function customerOf(userId: string) {
 		.where(eq(subscription.userId, userId))
 		.orderBy(desc(subscription.updatedAt))
 		.limit(1);
-	return row?.c ?? null;
+	if (row) return row.c;
+	// A team member who bought hour packs has no subscription row. The checkout made
+	// the customer with the user id in its metadata (customerFor).
+	const [pack] = await db
+		.select({ id: labPack.id })
+		.from(labPack)
+		.where(and(eq(labPack.userId, userId), isNotNull(labPack.paymentIntent)))
+		.limit(1);
+	if (!pack || !STRIPE_SECRET_KEY) return null;
+	try {
+		const found = await stripe().customers.search({ query: `metadata['user_id']:'${userId}'` });
+		return found.data[0]?.id ?? null;
+	} catch (e) {
+		console.error('customerOf: customer search failed', e instanceof Error ? e.message : e);
+		return null;
+	}
 }
 
 async function customerFor(u: Buyer) {
@@ -245,7 +260,8 @@ async function hoursCheckout(u: Buyer) {
 					message: `The ${hourPack.hours} lab hours are valid until ${until.toLocaleDateString('en-CH', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}. Your plan's monthly hours are used first.`
 				}
 			},
-			success_url: `${back}?checkout=done&plan=hours`,
+			// The session id names the pack (apply), so the page can wait for it.
+			success_url: `${back}?checkout=done&plan=hours&session={CHECKOUT_SESSION_ID}`,
 			cancel_url: `${back}?checkout=canceled`
 		});
 	});
