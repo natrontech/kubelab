@@ -14,15 +14,20 @@ import {
 import { playerWorkshop } from '#lib/server/workshop.ts';
 import { renderExercise } from '#lib/server/content.ts';
 import { runningAttempt } from '#lib/server/exam.ts';
+import { planFor } from '#lib/server/lab.ts';
 
 export const load = async ({ params, locals }) => {
 	const ex = exerciseById(params.id);
 	if (!ex || !(await mayOpen(locals.user!.id, ex.courseId)))
-		error(404, 'This exercise does not exist.');
+		error(404, 'This exercise does not exist or is no longer open to you.');
 	// No exercises, hints or solutions while an exam runs.
 	const exam = await runningAttempt(locals.user!.id);
 	if (exam) redirect(303, `/app/exams/${exam.examId}/${exam.id}`);
 	const course = courseById(ex.courseId)!;
+	// A link can lead here from the public pages: the course page offers Pro instead of
+	// a lab that boots and then cannot set up (workable() in progress.ts).
+	if (course.level !== 'beginner' && !(await planFor(locals.user!.id)).plan.allCourses)
+		redirect(303, `/app/courses/${course.id}`);
 	const mod = course.modules.find((m) => m.id === ex.moduleId);
 	// One query for the whole module: the outline and this exercise's own progress.
 	const rows = await db

@@ -64,6 +64,13 @@ test('a learner cannot open the admin pages', async ({ page }) => {
 	await page.waitForURL('**/app');
 });
 
+test('a free learner who opens an advanced exercise lands on its course page', async ({ page }) => {
+	await login(page, 'new@example.test');
+	await page.goto('/app/learn/kubernetes-advanced/autoscaling/create-hpa');
+	await page.waitForURL('**/app/courses/kubernetes-advanced');
+	await expect(page.getByRole('heading', { name: 'Kubernetes advanced' })).toBeVisible();
+});
+
 test('an admin without two-factor is sent to set it up', async ({ page }) => {
 	// A fresh admin: admin.e2e.ts turns two-factor on for the seeded one while it runs.
 	const email = `e2e-admin-${Date.now()}@example.test`;

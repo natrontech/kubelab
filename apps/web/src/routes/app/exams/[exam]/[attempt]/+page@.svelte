@@ -1,7 +1,16 @@
 <script lang="ts">
 	import { onMount, tick, untrack } from 'svelte';
-	import { goto } from '$app/navigation';
-	import { ArrowLeft, ArrowRight, CircleX, Flag, Loader, Play, Square } from '@lucide/svelte';
+	import { beforeNavigate, goto } from '$app/navigation';
+	import {
+		ArrowLeft,
+		ArrowRight,
+		CircleX,
+		Clock,
+		Flag,
+		Loader,
+		Play,
+		Square
+	} from '@lucide/svelte';
 	import Flask from '#lib/components/Flask.svelte';
 	import Terminal from '#lib/components/Terminal.svelte';
 	import { Env } from '#lib/env.svelte.ts';
@@ -33,6 +42,7 @@
 	let finishStep = $state('');
 	let finishError = $state('');
 	let announce = $state('');
+
 	let tab = $state<'task' | 'terminal'>('task');
 	let tabMoves = $state(false);
 	let termState = $state<'connecting' | 'open' | 'closed' | 'failing'>('connecting');
@@ -44,6 +54,23 @@
 	const timeUp = $derived(left <= 0);
 
 	const env = new Env();
+	// Reading tasks or the docs is no lab activity: warn before the idle stop, as the player does.
+	const idleLeft = $derived(
+		env.state === 'ready' && env.status?.env
+			? Math.round(
+					(new Date(env.status.env.lastActivityAt).getTime() +
+						env.status.env.idleMinutes * 60_000 -
+						now) /
+						1000
+				)
+			: Infinity
+	);
+	const idleMin = $derived(Math.max(1, Math.ceil(idleLeft / 60)));
+	const idle = $derived(!finishing && idleLeft <= 180);
+	$effect(() => {
+		if (idle)
+			announce = `No activity for a while. Your lab stops in ${untrack(() => idleMin)} minutes unless you keep it running. The exam clock keeps going.`;
+	});
 	const starting = $derived(env.state === 'requested' || env.state === 'provisioning');
 	const elapsed = $derived(
 		env.status?.env && starting
@@ -112,6 +139,21 @@
 			if (!finishing) await post('check', { position: p }, 100_000);
 		});
 	}
+
+	// Leaving the page stores the open task's checks too. keepalive sends the request
+	// even as the tab closes; the server runs the checks without the page.
+	function saveOnLeave() {
+		if (finishing || !ready[current]) return;
+		fetch('/api/exam/check', {
+			method: 'POST',
+			keepalive: true,
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ attempt: data.attempt.id, position: current })
+		}).catch(() => {});
+	}
+	beforeNavigate(({ willUnload }) => {
+		if (!willUnload) saveOnLeave();
+	});
 
 	async function go(p: number) {
 		if (p === current || p < 1 || p > n) return;
@@ -213,11 +255,13 @@
 		addEventListener('keydown', onKey, true);
 		const wake = () => document.visibilityState === 'visible' && env.poll();
 		addEventListener('online', wake);
+		addEventListener('pagehide', saveOnLeave);
 		document.addEventListener('visibilitychange', wake);
 		return () => {
 			clearInterval(tickClock);
 			removeEventListener('keydown', onKey, true);
 			removeEventListener('online', wake);
+			removeEventListener('pagehide', saveOnLeave);
 			document.removeEventListener('visibilitychange', wake);
 			env.dispose();
 		};
@@ -285,15 +329,28 @@
 		</div>
 	</header>
 
+	{#if idle}
+		<div
+			class="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-warning-200 bg-warning-50 px-4 py-2 text-sm text-warning-700"
+		>
+			<Clock class="size-4 shrink-0" aria-hidden="true" />
+			<span class="min-w-0 flex-1">
+				No activity for a while. Your lab stops in {idleMin} min, and the exam clock keeps going.
+			</span>
+			<button class="btn-secondary btn-sm" onclick={() => env.keep()} disabled={env.busy}>
+				Keep running
+			</button>
+		</div>
+	{/if}
+
 	<div
 		class="flex shrink-0 border-b border-line bg-surface p-1 lg:hidden"
-		role="tablist"
+		role="group"
 		aria-label="View"
 	>
 		{#each [['task', 'Task'], ['terminal', 'Terminal']] as [id, label] (id)}
 			<button
-				role="tab"
-				aria-selected={tab === id}
+				aria-pressed={tab === id}
 				class="flex-1 rounded-md py-1.5 text-sm font-medium {tab === id
 					? 'bg-subtle text-fg'
 					: 'text-muted'}"
@@ -394,8 +451,8 @@
 				</article>
 
 				<p class="mt-8 text-sm text-muted">
-					The checks run when you finish. Hints and solutions are off during the exam. As in the
-					real exam, the
+					The checks run when you leave a task, leave the page or finish. You see the results after
+					the exam. Hints and solutions are off. As in the real exam, the
 					<a
 						href="https://kubernetes.io/docs/"
 						target="_blank"

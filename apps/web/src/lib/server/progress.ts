@@ -17,6 +17,9 @@ import {
 	checkSpec,
 	clean,
 	cleanupOthers,
+	forgetSetUp,
+	keepIfSetUp,
+	markSetUp,
 	parseCheckOutput
 } from '#lib/server/task.ts';
 import { activeEnv, exec, LabError, planFor } from '#lib/server/lab.ts';
@@ -76,14 +79,19 @@ export async function stats(userId: string) {
 /** The exercise, if the learner may work on it: setup, checks, hints and the solution. */
 async function workable(userId: string, exerciseId: string) {
 	const ex = exerciseById(exerciseId);
-	if (!ex || !(await mayOpen(userId, ex.courseId))) throw new LabError('Unknown exercise.');
+	// The same answer for both: a workshop's private course closes when the workshop ends.
+	if (!ex || !(await mayOpen(userId, ex.courseId)))
+		throw new LabError(
+			'This exercise is not open to you. A workshop course closes when the workshop ends.'
+		);
 	const { plan } = await planFor(userId);
 	if (!plan.allCourses && courseById(ex.courseId)?.level !== 'beginner')
 		throw new LabError('This course is part of the Pro plan.');
 	return ex;
 }
 
-export async function startExercise(userId: string, exerciseId: string) {
+/** `fresh` runs the setup even when the restored lab holds this exercise already (Reset). */
+export async function startExercise(userId: string, exerciseId: string, fresh = false) {
 	const ex = await workable(userId, exerciseId);
 	const env = await activeEnv(userId);
 	if (!env || env.state !== 'ready') throw new LabError('Your environment is not ready.');
@@ -92,7 +100,13 @@ export async function startExercise(userId: string, exerciseId: string) {
 		.values({ userId, exerciseId, checksTotal: ex.checks.length })
 		.onConflictDoNothing();
 	const { setup } = renderExercise(ex, userId);
-	const r = await exec(env.id, cleanupOthers(ex.id) + setup, 180, 'setup');
+	const script =
+		(fresh ? '' : keepIfSetUp(ex.id)) +
+		forgetSetUp +
+		cleanupOthers(ex.id) +
+		setup +
+		markSetUp(ex.id);
+	const r = await exec(env.id, script, 180, 'setup');
 	if (r.exit_code !== 0)
 		throw new LabError(
 			'The exercise could not be prepared. Reset your environment and try again.'

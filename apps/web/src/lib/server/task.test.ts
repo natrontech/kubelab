@@ -1,10 +1,17 @@
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { describe, expect, it } from 'vitest';
 import {
 	badNamespace,
 	checkScript,
 	checkSpec,
 	cleanupOthers,
+	forgetSetUp,
+	keepIfSetUp,
+	markSetUp,
 	parseCheckOutput,
+	SETUP_MARK,
 	renderParams,
 	setupScript,
 	taskSchema
@@ -122,5 +129,32 @@ describe('packs', () => {
 		expect(k).toHaveLength(1);
 		expect(k[0].visibility).toBe('public');
 		expect(errs).toHaveLength(2);
+	});
+});
+
+describe('setup mark', () => {
+	// The start script as progress.ts builds it, with "setup ran" in place of the setup.
+	const start = (id: string, mark: string, fresh = false) =>
+		execFileSync(
+			'bash',
+			[
+				'-c',
+				(
+					(fresh ? '' : keepIfSetUp(id)) +
+					forgetSetUp +
+					'echo setup ran\n' +
+					markSetUp(id)
+				).replaceAll(SETUP_MARK, mark)
+			],
+			{ encoding: 'utf8' }
+		);
+
+	it('skips the setup only when the lab holds this exercise, unless fresh', () => {
+		const mark = `${mkdtempSync(`${tmpdir()}/kl-`)}/kubelab/exercise`;
+		expect(start('a/b/c', mark)).toBe('setup ran\n');
+		expect(start('a/b/c', mark)).toBe('');
+		expect(start('a/b/c', mark, true)).toBe('setup ran\n');
+		expect(start('a/b/d', mark)).toBe('setup ran\n');
+		expect(start('a/b/c', mark)).toBe('setup ran\n');
 	});
 });

@@ -192,6 +192,26 @@ export function setupScript(
 }
 
 /**
+ * The lab remembers the exercise set up last. It lives in /root, which a saved lab
+ * keeps with the cluster (orchestrator archiveScript), so a restored lab keeps its work.
+ * Ids are catalog ids: lowercase letters, digits, dashes and slashes.
+ */
+export const SETUP_MARK = '/root/.cache/kubelab/exercise';
+// Ids go into single quotes below. Packs from other repositories name their own directories.
+const shellSafe = (id: string) => {
+	if (!/^[a-z0-9][a-z0-9/-]*$/.test(id))
+		throw new Error(`Exercise id ${JSON.stringify(id)} is not shell-safe.`);
+	return id;
+};
+/** Ends the script when the lab already holds this exercise. */
+export const keepIfSetUp = (id: string) =>
+	`[ "$(cat ${SETUP_MARK} 2>/dev/null)" = '${shellSafe(id)}' ] && exit 0\n`;
+/** Any setup changes the cluster: the mark goes first and comes back on success. */
+export const forgetSetUp = `rm -f ${SETUP_MARK}\n`;
+export const markSetUp = (id: string) =>
+	`mkdir -p "$(dirname ${SETUP_MARK})" && printf '%s' '${shellSafe(id)}' > ${SETUP_MARK}\n`;
+
+/**
  * Deletes the namespaces of every other exercise, so a long-lived lab does not
  * keep 60 exercises' workloads running on one vCPU. Opening an exercise runs
  * its setup again anyway. Exams never call it: their tasks share one cluster.
