@@ -1,12 +1,12 @@
 import { fail } from '@sveltejs/kit';
 import { APIError } from 'better-auth/api';
-import { and, asc, eq, gt, inArray } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, sql } from 'drizzle-orm';
 import { ORIGIN, PRICING } from '$app/env/private';
 import { auth, leaveTeamWorkshops } from '#lib/server/auth.ts';
 import { db } from '#lib/server/db/index.ts';
 import { invitation, member, organization, subscription, user } from '#lib/server/db/schema.ts';
 import { layout, mailError, send } from '#lib/server/email.ts';
-import { planFor } from '#lib/server/lab.ts';
+import { DAY, wait as limited } from '#lib/server/limit.ts';
 import { plans } from '#lib/plans.ts';
 
 /** The first team the user runs (owner or admin). */
@@ -62,23 +62,37 @@ async function team(orgId: string) {
 	return { members, invites, sub: sub ?? null };
 }
 
-/** The team a plain member is in, and whether its plan covers them. */
+/**
+ * The team a plain member is in, and whether its own plan covers them: a seat goes to the
+ * earliest members (planFor). Another team the user runs does not count here.
+ */
 async function memberOf(userId: string) {
 	const [m] = await db
-		.select({ id: organization.id, name: organization.name })
+		.select({
+			id: organization.id,
+			name: organization.name,
+			covered: sql<boolean>`exists (select 1 from ${subscription} s
+				where s.organization_id = ${member.organizationId} and s.plan = 'team'
+				and s.status in ('active', 'trialing', 'past_due')
+				and s.current_period_end > now()
+				and (select count(*) from ${member} o where o.organization_id = ${member.organizationId}
+					and (o.created_at, o.id) <= (${member.createdAt}, ${member.id})) <= s.seats)`
+		})
 		.from(member)
 		.innerJoin(organization, eq(organization.id, member.organizationId))
 		.where(and(eq(member.userId, userId), eq(member.role, 'member')))
-		.orderBy(asc(member.createdAt))
+		.orderBy(asc(member.createdAt), asc(member.id))
 		.limit(1);
-	return m ? { ...m, covered: (await planFor(userId)).source === 'team' } : null;
+	return m ?? null;
 }
 
 export const load = async ({ locals }) => {
 	const org = await adminOrg(locals.user!.id);
 	return {
 		org,
-		membership: org ? null : await memberOf(locals.user!.id),
+		// A team of one's own (even an empty one from an abandoned checkout) does not
+		// hide the team one is a member of.
+		membership: await memberOf(locals.user!.id),
 		me: locals.user!.id,
 		minSeats: plans.team.minSeats ?? 1,
 		price: PRICING.team ?? null,
@@ -108,6 +122,17 @@ export const actions = {
 			return fail(409, {
 				invite: { email, error: 'All seats are taken. Add seats first.', sent: '' }
 			});
+		// Withdrawing frees the seat again: without a cap, invite and withdraw would send
+		// KubeLab mails to any address in a loop. Twice the paid seats a day fills any team.
+		const w = limited(`invite:${org.id}`, Math.max(20, 2 * t.sub.seats), DAY);
+		if (w)
+			return fail(429, {
+				invite: {
+					email,
+					error: `Too many invites today. Try again in ${w} minutes.`,
+					sent: ''
+				}
+			});
 
 		let inv;
 		try {
@@ -117,10 +142,16 @@ export const actions = {
 			});
 		} catch (e) {
 			if (!(e instanceof APIError)) throw e;
+			const known = [
+				'USER_IS_ALREADY_A_MEMBER_OF_THIS_ORGANIZATION',
+				'USER_IS_ALREADY_INVITED_TO_THIS_ORGANIZATION'
+			];
 			return fail(400, {
 				invite: {
 					email,
-					error: 'This person is already in the team or already invited.',
+					error: known.includes(e.body?.code ?? '')
+						? 'This person is already in the team or already invited.'
+						: 'The invite could not be created. Try again.',
 					sent: ''
 				}
 			});

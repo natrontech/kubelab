@@ -106,7 +106,15 @@ export async function customerOf(userId: string) {
 		.where(eq(subscription.userId, userId))
 		.orderBy(desc(subscription.updatedAt))
 		.limit(1);
-	return row?.c ?? null;
+	if (row) return row.c;
+	// A team member who bought hour packs has no subscription row.
+	const [pack] = await db
+		.select({ c: labPack.customer })
+		.from(labPack)
+		.where(and(eq(labPack.userId, userId), isNotNull(labPack.customer)))
+		.orderBy(desc(labPack.boughtAt))
+		.limit(1);
+	return pack?.c ?? null;
 }
 
 async function customerFor(u: Buyer) {
@@ -245,7 +253,8 @@ async function hoursCheckout(u: Buyer) {
 					message: `The ${hourPack.hours} lab hours are valid until ${until.toLocaleDateString('en-CH', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}. Your plan's monthly hours are used first.`
 				}
 			},
-			success_url: `${back}?checkout=done&plan=hours`,
+			// The page waits for a pack bought since. No session id: the URL reaches Plausible.
+			success_url: `${back}?checkout=done&plan=hours&since=${Math.floor(now.getTime() / 1000)}`,
 			cancel_url: `${back}?checkout=canceled`
 		});
 	});
@@ -600,7 +609,8 @@ async function apply(tx: Tx, c: Change) {
 				minutes: c.minutes,
 				boughtAt: c.at,
 				expiresAt: new Date(c.at.getTime() + hourPack.days * 86_400_000),
-				paymentIntent: c.paymentIntent
+				paymentIntent: c.paymentIntent,
+				customer: c.customer
 			})
 			.onConflictDoNothing()
 			.returning({ id: labPack.id });
@@ -638,7 +648,8 @@ async function apply(tx: Tx, c: Change) {
 					minutes: hourPack.hours * 60,
 					boughtAt: new Date(s.created * 1000),
 					expiresAt: c.at,
-					paymentIntent: c.paymentIntent
+					paymentIntent: c.paymentIntent,
+					customer: customer ?? null
 				})
 				.onConflictDoNothing();
 			return;

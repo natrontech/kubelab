@@ -19,6 +19,11 @@
 				? 'The team plan covers you for as long as you are in the team: everything in Pro.'
 				: 'The team plan has no free seat right now. You join on your own plan until an admin adds a seat.'}
 		</p>
+		{#if data.ownPro}
+			<p class="mt-2 text-sm text-muted">
+				Your own Pro keeps renewing. Cancel it under Settings, Billing so you do not pay twice.
+			</p>
+		{/if}
 		<form
 			method="POST"
 			class="mt-6"

@@ -30,6 +30,7 @@ export type Change =
 			userId: string;
 			minutes: number;
 			paymentIntent: string | null;
+			customer: string | null;
 			at: Date;
 	  }
 	/**
@@ -72,6 +73,7 @@ export function changeFromEvent(e: Stripe.Event): Change {
 							userId,
 							minutes: hourPack.hours * 60,
 							paymentIntent: idOf(s.payment_intent),
+							customer: idOf(s.customer),
 							at
 						}
 					: null;

@@ -4,24 +4,45 @@ import { packsBoughtThisMonth, quota } from '#lib/server/lab.ts';
 import { hourPack, hoursLabel } from '#lib/plans.ts';
 import { codeOf, inviteMinutes, isInvitePack, settleReferrals } from '#lib/server/referral.ts';
 import { withdrawable } from '#lib/server/withdrawal.ts';
+import { db } from '#lib/server/db/index.ts';
+import { labPack } from '#lib/server/db/schema.ts';
+import { and, eq, gte, isNotNull } from 'drizzle-orm';
 
 export const load = async ({ locals, url }) => {
 	const id = locals.user!.id;
 	await settleReferrals(id);
+	// Back from an hour-pack checkout: a pack bought since the checkout opened (billing.ts).
+	const since = Number(url.searchParams.get('since'));
+	const back = Number.isSafeInteger(since) && since > 0 && since < 1e11;
 	const [
 		{ plan, source, used, bonus, planTotal, packList },
 		bought,
 		sub,
 		customer,
 		code,
-		gifted
+		gifted,
+		pack
 	] = await Promise.all([
 		quota(id),
 		packsBoughtThisMonth(id),
 		currentSub(id),
 		customerOf(id),
 		codeOf(id),
-		inviteMinutes(id)
+		inviteMinutes(id),
+		back
+			? db
+					.select({ id: labPack.id })
+					.from(labPack)
+					// Paid packs only: an invite reward (settleReferrals above) is no purchase.
+					.where(
+						and(
+							eq(labPack.userId, id),
+							isNotNull(labPack.paymentIntent),
+							gte(labPack.boughtAt, new Date(since * 1000))
+						)
+					)
+					.limit(1)
+			: [true]
 	]);
 	const recurring = sub && !sub.id.startsWith('pass_') ? sub.id : undefined;
 	return {
@@ -62,6 +83,7 @@ export const load = async ({ locals, url }) => {
 			hours: PRICING.hours ?? null
 		},
 		hasCustomer: !!customer,
+		packArrived: pack.length > 0,
 		support: SUPPORT_ADDRESS,
 		// Streamed: the page renders before Stripe answers.
 		stripe: stripeAccount(id, recurring),

@@ -34,7 +34,9 @@
 	const bought = page.url.searchParams.get('plan');
 	// Back from Stripe before the webhook: no second pass or Pro until the first one shows.
 	const arrived = $derived(
-		checkout !== 'done' || !bought || bought === 'hours' || data.plan.id === bought
+		checkout !== 'done' ||
+			!bought ||
+			(bought === 'hours' ? data.packArrived : data.plan.id === bought)
 	);
 	const usedH = $derived(hours(data.usedMinutes));
 	const totalH = $derived(data.plan.hours + data.extraHours);
@@ -145,6 +147,16 @@
 			<p class="mt-1 text-sm text-fg-2">
 				{#if data.source === 'team' && !data.sub?.team}
 					Your team pays for this plan.
+					{#if data.sub?.plan === 'pro'}
+						{#await data.stripe then s}
+							{s.canceling
+								? `Your own Pro ends on ${day(data.sub.end)}.`
+								: `Your own Pro still renews on ${day(data.sub.end)}. Cancel it under Manage billing so you do not pay twice.`}
+						{:catch}
+							Your own Pro is paid until {day(data.sub.end)}. Check under Manage billing that it
+							does not renew.
+						{/await}
+					{/if}
 				{:else if data.source === 'workshop'}
 					Granted while your workshop runs.
 				{:else if data.sub?.plan === 'pass'}
@@ -199,7 +211,7 @@
 					{#each list as w (w.id)}
 						<li class="py-3">
 							<div class="flex flex-wrap items-center justify-between gap-3">
-								<p class="text-sm">
+								<p class="text-sm" id="wd-name-{w.id}">
 									<span class="font-medium">{w.name}</span>
 									<span class="text-muted">
 										bought on {day(w.boughtAt)}, withdraw until {day(
@@ -213,6 +225,7 @@
 									disabled={!!busy}
 									aria-expanded={asking === w.id}
 									aria-controls="wd-{w.id}"
+									aria-describedby="wd-name-{w.id}"
 									onclick={() => (asking = asking === w.id ? '' : w.id)}
 								>
 									Withdraw from contract here

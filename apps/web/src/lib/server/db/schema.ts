@@ -431,7 +431,9 @@ export const labPack = pgTable(
 		boughtAt: ts('bought_at').notNull(),
 		expiresAt: ts('expires_at').notNull(),
 		// A refund or a dispute of this payment ends the pack.
-		paymentIntent: text('payment_intent')
+		paymentIntent: text('payment_intent'),
+		// The buyer's Stripe customer: a team member who buys packs has no subscription row.
+		customer: text('customer')
 	},
 	(t) => [index('lab_pack_user').on(t.userId, t.boughtAt)]
 );

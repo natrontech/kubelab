@@ -148,6 +148,13 @@
       "when": 1796537989825,
       "tag": "0020_serious_prodigy",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796553045472,
+      "tag": "0021_stiff_speed",
+      "breakpoints": true
     }
   ]
 }
