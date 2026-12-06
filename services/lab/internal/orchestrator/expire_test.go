@@ -55,3 +55,66 @@ func TestExpireSaysWhy(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestExpireBillsToTheLimit: a stop that comes late (orchestrator down) bills up to
+// the limit only, and a lab whose VM went silent stops at the VM's last sign of life.
+func TestExpireBillsToTheLimit(t *testing.T) {
+	db := testDB(t)
+	ctx := context.Background()
+	// A VM that speaks proves the gateway up. Its size keeps every pool away from it.
+	var alive string
+	if err := db.QueryRow(ctx, `INSERT INTO vm (provider, size, state, boot_key_hash, paid_until, last_seen_at)
+		VALUES ('docker', 'expire-test', 'ready', 'x', now() + interval '1 hour', now()) RETURNING id::text`).Scan(&alive); err != nil {
+		t.Fatal(err)
+	}
+	defer db.Exec(ctx, `DELETE FROM vm WHERE id = $1::uuid`, alive)
+	// minutes: how long ago the stop should have happened.
+	cases := map[string]struct {
+		expires, active, seen string
+		want                  string
+		minutes               int
+	}{
+		"session": {"-7 minutes", "0 minutes", "0 minutes", "session limit", 7},
+		"idle":    {"1 hour", "15 minutes", "0 minutes", "idle", 5},
+		"lost":    {"1 hour", "1 minute", "5 minutes", "vm lost", 5},
+		"alive":   {"1 hour", "1 minute", "30 seconds", "", 0},
+	}
+	for name, c := range cases {
+		id := "expire-bill-" + name
+		if _, err := db.Exec(ctx, `INSERT INTO "user" (id, name, email, email_verified, created_at, updated_at)
+			VALUES ($1, 'Expire test', $1 || '@test.kubelab.ch', true, now(), now()) ON CONFLICT DO NOTHING`, id); err != nil {
+			t.Fatal(err)
+		}
+		defer db.Exec(ctx, `DELETE FROM "user" WHERE id = $1`, id)
+		var vm, env string
+		if err := db.QueryRow(ctx, `INSERT INTO vm (provider, size, state, boot_key_hash, paid_until, last_seen_at)
+			VALUES ('docker', 'expire-test', 'ready', 'x', now() + interval '1 hour', now() - $1::interval) RETURNING id::text`, c.seen).Scan(&vm); err != nil {
+			t.Fatal(err)
+		}
+		defer db.Exec(ctx, `DELETE FROM vm WHERE id = $1::uuid`, vm)
+		if err := db.QueryRow(ctx, `INSERT INTO environment (user_id, size, persist, idle_minutes, state, vm_id, ready_at, expires_at, last_activity_at)
+			VALUES ($1, 'expire-test', false, 10, 'ready', $2::uuid, now() - interval '20 minutes', now() + $3::interval, now() - $4::interval)
+			RETURNING id::text`, id, vm, c.expires, c.active).Scan(&env); err != nil {
+			t.Fatal(err)
+		}
+		defer db.Exec(ctx, `DELETE FROM environment WHERE id = $1::uuid`, env)
+		db.Exec(ctx, `UPDATE vm SET env_id = $2::uuid WHERE id = $1::uuid`, vm, env)
+		defer func(name, env, want string, minutes int) {
+			var got string
+			var ago float64 // -1: not stopped
+			if err := db.QueryRow(ctx, `SELECT coalesce(error, ''), coalesce(extract(epoch FROM now() - stopped_at) / 60, -1) FROM environment WHERE id = $1::uuid`,
+				env).Scan(&got, &ago); err != nil {
+				t.Fatal(err)
+			}
+			if got != want {
+				t.Errorf("%s: error %q, want %q", name, got, want)
+			}
+			if want != "" && (ago < float64(minutes)-0.5 || ago > float64(minutes)+0.5) {
+				t.Errorf("%s: stopped %.1f minutes ago, want %d", name, ago, minutes)
+			}
+		}(name, env, c.want, c.minutes)
+	}
+	if err := New(Config{DB: db}).expire(ctx); err != nil {
+		t.Fatal(err)
+	}
+}

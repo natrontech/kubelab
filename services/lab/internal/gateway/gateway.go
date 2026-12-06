@@ -247,11 +247,14 @@ func (s *Server) agentConnect(w http.ResponseWriter, r *http.Request) {
 	}
 	ac := &agentConn{c: c, keyHash: h}
 	s.mu.Lock()
-	if old := s.agents[vm]; old != nil {
-		old.c.Close(websocket.StatusPolicyViolation, "replaced")
-	}
+	old := s.agents[vm]
 	s.agents[vm] = ac
 	s.mu.Unlock()
+	// Outside the lock and without the close handshake: a peer that never answers
+	// would hold every terminal, check and archive for seconds per reconnect.
+	if old != nil {
+		old.c.CloseNow()
+	}
 	slog.Info("agent connected", "vm", vm, "new", issued != "")
 
 	ctx, cancel := context.WithCancel(r.Context())
@@ -764,7 +767,8 @@ func (s *Server) restore(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.m.observe("restore", start, result)
-		http.Error(w, err.Error(), http.StatusBadGateway)
+		// Nothing ran yet: 503 tells the orchestrator to try again.
+		http.Error(w, err.Error(), http.StatusServiceUnavailable)
 		return
 	}
 	defer func() { s.m.observe("restore", start, result) }()

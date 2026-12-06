@@ -140,7 +140,7 @@ func (o *O) Tick(ctx context.Context) {
 // stopped_at is set here: billing ends at the stop, not after the archive.
 func (o *O) expire(ctx context.Context) error {
 	_, err := o.cfg.DB.Exec(ctx, `
-		UPDATE environment SET state = 'stopping', error = 'session limit', stopped_at = now(), updated_at = now()
+		UPDATE environment SET state = 'stopping', error = 'session limit', stopped_at = least(now(), expires_at), updated_at = now()
 		WHERE state = 'ready' AND expires_at < now()`)
 	if err != nil {
 		return err
@@ -154,8 +154,20 @@ func (o *O) expire(ctx context.Context) error {
 		return err
 	}
 	_, err = o.cfg.DB.Exec(ctx, `
-		UPDATE environment SET state = 'stopping', error = 'idle', stopped_at = now(), updated_at = now()
+		UPDATE environment SET state = 'stopping', error = 'idle',
+			stopped_at = least(now(), last_activity_at + make_interval(mins => idle_minutes)), updated_at = now()
 		WHERE state = 'ready' AND last_activity_at < now() - make_interval(mins => idle_minutes)`)
+	if err != nil {
+		return err
+	}
+	// A lab whose VM went silent (host died, agent gone) stops, billed until the VM was
+	// last seen. Silence counts only while another agent proves the gateway up, as in reap.
+	_, err = o.cfg.DB.Exec(ctx, `
+		UPDATE environment e SET state = 'stopping', error = 'vm lost',
+			stopped_at = greatest(e.ready_at, least(now(), v.last_seen_at)), updated_at = now()
+		FROM vm v WHERE v.id = e.vm_id AND v.env_id = e.id AND e.state = 'ready'
+		  AND v.last_seen_at < now() - interval '3 minutes'
+		  AND EXISTS (SELECT 1 FROM vm w WHERE w.last_seen_at > now() - interval '1 minute')`)
 	if err != nil {
 		return err
 	}
@@ -403,18 +415,23 @@ func (o *O) activate(ctx context.Context) error {
 				return // stopped meanwhile: release takes it from here
 			}
 			if e.persist {
-				if _, err := o.gateway(ctx, "/internal/restore", map[string]any{"vm_id": e.vm, "key": stateKey(e.user), "script": restoreScript, "timeout": 300}); err != nil {
+				if _, err := o.gatewayRetry(ctx, "/internal/restore", map[string]any{"vm_id": e.vm, "key": stateKey(e.user), "script": restoreScript, "timeout": 300}); err != nil {
 					if ctx.Err() != nil {
 						return
 					}
 					// Never archive over state we failed to restore.
 					o.m.failures.WithLabelValues("restore").Inc()
 					slog.Error("restore failed, environment starts fresh", "env", e.env, "err", err)
-					o.cfg.DB.Exec(ctx, `UPDATE environment SET persist = false, error = 'restore failed'
-						WHERE id = $1::uuid AND state = 'provisioning' AND vm_id = $2::uuid`, e.env, e.vm)
+					if _, err := o.cfg.DB.Exec(ctx, `UPDATE environment SET persist = false, error = 'restore failed'
+						WHERE id = $1::uuid AND state = 'provisioning' AND vm_id = $2::uuid`, e.env, e.vm); err != nil {
+						// Unmarked, a stop would archive this fresh cluster over the saved lab.
+						// The environment stays provisioning: the next tick restores again.
+						slog.Error("restore failure not recorded, next tick retries", "env", e.env, "err", err)
+						return
+					}
 				}
 			}
-			if _, err := o.gateway(ctx, "/internal/exec", map[string]any{"vm_id": e.vm, "script": waitScript, "timeout": 180, "kind": "wait"}); err != nil {
+			if _, err := o.gatewayRetry(ctx, "/internal/exec", map[string]any{"vm_id": e.vm, "script": waitScript, "timeout": 180, "kind": "wait"}); err != nil {
 				if ctx.Err() != nil {
 					return
 				}
@@ -481,7 +498,9 @@ func (o *O) release(ctx context.Context) error {
 						first = v.(time.Time)
 					}
 					// Too large stays too large: retrying only streams the 2 GiB again.
-					if code != http.StatusRequestEntityTooLarge && time.Since(first) < archiveRetry && time.Since(e.stopped) < giveUp {
+					// Without object storage (dev), nothing can be saved at all.
+					if code != http.StatusRequestEntityTooLarge && code != http.StatusNotImplemented &&
+						time.Since(first) < archiveRetry && time.Since(e.stopped) < giveUp {
 						slog.Warn("archive failed, retrying", "env", e.env, "err", err)
 						return
 					}
@@ -818,6 +837,27 @@ func (o *O) gateway(ctx context.Context, path string, body any) (int, error) {
 		}
 	}
 	return res.StatusCode, nil
+}
+
+// retryWait is the first pause of gatewayRetry; it doubles up to a minute in all.
+var retryWait = 2 * time.Second
+
+// gatewayRetry is gateway for calls that may run while the gateway rolls out or
+// the VM's agent reconnects (1 to 30 s). It retries only when nothing ran in the
+// VM: no connection (0) or 503 (agent offline, storage unreachable).
+func (o *O) gatewayRetry(ctx context.Context, path string, body any) (int, error) {
+	for wait := retryWait; ; wait *= 2 {
+		code, err := o.gateway(ctx, path, body)
+		if err == nil || (code != 0 && code != http.StatusServiceUnavailable) || wait > 16*retryWait || ctx.Err() != nil {
+			return code, err
+		}
+		slog.Warn("gateway call failed, retrying", "path", path, "err", err)
+		select {
+		case <-ctx.Done():
+			return code, err
+		case <-time.After(wait):
+		}
+	}
 }
 
 // Scripts run as root in the environment through the gateway.
