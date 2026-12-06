@@ -24,7 +24,8 @@ verify() { echo "$1  $2" | sha256sum -c - >/dev/null || { echo "checksum mismatc
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
 # The container's base is pinned, the snapshot's is Hetzner's current image: both get today's fixes.
-apt-get full-upgrade -y
+# Keep the base image's changed config files: no prompt, no replaced file.
+apt-get full-upgrade -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold
 apt-get install -y --no-install-recommends \
   ca-certificates curl wget bash-completion vim nano less jq git iproute2 iptables \
   procps psmisc dnsutils iputils-ping netcat-openbsd tree tmux dtach openssl gzip tar file man-db
