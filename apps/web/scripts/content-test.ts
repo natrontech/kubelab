@@ -22,8 +22,13 @@ if (!exercises.length) {
 
 const tail = (s: string, n = 300) => s.slice(-n);
 
-async function testOne(envId: string, e: Exercise): Promise<string | null> {
+/** Real VMs run systemd; the docker driver's container does not. */
+const isVm = async (envId: string) =>
+	(await run(envId, '[ -d /run/systemd/system ]', 10)).exit_code === 0;
+
+async function testOne(envId: string, e: Exercise, vm: boolean): Promise<string | null> {
 	if (!e.task) return `task.yaml: ${e.taskError}`;
+	if (e.task.vm && !vm) return 'skip';
 	// Like the learn page: other exercises' namespaces go before this one starts.
 	await run(envId, cleanupOthers(e.id), 60);
 	let setup = '';
@@ -68,6 +73,7 @@ const workers = Math.max(
 );
 const queue = [...exercises];
 let failures = 0;
+let skipped = 0;
 // A stopped run drops its environments; they would hold VMs for their 2 hour idle limit.
 const live = new Set<string>();
 for (const sig of ['SIGINT', 'SIGTERM'] as const)
@@ -79,15 +85,23 @@ async function worker() {
 	const { envId, seconds } = await newEnv('ct', (id) => live.add(id));
 	console.log(`environment ready in ${seconds.toFixed(0)}s`);
 	try {
+		const vm = await isVm(envId);
 		for (let e = queue.shift(); e; e = queue.shift()) {
 			const t = Date.now();
 			let err: string | null;
 			try {
-				err = await testOne(envId, e);
+				err = await testOne(envId, e, vm);
 			} catch (x) {
 				err = String(x);
 			}
 			const s = ((Date.now() - t) / 1000).toFixed(0).padStart(3);
+			if (err === 'skip') {
+				console.log(
+					`skip ${s}s ${e.id}: needs a real VM (vm: true), run it with deploy/platform.sh test dev`
+				);
+				skipped++;
+				continue;
+			}
 			console.log(`${err ? 'FAIL' : 'ok  '} ${s}s ${e.id}${err ? `\n       ${err}` : ''}`);
 			if (err) failures++;
 		}
@@ -103,5 +117,8 @@ try {
 } finally {
 	await sql.end();
 }
-console.log(`${exercises.length - failures}/${exercises.length} passed`);
+const tested = exercises.length - skipped;
+console.log(
+	`${tested - failures}/${tested} passed${skipped ? `, ${skipped} skipped (need a real VM)` : ''}`
+);
 process.exitCode = failures ? 1 : 0;

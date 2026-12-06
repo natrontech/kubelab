@@ -430,7 +430,7 @@ func (o *O) activate(ctx context.Context) error {
 				return // stopped meanwhile: release takes it from here
 			}
 			if e.persist {
-				if _, err := o.gatewayRetry(ctx, "/internal/restore", map[string]any{"vm_id": e.vm, "key": stateKey(e.user), "script": restoreScript, "timeout": 300}, false); err != nil {
+				if _, err := o.gatewayRetry(ctx, "/internal/restore", map[string]any{"vm_id": e.vm, "key": stateKey(e.user), "script": restoreScript, "timeout": 480}, false); err != nil {
 					if ctx.Err() != nil {
 						return
 					}
@@ -912,11 +912,38 @@ func (o *O) gatewayRetry(ctx context.Context, path string, body any, rerun bool)
 }
 
 // Scripts run as root in the environment through the gateway.
-// kubelab-k3s is part of images/env.
+// kubelab-k3s is part of images/env. The archive keeps the learner's k3s
+// config.yaml and /etc/kubernetes (audit policy, encryption config: ADR 0016),
+// so a saved cluster starts with the flags its data needs. Trivy's database
+// stays out: it is large and downloads again.
 const (
 	waitScript    = `kubelab-k3s wait`
-	archiveScript = `kubelab-k3s stop >&2 && tar -C / -czf - --ignore-failed-read var/lib/rancher/k3s/server/db var/lib/rancher/k3s/server/tls var/lib/rancher/k3s/server/cred var/lib/rancher/k3s/server/token var/lib/rancher/k3s/storage root 2>/dev/null; rc=$?; [ $rc -le 1 ]`
+	archiveScript = `kubelab-k3s stop >&2 && tar -C / -czf - --ignore-failed-read --exclude=root/.cache/trivy var/lib/rancher/k3s/server/db var/lib/rancher/k3s/server/tls var/lib/rancher/k3s/server/cred var/lib/rancher/k3s/server/token var/lib/rancher/k3s/storage root etc/rancher/k3s/config.yaml etc/kubernetes 2>/dev/null; rc=$?; [ $rc -le 1 ]`
 	// A broken archive leaves a fresh cluster, never half a restored one; the
-	// exit code still reports the failed restore.
-	restoreScript = `set -e; d="/var/lib/rancher/k3s/server/db /var/lib/rancher/k3s/server/tls /var/lib/rancher/k3s/server/cred /var/lib/rancher/k3s/storage"; kubelab-k3s stop >&2; rm -rf $d; if ! tar -C / -xzf - --no-same-owner --no-overwrite-dir; then rm -rf $d; kubelab-k3s start >&2; exit 1; fi; kubelab-k3s start >&2`
+	// exit code still reports the failed restore. A saved config.yaml that keeps
+	// k3s from starting moves to /root, so the learner gets a terminal to fix it.
+	// Images before ADR 0016 keep the node name in config.yaml: a restore there
+	// leaves theirs in place. Starting takes at most 300 s of the 480 s timeout,
+	// which leaves the rest for the archive.
+	restoreScript = `set -e
+d="/var/lib/rancher/k3s/server/db /var/lib/rancher/k3s/server/tls /var/lib/rancher/k3s/server/cred /var/lib/rancher/k3s/storage"
+c=/etc/rancher/k3s/config.yaml
+x=; [ -f /etc/rancher/k3s/config.yaml.d/00-kubelab.yaml ] || x=--exclude=etc/rancher/k3s/config.yaml
+reset() {
+  [ -z "$x" ] || return 0
+  [ ! -f $c ] || mv $c /root/k3s-config.yaml.broken
+  printf '# k3s did not start with the saved config.yaml. It is in /root/k3s-config.yaml.broken.\n' >$c
+}
+up() {
+  end=$(($(date +%s) + 120))
+  timeout 120 kubelab-k3s start >&2 || return 1
+  until kubectl --kubeconfig /etc/rancher/k3s/k3s.yaml --request-timeout=5s get --raw /readyz >/dev/null 2>&1; do
+    [ "$(date +%s)" -lt "$end" ] || return 1
+    sleep 2
+  done
+}
+kubelab-k3s stop >&2
+rm -rf $d
+if ! tar -C / -xzf - --no-same-owner --no-overwrite-dir $x; then rm -rf $d; reset; kubelab-k3s start >&2; exit 1; fi
+up || { echo "k3s did not start with the saved config.yaml: starting without it" >&2; kubelab-k3s stop >&2; reset; timeout 120 kubelab-k3s start >&2; }`
 )

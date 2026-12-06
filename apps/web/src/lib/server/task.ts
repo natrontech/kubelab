@@ -86,6 +86,9 @@ export const taskSchema = z
 		minutes: z.number().int().min(1),
 		xp: z.number().int().min(1),
 		topology: z.enum(['k3s', 'linux']).default('k3s'),
+		// Needs the VM's kernel or systemd (AppArmor, kube-bench): content tests
+		// in the docker driver skip it (ADR 0016). Learners always get a VM.
+		vm: z.boolean().default(false),
 		objectives: z.array(z.string().min(1)).min(1),
 		concepts: z.array(z.string().regex(/^[a-z0-9-]+(\.[a-z0-9-]+)*$/)).min(1),
 		params: z.record(z.string().regex(/^[a-z][a-zA-Z0-9]*$/), param).default({}),
