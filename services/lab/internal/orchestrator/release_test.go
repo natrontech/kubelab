@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"context"
 	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -237,9 +238,37 @@ func TestGatewayRetry(t *testing.T) {
 		calls.Store(0)
 		fail.Store(c.fail)
 		status.Store(c.status)
-		_, err := o.gatewayRetry(context.Background(), "/internal/restore", nil)
+		_, err := o.gatewayRetry(context.Background(), "/internal/restore", nil, false)
 		if (err == nil) != c.ok || calls.Load() != c.calls {
 			t.Errorf("%d x%d: %d calls, err %v; want %d calls, ok %v", c.status, c.fail, calls.Load(), err, c.calls, c.ok)
 		}
+	}
+
+	// A connection cut after the request went out (gateway rollout): the script may
+	// run on in the VM. Only a rerun-safe call goes again.
+	cut := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		c, _, _ := w.(http.Hijacker).Hijack()
+		c.Close()
+	}))
+	defer cut.Close()
+	o = New(Config{GatewayAPI: cut.URL})
+	for _, rerun := range []bool{false, true} {
+		calls.Store(0)
+		o.gatewayRetry(context.Background(), "/internal/restore", nil, rerun)
+		if want := map[bool]int32{false: 1, true: 6}[rerun]; calls.Load() != want {
+			t.Errorf("cut, rerun %v: %d calls, want %d", rerun, calls.Load(), want)
+		}
+	}
+
+	// No gateway to reach: nothing ran, so even a restore goes again.
+	var dials atomic.Int32
+	o.http = &http.Client{Transport: &http.Transport{DialContext: func(context.Context, string, string) (net.Conn, error) {
+		dials.Add(1)
+		return nil, &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connection refused")}
+	}}}
+	o.gatewayRetry(context.Background(), "/internal/restore", nil, false)
+	if dials.Load() != 6 {
+		t.Errorf("unreachable: %d dials, want 6", dials.Load())
 	}
 }

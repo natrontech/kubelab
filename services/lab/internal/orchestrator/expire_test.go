@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -57,7 +58,8 @@ func TestExpireSaysWhy(t *testing.T) {
 }
 
 // TestExpireBillsToTheLimit: a stop that comes late (orchestrator down) bills up to
-// the limit only, and a lab whose VM went silent stops at the VM's last sign of life.
+// the limit only. A lab whose VM went silent stops at its last sign of life, the
+// agent's ping or terminal input, and only once the gateway has been up a while.
 func TestExpireBillsToTheLimit(t *testing.T) {
 	db := testDB(t)
 	ctx := context.Background()
@@ -76,7 +78,8 @@ func TestExpireBillsToTheLimit(t *testing.T) {
 	}{
 		"session": {"-7 minutes", "0 minutes", "0 minutes", "session limit", 7},
 		"idle":    {"1 hour", "15 minutes", "0 minutes", "idle", 5},
-		"lost":    {"1 hour", "1 minute", "5 minutes", "vm lost", 5},
+		"lost":    {"1 hour", "8 minutes", "5 minutes", "vm lost", 5},
+		"typing":  {"1 hour", "1 minute", "5 minutes", "vm lost", 1}, // agent socket cut, terminal open
 		"alive":   {"1 hour", "1 minute", "30 seconds", "", 0},
 	}
 	for name, c := range cases {
@@ -114,7 +117,20 @@ func TestExpireBillsToTheLimit(t *testing.T) {
 			}
 		}(name, env, c.want, c.minutes)
 	}
-	if err := New(Config{DB: db}).expire(ctx); err != nil {
+	o := New(Config{DB: db})
+	if err := o.expire(ctx); err != nil {
+		t.Fatal(err)
+	}
+	// The gateway just came back: agents may still be reconnecting.
+	var lost int
+	if err := db.QueryRow(ctx, `SELECT count(*) FROM environment WHERE user_id LIKE 'expire-bill-%' AND error = 'vm lost'`).Scan(&lost); err != nil {
+		t.Fatal(err)
+	}
+	if lost != 0 {
+		t.Errorf("%d labs stopped as lost right after the gateway came up", lost)
+	}
+	o.upSince = time.Now().Add(-upHold)
+	if err := o.expire(ctx); err != nil {
 		t.Fatal(err)
 	}
 }

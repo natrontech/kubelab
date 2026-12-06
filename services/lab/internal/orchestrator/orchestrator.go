@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"sync"
 	"sync/atomic"
@@ -46,6 +47,7 @@ type O struct {
 	fwOK       atomic.Bool          // learner firewall rules confirmed (driver.Guard)
 	fwTried    time.Time            // last guard attempt; Run's goroutine only
 	silent     map[string]time.Time // warm VM id -> first seen silent; Run's goroutine only
+	upSince    time.Time            // since when an agent proves the gateway up; Run's goroutine only
 	cooldown   map[string]backoff   // size -> wait after failed creates; Run's goroutine only
 	m          *meters
 }
@@ -160,16 +162,23 @@ func (o *O) expire(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	// A lab whose VM went silent (host died, agent gone) stops, billed until the VM was
-	// last seen. Silence counts only while another agent proves the gateway up, as in reap.
-	_, err = o.cfg.DB.Exec(ctx, `
-		UPDATE environment e SET state = 'stopping', error = 'vm lost',
-			stopped_at = greatest(e.ready_at, least(now(), v.last_seen_at)), updated_at = now()
-		FROM vm v WHERE v.id = e.vm_id AND v.env_id = e.id AND e.state = 'ready'
-		  AND v.last_seen_at < now() - interval '3 minutes'
-		  AND EXISTS (SELECT 1 FROM vm w WHERE w.last_seen_at > now() - interval '1 minute')`)
+	// A lab whose VM went silent (host died, agent gone) stops. Silence counts only once
+	// the gateway has been up a while: after an outage, every agent needs time to return.
+	// Billing ends at the last sign of life. Terminal input counts: a learner who cuts
+	// only the agent's socket still types, and a dead host does not.
+	steady, err := o.gatewaySteady(ctx)
 	if err != nil {
 		return err
+	}
+	if steady {
+		_, err = o.cfg.DB.Exec(ctx, `
+			UPDATE environment e SET state = 'stopping', error = 'vm lost',
+				stopped_at = least(now(), greatest(v.last_seen_at, e.last_activity_at)), updated_at = now()
+			FROM vm v WHERE v.id = e.vm_id AND v.env_id = e.id AND e.state = 'ready'
+			  AND v.last_seen_at < now() - interval '3 minutes'`)
+		if err != nil {
+			return err
+		}
 	}
 	// Suspended accounts lose their lab, also when the web app's stop failed.
 	_, err = o.cfg.DB.Exec(ctx, `
@@ -415,7 +424,7 @@ func (o *O) activate(ctx context.Context) error {
 				return // stopped meanwhile: release takes it from here
 			}
 			if e.persist {
-				if _, err := o.gatewayRetry(ctx, "/internal/restore", map[string]any{"vm_id": e.vm, "key": stateKey(e.user), "script": restoreScript, "timeout": 300}); err != nil {
+				if _, err := o.gatewayRetry(ctx, "/internal/restore", map[string]any{"vm_id": e.vm, "key": stateKey(e.user), "script": restoreScript, "timeout": 300}, false); err != nil {
 					if ctx.Err() != nil {
 						return
 					}
@@ -431,7 +440,7 @@ func (o *O) activate(ctx context.Context) error {
 					}
 				}
 			}
-			if _, err := o.gatewayRetry(ctx, "/internal/exec", map[string]any{"vm_id": e.vm, "script": waitScript, "timeout": 180, "kind": "wait"}); err != nil {
+			if _, err := o.gatewayRetry(ctx, "/internal/exec", map[string]any{"vm_id": e.vm, "script": waitScript, "timeout": 180, "kind": "wait"}, true); err != nil {
 				if ctx.Err() != nil {
 					return
 				}
@@ -839,16 +848,41 @@ func (o *O) gateway(ctx context.Context, path string, body any) (int, error) {
 	return res.StatusCode, nil
 }
 
+// upHold is how long the gateway must be up before a silent VM counts as lost.
+// After an outage, agents reconnect within 30 s and ping every 20 s.
+var upHold = time.Minute
+
+// gatewaySteady reports whether agents have proven the gateway up for upHold.
+// An agent seen in the last minute proves it, as in reap.
+func (o *O) gatewaySteady(ctx context.Context) (bool, error) {
+	var up bool
+	if err := o.cfg.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM vm WHERE last_seen_at > now() - interval '1 minute')`).Scan(&up); err != nil {
+		return false, err
+	}
+	switch {
+	case !up:
+		o.upSince = time.Time{}
+	case o.upSince.IsZero():
+		o.upSince = time.Now()
+	}
+	return up && time.Since(o.upSince) >= upHold, nil
+}
+
 // retryWait is the first pause of gatewayRetry; it doubles up to a minute in all.
 var retryWait = 2 * time.Second
 
 // gatewayRetry is gateway for calls that may run while the gateway rolls out or
-// the VM's agent reconnects (1 to 30 s). It retries only when nothing ran in the
-// VM: no connection (0) or 503 (agent offline, storage unreachable).
-func (o *O) gatewayRetry(ctx context.Context, path string, body any) (int, error) {
+// the VM's agent reconnects (1 to 30 s). It retries when nothing ran in the VM:
+// the gateway was not reached, or it answered 503 (agent offline, storage
+// unreachable). A call cut on the way may have started its script, so it runs
+// again only if rerun says that is harmless.
+func (o *O) gatewayRetry(ctx context.Context, path string, body any, rerun bool) (int, error) {
 	for wait := retryWait; ; wait *= 2 {
 		code, err := o.gateway(ctx, path, body)
-		if err == nil || (code != 0 && code != http.StatusServiceUnavailable) || wait > 16*retryWait || ctx.Err() != nil {
+		var dial *net.OpError
+		again := code == http.StatusServiceUnavailable ||
+			code == 0 && (rerun || errors.As(err, &dial) && dial.Op == "dial")
+		if err == nil || !again || wait > 16*retryWait || ctx.Err() != nil {
 			return code, err
 		}
 		slog.Warn("gateway call failed, retrying", "path", path, "err", err)
