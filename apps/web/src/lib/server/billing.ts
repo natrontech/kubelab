@@ -218,8 +218,9 @@ async function hoursCheckout(u: Buyer) {
 			metadata: { user_id: u.id, plan: 'hours' },
 			invoice_creation: { enabled: true },
 			saved_payment_method_options: reuseCards,
-			// Stripe's shortest expiry. A session paid much later could land on another plan.
-			expires_at: Math.floor(now.getTime() / 1000) + 30 * 60,
+			// Stripe's shortest expiry is 30 minutes after creation; 31 covers the calls before it.
+			// A session paid much later could land on another plan.
+			expires_at: Math.floor(now.getTime() / 1000) + 31 * 60,
 			consent_collection: box.consent_collection,
 			custom_text: {
 				terms_of_service_acceptance: { message: box.terms },
@@ -297,6 +298,12 @@ export async function checkout(u: Buyer, plan: Paid, interval: Interval = 'year'
 			);
 		if (plan !== 'pass' && live(plan)) throw new BillingError(already);
 		if (plan === 'pass' && live('pro')) throw new BillingError(passUnderPro);
+		// Team includes Pro: a Team paid a minute ago may not show in planFor yet.
+		if (
+			plan === 'pro' &&
+			subs.data.some((s) => ACCESS.includes(s.status) && s.metadata?.plan === 'team')
+		)
+			throw new BillingError('Your team plan already includes everything in Pro.');
 		const pro = plan === 'team' && !metadata.replaces && live('pro');
 		if (pro) {
 			metadata.replaces = pro.id;
@@ -306,7 +313,7 @@ export async function checkout(u: Buyer, plan: Paid, interval: Interval = 'year'
 		return stripe().checkout.sessions.create({
 			mode: plan === 'pass' ? 'payment' : 'subscription',
 			// An open checkout paid much later could overlap a plan bought meanwhile.
-			expires_at: Math.floor(Date.now() / 1000) + 30 * 60,
+			expires_at: Math.floor(Date.now() / 1000) + 31 * 60,
 			customer,
 			client_reference_id: u.id,
 			line_items: [{ price: await priceId(key), quantity }],
