@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import postgres from 'postgres';
 import {
+	MAILPIT,
 	PASSWORD,
 	emailCode,
 	enableTwoFactor,
@@ -282,7 +283,7 @@ test('with two-factor on, a passkey needs a code and trust ends with promotion',
 test('a passkey signs in on its own', async ({ page }) => {
 	const cdp = await page.context().newCDPSession(page);
 	await cdp.send('WebAuthn.enable');
-	await cdp.send('WebAuthn.addVirtualAuthenticator', {
+	const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', {
 		options: {
 			protocol: 'ctap2',
 			transport: 'internal',
@@ -308,6 +309,10 @@ test('a passkey signs in on its own', async ({ page }) => {
 	await page.getByRole('button', { name: 'Add a passkey' }).click();
 	await expect(page.getByRole('alert')).toHaveText(
 		'Sign in again first. We ask for a recent sign-in before this change.'
+	);
+	// Refused before the browser made a credential: no orphan passkey in the manager.
+	expect((await cdp.send('WebAuthn.getCredentials', { authenticatorId })).credentials).toEqual(
+		[]
 	);
 	await age(0);
 	await sql.end();
@@ -373,4 +378,55 @@ test('a sign-up password joins only from the browser that confirms the address',
 		await sql`DELETE FROM "user" WHERE email = ${email}`;
 		await sql.end();
 	}
+});
+
+const mails = async (to: string) =>
+	(
+		await (
+			await fetch(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:"${to}"`)}`)
+		).json()
+	).messages?.length ?? 0;
+
+test('auth mail: no sign-in link to unknown addresses, at most 5 an hour per inbox and network', async ({
+	page
+}) => {
+	// Own documentation addresses (the app trusts X-Forwarded-For from loopback), so these
+	// requests use up neither the per-IP limits nor the mail cap of parallel tests.
+	const n = 1 + (Date.now() % 250);
+	const [home, away, other] = [`198.51.100.${n}`, `203.0.113.${n}`, `192.0.2.${n}`];
+	const origin = new URL(process.env.ORIGIN ?? 'http://localhost:5173').origin;
+	const post = (path: string, email: string, ip: string) =>
+		page.request.post(`/api/auth${path}`, {
+			headers: { origin, 'x-forwarded-for': ip },
+			data: { email, callbackURL: '/app' }
+		});
+
+	const nobody = unique('nobody');
+	expect((await post('/sign-in/magic-link', nobody, other)).ok()).toBe(true);
+
+	const email = unique('mailcap');
+	await signUpForm(page, email, 'e2e-password-123'); // the confirm mail, from loopback
+	for (const path of [
+		'/sign-in/magic-link',
+		'/sign-in/magic-link',
+		'/sign-in/magic-link',
+		'/request-password-reset',
+		'/request-password-reset',
+		'/request-password-reset'
+	])
+		expect((await post(path, email, home)).ok()).toBe(true);
+	// Six from one network: five go out.
+	await expect.poll(() => mails(email), { timeout: 10_000 }).toBe(6);
+	await page.waitForTimeout(2000);
+	expect(await mails(email)).toBe(6);
+	expect(await mails(nobody)).toBe(0);
+
+	// The cap counts per network: requests from elsewhere cannot silence the owner's mail.
+	expect((await post('/sign-in/magic-link', email, away)).ok()).toBe(true);
+	await expect.poll(() => mails(email), { timeout: 10_000 }).toBe(7);
+});
+
+test('an encoded path gets the same sign-in check as the plain one', async ({ page }) => {
+	await page.goto('/%61dmin/users');
+	await expect(page).toHaveURL(/\/login\?next=/);
 });
