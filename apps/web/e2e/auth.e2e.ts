@@ -370,7 +370,7 @@ test('a sign-up password joins only from the browser that confirms the address',
 		await open(page, await fromMail(email, /(https?:\/\/\S+reset-password\S+)/, since));
 		await page.getByLabel('New password').fill(`${PASSWORD}-${t}`);
 		await page.getByRole('button', { name: 'Save password' }).click();
-		await page.waitForURL('**/login');
+		await page.waitForURL('**/login?reset=1');
 		expect(await passwords()).toHaveLength(1);
 		await login(page, email, `${PASSWORD}-${t}`, '**/app**');
 	} finally {
@@ -429,4 +429,72 @@ test('auth mail: no sign-in link to unknown addresses, at most 5 an hour per inb
 test('an encoded path gets the same sign-in check as the plain one', async ({ page }) => {
 	await page.goto('/%61dmin/users');
 	await expect(page).toHaveURL(/\/login\?next=/);
+});
+
+test('a confirmation link that failed says so and points to a new one', async ({ page }) => {
+	const email = unique('deadlink');
+	await signUpForm(page, email, `${PASSWORD}-${Date.now()}`);
+	// A broken signature takes the same path as an expired token (TOKEN_EXPIRED).
+	const link = new URL(await verifyLink(email));
+	link.searchParams.set('token', link.searchParams.get('token')!.slice(0, -4) + 'AAAA');
+	await page.goto(link.href);
+	await page.getByRole('button', { name: 'Confirm email' }).click();
+	await page.waitForURL('**/confirm-email?error=INVALID_TOKEN');
+	await expect(page.getByRole('alert')).toContainText(
+		'This link has expired or was already used.'
+	);
+	await page
+		.getByRole('link', { name: 'Sign up again with the same address for a new one.' })
+		.click();
+	await page.waitForURL('**/signup');
+});
+
+test('a password reset before confirming is the password that stays', async ({ page }) => {
+	const t = Date.now();
+	const email = unique('resetfirst');
+	await open(page, '/reset-password?error=INVALID_TOKEN');
+	await expect(page.getByRole('alert')).toContainText(
+		'This link has expired or was already used.'
+	);
+	await signUpForm(page, email, `${PASSWORD}-old-${t}`);
+	const since = Date.now();
+	await open(page, '/forgot-password');
+	await page.getByLabel('Email').fill(email);
+	await page.getByRole('button', { name: 'Send reset link' }).click();
+	await open(page, await fromMail(email, /(https?:\/\/\S+reset-password\S+)/, since));
+	await page.getByLabel('New password').fill(`${PASSWORD}-new-${t}`);
+	await page.getByRole('button', { name: 'Save password' }).click();
+	await page.waitForURL('**/login?reset=1');
+	await expect(page.getByText('Password saved. Sign in with your new password.')).toBeVisible();
+	// This browser still holds the sign-up password: confirming must not bring it back.
+	await confirmEmail(page, email);
+	await page.waitForURL('**/app**');
+	await page.context().clearCookies();
+	await login(page, email, `${PASSWORD}-new-${t}`, '**/app**');
+});
+
+test('a suspended account is told so, not asked to confirm', async ({ page }) => {
+	const email = unique('suspended');
+	const password = `${PASSWORD}-${Date.now()}`;
+	await signUp(page, email, password);
+	const sql = postgres(process.env.DATABASE_URL!);
+	await sql`UPDATE "user" SET banned = true WHERE email = ${email}`;
+	await sql.end();
+	await page.context().clearCookies();
+	await open(page, '/login');
+	await page.getByLabel('Email').fill(email);
+	await page.getByLabel('Password').fill(password);
+	await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+	await expect(page.getByRole('alert')).toContainText('This account is suspended.');
+	await expect(page.getByRole('button', { name: 'Send it again' })).toHaveCount(0);
+});
+
+test('a sign-in link to an address the server refuses says so', async ({ page }) => {
+	await open(page, '/login');
+	await page.getByRole('button', { name: 'Email me a link' }).click();
+	// The browser accepts an address without a top-level domain; the server does not.
+	await page.getByLabel('Email').fill('anna@gmail');
+	await page.getByRole('button', { name: 'Email me a sign-in link' }).click();
+	await expect(page.getByRole('alert')).toContainText('We could not send the link.');
+	await expect(page).toHaveURL(/\/login/);
 });

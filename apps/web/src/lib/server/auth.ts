@@ -101,11 +101,14 @@ export const auth = betterAuth({
 	},
 	emailVerification: {
 		sendOnSignUp: true,
+		// As long as the held sign-up password (pending-password.ts); the default is an hour.
+		expiresIn: 86_400,
 		autoSignInAfterVerification: true,
 		// The sign-up password joins only from the browser that chose it (pending-password.ts).
 		// Whatever reached the account before the owner's click is unproven: a provider
 		// account, a passkey, sessions. Only what this browser chose at sign-up joins.
-		// A password stays: sign-up stores none, so it came through a reset link to the inbox.
+		// A password that exists already stays: sign-up stores none, so it came through a
+		// reset link to the inbox, later than the sign-up.
 		beforeEmailVerification: async (u) => {
 			const { cookies } = getRequestEvent();
 			const held = await takePassword(cookies, u.id);
@@ -120,9 +123,7 @@ export const auth = betterAuth({
 			if (!held) return;
 			await db.update(user).set({ name: held.name }).where(eq(user.id, u.id));
 			const { internalAdapter } = await auth.$context;
-			if (await internalAdapter.findCredentialAccount(u.id))
-				await internalAdapter.updatePassword(u.id, held.hash);
-			else
+			if (!(await internalAdapter.findCredentialAccount(u.id)))
 				await internalAdapter.linkAccount({
 					userId: u.id,
 					providerId: 'credential',

@@ -350,7 +350,7 @@
 	"check_email_resent": "Nochmals gesendet",
 	"confirm_email_page_title": "E-Mail-Adresse bestätigen · KubeLab",
 	"confirm_email_title": "Bestätige deine E-Mail-Adresse",
-	"confirm_email_new_link": "Melde dich an, dann bekommst du einen neuen.",
+	"confirm_email_new_link": "Registriere dich nochmals mit derselben Adresse, dann bekommst du einen neuen.",
 	"confirm_email_button": "E-Mail-Adresse bestätigen",
 	"forgot_page_title": "Passwort zurücksetzen · KubeLab",
 	"forgot_title": "Passwort zurücksetzen",
@@ -394,7 +394,7 @@
 	"mail_confirm_subject": "Bestätige deine E-Mail-Adresse für KubeLab",
 	"mail_confirm_text": "Bestätige deine E-Mail-Adresse und starte dein erstes Lab: {url}",
 	"mail_confirm_title": "Bestätige deine E-Mail-Adresse",
-	"mail_confirm_body": "Ein Klick, und dein erstes Kubernetes-Lab ist bereit.",
+	"mail_confirm_body": "Ein Klick, und dein erstes Kubernetes-Lab ist bereit. Der Link gilt 24 Stunden.",
 	"mail_confirm_button": "E-Mail-Adresse bestätigen",
 	"mail_link_subject": "Dein Anmeldelink für KubeLab",
 	"mail_link_text": "Bei KubeLab anmelden: {url}\n\nDer Link ist 5 Minuten gültig.",
@@ -403,5 +403,10 @@
 	"mail_code_subject": "{otp} ist dein Anmeldecode für KubeLab",
 	"mail_code_text": "Dein Anmeldecode für KubeLab: {otp}\n\nEr ist 5 Minuten gültig. Hast du ihn nicht angefordert, kannst du diese E-Mail ignorieren.",
 	"mail_code_title": "Dein Anmeldecode: {otp}",
-	"mail_code_body": "Gib den Code auf der Anmeldeseite ein. Er ist 5 Minuten gültig und funktioniert nur einmal. Hast du ihn nicht angefordert, kannst du diese E-Mail ignorieren."
+	"mail_code_body": "Gib den Code auf der Anmeldeseite ein. Er ist 5 Minuten gültig und funktioniert nur einmal. Hast du ihn nicht angefordert, kannst du diese E-Mail ignorieren.",
+	"auth_err_banned": "Dieses Konto ist gesperrt. Schreib an support@kubelab.ch, wenn das ein Irrtum ist.",
+	"auth_link_expired": "Dieser Link ist abgelaufen oder wurde schon verwendet.",
+	"login_err_link_send": "Wir konnten den Link nicht senden. Prüf die Adresse und versuch es nochmals.",
+	"two_factor_err_too_many": "Zu viele falsche Codes. Melde dich neu an.",
+	"login_password_saved": "Passwort gespeichert. Melde dich mit dem neuen Passwort an."
 }

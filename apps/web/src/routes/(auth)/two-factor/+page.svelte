@@ -25,18 +25,22 @@
 			: await authClient.twoFactor.verifyTotp({ code: code.trim(), trustDevice });
 		busy = false;
 		if (!err) return goto(next, { refreshAll: true });
-		expired = codeOf(err) === 'INVALID_TWO_FACTOR_COOKIE';
+		// After 5 wrong codes the sign-in is over, like after 10 minutes.
+		const tooMany = codeOf(err) === 'TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE';
+		expired = tooMany || codeOf(err) === 'INVALID_TWO_FACTOR_COOKIE';
 		error =
 			noAnswerError(err) ??
-			(expired
-				? m.two_factor_err_expired()
-				: codeOf(err) === 'ACCOUNT_TEMPORARILY_LOCKED'
-					? m.two_factor_err_locked()
-					: err.status === 429
-						? m.two_factor_err_attempts()
-						: backup
-							? m.two_factor_err_backup()
-							: m.two_factor_err_code());
+			(tooMany
+				? m.two_factor_err_too_many()
+				: expired
+					? m.two_factor_err_expired()
+					: codeOf(err) === 'ACCOUNT_TEMPORARILY_LOCKED'
+						? m.two_factor_err_locked()
+						: err.status === 429
+							? m.two_factor_err_attempts()
+							: backup
+								? m.two_factor_err_backup()
+								: m.two_factor_err_code());
 	}
 
 	function toggle() {
@@ -101,7 +105,10 @@
 			{backup ? m.two_factor_use_app() : m.two_factor_use_backup()}
 		</button>
 	</form>
-	<p class="mt-6 text-center text-sm text-muted">
+	<p class="mt-6 text-center text-sm">
+		<a class="font-medium underline" href={href('/login')}>{m.auth_back()}</a>
+	</p>
+	<p class="mt-2 text-center text-sm text-muted">
 		{m.two_factor_lost()}
 		<a class="font-medium text-fg underline" href="mailto:support@kubelab.ch">
 			support@kubelab.ch

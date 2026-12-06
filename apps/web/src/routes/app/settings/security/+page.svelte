@@ -55,7 +55,11 @@
 								? 'Too many attempts. Wait 10 seconds, then try again.'
 								: c === 'ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED'
 									? 'This device already has a passkey for your account.'
-									: c === 'ERROR_CEREMONY_ABORTED' || c === 'AUTH_CANCELLED'
+									: [
+												'ERROR_CEREMONY_ABORTED',
+												'AUTH_CANCELLED',
+												'ERROR_PASSTHROUGH_SEE_CAUSE_PROPERTY'
+										  ].includes(c)
 										? 'Adding the passkey was cancelled.'
 										: 'We could not add the passkey. Try again.';
 			return;
