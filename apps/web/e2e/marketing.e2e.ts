@@ -106,3 +106,15 @@ test('a public course page names a level only where it differs from the course',
 	await expect(rows.filter({ hasText: /intermediate/i }).first()).toBeVisible();
 	await expect(rows.filter({ hasText: /beginner/i })).toHaveCount(0);
 });
+
+test('the footer newsletter field is wide enough on a tablet', async ({ page }) => {
+	for (const width of [768, 900, 1024]) {
+		await page.setViewportSize({ width, height: 900 });
+		await open(page, '/pricing');
+		const box = await page
+			.getByRole('contentinfo')
+			.getByLabel('Email for the newsletter')
+			.boundingBox();
+		expect(box!.width, `${width} px`).toBeGreaterThan(180);
+	}
+});
