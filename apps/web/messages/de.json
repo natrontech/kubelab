@@ -142,7 +142,7 @@
 	"landing_faq_saved": "Bleibt mein Lab zwischen den Sessions erhalten?",
 	"landing_faq_saved_a": "Ja. Stoppst du ein Lab, speichern wir deinen Cluster und dein Home-Verzeichnis. Beim nächsten Start ist beides wieder da.",
 	"landing_faq_where": "Wo läuft mein Lab?",
-	"landing_faq_where_a": "Auf einer eigenen VM in einem Rechenzentrum in Deutschland. Jede VM wird aus einem sauberen Image neu aufgebaut, bevor jemand anderes sie nutzt. Teams können die Labs auch auf eigener Infrastruktur betreiben.",
+	"landing_faq_where_a": "Auf einer eigenen VM. Jede VM wird aus einem sauberen Image neu aufgebaut, bevor jemand anderes sie nutzt. Teams können die Labs auch auf eigener Infrastruktur betreiben.",
 	"landing_faq_cancel": "Kann ich kündigen?",
 	"landing_faq_cancel_a": "Ja, jederzeit unter Settings. Dein Plan läuft bis zum Ende der bezahlten Periode. In den ersten 14 Tagen kannst du Pro, einen Exam Pass oder ein Stundenpaket widerrufen und bekommst den Teil zurück, den du nicht genutzt hast.",
 	"landing_faq_team": "Kann mein Team gemeinsam lernen?",

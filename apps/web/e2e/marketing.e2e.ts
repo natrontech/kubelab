@@ -108,11 +108,14 @@ for (const [path, compute] of [
 	['/', 'The labs can also run on your own compute'],
 	['/de', 'Die Labs laufen auf Wunsch auch auf deiner eigenen Infrastruktur']
 ]) {
-	test(`${path} offers your own compute and names no hosting provider`, async ({ page }) => {
+	test(`${path} offers your own compute and names no provider or lab location`, async ({
+		page
+	}) => {
 		await open(page, path);
 		await expect(page.getByText(compute)).toBeVisible();
-		// The provider belongs in the subprocessor list, not on the landing or in its FAQ data.
-		expect(await page.content()).not.toMatch(/hetzner/i);
+		// Provider and location belong in the subprocessor list, not on the landing or in its
+		// FAQ data (decision: drop "labs in Germany").
+		expect(await page.content()).not.toMatch(/hetzner|germany|deutschland/i);
 	});
 }
 
@@ -127,6 +130,12 @@ test('the landing names both practice exams, with one German word for them', asy
 		page.getByText('Übungsprüfungen mit Zeitlimit für CKAD und CKS', { exact: true })
 	).toBeVisible();
 	expect(await page.content()).not.toContain('Probeprüfung');
+});
+
+test('the changelog names no hosting provider', async ({ page }) => {
+	await open(page, '/changelog');
+	await expect(page.getByRole('heading', { name: 'Changelog' })).toBeVisible();
+	expect(await page.content()).not.toMatch(/hetzner/i);
 });
 
 test('the audience tabs move with the arrow keys', async ({ page }) => {
