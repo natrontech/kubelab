@@ -56,6 +56,10 @@ test('/cks has the security course, its practice exam and the k3s paths', async 
 	await expect(
 		page.getByRole('heading', { name: 'Kubernetes security practice exam' })
 	).toBeVisible();
+	// The course card and the exam card sit side by side: their titles line up.
+	const top = async (name: string) =>
+		(await page.getByRole('heading', { level: 3, name, exact: true }).boundingBox())!.y;
+	expect(await top('Kubernetes security')).toBe(await top('Kubernetes security practice exam'));
 	await expect(page.getByText(/Upgrade Kubernetes/).first()).toBeVisible();
 	await expect(page.getByText(/\/etc\/rancher\/k3s\/config\.yaml/)).toBeVisible();
 	await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
