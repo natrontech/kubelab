@@ -36,6 +36,8 @@ export const environment = pgTable(
 		persist: boolean('persist').notNull().default(true),
 		workshopId: uuid('workshop_id'),
 		idleMinutes: integer('idle_minutes').notNull().default(15),
+		// How often reap gave the request a new VM after a boot hung (orchestrator).
+		requeues: integer('requeues').notNull().default(0),
 		requestedAt: ts('requested_at').notNull().defaultNow(),
 		readyAt: ts('ready_at'),
 		lastActivityAt: ts('last_activity_at').notNull().defaultNow(),

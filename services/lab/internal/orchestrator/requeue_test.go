@@ -99,6 +99,29 @@ func TestRequeueKeepsTheRequestAlive(t *testing.T) {
 	}
 }
 
+// TestRequeueGivesUp: while boots keep hanging, a request fails after two new
+// VMs instead of costing a paid hour every 15 minutes for ever.
+func TestRequeueGivesUp(t *testing.T) {
+	db := testDB(t)
+	ctx := context.Background()
+	testUser(t, "requeue-test-loop")
+	var env string
+	if err := db.QueryRow(ctx, `INSERT INTO environment (user_id, size, state, requeues, expires_at)
+		VALUES ('requeue-test-loop', 'requeue-test', 'provisioning', 2, now() + interval '1 hour') RETURNING id::text`).Scan(&env); err != nil {
+		t.Fatal(err)
+	}
+	vm := testVM(t, "booting", env, 16*time.Minute)
+	db.Exec(ctx, `UPDATE environment SET vm_id = $2::uuid WHERE id = $1::uuid`, env, vm)
+	if err := New(Config{DB: db}).reap(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var state, reason string
+	db.QueryRow(ctx, `SELECT state, coalesce(error,'') FROM environment WHERE id = $1::uuid`, env).Scan(&state, &reason)
+	if state != "failed" || reason != "no capacity" {
+		t.Errorf("environment is %q (%q), want failed with no capacity", state, reason)
+	}
+}
+
 // TestStillSeesAFinishedRun: a goroutine started from a stale list must not act.
 func TestStillSeesAFinishedRun(t *testing.T) {
 	db := testDB(t)
@@ -144,8 +167,11 @@ func TestReservationOwesOnlyUnheldVMs(t *testing.T) {
 	}
 	for _, u := range []string{"requeue-test-a", "requeue-test-b"} {
 		testUser(t, u)
-		if _, err := db.Exec(ctx, `INSERT INTO environment (user_id, size, state, workshop_id, expires_at)
-			VALUES ($1, 'requeue-test', 'ready', $2::uuid, now() + interval '1 hour')`, u, ws); err != nil {
+		if _, err := db.Exec(ctx, `INSERT INTO workshop_member (workshop_id, user_id, role) VALUES ($1::uuid, $2, 'learner')`, ws, u); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec(ctx, `INSERT INTO environment (user_id, size, state, expires_at)
+			VALUES ($1, 'requeue-test', 'ready', now() + interval '1 hour')`, u); err != nil {
 			t.Fatal(err)
 		}
 	}

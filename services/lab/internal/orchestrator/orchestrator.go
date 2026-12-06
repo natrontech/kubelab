@@ -396,7 +396,7 @@ func (o *O) activate(ctx context.Context) error {
 				o.m.failures.WithLabelValues("assignment_log").Inc()
 				slog.Error("assignment log failed, stopping environment", "env", e.env, "err", err)
 				o.cfg.DB.Exec(ctx, `UPDATE environment SET state = 'stopping', error = 'assignment log failed', updated_at = now()
-					WHERE id = $1::uuid AND state = 'provisioning'`, e.env)
+					WHERE id = $1::uuid AND state = 'provisioning' AND vm_id = $2::uuid`, e.env, e.vm)
 				return
 			}
 			if !logged {
@@ -567,8 +567,9 @@ func (o *O) poolState(ctx context.Context, size string) (avail, target int, err 
 			AND extract(isodow FROM requested_at) = extract(isodow FROM now())
 			AND extract(hour FROM requested_at) = extract(hour FROM now())),
 		-- A workshop learner's lab holds a reserved VM: it is no longer idle, nor still owed.
-		(SELECT coalesce(sum(greatest(r.count - (SELECT count(*) FROM environment e WHERE e.workshop_id = r.workshop_id
-				AND e.size = r.size AND e.state IN ('requested','provisioning','ready')), 0)), 0)
+		(SELECT coalesce(sum(greatest(r.count - (SELECT count(*) FROM environment e
+				JOIN workshop_member m ON m.user_id = e.user_id AND m.workshop_id = r.workshop_id
+				WHERE e.size = r.size AND e.state IN ('requested','provisioning','ready')), 0)), 0)
 			FROM pool_reservation r WHERE r.size = $1
 			AND r.starts_at - interval '10 minutes' < now() AND r.ends_at > now())`, size).Scan(&avail, &lambda, &reserved)
 	// Demand warms only the sizes in LAB_MIN_POOL. Others get VMs on request and
@@ -735,10 +736,14 @@ func (o *O) reap(ctx context.Context) error {
 		if x.env != "" {
 			// Only while the environment still waits on this VM: a delete retried later
 			// must not pull it off the VM it moved to. The wait starts over, with the
-			// session length kept, or expire fails the request as 'no capacity'.
-			o.cfg.DB.Exec(ctx, `UPDATE environment SET vm_id = NULL, state = 'requested',
+			// session length kept, or expire fails the request as 'no capacity'. Twice:
+			// while boots keep hanging (a broken snapshot), every try costs a paid hour.
+			o.cfg.DB.Exec(ctx, `UPDATE environment SET vm_id = NULL, state = 'requested', requeues = requeues + 1,
 				expires_at = expires_at + (now() - requested_at), requested_at = now(), updated_at = now()
+				WHERE id = $1::uuid AND state = 'provisioning' AND vm_id = $2::uuid AND requeues < 2`, x.env, x.id)
+			tag, _ := o.cfg.DB.Exec(ctx, `UPDATE environment SET vm_id = NULL, state = 'failed', error = 'no capacity', updated_at = now()
 				WHERE id = $1::uuid AND state = 'provisioning' AND vm_id = $2::uuid`, x.env, x.id)
+			o.m.failures.WithLabelValues("no_capacity").Add(float64(tag.RowsAffected()))
 		}
 		if err := o.deleteVM(ctx, x.id, x.pid); err != nil {
 			slog.Error("reap delete failed", "vm", x.id, "err", err)
