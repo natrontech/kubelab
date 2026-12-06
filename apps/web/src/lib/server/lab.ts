@@ -267,6 +267,11 @@ export class LabError extends Error {}
 export async function startEnv(userId: string, size: Size = 'small', fresh = false) {
 	const existing = await activeEnv(userId);
 	if (existing) return existing;
+	const [paused] = await db
+		.select({ v: setting.value })
+		.from(setting)
+		.where(eq(setting.key, 'labs_paused'));
+	if (paused?.v === 'true') throw new LabError('New labs are paused. Try again later.');
 	await settleReferrals(userId);
 	const { plan, workshop, used, planTotal, packs } = await quota(userId);
 	if (!plan.sizes.includes(size)) throw new LabError(`The ${size} size needs a paid plan.`);

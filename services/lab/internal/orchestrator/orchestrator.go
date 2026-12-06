@@ -196,6 +196,11 @@ func (o *O) expire(ctx context.Context) error {
 }
 
 func (o *O) assign(ctx context.Context) error {
+	// The kill switch stops warm VMs too, not only new servers. Waiting
+	// requests stay queued and fail as "no capacity" after 10 minutes.
+	if o.cfg.Paused() {
+		return nil
+	}
 	rows, err := o.cfg.DB.Query(ctx, `SELECT e.id::text, e.size FROM environment e JOIN "user" u ON u.id = e.user_id
 		WHERE e.state = 'requested' AND u.banned IS NOT TRUE ORDER BY e.requested_at LIMIT 50`)
 	if err != nil {
