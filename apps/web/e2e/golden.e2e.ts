@@ -111,6 +111,11 @@ test('a free learner who opens an advanced exercise lands on its course page', a
 	await page.goto('/app/learn/kubernetes-advanced/autoscaling/fix-hpa-unknown');
 	await page.waitForURL('**/app/courses/kubernetes-advanced');
 	await expect(page.getByRole('heading', { name: 'Kubernetes advanced' })).toBeVisible();
+	// On a phone its badge takes a line of its own, so the title keeps the row's width.
+	await page.setViewportSize({ width: 390, height: 844 });
+	await expect(page.getByText('Free to try', { exact: true })).toBeVisible();
+	const title = page.getByText('Autoscale a Deployment with an HPA', { exact: true });
+	expect((await title.boundingBox())!.height).toBeLessThanOrEqual(42);
 	// The first exercise of a locked course is free to try.
 	await page.getByRole('link', { name: 'Try the first exercise free' }).last().click();
 	await page.waitForURL('**/app/learn/kubernetes-advanced/autoscaling/create-hpa');
