@@ -6,6 +6,7 @@
 	// Proof of work for public forms, checked by lib/server/altcha.ts. Nothing renders
 	// when the server has no key (local dev). Attribute names follow the altcha 3 widget.
 	// The widget reads its language from <html lang>.
+	// It is a custom element, so inline by default: `block` lets the form's spacing apply.
 	let { enabled }: { enabled: boolean } = $props();
 	let widget = $state<
 		HTMLElement & { getState(): string; reset(): void; verify(): Promise<unknown> }
@@ -48,6 +49,7 @@
 		challenge="/api/altcha"
 		auto="onload"
 		configuration={JSON.stringify({ hideFooter: true, hideLogo: true })}
+		class="block"
 		style="--altcha-max-width:100%"
 		bind:this={widget}
 	></altcha-widget>{/if}
