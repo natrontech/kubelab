@@ -2,11 +2,16 @@
 	import { CircleCheck, CircleDashed, GraduationCap, Timer } from '@lucide/svelte';
 	import ExamMock from '#lib/components/landing/ExamMock.svelte';
 	import Seo from '#lib/components/Seo.svelte';
+	import { COLORS, hue } from '#lib/course-look.ts';
 	import { money } from '#lib/money.ts';
 	import { ogImage } from '#lib/og.ts';
 	import { breadcrumbs, faqPage } from '#lib/seo.ts';
 	let { data } = $props();
 	const x = $derived(data.exam);
+	// One hue per domain, shared by the weight bar and the domain cards.
+	const tint = (i: number) => hue(COLORS[i % COLORS.length]);
+	const share = (d: (typeof x.domains)[number]) =>
+		d.competencies.filter((c) => c.exercises.length).length / d.competencies.length;
 	const missing = $derived(
 		x.domains.flatMap((d) => d.competencies.filter((c) => !c.exercises.length).map((c) => c.name))
 	);
@@ -113,14 +118,34 @@
 		The {x.short} curriculum, competency by competency
 	</h2>
 	<p class="mt-2 max-w-2xl text-fg-2">
-		The percentage is the domain's share of the exam. Open a competency to see the exercises that
-		practice it.
+		Each domain's width is its share of the exam. The filled part is the share of its competencies
+		that have exercises. Open a competency to see the exercises that practice it.
 	</p>
+	<!-- The cards below say the same in words, so the bar is decoration. -->
+	<div class="weights mt-6" aria-hidden="true">
+		<div class="flex h-6 gap-1">
+			{#each x.domains as d, i (d.name)}
+				<div
+					class="overflow-hidden rounded-full bg-(--hue-soft)"
+					style="{tint(i)}; flex: {d.weight}"
+				>
+					<div class="fill h-full rounded-full bg-(--hue)" style:width="{share(d) * 100}%"></div>
+				</div>
+			{/each}
+		</div>
+		<div class="mt-2 flex gap-1 text-xs font-medium text-muted tabular-nums">
+			{#each x.domains as d (d.name)}<span style:flex={d.weight}>{d.weight}%</span>{/each}
+		</div>
+	</div>
 	<div class="mt-6 grid gap-5 lg:grid-cols-2">
-		{#each x.domains as d (d.name)}
-			<div class="card p-5">
+		{#each x.domains as d, i (d.name)}
+			<div class="card p-5" style={tint(i)}>
 				<h3 class="flex items-baseline justify-between gap-4 font-semibold">
-					{d.name}<span class="shrink-0 text-sm font-medium text-muted">{d.weight}%</span>
+					<span class="flex items-center gap-2.5">
+						<span class="size-2.5 shrink-0 rounded-full bg-(--hue)" aria-hidden="true"></span>
+						{d.name}
+					</span>
+					<span class="shrink-0 text-sm font-medium text-muted">{d.weight}%</span>
 				</h3>
 				<ul class="mt-3 space-y-2 text-sm">
 					{#each d.competencies as c (c.name)}
@@ -193,3 +218,25 @@
 		{/each}
 	</dl>
 </section>
+
+<style>
+	/* The fills grow in while the bar scrolls into view. */
+	@supports (animation-timeline: view()) {
+		.fill {
+			transform-origin: left;
+			animation: grow linear both;
+			animation-timeline: view();
+			animation-range: entry 20% cover 40%;
+		}
+	}
+	@keyframes grow {
+		from {
+			transform: scaleX(0);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.fill {
+			animation: none;
+		}
+	}
+</style>
