@@ -84,9 +84,12 @@ test('a learner cannot open the admin pages', async ({ page }) => {
 
 test('a free learner who opens an advanced exercise lands on its course page', async ({ page }) => {
 	await login(page, 'new@example.test');
-	await page.goto('/app/learn/kubernetes-advanced/autoscaling/create-hpa');
+	await page.goto('/app/learn/kubernetes-advanced/autoscaling/fix-hpa-unknown');
 	await page.waitForURL('**/app/courses/kubernetes-advanced');
 	await expect(page.getByRole('heading', { name: 'Kubernetes advanced' })).toBeVisible();
+	// The first exercise of a locked course is free to try.
+	await page.getByRole('link', { name: 'Try the first exercise free' }).first().click();
+	await page.waitForURL('**/app/learn/kubernetes-advanced/autoscaling/create-hpa');
 });
 
 test('an admin without two-factor is sent to set it up', async ({ page }) => {
