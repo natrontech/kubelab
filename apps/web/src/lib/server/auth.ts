@@ -49,8 +49,9 @@ const mailable = (email: string) => {
 const lang = (u: object | null | undefined): Locale =>
 	u && 'locale' in u && u.locale === 'de' ? 'de' : 'en';
 
-// The reset mail of a request, for a caller that wants to know whether it went out.
-const resetMails = new WeakMap<object, Promise<unknown>>();
+// Whether the reset mail of a request went out, for a caller that waits for it. It never
+// rejects: on the public endpoint nobody waits, and an unhandled rejection ends the process.
+const resetMails = new WeakMap<object, Promise<boolean>>();
 export const resetMail = (event: object) => resetMails.get(event);
 
 // Passkeys are bound to the public host, so dev, kind and prod each get their own.
@@ -91,7 +92,7 @@ export const auth = betterAuth({
 		sendResetPassword: async ({ user, url }) => {
 			const event = getRequestEvent();
 			if (!mailable(user.email)) {
-				resetMails.set(event, Promise.reject(new Error('mail limit')));
+				resetMails.set(event, Promise.resolve(false));
 				return;
 			}
 			const locale = lang(user);
@@ -106,8 +107,16 @@ export const auth = betterAuth({
 					{ locale }
 				)
 			});
-			resetMails.set(event, sent);
-			sent.catch((e) => console.error('reset mail failed', e));
+			resetMails.set(
+				event,
+				sent.then(
+					() => true,
+					(e) => {
+						console.error('reset mail failed', e);
+						return false;
+					}
+				)
+			);
 		}
 	},
 	emailVerification: {
