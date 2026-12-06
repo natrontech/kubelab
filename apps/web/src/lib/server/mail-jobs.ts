@@ -69,8 +69,10 @@ export async function streakReminders(now = new Date()) {
 			SELECT u.id, u.email, l.tz, l.at, l.at::date AS today
 			FROM "user" u
 			LEFT JOIN user_pref p ON p.user_id = u.id
-			CROSS JOIN LATERAL (SELECT coalesce(p.timezone, 'UTC') AS tz,
-				${now.toISOString()}::timestamptz AT TIME ZONE coalesce(p.timezone, 'UTC') AS at) l
+			-- A zone Postgres does not know would fail the query for everyone: count it as UTC.
+			CROSS JOIN LATERAL (SELECT CASE WHEN p.timezone IN (SELECT name FROM pg_timezone_names)
+				THEN p.timezone ELSE 'UTC' END AS tz) z
+			CROSS JOIN LATERAL (SELECT z.tz, ${now.toISOString()}::timestamptz AT TIME ZONE z.tz AS at) l
 			WHERE coalesce(p.streak_mail, true) AND NOT coalesce(u.banned, false)
 		) a
 		WHERE extract(hour FROM a.at) >= 17
@@ -159,22 +161,25 @@ let timer: ReturnType<typeof setInterval> | undefined;
 export function startMailJobs() {
 	if (timer) return;
 	const run = () =>
+		// allSettled: the lock must hold until every job is done, also when one fails.
 		alone('mail', () =>
-			Promise.all([
+			Promise.allSettled([
 				streakReminders(),
 				workshopReminders(),
 				withdrawalReceipts(),
 				forgetUnconfirmed()
 			])
 		)
-			.then(
-				(r) =>
-					r &&
-					(r[0] || r[1] || r[2]) &&
-					console.info(
-						`mail jobs sent ${r[0]} streak, ${r[1]} workshop, ${r[2]} withdrawal`
-					)
-			)
+			.then((r) => {
+				if (!r) return;
+				for (const x of r)
+					if (x.status === 'rejected') console.error('mail job failed', x.reason);
+				const [s, w, d] = r.map((x) =>
+					x.status === 'fulfilled' ? Number(x.value) || 0 : 0
+				);
+				if (s || w || d)
+					console.info(`mail jobs sent ${s} streak, ${w} workshop, ${d} withdrawal`);
+			})
 			.catch((e) => console.error('mail jobs failed', e));
 	timer = setInterval(run, 15 * 60_000);
 	setTimeout(run, 30_000);

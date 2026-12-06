@@ -128,21 +128,36 @@ async function warn(r: Idle, now: Date) {
 
 /**
  * Email sign-ups never confirmed within 7 days. The confirm link expired long ago, and the
- * account was never used: it has no session, and no GitHub login, which signs in even
- * when GitHub has not verified the address. Someone may have typed another person's
- * address, so they get no mail. The same address can sign up again.
+ * account was never used: no sign-in ever (every session logs one), no GitHub login, no
+ * purchase, no role or ban an admin set. Someone may have typed another person's address,
+ * so they get no mail. The same address can sign up again.
  */
-export async function unconfirmedAccounts(now = new Date()) {
-	const rows = (await db.execute(sql`
+const unconfirmed = (now: Date, only?: string) =>
+	db.execute(sql`
 		SELECT u.id FROM "user" u
-		WHERE NOT u.email_verified
+		WHERE NOT u.email_verified ${only ? sql`AND u.id = ${only}` : sql``}
 		AND u.created_at < ${new Date(now.getTime() - 7 * DAY).toISOString()}
-		AND coalesce(u.role, 'user') <> 'admin'
+		AND coalesce(u.role, 'user') = 'user' AND NOT coalesce(u.banned, false)
+		AND NOT EXISTS (SELECT 1 FROM event e WHERE e.user_id = u.id AND e.name = 'sign_in')
 		AND NOT EXISTS (SELECT 1 FROM session s WHERE s.user_id = u.id)
 		AND NOT EXISTS (SELECT 1 FROM account a WHERE a.user_id = u.id AND a.provider_id <> 'credential')
-		LIMIT 500`)) as unknown as { id: string }[];
-	for (const r of rows) await purgeAccount(r.id);
-	return rows.length;
+		AND NOT EXISTS (SELECT 1 FROM subscription s WHERE s.user_id = u.id)
+		AND NOT EXISTS (SELECT 1 FROM lab_pack p WHERE p.user_id = u.id)
+		LIMIT 500`) as unknown as Promise<{ id: string }[]>;
+
+export async function unconfirmedAccounts(now = new Date()) {
+	let deleted = 0;
+	for (const r of await unconfirmed(now)) {
+		try {
+			// The batch is a snapshot: the address may have been confirmed since.
+			if (!(await unconfirmed(now, r.id)).length) continue;
+			await purgeAccount(r.id);
+			deleted++;
+		} catch (e) {
+			console.error('unconfirmed account purge failed', e);
+		}
+	}
+	return deleted;
 }
 
 /** Support and workshop requests are kept 12 months (privacy policy, "How long"). */
