@@ -6,6 +6,7 @@
 	import Tour from '#lib/components/landing/Tour.svelte';
 	import Audiences from '#lib/components/landing/Audiences.svelte';
 	import CoursePath from '#lib/components/landing/CoursePath.svelte';
+	import ExerciseMarquee from '#lib/components/landing/ExerciseMarquee.svelte';
 	import Platform from '#lib/components/landing/Platform.svelte';
 	import Seo from '#lib/components/Seo.svelte';
 	import { faqPage, org } from '#lib/seo.ts';
@@ -119,7 +120,7 @@
 	</div>
 </section>
 
-<section class="mx-auto max-w-page px-4 py-16 md:px-8 md:py-28">
+<section class="mx-auto max-w-page px-4 pt-16 pb-10 md:px-8 md:pt-28 md:pb-14">
 	<div class="flex flex-wrap items-end justify-between gap-6">
 		<div class="max-w-2xl">
 			<h2 class="text-3xl font-semibold text-balance md:text-5xl">{m.landing_courses_title()}</h2>
@@ -139,6 +140,7 @@
 	</div>
 	<div class="mt-10 md:mt-14"><CoursePath courses={f.courses} /></div>
 </section>
+<div class="pb-16 md:pb-28"><ExerciseMarquee exercises={data.all} /></div>
 
 <section class="mx-auto max-w-page px-4 pb-16 md:px-8 md:pb-28">
 	<div
