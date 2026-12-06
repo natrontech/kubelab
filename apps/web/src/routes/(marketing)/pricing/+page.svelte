@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
+	import { replaceState } from '$app/navigation';
 	import { Check, Minus } from '@lucide/svelte';
 	import { planIcon } from '#lib/plan-icons.ts';
 	import PlanCards from '#lib/components/PlanCards.svelte';
@@ -33,7 +34,8 @@
 		});
 		const j = await r.json().catch(() => ({}));
 		if (r.ok && j.url) location.href = j.url;
-		else error = m.plan_checkout_failed();
+		// The server explains refusals, for example a team that already has a plan.
+		else error = j.message || m.plan_checkout_failed();
 	}
 
 	async function buyTeam() {
@@ -47,6 +49,10 @@
 	onMount(() => {
 		const want = page.url.searchParams.get('checkout');
 		if (!want || !data.user) return;
+		// Once: a reload or Back must not open checkout again.
+		const url = new URL(page.url.href);
+		url.searchParams.delete('checkout');
+		replaceState(url, {});
 		const [plan, interval] = want.split('-');
 		if (plan === 'team') buyTeam();
 		else if (plan === 'pro' || plan === 'pass') checkout({ plan, interval });
@@ -118,6 +124,9 @@
 		)
 	);
 </script>
+
+<!-- Back from Stripe, the browser may restore this page as it was: the button still busy. -->
+<svelte:window onpageshow={(e) => e.persisted && (teamBusy = false)} />
 
 <Seo
 	title={m.pricing_seo_title()}
