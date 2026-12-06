@@ -7,12 +7,6 @@
 	let busy = $state('');
 	const when = (ms: number) =>
 		new Date(ms).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
-	const badge: Record<string, string> = {
-		new: 'bg-accent-50 text-accent-700',
-		answered: 'bg-success-50 text-success-600',
-		escalated: 'bg-warning-50 text-warning-700',
-		closed: 'bg-subtle text-fg-2'
-	};
 </script>
 
 <svelte:head><title>Support · Admin · KubeLab</title></svelte:head>
@@ -35,7 +29,22 @@
 {/if}
 
 <section class="mt-6" aria-labelledby="mail-title">
-	<h2 id="mail-title" class="text-base font-semibold">Mail</h2>
+	<div class="flex flex-wrap items-center justify-between gap-3">
+		<h2 id="mail-title" class="text-base font-semibold">Mail</h2>
+		<nav aria-label="Mail filter" class="inline-flex rounded-md bg-subtle p-1">
+			{#each [[false, `To do (${data.todo})`], [true, 'All']] as const as [all, label] (label)}
+				<a
+					href={all ? '?show=all' : '?'}
+					class="rounded-sm px-3 py-1 text-sm font-medium {data.all === all
+						? 'bg-surface text-fg shadow-xs'
+						: 'text-muted hover:text-fg'}"
+					aria-current={data.all === all ? 'page' : undefined}
+				>
+					{label}
+				</a>
+			{/each}
+		</nav>
+	</div>
 	{#if data.messages.length}
 		<ul class="mt-3 card-list">
 			{#each data.messages as m (m.id)}
@@ -50,11 +59,6 @@
 									</a>{/if}
 							</p>
 						</div>
-						<span
-							class="rounded-xs px-2 py-0.5 text-xs font-medium {badge[m.status] ?? badge.closed}"
-						>
-							{m.status}
-						</span>
 						<form
 							method="POST"
 							action="?/status"
@@ -99,8 +103,12 @@
 			<span class="flex size-10 items-center justify-center rounded-full bg-subtle">
 				<Inbox class="size-5 text-faint" aria-hidden="true" />
 			</span>
-			<p class="mt-3 text-sm font-semibold">No mail</p>
-			<p class="mt-1 text-sm text-muted">Mail to the support address shows up here.</p>
+			<p class="mt-3 text-sm font-semibold">{data.all ? 'No mail' : 'Nothing to do'}</p>
+			<p class="mt-1 text-sm text-muted">
+				{data.all
+					? 'Mail to the support address shows up here.'
+					: 'New and escalated mail shows up here. Answered and closed mail is under All.'}
+			</p>
 		</div>
 	{/if}
 </section>
