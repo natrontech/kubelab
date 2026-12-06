@@ -110,8 +110,9 @@
 			Checkout was cancelled. We charged nothing.
 		</p>
 	{/if}
-	<!-- In the page from the start, so screen readers announce what appears in it. -->
-	<div role="status">
+	<!-- In the page from the start, so screen readers announce what appears in it.
+	     Empty, it adds no gap: the plan card starts level with the settings menu. -->
+	<div role="status" class="empty:mb-0">
 		{#if withdrawn}
 			<p
 				class="rounded-md border border-line bg-success-50 p-3 text-sm text-success-600"
