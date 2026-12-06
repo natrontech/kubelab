@@ -19,7 +19,8 @@
 	</h1>
 	<p class="mt-2 max-w-md text-fg-2">
 		<!-- Server messages are English: German pages show their own text. -->
-		{#if getLocale() === 'en' && page.error?.message && page.status < 500 && page.error.message !== 'Not Found'}
+		<!-- A bare "Not found", in any case, only repeats the heading: the hint says more. -->
+		{#if getLocale() === 'en' && page.error?.message && page.status < 500 && page.error.message.toLowerCase() !== 'not found'}
 			{page.error.message}
 		{:else if notFound}
 			{m.error_404_text()}

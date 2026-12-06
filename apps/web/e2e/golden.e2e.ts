@@ -106,6 +106,19 @@ test('an error a reload cannot fix offers no Try again', async ({ page }) => {
 	}
 });
 
+test('a 404 says what to do, not "Not found" twice', async ({ page }) => {
+	await login(page, 'learner@example.test');
+	// The SvelteKit router's "Not Found" and a route's own "Not found".
+	for (const path of ['/app/no-such-page', '/app/checkout']) {
+		await page.goto(path);
+		await expect(page.getByRole('heading', { name: 'This page does not exist' })).toBeVisible();
+		await expect(
+			page.getByText('Check the address, or start again from the home page.')
+		).toBeVisible();
+		await expect(page.getByText(/^Not found$/i), path).toHaveCount(0);
+	}
+});
+
 test('a free learner who opens an advanced exercise lands on its course page', async ({ page }) => {
 	await login(page, 'new@example.test');
 	await page.goto('/app/learn/kubernetes-advanced/autoscaling/fix-hpa-unknown');
