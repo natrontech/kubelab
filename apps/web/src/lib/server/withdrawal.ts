@@ -9,16 +9,27 @@ import { event, labPack, subscription } from '#lib/server/db/schema.ts';
 import { hourPack, plans } from '#lib/plans.ts';
 import { money } from '#lib/money.ts';
 import { minutesUsed, packsOf, stopEnv } from '#lib/server/lab.ts';
-import { BillingError, stripe } from '#lib/server/billing.ts';
+import { BillingError, pullLaterPasses, stripe } from '#lib/server/billing.ts';
+import { takeBackCertificates } from '#lib/server/progress.ts';
 import { layout, mailError, send } from '#lib/server/email.ts';
 
 const DAY = 86_400_000;
 
-/** The 14 days start the day after the purchase; the last one ends at midnight UTC. */
-export const withdrawUntil = (boughtAt: Date) =>
-	new Date(
+/**
+ * The 14 days start the day after the purchase. The last day counts from the UTC date with
+ * one day extra, so a buyer east of UTC keeps their own last day. A last day on a weekend
+ * moves to Monday (Reg. 1182/71 Art. 3(4)). The result is 04:00 UTC the day after it.
+ */
+// ponytail: public holidays do not extend it; add a list if a lawyer asks.
+export function withdrawUntil(boughtAt: Date) {
+	const last = new Date(
 		Date.UTC(boughtAt.getUTCFullYear(), boughtAt.getUTCMonth(), boughtAt.getUTCDate() + 15)
 	);
+	const wd = last.getUTCDay();
+	last.setUTCDate(last.getUTCDate() + (wd === 6 ? 2 : wd === 0 ? 1 : 0) + 1);
+	last.setUTCHours(4); // the EU's outermost regions lie up to four hours west of UTC
+	return last;
+}
 
 /** Cents to refund: the unused share of what was paid, never more than is still refundable. */
 export function refundFor(paid: number, refunded: number, used: number) {
@@ -138,7 +149,7 @@ async function pass(
 
 /** The learner's own purchases that can still be withdrawn, from the database and Stripe. */
 export async function withdrawable(userId: string, now = new Date()) {
-	const since = new Date(now.getTime() - 15 * DAY);
+	const since = new Date(now.getTime() - 19 * DAY); // withdrawUntil is at most 18 days on
 	const [subs, packs] = await Promise.all([
 		db
 			.select({
@@ -266,8 +277,8 @@ export async function withdraw(u: { id: string; name: string; email: string }, i
 				.update(labPack)
 				.set({ expiresAt: now })
 				.where(and(eq(labPack.id, w.id), gt(labPack.expiresAt, now)));
-		else
-			await tx
+		else {
+			const [was] = await tx
 				.update(subscription)
 				.set({ status: w.kind === 'pass' ? 'refunded' : 'canceled', updatedAt: now })
 				.where(
@@ -275,7 +286,12 @@ export async function withdraw(u: { id: string; name: string; email: string }, i
 						eq(subscription.id, w.id),
 						inArray(subscription.status, ['active', 'trialing', 'paid'])
 					)
-				);
+				)
+				.returning({ end: subscription.currentPeriodEnd });
+			// A partial refund skips billing.ts revoke, so passes bought ahead move back here.
+			if (w.kind === 'pass' && was?.end) await pullLaterPasses(tx, u.id, was.end, now);
+			await takeBackCertificates(u.id, w.id, tx);
+		}
 		await tx.insert(event).values({
 			name: 'withdraw',
 			userId: u.id,

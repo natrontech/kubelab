@@ -25,7 +25,7 @@
 			day: 'numeric',
 			month: 'long',
 			year: 'numeric',
-			timeZone: 'UTC'
+			timeZone: 'Europe/Zurich'
 		});
 	const hours = (min: number) => Math.round(min / 6) / 10;
 
@@ -190,7 +190,9 @@
 								<p class="text-sm">
 									<span class="font-medium">{w.name}</span>
 									<span class="text-muted">
-										bought on {day(w.boughtAt)}, withdraw until {day(new Date(+w.until - 1))}
+										bought on {day(w.boughtAt)}, withdraw until {day(
+											new Date(+w.until - 86_400_000)
+										)}
 									</span>
 								</p>
 								<button

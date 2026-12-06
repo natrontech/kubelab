@@ -202,16 +202,19 @@ const finished = (doneIds: Set<string>) =>
 
 /** A certificate for each finished course that has one, if the plan includes them. One per user and course. */
 async function issueCertificates(
-	q: Pick<typeof db, 'select' | 'insert'>,
+	q: Pick<typeof db, 'select' | 'insert' | 'execute'>,
 	userId: string,
 	doneIds: Set<string>
 ) {
 	const courses = finished(doneIds).filter((c) => c.certificate);
-	if (!courses.length || !(await planFor(userId)).plan.certificates) return [];
+	if (!courses.length) return [];
+	await lockCertificates(q, userId);
+	const { plan, purchase } = await planFor(userId, q);
+	if (!plan.certificates) return [];
 	const [u] = await q.select({ name: user.name }).from(user).where(eq(user.id, userId));
 	return q
 		.insert(certificate)
-		.values(courses.map((c) => ({ userId, courseId: c.id, name: u?.name ?? '' })))
+		.values(courses.map((c) => ({ userId, courseId: c.id, name: u?.name ?? '', purchase })))
 		.onConflictDoNothing()
 		.returning({ id: certificate.id });
 }
@@ -221,15 +224,20 @@ async function issueCertificates(
  * them (Free) and the learner upgraded later. The dashboard and the course page call this,
  * so the certificate is there on the first visit after the upgrade.
  */
-export async function issueMissingCertificates(userId: string) {
+export async function issueMissingCertificates(
+	userId: string,
+	q?: Pick<typeof db, 'select' | 'insert' | 'execute'>
+): Promise<{ id: string }[]> {
+	// The lock in issueCertificates holds only inside a transaction.
+	if (!q) return db.transaction((tx) => issueMissingCertificates(userId, tx));
 	const [done, have] = await Promise.all([
-		db
+		q
 			.select({ id: exerciseProgress.exerciseId })
 			.from(exerciseProgress)
 			.where(
 				and(eq(exerciseProgress.userId, userId), isNotNull(exerciseProgress.completedAt))
 			),
-		db
+		q
 			.select({ courseId: certificate.courseId })
 			.from(certificate)
 			.where(eq(certificate.userId, userId))
@@ -238,7 +246,7 @@ export async function issueMissingCertificates(userId: string) {
 	const held = new Set(have.map((h) => h.courseId));
 	// ponytail: two indexed reads per load; the plan lookup runs only when a certificate is owed.
 	if (finished(doneIds).every((c) => !c.certificate || held.has(c.id))) return [];
-	return issueCertificates(db, userId, doneIds);
+	return issueCertificates(q, userId, doneIds);
 }
 
 export async function useHint(userId: string, exerciseId: string, index: number) {
@@ -278,3 +286,28 @@ export async function recentActivity(userId: string, limit = 5) {
 		.orderBy(desc(exerciseProgress.startedAt))
 		.limit(limit);
 }
+
+/**
+ * Takes back the certificates a withdrawn or refunded purchase issued. Issuing costs no lab
+ * time, so a refund would leave them nearly free. A plan that still runs issues them again
+ * (with a new id); certificates from other plans stay.
+ */
+export async function takeBackCertificates(
+	userId: string,
+	purchase: string,
+	q: Pick<typeof db, 'select' | 'insert' | 'delete' | 'execute'>
+) {
+	await lockCertificates(q, userId);
+	const gone = await q
+		.delete(certificate)
+		.where(and(eq(certificate.userId, userId), eq(certificate.purchase, purchase)))
+		.returning({ id: certificate.id });
+	if (gone.length) await issueMissingCertificates(userId, q);
+}
+
+/**
+ * Serialises issuing and taking back per learner until the transaction ends. Without it,
+ * withdrawing Pro and a pass at once could each reissue under the other and keep both.
+ */
+const lockCertificates = (q: Pick<typeof db, 'execute'>, userId: string) =>
+	q.execute(sql`select pg_advisory_xact_lock(hashtext(${'certificates:' + userId}))`);

@@ -192,7 +192,10 @@ export const certificate = pgTable(
 		courseId: text('course_id').notNull(),
 		name: text('name').notNull(), // name printed on the certificate
 		issuedAt: created(),
-		revokedAt: ts('revoked_at')
+		revokedAt: ts('revoked_at'),
+		// The learner's own subscription row whose plan issued it (Pro or a pass). A withdrawal
+		// or refund of that purchase takes it back. Null: Team, a workshop, or issued before.
+		purchase: text('purchase')
 	},
 	(t) => [uniqueIndex('certificate_user_course').on(t.userId, t.courseId)]
 );
