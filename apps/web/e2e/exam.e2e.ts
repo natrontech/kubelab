@@ -82,7 +82,9 @@ test('start an exam, work and flag tasks, finish, read the result', async ({ pag
 	await page.waitForURL(/\/app\/exams\/kubernetes\/[0-9a-f-]{36}$/);
 	const runner = page.url();
 
-	await expect(page.getByRole('timer', { name: 'Time left' })).toHaveText(/^(60:00|59:\d\d)$/);
+	await expect(page.getByRole('timer', { name: /^Time left: \d\d:\d\d$/ })).toHaveText(
+		/^(60:00|59:\d\d)$/
+	);
 	const tasks = page.getByRole('navigation', { name: 'Tasks' }).getByRole('button');
 	await expect(tasks).toHaveCount(10);
 	await expect.poll(() => lab.setups.length).toBe(10);
@@ -105,11 +107,18 @@ test('start an exam, work and flag tasks, finish, read the result', async ({ pag
 	await expect(page.getByText('Task 2 of 10').first()).toBeVisible();
 	// Leaving a task stores its checks.
 	await expect.poll(() => lab.checks).toContain(1);
+	// A lab that lost its setups gets the open task set up again on request.
+	await page.getByRole('button', { name: 'Set up this task again' }).click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Set up again' }).click();
+	await expect.poll(() => lab.setups.length).toBe(11);
+	expect(lab.setups.at(-1)).toBe(2);
 
 	// The flag and the clock live on the server.
 	await page.reload();
 	await expect(page.getByRole('button', { name: 'Task 1, flagged' })).toBeVisible();
-	await expect(page.getByRole('timer', { name: 'Time left' })).toHaveText(/^(60:00|59:\d\d)$/);
+	await expect(page.getByRole('timer', { name: /^Time left: \d\d:\d\d$/ })).toHaveText(
+		/^(60:00|59:\d\d)$/
+	);
 
 	// Exercises, hints and solutions are locked while the exam runs.
 	await page.goto('/app/learn/kubernetes-basics/introduction/get-kubectl-version');

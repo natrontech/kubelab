@@ -26,7 +26,7 @@ export const POST = (event) =>
 				await flagTask(u.id, attempt, position, body.flagged === true);
 				return { ok: true };
 			case 'setup':
-				await prepareTask(u.id, attempt, position);
+				await prepareTask(u.id, attempt, position, body.again === true);
 				return { ok: true };
 			case 'check':
 				// The result stays on the server until the exam ends.
