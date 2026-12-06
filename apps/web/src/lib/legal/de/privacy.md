@@ -10,7 +10,7 @@ Die Natron Tech AG, Weissenbühlweg 40a, 3007 Bern, Schweiz («wir»), betreibt 
 - **Lab-Nutzung:** wann deine Labs starten und stoppen und wie lange sie laufen. Damit setzen wir die Limits der Pläne durch.
 - **Protokoll der Lab-Zuteilungen:** welche Lab-VM und welche IP-Adresse du von wann bis wann genutzt hast. Wir brauchen es, um Missbrauchsmeldungen zu Traffic von unseren Lab-VMs zu beantworten.
 - **Lab-Inhalte:** Dateien und Zustand des Clusters in deinem Lab. Stoppst du ein Lab, speichern wir ein Archiv, damit du später weitermachen kannst.
-- **Zahlungen:** Stripe wickelt sie ab. Wir speichern deine Stripe-Kunden-ID, deinen Plan, deine Plätze und Stundenpakete, nie deine Kartennummer. Bei einem Team-Plan erhebt Stripe auch die Rechnungsadresse und die MWST-Nummer.
+- **Zahlungen:** Stripe wickelt sie ab. Link, LLC, ein Unternehmen von Stripe, verkauft dir unsere Pläne als Wiederverkäufer. Wir speichern deine Stripe-Kunden-ID, deinen Plan, deine Plätze und Stundenpakete, nie deine Kartennummer. Bei einem Team-Plan erhebt Stripe auch die Rechnungsadresse und die MWST-Nummer.
 - **Support- und Workshop-Anfragen:** E-Mails, die du an den Support schickst, und was du im Formular für Workshop-Anfragen eingibst.
 - **Einladungen:** dein Einladungscode und welches Konto dich eingeladen hat. Ein Cookie (`kl_ref`) speichert den Code aus einem Einladungslink 30 Tage lang, bis du dich registrierst.
 - **Newsletter:** wenn du ihn abonnierst, deine E-Mail-Adresse, wann du dich angemeldet und wann du bestätigt hast und welche Ausgaben wir dir wann geschickt haben. Öffnungen und Klicks erfassen wir nicht.
@@ -36,7 +36,7 @@ Wir verkaufen keine Daten und zeigen keine Werbung. Wir treffen keine automatisi
 ## Wer deine Daten erhält
 
 - **Dienstleister**, die für uns KubeLab hosten, E-Mails versenden oder Zahlungen entgegennehmen. Sie dürfen die Daten nur für uns verwenden. Siehe [Unterauftragsverarbeiter](/de/legal/subprocessors).
-- **Stripe und GitHub** verarbeiten einige Daten auch in eigener Verantwortung, Stripe zum Beispiel zur Betrugsprävention. Es gelten ihre eigenen Datenschutzerklärungen.
+- **Stripe, Link und GitHub** verarbeiten einige Daten auch in eigener Verantwortung, Stripe zum Beispiel zur Betrugsprävention und Link für den Verkauf und die Mehrwertsteuer. Es gelten ihre eigenen Datenschutzerklärungen.
 - **Die Kursleitung eines Workshops** sieht von ihren Teilnehmenden den Namen, den Fortschritt im Kurs des Workshops und die Hilfeanfragen. E-Mail-Adressen sieht sie nie.
 - **Team-Admins** sehen Name und E-Mail-Adresse aller Mitglieder ihres Teams.
 - **Alle mit dem Link** zu einem Zertifikat sehen die Seite des Zertifikats und sein Badge: den Namen auf dem Zertifikat, den Kurs und das Datum. Wir bitten Suchmaschinen, diese Seiten nicht zu indexieren.

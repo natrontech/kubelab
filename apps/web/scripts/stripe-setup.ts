@@ -50,19 +50,29 @@ const lookup = (id: PlanId, field: 'monthly' | 'yearly' | 'once') => {
 	return k;
 };
 // Name, description and unit show in Checkout, the portal and on invoices.
-const products: (Stripe.ProductCreateParams & { id: string })[] = [
-	{ id: 'kubelab_pro', name: 'KubeLab Pro', description: plans.pro.tagline },
-	{ id: 'kubelab_exam_pass', name: 'KubeLab Exam Pass', description: plans.pass.tagline },
+// The tax code ("training, web-based self-study") decides the VAT and makes the products
+// eligible for Managed Payments.
+const tax_code = 'txcd_20060058';
+const products: (Stripe.ProductCreateParams & { id: string; tax_code: string })[] = [
+	{ id: 'kubelab_pro', name: 'KubeLab Pro', description: plans.pro.tagline, tax_code },
+	{
+		id: 'kubelab_exam_pass',
+		name: 'KubeLab Exam Pass',
+		description: plans.pass.tagline,
+		tax_code
+	},
 	{
 		id: 'kubelab_team_seat',
 		name: 'KubeLab Team',
 		description: plans.team.tagline,
-		unit_label: 'seat'
+		unit_label: 'seat',
+		tax_code
 	},
 	{
 		id: 'kubelab_hours',
 		name: `KubeLab ${hourPack.hours} lab hours`,
-		description: `Extra lab hours on a paid plan, valid for ${hourPack.days} days.`
+		description: `Extra lab hours on a paid plan, valid for ${hourPack.days} days.`,
+		tax_code
 	}
 ];
 for (const p of products) {
@@ -77,6 +87,8 @@ for (const p of products) {
 		current.name !== p.name ||
 		current.description !== p.description ||
 		(current.unit_label ?? undefined) !== p.unit_label ||
+		(typeof current.tax_code === 'string' ? current.tax_code : current.tax_code?.id) !==
+			p.tax_code ||
 		!current.active
 	) {
 		const { id, ...fields } = p;
@@ -106,6 +118,7 @@ for (const [lk, productId, planId, field, interval] of wanted) {
 		current &&
 		current.unit_amount === unit &&
 		current.currency === currency &&
+		current.tax_behavior === 'inclusive' &&
 		(current.recurring?.interval ?? null) === interval
 	) {
 		console.log(`ok       ${lk}`);
@@ -117,8 +130,12 @@ for (const [lk, productId, planId, field, interval] of wanted) {
 		currency,
 		lookup_key: lk,
 		transfer_lookup_key: true,
+		// Our prices include VAT. Unset, Managed Payments adds VAT on top of the shown price.
+		tax_behavior: 'inclusive',
 		...(interval ? { recurring: { interval } } : {})
 	});
+	// Running subscriptions keep an archived price. Checkout and the seat portal take only active ones.
+	if (current) await stripe.prices.update(current.id, { active: false });
 	console.log(
 		`${current ? 'changed ' : 'created '} ${lk}: ${amount} ${currency.toUpperCase()}${interval ? ` a ${interval}` : ''}`
 	);
@@ -156,7 +173,8 @@ console.log('ok       customer portal');
 // Seat changes: a second configuration, only for the Team page's seat flow (billing.ts
 // finds it by metadata). More seats are charged at once, so a seat added in March is
 // not free until renewal. Fewer seats wait for the renewal: no credit for seats in use.
-// Every active Team price is listed, so teams on an older price keep the seat flow.
+// Only the current Team price is active: Stripe takes one price per interval here.
+// ponytail: a team on an archived price gets no seat flow; list its price here if one exists.
 const teamPrices = (
 	await stripe.prices.list({ product: 'kubelab_team_seat', active: true, limit: 100 })
 ).data.map((p) => p.id);

@@ -531,7 +531,7 @@ test('a resent confirmation keeps where the sign-up was going', async ({ page })
 	await page.getByRole('checkbox', { name: /I accept the terms/ }).check();
 	await captchaSolved(page);
 	await page.getByRole('button', { name: 'Create account', exact: true }).click();
-	await page.waitForURL(/\/check-email\?next=%2Fpricing%3Fcheckout%3Dpass$/);
+	await page.waitForURL(/\/check-email\?next=%2Fapp%2Fcheckout%3Fplan%3Dpass$/);
 	await verifyLink(email);
 
 	const since = Date.now();
@@ -542,7 +542,7 @@ test('a resent confirmation keeps where the sign-up was going', async ({ page })
 	).toBeVisible();
 	const link = await fromMail(email, /(https?:\/\/\S+confirm-email\S+)/, since);
 	expect(new URL(link).searchParams.get('callbackURL')).toBe(
-		'/pricing?checkout=pass&welcome=email'
+		'/app/checkout?plan=pass&welcome=email'
 	);
 });
 

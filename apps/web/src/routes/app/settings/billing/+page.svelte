@@ -379,14 +379,9 @@
 						? ` for ${money(packPrice, data.prices.hours.currency)}`
 						: ''}. They stay valid for {data.pack.days} days and count after your plan's hours.
 				</p>
-				<button
-					class="btn-primary btn-sm"
-					disabled={!!busy}
-					aria-busy={busy === 'hours'}
-					onclick={() => go('hours', '/api/billing/checkout', { plan: 'hours' })}
-				>
-					{busy === 'hours' ? 'Opening checkout' : `Add ${data.pack.hours} hours`}
-				</button>
+				<a class="btn-primary btn-sm" href="/app/checkout?plan=hours">
+					Add {data.pack.hours} hours
+				</a>
 			</div>
 		{/if}
 	</section>

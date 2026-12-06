@@ -74,6 +74,11 @@ export const variables = defineEnvVars({
 	},
 	STRIPE_WEBHOOK_SECRET: { schema: optional },
 	STRIPE_API_BASE: { schema: optional, description: 'http://localhost:12111 for stripe-mock.' },
+	STRIPE_MANAGED_PAYMENTS: {
+		schema: (v) => v === 'true',
+		description:
+			'true once Managed Payments is set up in the Stripe account: Link sells as merchant of record and handles VAT.'
+	},
 	PRICING: {
 		schema: (v) =>
 			v

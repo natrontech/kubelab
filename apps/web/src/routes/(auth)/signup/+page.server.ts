@@ -57,10 +57,10 @@ export const actions = {
 			: limited(`signup:${client(event)}`, w && !hasEnded(w) ? 30 : 5) ||
 				limited(`signup:${inbox(email)}`, 3);
 		if (wait) return fail(429, { ...values, error: m.signup_err_limit({ minutes: wait }) });
-		// A plan picked on /pricing survives sign-up: the verification link opens checkout.
+		// A plan picked on /pricing survives sign-up: the verification link opens its review page.
 		const plan = event.url.searchParams.get('plan') ?? '';
 		const target = /^(pro-(month|year)|pass|team)$/.test(plan)
-			? href(`/pricing?checkout=${plan}`)
+			? `/app/checkout?plan=${plan.replace('-', '&interval=')}`
 			: next;
 		const callbackURL = mark(target, 'welcome', 'email');
 		// The password waits until this browser confirms the address (pending-password.ts).

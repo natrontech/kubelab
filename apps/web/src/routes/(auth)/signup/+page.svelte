@@ -15,7 +15,7 @@
 	const plan = $derived(page.url.searchParams.get('plan') ?? '');
 	const next = $derived(
 		/^(pro-(month|year)|pass|team)$/.test(plan)
-			? href(`/pricing?checkout=${plan}`)
+			? `/app/checkout?plan=${plan.replace('-', '&interval=')}`
 			: safeNext(page.url.searchParams.get('next'))
 	);
 	let busy = $state(false);

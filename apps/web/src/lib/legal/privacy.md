@@ -10,7 +10,7 @@ KubeLab is run by Natron Tech AG, Weissenbühlweg 40a, 3007 Bern, Switzerland ("
 - **Lab usage:** when your labs start and stop, and how long they run. We use this to enforce plan limits.
 - **Lab assignment log:** which lab VM and which IP address you used, from when to when. We need it to answer abuse reports about traffic from our lab VMs.
 - **Lab contents:** files and cluster state in your lab. When you stop a lab, we save an archive so you can continue later.
-- **Payments:** handled by Stripe. We store your Stripe customer ID, your plan, seats and hour packs, never your card number. For a Team plan, Stripe also collects the billing address and VAT number.
+- **Payments:** handled by Stripe. Link, LLC, a Stripe company, sells our plans to you as reseller. We store your Stripe customer ID, your plan, seats and hour packs, never your card number. For a Team plan, Stripe also collects the billing address and VAT number.
 - **Support and workshop requests:** emails you send to support, and what you enter in the workshop request form.
 - **Invites:** your invite code, and which account invited you. A cookie (`kl_ref`) keeps the code from an invite link for 30 days, until you sign up.
 - **Newsletter:** if you subscribe, your email address, when you asked and when you confirmed, and which issues we sent you and when. We do not track opens or clicks.
@@ -36,7 +36,7 @@ We do not sell data and we do not show ads. We make no automated decisions that 
 ## Who receives your data
 
 - **Service providers** that host KubeLab, send email or take payments for us. They may use the data only for us. See [Subprocessors](/legal/subprocessors).
-- **Stripe and GitHub** also process some data on their own responsibility, for example Stripe for fraud prevention. Their own privacy policies apply.
+- **Stripe, Link and GitHub** also process some data on their own responsibility, for example Stripe for fraud prevention and Link for the sale and VAT. Their own privacy policies apply.
 - **Workshop trainers** see the name, the progress in the workshop's course and the help requests of their participants. They never see email addresses.
 - **Team admins** see the name and email address of every member of their team.
 - **Anyone with the link** to a certificate sees the certificate page and its badge: the name on the certificate, the course and the date. We ask search engines not to index these pages.

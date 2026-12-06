@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { CircleAlert, Users } from '@lucide/svelte';
 	import CheckoutDone from '#lib/components/CheckoutDone.svelte';
@@ -104,7 +105,7 @@
 				<p class="mt-0.5 text-sm text-muted">
 					A team plan gives every member Pro. You pay per seat, yearly, from {data.minSeats} seats.
 					{#if data.price?.yearly}
-						{money(data.price.yearly, data.price.currency)} per seat a year, excl. VAT.
+						{money(data.price.yearly, data.price.currency)} per seat a year, incl. VAT.
 					{/if}
 				</p>
 				<div class="mt-4 max-w-40">
@@ -127,10 +128,9 @@
 					<button
 						class="btn-primary btn-sm"
 						disabled={!!busy || !(seats >= data.minSeats)}
-						aria-busy={busy === 'team'}
-						onclick={() => go('team', '/api/billing/checkout', { plan: 'team', seats })}
+						onclick={() => goto(`/app/checkout?plan=team&seats=${seats}`)}
 					>
-						{busy === 'team' ? 'Opening checkout' : 'Start team plan'}
+						Start team plan
 					</button>
 				{/if}
 			</div>
