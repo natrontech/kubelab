@@ -107,7 +107,11 @@ export const auth = betterAuth({
 		// account, a passkey, sessions. Only what this browser chose at sign-up joins.
 		// A password stays: sign-up stores none, so it came through a reset link to the inbox.
 		beforeEmailVerification: async (u) => {
-			const held = await takePassword(getRequestEvent().cookies, u.id);
+			const { cookies } = getRequestEvent();
+			const held = await takePassword(cookies, u.id);
+			// The invite too: a stranger's sign-up with this address must not bind theirs.
+			await recordReferral(u.id, cookies.get(REF_COOKIE));
+			cookies.delete(REF_COOKIE, { path: '/' });
 			await db
 				.delete(account)
 				.where(and(eq(account.userId, u.id), ne(account.providerId, 'credential')));
@@ -190,11 +194,12 @@ export const auth = betterAuth({
 					// A social provider confirms the address at sign-up.
 					const method = u.emailVerified ? 'social' : 'email';
 					await track('signup', u.id, { method });
-					// The form action and the social callback both carry the invite cookie.
-					const { cookies } = getRequestEvent();
-					await recordReferral(u.id, cookies.get(REF_COOKIE));
-					cookies.delete(REF_COOKIE, { path: '/' });
 					if (u.emailVerified) {
+						// The provider proved the address: the invite of this browser counts.
+						// An email sign-up records it at confirmation (beforeEmailVerification).
+						const { cookies } = getRequestEvent();
+						await recordReferral(u.id, cookies.get(REF_COOKIE));
+						cookies.delete(REF_COOKIE, { path: '/' });
 						await track('email_verified', u.id, { method });
 						welcome(u);
 					}

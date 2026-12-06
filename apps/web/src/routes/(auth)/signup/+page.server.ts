@@ -83,8 +83,6 @@ export const actions = {
 						if (!duplicate(e)) throw e;
 					})
 			)?.id;
-		// The user hook consumes the invite cookie on create only: delete it on every path.
-		event.cookies.delete(REF_COOKIE, { path: '/' });
 		// The name joins with the password, at confirmation: a stranger's sign-up must not rename it.
 		await holdPassword(event.cookies, id, { hash, name });
 		// Mails go out in the language of the latest sign-up page (ADR 0013), this one first.

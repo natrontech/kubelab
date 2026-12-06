@@ -1,6 +1,6 @@
-// Invite a friend (plans.ts `invite`). /r/<code> sets REF_COOKIE, sign-up records
-// who invited the new account, and its first finished exercise gives both sides an
-// hour pack.
+// Invite a friend (plans.ts `invite`). /r/<code> sets REF_COOKIE. Confirming the
+// address records who invited the new account, from the confirming browser's cookie.
+// Its first finished exercise gives both sides an hour pack.
 import { randomBytes } from 'node:crypto';
 import { and, eq, isNotNull, isNull, like, ne, or, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';

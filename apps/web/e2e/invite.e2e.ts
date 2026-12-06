@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import postgres from 'postgres';
-import { PASSWORD, signUp } from './helpers.ts';
+import { confirmEmail, PASSWORD, signUp, signUpForm } from './helpers.ts';
 
 test('an invite gives both accounts lab hours after the first exercise, up to the cap', async ({
 	page,
@@ -73,6 +73,35 @@ test('an alias of an inbox that was already invited brings no second invite', as
 			FROM "user" u LEFT JOIN referral r ON r.user_id = u.id WHERE u.email IN ${sql(aliases)}`;
 		const invited = Object.fromEntries(rows.map((r) => [r.email, r.invited]));
 		expect([invited[aliases[0]], invited[aliases[1]] ?? false]).toEqual([true, false]);
+	} finally {
+		await sql.end();
+	}
+});
+
+test("a stranger's sign-up with someone else's address binds no invite", async ({
+	page,
+	browser
+}) => {
+	const t = Date.now();
+	await signUp(page, `inviter-stranger-${t}@example.test`, `${PASSWORD}-${t}`);
+	await page.goto('/app/settings/billing');
+	const link = await page.getByLabel('Your invite link').inputValue();
+	const owner = `owner-${t}@example.test`;
+	const stranger = await (await browser.newContext()).newPage();
+	await stranger.goto(link);
+	await signUpForm(stranger, owner, `${PASSWORD}-${t}`);
+	// The owner confirms in their own browser, which holds no invite.
+	const own = await (await browser.newContext()).newPage();
+	await confirmEmail(own, owner);
+	const sql = postgres(process.env.DATABASE_URL!);
+	try {
+		const verified = async () =>
+			(await sql`SELECT email_verified FROM "user" WHERE email = ${owner}`)[0]
+				?.email_verified;
+		await expect.poll(verified).toBe(true);
+		const invited = await sql`SELECT 1 FROM referral r JOIN "user" u ON u.id = r.user_id
+			WHERE u.email = ${owner} AND r.referred_by IS NOT NULL`;
+		expect(invited).toHaveLength(0);
 	} finally {
 		await sql.end();
 	}
