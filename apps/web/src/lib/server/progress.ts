@@ -126,7 +126,12 @@ export async function execChecks(
 	const res = parseCheckOutput(ex.task, out.stdout);
 	// A timeout or a broken `lab check` is no wrong answer: say so, and store nothing.
 	if (!res) {
-		console.error('lab check failed', out.exit_code, JSON.stringify(out.stderr.slice(-300)));
+		console.error(
+			'lab check failed',
+			envId,
+			out.exit_code,
+			JSON.stringify(out.stderr.slice(-300))
+		);
 		throw new LabError(
 			'The checks could not run in your lab. Try again. If it fails again, reset the lab.'
 		);
