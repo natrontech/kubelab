@@ -56,7 +56,9 @@ export const load = async ({ locals, params }) => {
 		plan: { name: q.plan.name, source: q.source },
 		lab: { used: q.used, total: q.total, bonus: q.bonus, packs: q.packs },
 		env: env && { state: env.state, size: env.size, requestedAt: ms(env.requestedAt)! },
-		lastError: !env && last?.state === 'failed' ? last.error : null,
+		// Same rule as FAILED_START: never ready, ended with an error, not a suspension.
+		lastError:
+			!env && last && !last.readyAt && last.error !== 'account suspended' ? last.error : null,
 		orgs,
 		maxHours: MAX_HOURS
 	};
@@ -87,8 +89,9 @@ export const actions = {
 
 	stop: async ({ locals, params }) => {
 		const { me, u } = await target(locals, params);
-		if (!(await activeEnv(u.id)))
-			return fail(400, { error: 'No lab is running for this account.' });
+		const env = await activeEnv(u.id);
+		if (!env) return fail(400, { error: 'No lab is running for this account.' });
+		if (env.state === 'stopping') return fail(400, { error: 'The lab is stopping already.' });
 		await stopEnv(u.id);
 		await track('admin_stop_lab', me.id, { user: u.id });
 		return { done: 'The lab stops now. Its work is saved like at a normal stop.' };

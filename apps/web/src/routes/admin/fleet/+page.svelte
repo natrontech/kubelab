@@ -4,7 +4,6 @@
 
 	let { data } = $props();
 	const now = Date.now();
-	const live = $derived(data.vms.filter((v) => v.state !== 'deleting').length);
 	const states: Record<string, string> = {
 		creating: 'bg-warning-50 text-warning-700',
 		booting: 'bg-warning-50 text-warning-700',
@@ -17,7 +16,7 @@
 
 <h1 class="text-2xl font-semibold">Fleet</h1>
 <p class="mt-1 text-sm text-muted tabular-nums">
-	{live} of {data.cap} lab machines in use or warm.
+	{data.vms.length} of {data.cap} lab machines. Machines still deleting count against the cap.
 	{#if data.kill.paused}<span class="font-medium text-danger-700">New labs are paused.</span>{/if}
 </p>
 

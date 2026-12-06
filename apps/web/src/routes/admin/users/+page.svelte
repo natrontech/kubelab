@@ -17,6 +17,9 @@
 			? new Date(ms).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
 			: 'Never';
 
+	// SvelteKit goes to the action URL without its /name after a success: keep the search.
+	const at = (name: string) => `?/${name}&q=${encodeURIComponent(data.q)}`;
+
 	/** Asks first, then marks the row busy while the action runs. */
 	const act =
 		(id: string, question?: string): SubmitFunction =>
@@ -45,7 +48,7 @@
 
 <form method="GET" class="mt-8 flex max-w-xl items-end gap-2" role="search">
 	<div class="flex-1">
-		<label class="label" for="q">Search by email</label>
+		<label class="label" for="q">Search by email or user ID</label>
 		<div class="relative">
 			<Search
 				class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-faint"
@@ -136,50 +139,54 @@
 							</td>
 							<td class="px-4">
 								<div class="flex justify-end gap-2">
-									<form
-										method="POST"
-										action="?/role"
-										use:enhance={act(
-											u.id,
-											u.role === 'admin'
-												? `Remove admin rights from ${u.email}? They become a plain user and stop teaching workshops they were assigned to.`
-												: `Make ${u.email} an admin? Admins see every user and can stop all labs.`
-										)}
-									>
-										<input type="hidden" name="id" value={u.id} />
-										<input
-											type="hidden"
-											name="role"
-											value={u.role === 'admin' ? 'user' : 'admin'}
-										/>
-										<button class="btn-ghost btn-sm whitespace-nowrap" disabled={busy === u.id}>
-											{u.role === 'admin' ? 'Remove admin' : 'Make admin'}
-										</button>
-									</form>
-									{#if u.banned}
-										<form method="POST" action="?/unban" use:enhance={act(u.id)}>
-											<input type="hidden" name="id" value={u.id} />
-											<button class="btn-secondary btn-sm" disabled={busy === u.id}>
-												Unsuspend
-											</button>
-										</form>
+									{#if u.id === data.self}
+										<span class="text-muted">You</span>
 									{:else}
 										<form
 											method="POST"
-											action="?/ban"
+											action={at('role')}
 											use:enhance={act(
 												u.id,
-												`Suspend ${u.email}? They are signed out, their lab stops, and they cannot sign in until you unsuspend them.`
+												u.role === 'admin'
+													? `Remove admin rights from ${u.email}? They become a plain user. They stop teaching workshops they were assigned to and lose the admin workshops they created.`
+													: `Make ${u.email} an admin? Admins see every user and can stop all labs.`
 											)}
 										>
 											<input type="hidden" name="id" value={u.id} />
-											<button
-												class="btn btn-sm border border-danger-200 bg-surface text-danger-700 hover:bg-danger-50"
-												disabled={busy === u.id}
-											>
-												Suspend
+											<input
+												type="hidden"
+												name="role"
+												value={u.role === 'admin' ? 'user' : 'admin'}
+											/>
+											<button class="btn-ghost btn-sm whitespace-nowrap" disabled={busy === u.id}>
+												{u.role === 'admin' ? 'Remove admin' : 'Make admin'}
 											</button>
 										</form>
+										{#if u.banned}
+											<form method="POST" action={at('unban')} use:enhance={act(u.id)}>
+												<input type="hidden" name="id" value={u.id} />
+												<button class="btn-secondary btn-sm" disabled={busy === u.id}>
+													Unsuspend
+												</button>
+											</form>
+										{:else if u.role !== 'admin'}
+											<form
+												method="POST"
+												action={at('ban')}
+												use:enhance={act(
+													u.id,
+													`Suspend ${u.email}? They are signed out, their lab stops, and they cannot sign in until you unsuspend them. A subscription they pay for themselves stops renewing.`
+												)}
+											>
+												<input type="hidden" name="id" value={u.id} />
+												<button
+													class="btn btn-sm border border-danger-200 bg-surface text-danger-700 hover:bg-danger-50"
+													disabled={busy === u.id}
+												>
+													Suspend
+												</button>
+											</form>
+										{/if}
 									{/if}
 								</div>
 							</td>
@@ -188,6 +195,9 @@
 				</tbody>
 			</table>
 		</div>
+		{#if data.more}
+			<p class="mt-2 text-sm text-muted">First 25 matches. Narrow the search to see the rest.</p>
+		{/if}
 	{:else}
 		<p class="mt-6 card p-5 text-sm text-muted">No account matches “{data.q}”.</p>
 	{/if}

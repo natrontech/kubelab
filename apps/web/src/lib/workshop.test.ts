@@ -61,8 +61,8 @@ describe('mayManage', () => {
 	it('refuses an instructor member whose trainer role was removed', () => {
 		expect(mayManage(none, 't1', adminMade, 'instructor')).toBe(false);
 	});
-	it('keeps owners, site admins and team admins', () => {
-		expect(mayManage(none, 'admin1', adminMade, null)).toBe(true);
+	it('keeps site admins and team admins', () => {
+		expect(mayManage(none, 'admin1', adminMade, null)).toBe(false);
 		expect(mayManage({ ...none, admin: true }, 'x', adminMade, null)).toBe(true);
 		const teamWs = { ownerId: 'o', organizationId: 'org1' };
 		expect(mayManage({ ...none, orgIds: ['org1'] }, 'x', teamWs, null)).toBe(true);

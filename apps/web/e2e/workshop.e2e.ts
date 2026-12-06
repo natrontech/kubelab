@@ -146,6 +146,24 @@ test('a trainer frees a seat, and an owner who left the team loses the console',
 	}
 });
 
+test('an admin who loses the role loses the workshops they created', async ({ page }) => {
+	const t = Date.now();
+	const sql = postgres(process.env.DATABASE_URL!);
+	try {
+		// Only site admins create workshops without a team. Grace is a plain user now.
+		const [ws] = await sql`
+			INSERT INTO workshop (organization_id, owner_id, title, code, course_id, seats, starts_at, ends_at)
+			SELECT null, (SELECT id FROM "user" WHERE email = 'learner@example.test'), ${`Former admin ${t}`},
+				${`E2EC${t}`}, course_id, 4, now() + interval '7 days', now() + interval '7 days 4 hours'
+			FROM workshop WHERE code = 'DEMO-2026' RETURNING id`;
+		await login(page, 'learner@example.test');
+		expect((await page.goto(`/app/teach/${ws.id}`))?.status()).toBe(404);
+	} finally {
+		await sql`DELETE FROM workshop WHERE code = ${`E2EC${t}`}`;
+		await sql.end();
+	}
+});
+
 test('an ended workshop no longer offers its join code', async ({ page }) => {
 	const t = Date.now();
 	const sql = postgres(process.env.DATABASE_URL!);

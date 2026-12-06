@@ -176,7 +176,9 @@
 				Closes the terminal and frees the machine. The work is saved like at a normal stop.
 			</p>
 		</div>
-		{#if data.env}
+		{#if data.env?.state === 'stopping'}
+			<p class="text-sm text-muted">The lab is stopping.</p>
+		{:else if data.env}
 			<form
 				method="POST"
 				action="?/stop"
@@ -248,7 +250,17 @@
 			<p class="text-sm text-muted">Admins run every workshop already.</p>
 		{:else}
 			{@const on = u.role === 'trainer'}
-			<form method="POST" action="?/trainer" use:enhance={act('trainer')}>
+			<form
+				method="POST"
+				action="?/trainer"
+				use:enhance={act(
+					'trainer',
+					on
+						? () =>
+								`Remove the trainer role from ${u.email}? Their workshop assignments end, also in running workshops. Making them a trainer again does not bring them back.`
+						: undefined
+				)}
+			>
 				<input type="hidden" name="on" value={on ? '' : '1'} />
 				<button class="btn-secondary" disabled={busy === 'trainer'} aria-busy={busy === 'trainer'}>
 					{#if busy === 'trainer'}<Loader class="size-4 animate-spin" aria-hidden="true" />{/if}

@@ -6,6 +6,12 @@ import { LAB_MAX_VMS } from '$app/env/private';
 import { db } from '#lib/server/db/index.ts';
 import { needsTwoFactorSetup } from '#lib/mfa.ts';
 
+/**
+ * A lab start that never got ready and ended with an error. Only "no capacity" ends
+ * in state failed; provisioning failures go through stopping. A suspension is no failure.
+ */
+export const FAILED_START = sql`(ready_at is null and error is not null and error <> 'account suspended')`;
+
 export function requireAdmin(locals: App.Locals) {
 	const u = locals.user;
 	if (!u || u.role !== 'admin') error(403, 'This page is for admins.');
@@ -52,7 +58,7 @@ export async function kpis(fromDate: Date, toDate: Date): Promise<Kpis> {
 		))) / 3600, 0) from environment
 			where ready_at is not null and ready_at < ${to}::timestamptz
 			and coalesce(stopped_at, now()) > ${from}::timestamptz)::float8 as hours,
-		(select count(*) from environment where state = 'failed'
+		(select count(*) from environment where ${FAILED_START}
 			and requested_at >= ${from}::timestamptz and requested_at < ${to}::timestamptz)::int as failed`);
 	return r;
 }
@@ -61,8 +67,8 @@ export async function kpis(fromDate: Date, toDate: Date): Promise<Kpis> {
 export async function snapshot() {
 	const [r] = await db.execute<{ running: number; paying: number }>(sql`select
 		(select count(*) from environment where state = 'ready')::int as running,
-		(select count(*) from subscription where status in ('active', 'trialing', 'paid')
-			and current_period_end > now())::int as paying`);
+		(select count(distinct coalesce(organization_id, user_id)) from subscription
+			where status in ('active', 'trialing', 'paid') and current_period_end > now())::int as paying`);
 	return r;
 }
 
@@ -102,7 +108,7 @@ export async function fleet() {
 			from vm where state <> 'deleted' group by size
 		), f as (
 			select size, count(*)::int as failed from environment
-			where state = 'failed' and updated_at > now() - interval '1 hour' group by size
+			where ${FAILED_START} and updated_at > now() - interval '1 hour' group by size
 		)
 		select coalesce(v.size, f.size) as size, coalesce(warm, 0) as warm, coalesce(claimed, 0) as claimed,
 			coalesce(starting, 0) as starting, coalesce(deleting, 0) as deleting, coalesce(failed, 0) as failed

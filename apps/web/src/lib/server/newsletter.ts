@@ -112,8 +112,12 @@ export function sendIssue(to: string, id: string | null, subject: string, body: 
  * ponytail: in the request; a job queue once the list takes more than a minute. A crash between
  * claim and send loses that one mail rather than sending it twice.
  */
+/** One key per text: it names the issue and proves the admin tested this text. */
+export const issueKey = (subject: string, body: string) =>
+	createHash('sha256').update(`${subject}\n${body}`).digest('hex');
+
 export async function sendToAll(subject: string, body: string) {
-	const key = createHash('sha256').update(`${subject}\n${body}`).digest('hex');
+	const key = issueKey(subject, body);
 	await db.insert(newsletterIssue).values({ key, subject, body }).onConflictDoNothing();
 	const [issue] = await db
 		.select({ id: newsletterIssue.id, createdAt: newsletterIssue.createdAt })

@@ -138,7 +138,17 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 		await page.getByRole('button', { name: 'Send a test to me' }).click();
 		await expect(page.getByText(`Sent a test to ${ADMIN}.`)).toBeVisible();
 		await page.getByRole('button', { name: 'Send to all' }).click();
-		await expect(page.getByText('Send a test first, then tick the box.')).toBeVisible();
+		await expect(page.getByText('Tick the box once the test looks right.')).toBeVisible();
+		// A text changed after the test needs its own test.
+		await page
+			.getByLabel('Text')
+			.fill('First paragraph.\n\nSecond paragraph, with a typo fixed.');
+		await page.getByRole('checkbox', { name: /The test looks right/ }).check();
+		await page.getByRole('button', { name: 'Send to all' }).click();
+		await expect(
+			page.getByText('The text changed since the last test. Send a test first.')
+		).toBeVisible();
+		await page.getByLabel('Text').fill('First paragraph.\n\nSecond paragraph.');
 		await page.getByRole('checkbox', { name: /The test looks right/ }).check();
 		await page.getByRole('button', { name: 'Send to all' }).click();
 		await expect(page.getByText(/^Sent to \d+ subscribers?\.$/)).toBeVisible();
@@ -152,6 +162,8 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 		// The same issue again resumes it: nobody gets it twice.
 		await page.getByLabel('Subject').fill(`E2E issue ${since}`);
 		await page.getByLabel('Text').fill('First paragraph.\n\nSecond paragraph.');
+		await page.getByRole('button', { name: 'Send a test to me' }).click();
+		await expect(page.getByText(`Sent a test to ${ADMIN}.`)).toBeVisible();
 		// A send cleared the box: the next send needs it ticked again.
 		const sure = page.getByRole('checkbox', { name: /The test looks right/ });
 		await expect(sure).not.toBeChecked();
@@ -194,6 +206,25 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 		await other.goto('/app');
 		await other.waitForURL('**/login**');
 		await other.close();
+
+		// Removing the role ends the instructor row of a workshop they created without a team.
+		const sql = postgres(process.env.DATABASE_URL!);
+		const code = `E2ED${Date.now()}`;
+		const [ws] = await sql`
+			INSERT INTO workshop (organization_id, owner_id, title, code, course_id, seats, starts_at, ends_at)
+			SELECT null, (SELECT id FROM "user" WHERE email = ${promoted}), 'Promoted', ${code},
+				course_id, 4, now() + interval '7 days', now() + interval '7 days 4 hours'
+			FROM workshop WHERE code = 'DEMO-2026' RETURNING id`;
+		await sql`INSERT INTO workshop_member (workshop_id, user_id, role)
+			SELECT ${ws.id}, id, 'instructor' FROM "user" WHERE email = ${promoted}`;
+		await page.getByRole('button', { name: 'Remove admin' }).click();
+		await page.getByRole('dialog').getByRole('button', { name: 'Confirm' }).click();
+		await expect(page.getByText('Admin role removed.')).toBeVisible();
+		expect(await sql`SELECT 1 FROM workshop_member WHERE workshop_id = ${ws.id}`).toHaveLength(
+			0
+		);
+		await sql`DELETE FROM workshop WHERE id = ${ws.id}`;
+		await sql.end();
 	});
 	await test.step('a trainer runs only the workshop an admin assigned', async () => {
 		const email = `e2e-trainer-${Date.now()}@example.test`;
@@ -242,6 +273,7 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 		expect(create).toBe(403);
 		await open(page, `/admin/users/${id}`);
 		await page.getByRole('button', { name: 'Remove trainer' }).click();
+		await page.getByRole('dialog').getByRole('button', { name: 'Confirm' }).click();
 		await expect(page.getByText('This account is no longer a trainer.')).toBeVisible();
 		const gone = await trainer.goto(`/app/teach/${wid}`);
 		expect(gone?.status()).toBe(404);

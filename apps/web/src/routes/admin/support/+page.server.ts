@@ -26,6 +26,8 @@ async function feedback() {
 	);
 }
 
+const LIMIT = 100;
+
 export const load = async ({ locals }) => {
 	requireAdmin(locals);
 	const [messages, notes] = await Promise.all([
@@ -34,11 +36,12 @@ export const load = async ({ locals }) => {
 			.select()
 			.from(supportMessage)
 			.orderBy(sql`${supportMessage.status} = 'closed'`, desc(supportMessage.createdAt))
-			.limit(100),
+			.limit(LIMIT + 1),
 		feedback()
 	]);
 	return {
-		messages: messages.map((m) => ({ ...m, createdAt: m.createdAt.getTime() })),
+		messages: messages.slice(0, LIMIT).map((m) => ({ ...m, createdAt: m.createdAt.getTime() })),
+		more: messages.length > LIMIT,
 		notes,
 		statuses: STATUSES
 	};
@@ -52,7 +55,12 @@ export const actions = {
 		const status = String(f.get('status') ?? '');
 		if (!/^[0-9a-f-]{36}$/i.test(id) || !STATUSES.includes(status))
 			return fail(400, { error: 'Pick a valid status.' });
-		await db.update(supportMessage).set({ status }).where(eq(supportMessage.id, id));
+		const saved = await db
+			.update(supportMessage)
+			.set({ status })
+			.where(eq(supportMessage.id, id))
+			.returning({ id: supportMessage.id });
+		if (!saved.length) return fail(404, { error: 'This message no longer exists.' });
 		return { done: 'Status saved.' };
 	}
 };

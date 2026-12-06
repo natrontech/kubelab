@@ -2,7 +2,7 @@
 // Entitlements come only from webhooks (billing-events.ts maps them).
 import Stripe from 'stripe';
 import { json } from '@sveltejs/kit';
-import { and, desc, eq, gt, gte, inArray, lte, max, ne, notLike, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, gte, inArray, isNull, lte, max, ne, notLike, sql } from 'drizzle-orm';
 import {
 	ORIGIN,
 	STRIPE_API_BASE,
@@ -475,6 +475,26 @@ export async function cancelForDeletion(userId: string) {
 		);
 	// Cancels now, without a refund. Refunds stay with the owner.
 	for (const s of subs) await stripe().subscriptions.cancel(s.id);
+}
+
+/**
+ * A suspended learner cannot sign in to cancel: their own subscriptions stop
+ * renewing. Team subscriptions stay, the team still uses them. Returns how many.
+ */
+export async function stopRenewals(userId: string) {
+	const subs = await db
+		.select({ id: subscription.id })
+		.from(subscription)
+		.where(
+			and(
+				eq(subscription.userId, userId),
+				isNull(subscription.organizationId),
+				inArray(subscription.status, ['active', 'trialing', 'past_due', 'unpaid']),
+				notLike(subscription.id, 'pass_%')
+			)
+		);
+	for (const s of subs) await stripe().subscriptions.update(s.id, { cancel_at_period_end: true });
+	return subs.length;
 }
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
