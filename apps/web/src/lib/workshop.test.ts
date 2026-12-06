@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { awards, mayManage, ranking, shortName, span, type Standing } from './workshop.ts';
+import {
+	awards,
+	mayManage,
+	ranking,
+	shortName,
+	span,
+	type Standing,
+	workshopStatus
+} from './workshop.ts';
 
 const row = (name: string, s: Partial<Standing>): Standing => ({
 	id: name,
@@ -84,5 +92,19 @@ describe('span', () => {
 		expect(span(Date.UTC(2026, 11, 7, 22, 30), Date.UTC(2026, 11, 8, 1))).toBe(
 			'Mon 7 Dec, 23:30 to Tue 8 Dec, 02:00'
 		);
+	});
+});
+
+describe('workshopStatus', () => {
+	const h = 3_600_000;
+	const w = { startsAt: 10 * h, endsAt: 14 * h, endedAt: null };
+	it('follows the clock until someone ends it', () => {
+		expect(workshopStatus(w, 9 * h).label).toBe('Upcoming');
+		expect(workshopStatus(w, 11 * h).label).toBe('Live');
+		expect(workshopStatus(w, 14 * h).label).toBe('Ended');
+	});
+	it('says canceled when it ended before its start, ended when it ended early', () => {
+		expect(workshopStatus({ ...w, endedAt: 2 * h }, 3 * h).label).toBe('Canceled');
+		expect(workshopStatus({ ...w, endedAt: 12 * h }, 12 * h).label).toBe('Ended');
 	});
 });

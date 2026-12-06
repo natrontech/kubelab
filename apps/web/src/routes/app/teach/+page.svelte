@@ -1,21 +1,16 @@
 <script lang="ts">
 	import { Presentation, Users } from '@lucide/svelte';
-	import { span } from '#lib/workshop.ts';
+	import { span, workshopStatus } from '#lib/workshop.ts';
 	import WorkshopForm from '#lib/components/WorkshopForm.svelte';
 
 	let { data, form } = $props();
 
 	const now = Date.now();
 
-	const status = (w: (typeof data.workshops)[number]) =>
-		w.endedAt || w.endsAt <= now
-			? { label: 'Ended', cls: 'bg-subtle text-fg-2' }
-			: w.startsAt <= now
-				? { label: 'Live', cls: 'bg-success-50 text-success-600' }
-				: { label: 'Upcoming', cls: 'bg-accent-50 text-accent-700' };
+	const status = (w: (typeof data.workshops)[number]) => workshopStatus(w, now);
 
 	// Live first, then upcoming from the soonest, then ended from the latest.
-	const order: Record<string, number> = { Live: 0, Upcoming: 1, Ended: 2 };
+	const order: Record<string, number> = { Live: 0, Upcoming: 1, Ended: 2, Canceled: 2 };
 	const workshops = $derived(
 		data.workshops.toSorted((a, b) => {
 			const [x, y] = [status(a).label, status(b).label];

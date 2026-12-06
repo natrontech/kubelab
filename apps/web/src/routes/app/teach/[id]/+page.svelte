@@ -49,6 +49,8 @@
 
 	const w = $derived(live.workshop);
 	const ended = $derived(Boolean(w.endedAt) || w.endsAt <= now);
+	// Ending before the start cancels it: the words say so.
+	const upcoming = $derived(!ended && w.startsAt > now);
 
 	onMount(() => {
 		const tick = setInterval(() => (now = Date.now()), 1000);
@@ -176,7 +178,9 @@
 			<span>{w.course}</span>
 			<span>{span(w.startsAt, w.endsAt)}</span>
 			{#if ended}
-				<span class="rounded-xs bg-subtle px-2 py-0.5 text-xs font-medium text-fg-2">Ended</span>
+				<span class="rounded-xs bg-subtle px-2 py-0.5 text-xs font-medium text-fg-2">
+					{w.endedAt && w.endedAt < w.startsAt ? 'Canceled' : 'Ended'}
+				</span>
 			{:else if w.startsAt > now}
 				<span class="rounded-xs bg-accent-50 px-2 py-0.5 text-xs font-medium text-accent-700">
 					Upcoming
@@ -225,7 +229,8 @@
 		</a>
 		{#if !ended}
 			<button class="btn-danger btn-sm" onclick={() => endDlg?.showModal()}>
-				<Square class="size-4" aria-hidden="true" /> End workshop
+				<Square class="size-4" aria-hidden="true" />
+				{upcoming ? 'Cancel workshop' : 'End workshop'}
 			</button>
 		{/if}
 	</div>
@@ -234,7 +239,8 @@
 <div aria-live="polite">
 	{#if form?.sent}<p class="mt-4 text-sm text-success-600">{form.sent}</p>{/if}
 	{#if form?.ended}<p class="mt-4 text-sm text-success-600">
-			The workshop has ended. Labs on the workshop plan are stopping.
+			The workshop {w.endedAt && w.endedAt < w.startsAt ? 'is canceled' : 'has ended'}. Labs on the
+			workshop plan are stopping.
 		</p>{/if}
 </div>
 {#if lost}
@@ -682,16 +688,26 @@
 		action="?/end"
 		use:enhance={act(() => endDlg?.close(), undefined, 'ws-title')}
 	>
-		<h2 id="end-title" class="text-lg font-semibold">End this workshop?</h2>
-		<p class="mt-2 text-sm text-fg-2">
-			Labs on the workshop plan stop now. Participants keep their progress. You cannot restart the
-			workshop.
-		</p>
+		{#if upcoming}
+			<h2 id="end-title" class="text-lg font-semibold">Cancel this workshop?</h2>
+			<p class="mt-2 text-sm text-fg-2">
+				Nobody can join it, its reserved lab machines are released, and labs on the workshop plan
+				stop now. You cannot undo this.
+			</p>
+		{:else}
+			<h2 id="end-title" class="text-lg font-semibold">End this workshop?</h2>
+			<p class="mt-2 text-sm text-fg-2">
+				Labs on the workshop plan stop now. Participants keep their progress. You cannot restart the
+				workshop.
+			</p>
+		{/if}
 		<div class="mt-6 flex justify-end gap-2">
-			<button type="button" class="btn-secondary" onclick={() => endDlg?.close()}>Cancel</button>
+			<button type="button" class="btn-secondary" onclick={() => endDlg?.close()}>
+				{upcoming ? 'Keep it' : 'Cancel'}
+			</button>
 			<button class="btn-danger" disabled={busy} aria-busy={busy}>
 				{#if busy}<Loader class="size-4 animate-spin" aria-hidden="true" />{/if}
-				End workshop
+				{upcoming ? 'Cancel workshop' : 'End workshop'}
 			</button>
 		</div>
 	</form>

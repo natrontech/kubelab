@@ -134,3 +134,15 @@ export function shortName(name: string) {
 	const parts = name.trim().split(/\s+/);
 	return parts.length > 1 ? `${parts[0]} ${parts.at(-1)![0]}.` : parts[0];
 }
+
+/** A workshop's state in the trainer and admin lists. Ended before its start means canceled. */
+export function workshopStatus(
+	w: { startsAt: number; endsAt: number; endedAt: number | null },
+	now = Date.now()
+) {
+	if (w.endedAt != null && w.endedAt < w.startsAt)
+		return { label: 'Canceled', cls: 'bg-subtle text-fg-2' };
+	if (w.endedAt != null || w.endsAt <= now) return { label: 'Ended', cls: 'bg-subtle text-fg-2' };
+	if (w.startsAt <= now) return { label: 'Live', cls: 'bg-success-50 text-success-600' };
+	return { label: 'Upcoming', cls: 'bg-accent-50 text-accent-700' };
+}
