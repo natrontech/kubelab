@@ -390,32 +390,40 @@ const mails = async (to: string) =>
 test('auth mail: no sign-in link to unknown addresses, at most 5 an hour per inbox and network', async ({
 	page
 }) => {
-	const headers = { origin: new URL(process.env.ORIGIN ?? 'http://localhost:5173').origin };
-	const post = (path: string, email: string) =>
-		page.request.post(`/api/auth${path}`, { headers, data: { email, callbackURL: '/app' } });
+	// Own documentation addresses (the app trusts X-Forwarded-For from loopback), so these
+	// requests use up neither the per-IP limits nor the mail cap of parallel tests.
+	const n = 1 + (Date.now() % 250);
+	const [home, away, other] = [`198.51.100.${n}`, `203.0.113.${n}`, `192.0.2.${n}`];
+	const origin = new URL(process.env.ORIGIN ?? 'http://localhost:5173').origin;
+	const post = (path: string, email: string, ip: string) =>
+		page.request.post(`/api/auth${path}`, {
+			headers: { origin, 'x-forwarded-for': ip },
+			data: { email, callbackURL: '/app' }
+		});
 
 	const nobody = unique('nobody');
-	expect((await post('/sign-in/magic-link', nobody)).ok()).toBe(true);
+	expect((await post('/sign-in/magic-link', nobody, other)).ok()).toBe(true);
 
-	// The confirm mail is the first of five.
 	const email = unique('mailcap');
-	await signUpForm(page, email, 'e2e-password-123');
-	for (const path of ['/sign-in/magic-link', '/sign-in/magic-link', '/request-password-reset'])
-		expect((await post(path, email)).ok()).toBe(true);
-	for (const path of ['/request-password-reset', '/request-password-reset'])
-		expect((await post(path, email)).ok()).toBe(true);
-	await expect.poll(() => mails(email), { timeout: 10_000 }).toBe(5);
+	await signUpForm(page, email, 'e2e-password-123'); // the confirm mail, from loopback
+	for (const path of [
+		'/sign-in/magic-link',
+		'/sign-in/magic-link',
+		'/sign-in/magic-link',
+		'/request-password-reset',
+		'/request-password-reset',
+		'/request-password-reset'
+	])
+		expect((await post(path, email, home)).ok()).toBe(true);
+	// Six from one network: five go out.
+	await expect.poll(() => mails(email), { timeout: 10_000 }).toBe(6);
 	await page.waitForTimeout(2000);
-	expect(await mails(email)).toBe(5);
+	expect(await mails(email)).toBe(6);
 	expect(await mails(nobody)).toBe(0);
 
 	// The cap counts per network: requests from elsewhere cannot silence the owner's mail.
-	const elsewhere = await page.request.post('/api/auth/sign-in/magic-link', {
-		headers: { ...headers, 'x-forwarded-for': '203.0.113.7' },
-		data: { email, callbackURL: '/app' }
-	});
-	expect(elsewhere.ok()).toBe(true);
-	await expect.poll(() => mails(email), { timeout: 10_000 }).toBe(6);
+	expect((await post('/sign-in/magic-link', email, away)).ok()).toBe(true);
+	await expect.poll(() => mails(email), { timeout: 10_000 }).toBe(7);
 });
 
 test('an encoded path gets the same sign-in check as the plain one', async ({ page }) => {
