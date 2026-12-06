@@ -167,6 +167,13 @@ test('back from an hour-pack checkout, the page shows the pack once it lands', a
 	);
 	await expect(page.getByText(/lab hours added/)).toBeVisible();
 	await expect(page.getByText(/h left in hour packs/)).toBeHidden();
+	// A broken link shows the page, not an error.
+	await open(page, '/app/settings/billing?checkout=done&plan=hours&since=Infinity');
+	await expect(page.getByText(/lab hours added/)).toBeVisible();
+	await open(
+		page,
+		`/app/settings/billing?checkout=done&plan=hours&since=${Math.floor(t / 1000)}`
+	);
 	// The webhook lands after the page loaded.
 	await sql`INSERT INTO lab_pack (id, user_id, minutes, bought_at, expires_at, payment_intent)
 		VALUES (${session}, ${me.id}, 1200, now(), now() + interval '365 days', 'pi_e2e')`;
@@ -200,6 +207,10 @@ test('the team card says whether that team covers you, not another team you run'
 		await open(page, '/app/settings/team');
 		await expect(page.getByRole('heading', { name: 'E2E full team' })).toBeVisible();
 		await expect(page.getByText('The team plan has no seat for you right now')).toBeVisible();
+		// A second seat is theirs.
+		await sql`UPDATE subscription SET seats = 2 WHERE id = ${'sub_' + other}`;
+		await open(page, '/app/settings/team');
+		await expect(page.getByText('The team plan gives you everything in Pro.')).toBeVisible();
 	} finally {
 		await sql`DELETE FROM subscription WHERE id IN (${'sub_' + own}, ${'sub_' + other})`;
 		await sql`DELETE FROM organization WHERE id IN (${own}, ${other})`;

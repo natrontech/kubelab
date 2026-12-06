@@ -6,13 +6,14 @@ import { codeOf, inviteMinutes, isInvitePack, settleReferrals } from '#lib/serve
 import { withdrawable } from '#lib/server/withdrawal.ts';
 import { db } from '#lib/server/db/index.ts';
 import { labPack } from '#lib/server/db/schema.ts';
-import { and, eq, gte } from 'drizzle-orm';
+import { and, eq, gte, isNotNull } from 'drizzle-orm';
 
 export const load = async ({ locals, url }) => {
 	const id = locals.user!.id;
 	await settleReferrals(id);
 	// Back from an hour-pack checkout: a pack bought since the checkout opened (billing.ts).
 	const since = Number(url.searchParams.get('since'));
+	const back = Number.isSafeInteger(since) && since > 0 && since < 1e11;
 	const [
 		{ plan, source, used, bonus, planTotal, packList },
 		bought,
@@ -28,12 +29,17 @@ export const load = async ({ locals, url }) => {
 		customerOf(id),
 		codeOf(id),
 		inviteMinutes(id),
-		since > 0
+		back
 			? db
 					.select({ id: labPack.id })
 					.from(labPack)
+					// Paid packs only: an invite reward (settleReferrals above) is no purchase.
 					.where(
-						and(eq(labPack.userId, id), gte(labPack.boughtAt, new Date(since * 1000)))
+						and(
+							eq(labPack.userId, id),
+							isNotNull(labPack.paymentIntent),
+							gte(labPack.boughtAt, new Date(since * 1000))
+						)
 					)
 					.limit(1)
 			: [true]

@@ -648,7 +648,8 @@ async function apply(tx: Tx, c: Change) {
 					minutes: hourPack.hours * 60,
 					boughtAt: new Date(s.created * 1000),
 					expiresAt: c.at,
-					paymentIntent: c.paymentIntent
+					paymentIntent: c.paymentIntent,
+					customer: customer ?? null
 				})
 				.onConflictDoNothing();
 			return;

@@ -6,7 +6,7 @@ import { auth, leaveTeamWorkshops } from '#lib/server/auth.ts';
 import { db } from '#lib/server/db/index.ts';
 import { invitation, member, organization, subscription, user } from '#lib/server/db/schema.ts';
 import { layout, mailError, send } from '#lib/server/email.ts';
-import { wait as limited } from '#lib/server/limit.ts';
+import { DAY, wait as limited } from '#lib/server/limit.ts';
 import { plans } from '#lib/plans.ts';
 
 /** The first team the user runs (owner or admin). */
@@ -73,7 +73,7 @@ async function memberOf(userId: string) {
 			name: organization.name,
 			covered: sql<boolean>`exists (select 1 from ${subscription} s
 				where s.organization_id = ${member.organizationId} and s.plan = 'team'
-				and s.status in ('active', 'trialing', 'past_due', 'unpaid', 'incomplete')
+				and s.status in ('active', 'trialing', 'past_due')
 				and s.current_period_end > now()
 				and (select count(*) from ${member} o where o.organization_id = ${member.organizationId}
 					and (o.created_at, o.id) <= (${member.createdAt}, ${member.id})) <= s.seats)`
@@ -103,17 +103,6 @@ export const load = async ({ locals }) => {
 export const actions = {
 	invite: async ({ request, locals }) => {
 		const u = locals.user!;
-		// Withdrawing frees the seat again: without a cap, invite and withdraw would send
-		// KubeLab mails to any address in a loop.
-		const w = limited(`invite:${u.id}`, 20);
-		if (w)
-			return fail(429, {
-				invite: {
-					email: '',
-					error: `Too many invites. Try again in ${w} minute${w === 1 ? '' : 's'}.`,
-					sent: ''
-				}
-			});
 		const email = String((await request.formData()).get('email') ?? '')
 			.trim()
 			.toLowerCase();
@@ -132,6 +121,17 @@ export const actions = {
 		if (t.members.length + t.invites.length >= t.sub.seats)
 			return fail(409, {
 				invite: { email, error: 'All seats are taken. Add seats first.', sent: '' }
+			});
+		// Withdrawing frees the seat again: without a cap, invite and withdraw would send
+		// KubeLab mails to any address in a loop. Twice the paid seats a day fills any team.
+		const w = limited(`invite:${org.id}`, Math.max(20, 2 * t.sub.seats), DAY);
+		if (w)
+			return fail(429, {
+				invite: {
+					email,
+					error: `Too many invites today. Try again in ${w} minutes.`,
+					sent: ''
+				}
 			});
 
 		let inv;
