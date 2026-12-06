@@ -20,7 +20,7 @@ type meters struct {
 var (
 	providerOps     = []string{"create", "rebuild", "delete", "list", "firewall"}
 	reconcileSteps  = []string{"expire", "assign", "activate", "release", "pool", "reap"}
-	failureReasons  = []string{"no_capacity", "assignment_log", "restore", "cluster_start"}
+	failureReasons  = []string{"no_capacity", "assignment_log", "restore", "cluster_start", "archive"}
 	activeEnvStates = []string{"requested", "provisioning", "ready", "stopping"}
 	vmStates        = []string{"creating", "booting", "ready", "rebuilding", "deleting"}
 

@@ -41,10 +41,12 @@ type O struct {
 	cfg        Config
 	inflight   sync.Map // env id -> struct{}
 	activating sync.Map // env id -> context.CancelFunc, so a stop interrupts activation
+	archiveErr sync.Map // env id -> time.Time of its first failed archive
 	http       *http.Client
 	fwOK       atomic.Bool          // learner firewall rules confirmed (driver.Guard)
 	fwTried    time.Time            // last guard attempt; Run's goroutine only
 	silent     map[string]time.Time // warm VM id -> first seen silent; Run's goroutine only
+	cooldown   map[string]backoff   // size -> wait after failed creates; Run's goroutine only
 	m          *meters
 }
 
@@ -61,7 +63,7 @@ func New(cfg Config) *O {
 	if cfg.Metrics == nil {
 		cfg.Metrics = prometheus.NewRegistry()
 	}
-	o := &O{cfg: cfg, http: &http.Client{Timeout: 15 * time.Minute}, silent: map[string]time.Time{}}
+	o := &O{cfg: cfg, http: &http.Client{Timeout: 15 * time.Minute}, silent: map[string]time.Time{}, cooldown: map[string]backoff{}}
 	o.m = newMeters(cfg.Metrics, o)
 	return o
 }
@@ -239,11 +241,26 @@ func (o *O) claim(ctx context.Context, env, size string) (bool, error) {
 	if err != nil || tag.RowsAffected() == 0 {
 		return true, err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE vm SET env_id = $2::uuid, updated_at = now() WHERE id = $1::uuid`, ids[i], env); err != nil {
+	// updated_at stays: reap times a boot from it.
+	if _, err := tx.Exec(ctx, `UPDATE vm SET env_id = $2::uuid WHERE id = $1::uuid`, ids[i], env); err != nil {
 		return false, err
 	}
 	slog.Info("claimed VM", "env", env, "vm", ids[i], "warm", vms[i].Ready)
 	return true, tx.Commit(ctx)
+}
+
+// backoff spaces out creates after provider errors (out of capacity, rate
+// limit): 10 s, doubling, at most 5 minutes. Without it every tick calls the
+// provider once per waiting request and uses up its hourly API limit.
+type backoff struct {
+	wait  time.Duration
+	until time.Time
+}
+
+func (b backoff) next(now time.Time) backoff {
+	b.wait = min(max(2*b.wait, 10*time.Second), 5*time.Minute)
+	b.until = now.Add(b.wait)
+	return b
 }
 
 // createVM inserts the row first so a crash never leaves an untracked server.
@@ -260,6 +277,9 @@ func (o *O) createVM(ctx context.Context, size, env string) (string, error) {
 	}
 	if live >= o.cfg.MaxVMs {
 		return "", fmt.Errorf("VM cap %d reached", o.cfg.MaxVMs)
+	}
+	if b := o.cooldown[size]; time.Now().Before(b.until) {
+		return "", fmt.Errorf("creates for %s paused after a provider error", size)
 	}
 	key := token.Random(32)
 	var id string
@@ -284,6 +304,7 @@ func (o *O) createVM(ctx context.Context, size, env string) (string, error) {
 	pid, ip, err := o.cfg.Driver.Create(ctx, size, driver.Boot{VMID: id, GatewayURL: o.cfg.GatewayPublic, BootKey: key})
 	if err != nil {
 		o.m.providerErrors.WithLabelValues("create").Inc()
+		o.cooldown[size] = o.cooldown[size].next(time.Now())
 		o.cfg.DB.Exec(ctx, `UPDATE vm SET state = 'deleted', error = $2, deleted_at = now(), updated_at = now() WHERE id = $1::uuid`, id, err.Error())
 		if env != "" {
 			o.cfg.DB.Exec(ctx, `UPDATE environment SET vm_id = NULL, state = 'requested', updated_at = now()
@@ -291,6 +312,7 @@ func (o *O) createVM(ctx context.Context, size, env string) (string, error) {
 		}
 		return "", err
 	}
+	delete(o.cooldown, size)
 	_, err = o.cfg.DB.Exec(ctx, `UPDATE vm SET provider_id = $2, ip = nullif($3,''), state = 'booting', created_at = now(),
 		paid_until = now() + interval '1 hour', updated_at = now() WHERE id = $1::uuid`, id, pid, ip)
 	slog.Info("created VM", "vm", id, "size", size, "env", env)
@@ -300,19 +322,22 @@ func (o *O) createVM(ctx context.Context, size, env string) (string, error) {
 type envVM struct {
 	env, user, size, vm, vmState, providerID string
 	persist, wasReady                        bool
-	paid                                     time.Time
+	paid, stopped                            time.Time
 }
 
 func (o *O) envs(ctx context.Context, where string) ([]envVM, error) {
+	// Only the VM this environment still holds. A stop that recycled the VM but
+	// died before it wrote 'stopped' must never reach the VM's next learner.
 	rows, err := o.cfg.DB.Query(ctx, `SELECT e.id::text, e.user_id, e.size, e.persist, e.ready_at IS NOT NULL,
-		coalesce(v.id::text,''), coalesce(v.state,''), coalesce(v.provider_id,''), coalesce(v.paid_until, now())
-		FROM environment e LEFT JOIN vm v ON v.id = e.vm_id WHERE `+where)
+		coalesce(v.id::text,''), coalesce(v.state,''), coalesce(v.provider_id,''), coalesce(v.paid_until, now()),
+		coalesce(e.stopped_at, e.updated_at)
+		FROM environment e LEFT JOIN vm v ON v.id = e.vm_id AND v.env_id = e.id WHERE `+where)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (envVM, error) {
 		var e envVM
-		return e, r.Scan(&e.env, &e.user, &e.size, &e.persist, &e.wasReady, &e.vm, &e.vmState, &e.providerID, &e.paid)
+		return e, r.Scan(&e.env, &e.user, &e.size, &e.persist, &e.wasReady, &e.vm, &e.vmState, &e.providerID, &e.paid, &e.stopped)
 	})
 }
 
@@ -394,6 +419,15 @@ func (o *O) activate(ctx context.Context) error {
 	return nil
 }
 
+// release keeps retrying a failed archive for archiveRetry after the first
+// failure. A busy gateway (429, all archive slots taken) is no failure: it
+// waits its turn, up to archiveGiveUp after the stop, so a stuck archive
+// cannot keep a VM running for ever.
+var (
+	archiveRetry  = 3 * time.Minute
+	archiveGiveUp = 20 * time.Minute
+)
+
 // release archives state and recycles or deletes the VM (sched.OnRelease).
 func (o *O) release(ctx context.Context) error {
 	list, err := o.envs(ctx, `e.state = 'stopping'`)
@@ -411,8 +445,20 @@ func (o *O) release(ctx context.Context) error {
 			// Archive only what activation finished restoring: a fresh cluster
 			// must never overwrite a saved lab.
 			if e.persist && e.wasReady && e.vmState == "ready" {
-				if _, err := o.gateway(ctx, "/internal/archive", map[string]any{"vm_id": e.vm, "key": stateKey(e.user), "script": archiveScript, "timeout": 300}); err != nil {
-					slog.Error("archive failed", "env", e.env, "err", err)
+				if code, err := o.gateway(ctx, "/internal/archive", map[string]any{"vm_id": e.vm, "key": stateKey(e.user), "script": archiveScript, "timeout": 300}); err != nil {
+					// A gateway rollout or an agent reconnect passes: try again next tick.
+					first := time.Now()
+					if code != http.StatusTooManyRequests {
+						v, _ := o.archiveErr.LoadOrStore(e.env, first)
+						first = v.(time.Time)
+					}
+					if time.Since(first) < archiveRetry && time.Since(e.stopped) < archiveGiveUp {
+						slog.Warn("archive failed, retrying", "env", e.env, "err", err)
+						return
+					}
+					o.m.failures.WithLabelValues("archive").Inc()
+					slog.Error("archive failed, work not saved", "env", e.env, "err", err)
+					o.cfg.DB.Exec(ctx, `UPDATE environment SET persist = false WHERE id = $1::uuid`, e.env)
 				}
 			}
 			if e.vm != "" {
@@ -421,7 +467,11 @@ func (o *O) release(ctx context.Context) error {
 					return
 				}
 			}
-			o.cfg.DB.Exec(ctx, `UPDATE environment SET state = 'stopped', stopped_at = coalesce(stopped_at, now()), updated_at = now() WHERE id = $1::uuid`, e.env)
+			if _, err := o.cfg.DB.Exec(ctx, `UPDATE environment SET state = 'stopped', stopped_at = coalesce(stopped_at, now()), updated_at = now() WHERE id = $1::uuid`, e.env); err != nil {
+				slog.Error("stop not recorded, next tick retries", "env", e.env, "err", err)
+				return
+			}
+			o.archiveErr.Delete(e.env)
 			o.cfg.DB.Exec(ctx, `UPDATE vm_assignment SET ended_at = now() WHERE environment_id = $1::uuid AND ended_at IS NULL`, e.env)
 			slog.Info("environment stopped", "env", e.env)
 		})
@@ -432,7 +482,8 @@ func (o *O) release(ctx context.Context) error {
 func (o *O) recycle(ctx context.Context, e envVM) error {
 	// Untouched VMs (still booting) go straight back to the pool.
 	if e.vmState == "creating" || e.vmState == "booting" {
-		_, err := o.cfg.DB.Exec(ctx, `UPDATE vm SET env_id = NULL, updated_at = now() WHERE id = $1::uuid`, e.vm)
+		// updated_at stays: reap times a boot from it.
+		_, err := o.cfg.DB.Exec(ctx, `UPDATE vm SET env_id = NULL WHERE id = $1::uuid AND env_id = $2::uuid`, e.vm, e.env)
 		return err
 	}
 	avail, target, err := o.poolState(ctx, e.size)
@@ -446,7 +497,8 @@ func (o *O) recycle(ctx context.Context, e envVM) error {
 		// read the new user-data while the rebuild runs.
 		key := token.Random(32)
 		tag, err := o.cfg.DB.Exec(ctx, `UPDATE vm SET state = 'rebuilding', agent_key_hash = NULL, boot_key_hash = $2,
-			generation = generation + 1, ready_at = NULL, updated_at = now() WHERE id = $1::uuid AND state IN ('ready','rebuilding')`, e.vm, token.Hash(key))
+			generation = generation + 1, ready_at = NULL, updated_at = now()
+			WHERE id = $1::uuid AND env_id = $3::uuid AND state IN ('ready','rebuilding')`, e.vm, token.Hash(key), e.env)
 		if err != nil || tag.RowsAffected() == 0 {
 			return err // 0 rows: reap already took the VM
 		}
