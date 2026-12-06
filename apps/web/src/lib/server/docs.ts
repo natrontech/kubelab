@@ -52,6 +52,10 @@ function docs(files: Record<string, unknown>, fill = (s: string) => s): Doc[] {
 export const legal = docs(
 	import.meta.glob('/src/lib/legal/*.md', { query: '?raw', import: 'default', eager: true })
 );
+// German texts, ADR 0013. Each English file has one with the same name.
+export const legalDe = docs(
+	import.meta.glob('/src/lib/legal/de/*.md', { query: '?raw', import: 'default', eager: true })
+);
 export const help = docs(
 	import.meta.glob('/src/lib/help/*.md', { query: '?raw', import: 'default', eager: true }),
 	fillPlans

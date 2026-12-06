@@ -9,6 +9,8 @@
 	import { hourPack, invite } from '#lib/plans.ts';
 	import { goal } from '#lib/goals.ts';
 	import { toStripe } from '../stripe.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { contractName } from '#lib/contract.ts';
 
 	let { data } = $props();
 	let busy = $state('');
@@ -52,15 +54,20 @@
 	// Withdrawal (withdrawal.ts): a button per purchase, then a confirmation step.
 	let asking = $state('');
 	let withdrawn = $state<{ refund: number; currency: string } | null>(null);
-	const ends = {
-		pro: 'Pro ends at once and does not renew. A running lab stops.',
-		pass: 'The Exam Pass ends at once. A running lab stops.',
-		hours: 'The hour pack ends at once. A running lab stops.'
-	};
+	// The withdrawal section follows the learner's language; the rest of the page is English for now.
+	const loc = $derived({ locale: data.me.locale });
+	const ends = { pro: m.wd_ends_pro, pass: m.wd_ends_pass, hours: m.wd_ends_hours };
+	const wday = (d: Date) =>
+		d.toLocaleDateString(data.me.locale === 'de' ? 'de-CH' : 'en-CH', {
+			day: 'numeric',
+			month: 'long',
+			year: 'numeric',
+			timeZone: 'Europe/Zurich'
+		});
 	async function withdrawNow(id: string) {
 		busy = 'withdraw';
 		error = '';
-		const failed = 'The withdrawal did not go through. Try again, or write to us.';
+		const failed = m.wd_failed({}, loc);
 		try {
 			const r = await fetch('/api/billing/withdraw', {
 				method: 'POST',
@@ -111,9 +118,11 @@
 				tabindex="-1"
 				{@attach (el) => el.focus()}
 			>
-				Withdrawal received. {withdrawn.refund
-					? `${money(withdrawn.refund, withdrawn.currency)} goes back to the payment method you used, usually within 5 to 10 days.`
-					: ''} We emailed you a confirmation.
+				{m.wd_done({}, loc)}
+				{withdrawn.refund
+					? m.wd_done_refund({ amount: money(withdrawn.refund, withdrawn.currency) }, loc)
+					: ''}
+				{m.wd_done_mail({}, loc)}
 			</p>
 		{/if}
 	</div>
@@ -202,20 +211,23 @@
 	{#await data.withdrawals then list}
 		{#if list.length}
 			<section class="card p-5" aria-labelledby="wd-h">
-				<h2 id="wd-h" class="font-semibold">Withdraw within 14 days</h2>
+				<h2 id="wd-h" class="font-semibold">{m.wd_title({}, loc)}</h2>
 				<p class="mt-1 text-sm text-fg-2">
-					Changed your mind? You can withdraw from a purchase in its first 14 days. We refund the
-					part you did not use.
+					{m.wd_intro({}, loc)}
 				</p>
 				<ul class="mt-2 divide-y divide-line">
 					{#each list as w (w.id)}
 						<li class="py-3">
 							<div class="flex flex-wrap items-center justify-between gap-3">
 								<p class="text-sm" id="wd-name-{w.id}">
-									<span class="font-medium">{w.name}</span>
+									<span class="font-medium">{contractName(w.kind, w.name, data.me.locale)}</span>
 									<span class="text-muted">
-										bought on {day(w.boughtAt)}, withdraw until {day(
-											new Date(+w.until - 86_400_000)
+										{m.wd_dates(
+											{
+												bought: wday(w.boughtAt),
+												until: wday(new Date(+w.until - 86_400_000))
+											},
+											loc
 										)}
 									</span>
 								</p>
@@ -228,7 +240,7 @@
 									aria-describedby="wd-name-{w.id}"
 									onclick={() => (asking = asking === w.id ? '' : w.id)}
 								>
-									Withdraw from contract here
+									{m.wd_button({}, loc)}
 								</button>
 							</div>
 							{#if asking === w.id}
@@ -237,20 +249,28 @@
 									class="mt-3 rounded-md border border-line bg-subtle p-4 text-sm"
 								>
 									<dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-										<dt class="text-muted">Name</dt>
+										<dt class="text-muted">{m.wd_name({}, loc)}</dt>
 										<dd>{data.me.name}</dd>
-										<dt class="text-muted">Contract</dt>
-										<dd>{w.name}, bought on {day(w.boughtAt)}</dd>
-										<dt class="text-muted">Confirmation to</dt>
+										<dt class="text-muted">{m.wd_contract({}, loc)}</dt>
+										<dd>
+											{m.wd_contract_value(
+												{
+													contract: contractName(w.kind, w.name, data.me.locale),
+													bought: wday(w.boughtAt)
+												},
+												loc
+											)}
+										</dd>
+										<dt class="text-muted">{m.wd_mail_to({}, loc)}</dt>
 										<dd class="break-all">{data.me.email}</dd>
-										<dt class="text-muted">Refund</dt>
+										<dt class="text-muted">{m.wd_refund({}, loc)}</dt>
 										<dd>
 											{w.refund
-												? `About ${money(w.refund, w.currency)}, the part you did not use`
-												: 'Nothing, because nothing was paid or nothing is left unused'}
+												? m.wd_refund_some({ amount: money(w.refund, w.currency) }, loc)
+												: m.wd_refund_none({}, loc)}
 										</dd>
 									</dl>
-									<p class="mt-3 text-fg-2">{ends[w.kind]}</p>
+									<p class="mt-3 text-fg-2">{ends[w.kind]({}, loc)}</p>
 									<div class="mt-3 flex flex-wrap gap-2">
 										<button
 											class="btn-danger btn-sm"
@@ -258,7 +278,7 @@
 											aria-busy={busy === 'withdraw'}
 											onclick={() => withdrawNow(w.id)}
 										>
-											{busy === 'withdraw' ? 'Withdrawing' : 'Confirm withdrawal'}
+											{busy === 'withdraw' ? m.wd_busy({}, loc) : m.wd_confirm({}, loc)}
 										</button>
 										<button
 											class="btn-ghost btn-sm"
@@ -268,7 +288,7 @@
 												document.getElementById(`wd-btn-${w.id}`)?.focus();
 											}}
 										>
-											Keep it
+											{m.wd_keep({}, loc)}
 										</button>
 									</div>
 								</div>
@@ -280,11 +300,10 @@
 		{/if}
 	{:catch}
 		<p class="rounded-md border border-line bg-subtle p-3 text-sm text-fg-2" role="alert">
-			We could not check which purchases you can withdraw. Reload the page, or write to
+			{m.wd_check_failed({}, loc)}
 			<a class="font-medium text-accent-600 underline" href="mailto:{data.support}">
 				{data.support}
-			</a>
-			to withdraw.
+			</a>.
 		</p>
 	{/await}
 

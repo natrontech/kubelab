@@ -1,0 +1,69 @@
+# Datenschutzerklärung
+
+Die Natron Tech AG, Weissenbühlweg 40a, 3007 Bern, Schweiz («wir»), betreibt KubeLab. Wir sind verantwortlich für die Personendaten, um die es auf dieser Seite geht. Die Seite erklärt, welche Daten wir verarbeiten, warum, wer sie erhält und wie lange. Sie folgt dem Schweizer Bundesgesetz über den Datenschutz (DSG) und für Nutzerinnen und Nutzer in der EU der DSGVO. Für alles rund um deine Daten schreib an privacy@kubelab.ch.
+
+## Welche Daten wir erheben
+
+- **Konto:** Name, E-Mail-Adresse, Passwort-Hash und dein GitHub-Konto, wenn du dich mit GitHub anmeldest. Für Passkeys und die Zwei-Faktor-Anmeldung speichern wir, was wir brauchen, um sie zu prüfen. Dein Fingerabdruck oder dein Gesicht verlässt dein Gerät nie.
+- **Sessions:** für jede Anmeldung die IP-Adresse, den Browser (User-Agent) und wann die Session zuletzt genutzt wurde.
+- **Lernfortschritt:** begonnene und abgeschlossene Übungen, Ergebnisse der Checks, genutzte Hinweise, XP, Badges und Zertifikate. In einem Workshop auch die Hilfeanfragen, die du an die Kursleitung schickst.
+- **Lab-Nutzung:** wann deine Labs starten und stoppen und wie lange sie laufen. Damit setzen wir die Limits der Pläne durch.
+- **Protokoll der Lab-Zuteilungen:** welche Lab-VM und welche IP-Adresse du von wann bis wann genutzt hast. Wir brauchen es, um Missbrauchsmeldungen zu Traffic von unseren Lab-VMs zu beantworten.
+- **Lab-Inhalte:** Dateien und Zustand des Clusters in deinem Lab. Stoppst du ein Lab, speichern wir ein Archiv, damit du später weitermachen kannst.
+- **Zahlungen:** Stripe wickelt sie ab. Wir speichern deine Stripe-Kunden-ID, deinen Plan, deine Plätze und Stundenpakete, nie deine Kartennummer. Bei einem Team-Plan erhebt Stripe auch die Rechnungsadresse und die MWST-Nummer.
+- **Support- und Workshop-Anfragen:** E-Mails, die du an den Support schickst, und was du im Formular für Workshop-Anfragen eingibst.
+- **Einladungen:** dein Einladungscode und welches Konto dich eingeladen hat. Ein Cookie (`kl_ref`) speichert den Code aus einem Einladungslink 30 Tage lang, bis du dich registrierst.
+- **Newsletter:** wenn du ihn abonnierst, deine E-Mail-Adresse, wann du dich angemeldet und wann du bestätigt hast und welche Ausgaben wir dir wann geschickt haben. Öffnungen und Klicks erfassen wir nicht.
+- **Analyse:** Seitenaufrufe ohne Cookies über Plausible und Produkt-Events (zum Beispiel «Check bestanden») in unserer eigenen Datenbank.
+- **Server-Logs:** technische Daten wie IP-Adressen und aufgerufene Seiten. Unser Egress-Proxy protokolliert, mit welchen erlaubten Hosts im Internet sich eine Lab-VM verbindet.
+- **Bot-Schutz:** Einige Formulare nutzen ALTCHA, eine Proof-of-Work-Prüfung, die in deinem Browser und auf unserem Server läuft. Sie setzt kein Cookie und nutzt keine Drittanbieter.
+
+Cookies verwenden wir nur für die Anmeldung, die Sicherheit und den Einladungscode oben. Für Analyse oder Werbung verwenden wir keine Cookies.
+
+Ohne Name und E-Mail-Adresse können wir kein Konto erstellen. Alles andere ist freiwillig oder entsteht, wenn du KubeLab nutzt.
+
+## Wozu
+
+- **Um KubeLab bereitzustellen** (Vertrag, Art. 6 Abs. 1 lit. b DSGVO): dein Konto, Labs, Fortschritt, Zertifikate, Zahlungen und die E-Mails, die du brauchst, um dein Konto zu nutzen. Streak-Erinnerungen und Workshop-Nachrichten kannst du unter Einstellungen, Benachrichtigungen ausschalten.
+- **Um KubeLab sicher zu halten und Missbrauch zu verhindern** (berechtigtes Interesse, Art. 6 Abs. 1 lit. f): Sessions, Server-Logs, das Protokoll der Lab-Zuteilungen, Bot-Schutz und die Limits der Pläne. Wir brauchen sie, um Konten zu schützen und Missbrauchsmeldungen zu Traffic von unseren Lab-VMs zu beantworten.
+- **Um Support- und Workshop-Anfragen zu beantworten** (Vertrag oder berechtigtes Interesse). Ein KI-Assistent (Claude von Anthropic) entwirft Antworten auf E-Mails an den Support. Er liest nur die E-Mail und die Kontodaten, die für die Antwort nötig sind.
+- **Um KubeLab zu verbessern** (berechtigtes Interesse): Seitenaufrufe über Plausible und Produkt-Events. So sehen wir, welche Seiten und Übungen funktionieren.
+- **Um Buchhaltungsunterlagen aufzubewahren** (rechtliche Verpflichtung, Art. 6 Abs. 1 lit. c): Das Schweizer Recht verlangt, dass wir Rechnungen und Zahlungsbelege aufbewahren.
+- **Newsletter und Produkt-Updates** (Einwilligung, Art. 6 Abs. 1 lit. a): Den Newsletter schicken wir erst, wenn du deine Adresse bestätigt hast. Jeder Newsletter enthält einen Link zum Abmelden. Produkt-Updates per E-Mail bleiben ausgeschaltet, bis du sie unter Einstellungen, Benachrichtigungen einschaltest.
+
+Wir verkaufen keine Daten und zeigen keine Werbung. Wir treffen keine automatisierten Entscheidungen, die rechtliche Wirkung für dich haben.
+
+## Wer deine Daten erhält
+
+- **Dienstleister**, die für uns KubeLab hosten, E-Mails versenden oder Zahlungen entgegennehmen. Sie dürfen die Daten nur für uns verwenden. Siehe [Unterauftragsverarbeiter](/de/legal/subprocessors).
+- **Stripe und GitHub** verarbeiten einige Daten auch in eigener Verantwortung, Stripe zum Beispiel zur Betrugsprävention. Es gelten ihre eigenen Datenschutzerklärungen.
+- **Die Kursleitung eines Workshops** sieht von ihren Teilnehmenden den Namen, den Fortschritt im Kurs des Workshops und die Hilfeanfragen. E-Mail-Adressen sieht sie nie.
+- **Team-Admins** sehen Name und E-Mail-Adresse aller Mitglieder ihres Teams.
+- **Alle mit dem Link** zu einem Zertifikat sehen die Seite des Zertifikats und sein Badge: den Namen auf dem Zertifikat, den Kurs und das Datum. Wir bitten Suchmaschinen, diese Seiten nicht zu indexieren.
+- **Behörden**, wenn das Gesetz es verlangt.
+
+## Länder
+
+Wir hosten KubeLab in Deutschland. Unsere Anbieter verarbeiten Daten in der EU, Stripe, Resend, GitHub und Anthropic auch in den USA. Die Schweiz anerkennt den Datenschutz in den EU-Staaten als angemessen. Für die USA stützen wir uns auf das Swiss-U.S. und das EU-U.S. Data Privacy Framework, wenn der Anbieter danach zertifiziert ist. Sonst stützen wir uns auf die Standardvertragsklauseln der Europäischen Kommission in den Bedingungen des Anbieters zur Auftragsverarbeitung.
+
+## Wie lange
+
+- Konto, Sessions und Fortschritt: bis du dein Konto löschst.
+- Gespeicherte Lab-Archive: Wir löschen sie, wenn du dein Konto löschst oder **Neu beginnen** wählst.
+- Inaktive Konten: Wir löschen sie nach 24 Monaten ohne Anmeldung oder andere Nutzung, zusammen mit Fortschritt, Zertifikaten und gespeicherten Labs. Wir schreiben dir 30 Tage vorher eine E-Mail. Solange ein bezahlter Plan läuft, löschen wir kein Konto. Gesperrte Konten bewahren wir auf, solange wir sie brauchen, um Missbrauchsfälle zu bearbeiten.
+- Lab-VMs: Wir bauen sie aus einem sauberen Image neu auf, bevor jemand anderes sie nutzt.
+- Support- und Workshop-Anfragen: 12 Monate oder bis du dein Konto löschst, je nachdem, was früher eintritt.
+- Protokoll der Lab-Zuteilungen: 90 Tage, auch nachdem du dein Konto gelöscht hast.
+- Logs der Web-App, des Lab-Gateways und des Egress-Proxys: 30 Tage.
+- Produkt-Events: Löschst du dein Konto, verlieren sie den Bezug zu dir und zählen nur noch für Statistiken.
+- Datenbank-Backups: 30 Tage. Daten, die du löschst, verschwinden aus den Backups, sobald diese ablaufen.
+- Zahlungsbelege: 10 Jahre, wie es das Schweizer Buchführungsrecht verlangt (Art. 958f des Obligationenrechts).
+- Newsletter: bis du dich abmeldest. Dabei löschen wir deine Adresse und die Liste der Ausgaben, die wir dir geschickt haben. Eine Adresse, die nicht innert 7 Tagen bestätigt wird, löschen wir.
+
+## Deine Rechte
+
+Du kannst fragen, welche Daten wir über dich haben, sie berichtigen oder löschen lassen und eine Kopie in einem gängigen Format erhalten. Unter Einstellungen, Konto kannst du deine Daten selbst herunterladen und dein Konto löschen. Nach der DSGVO kannst du auch verlangen, dass wir die Verarbeitung einschränken. Eine Einwilligung kannst du jederzeit widerrufen. Das berührt die Verarbeitung vor dem Widerruf nicht.
+
+Einer Verarbeitung, die wir auf unser berechtigtes Interesse stützen, kannst du jederzeit widersprechen.
+
+Schreib an privacy@kubelab.ch. Wir können dich bitten, nachzuweisen, wer du bist. Du kannst dich auch bei einer Aufsichtsbehörde beschweren: in der Schweiz beim Eidgenössischen Datenschutz- und Öffentlichkeitsbeauftragten (EDÖB), in der EU bei der Behörde deines Landes.

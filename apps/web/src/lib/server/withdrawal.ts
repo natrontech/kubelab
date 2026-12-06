@@ -14,6 +14,7 @@ import { takeBackCertificates } from '#lib/server/progress.ts';
 import { layout, mailError, send } from '#lib/server/email.ts';
 import { track } from '#lib/server/events.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { contractName } from '#lib/contract.ts';
 
 const DAY = 86_400_000;
 
@@ -375,7 +376,7 @@ export async function withdrawalMail(u: Learner, r: Receipt) {
 
 ${m.mail_withdraw_received({ at: swiss(r.at, true, locale) }, { locale })}
 
-${m.mail_withdraw_contract({ contract: r.contract, bought: swiss(new Date(r.bought), false, locale) }, { locale })}
+${m.mail_withdraw_contract({ contract: contractName(r.kind, r.contract, locale), bought: swiss(new Date(r.bought), false, locale) }, { locale })}
 ${r.refund ? m.mail_withdraw_refund({ amount }, { locale }) : m.mail_withdraw_refund_none({}, { locale })}
 ${ended}
 

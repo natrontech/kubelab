@@ -1,11 +1,12 @@
 <script lang="ts">
 	import Seo from '#lib/components/Seo.svelte';
+	import { m } from '#lib/paraglide/messages.js';
 	let { data } = $props();
 </script>
 
 <Seo
 	title="{data.title} · KubeLab"
-	description="{data.title} for KubeLab by Natron Tech AG."
+	description={m.legal_description({ title: data.title })}
 	type="article"
 />
 

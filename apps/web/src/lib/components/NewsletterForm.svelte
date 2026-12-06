@@ -2,6 +2,7 @@
 	import { enhance } from '$app/forms';
 	import Captcha from '#lib/components/Captcha.svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import { href } from '#lib/i18n.ts';
 
 	// Double opt-in sign-up. Posts to /newsletter, which also answers without JavaScript
 	// when the captcha is off.
@@ -73,7 +74,7 @@
 		{#if error}<p class="mt-2 text-sm text-danger-600" role="alert">{error}</p>{/if}
 		<p class="mt-2 text-xs text-muted">
 			{m.newsletter_privacy()}
-			<a class="underline" href="/legal/privacy">{m.newsletter_privacy_link()}</a>
+			<a class="underline" href={href('/legal/privacy')}>{m.newsletter_privacy_link()}</a>
 		</p>
 	</form>
 {/if}

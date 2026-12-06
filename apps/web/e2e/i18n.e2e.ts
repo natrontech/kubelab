@@ -90,7 +90,7 @@ test('/de reaches no page without a German version', async ({ request }) => {
 		'/de/admin',
 		'/de/app',
 		'/de/api/feedback',
-		'/de/legal/privacy'
+		'/de/legal/nope'
 	])
 		expect((await request.get(path, { maxRedirects: 0 })).status(), path).toBe(404);
 	const post = await request.post('/de/api/feedback', { data: 'x', maxRedirects: 0 });
@@ -225,4 +225,22 @@ test('a German sign-up gets German mail, also when an English page asks for it l
 	expect(link.Text).toContain('Der Link ist 5 Minuten gültig.');
 	expect(link.Text).toContain('/de/sign-in-link?token=');
 	expect(link.HTML).toContain('<html lang="de">');
+});
+
+test('German legal pages, linked from the German footer', async ({ page }) => {
+	await page.goto('/de/legal/terms');
+	await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+	await expect(
+		page.getByRole('heading', { level: 1, name: 'Nutzungsbedingungen' })
+	).toBeVisible();
+	await expect(page.getByText('Vertrag hier widerrufen').first()).toBeVisible();
+	const footer = page.getByRole('contentinfo');
+	await footer.getByRole('link', { name: 'Datenschutz', exact: true }).click();
+	await expect(page).toHaveURL(/\/de\/legal\/privacy$/);
+	await expect(
+		page.getByRole('heading', { level: 1, name: 'Datenschutzerklärung' })
+	).toBeVisible();
+	await page.getByRole('banner').getByRole('link', { name: 'English' }).click();
+	await expect(page).toHaveURL(/\/legal\/privacy$/);
+	await expect(page.getByRole('heading', { level: 1, name: 'Privacy policy' })).toBeVisible();
 });

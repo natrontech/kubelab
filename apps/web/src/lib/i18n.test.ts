@@ -48,6 +48,8 @@ test('a page knows its URL in each language', () => {
 	expect(versions('/pricing')).toEqual({ en: '/pricing', de: '/de/pricing' });
 	expect(versions('/help')).toEqual({ en: '/help', de: undefined });
 	expect(versions('/de/signup')).toEqual({ en: '/signup', de: '/de/signup' });
+	expect(versions('/legal/privacy')).toEqual({ en: '/legal/privacy', de: '/de/legal/privacy' });
+	expect(versions('/legal/nope')).toEqual({ en: '/legal/nope', de: undefined });
 });
 
 test('a German link keeps its query and hash, and stays English without a German page', () => {
@@ -58,7 +60,8 @@ test('a German link keeps its query and hash, and stays English without a German
 		expect(href('/login#top')).toBe('/de/login#top');
 		expect(href('/')).toBe('/de');
 		expect(href('/app?x=1')).toBe('/app?x=1');
-		expect(href('/legal/terms')).toBe('/legal/terms');
+		expect(href('/help/account')).toBe('/help/account');
+		expect(href('/legal/terms')).toBe('/de/legal/terms');
 	} finally {
 		overwriteGetLocale(before);
 	}

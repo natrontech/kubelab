@@ -46,7 +46,7 @@ import { takeBackCertificates } from '#lib/server/progress.ts';
 
 export class BillingError extends Error {}
 
-type Buyer = { id: string; email: string; name: string };
+type Buyer = { id: string; email: string; name: string; locale?: unknown };
 export type Paid = 'pro' | 'pass' | 'team' | 'hours';
 export type Interval = 'month' | 'year';
 
@@ -184,13 +184,20 @@ const reuseCards: Stripe.Checkout.SessionCreateParams.SavedPaymentMethodOptions 
  * to start at once, so a withdrawal within 14 days refunds only what they did not use
  * (withdrawal.ts). Teams buy as businesses and have no withdrawal right.
  */
-function termsBox(team: boolean) {
-	const terms = `I agree to the [terms](${ORIGIN}/legal/terms)`;
+function termsBox(team: boolean, u: Buyer) {
+	const de = u.locale === 'de';
+	const terms = de
+		? `Ich akzeptiere die [Nutzungsbedingungen](${ORIGIN}/de/legal/terms)`
+		: `I agree to the [terms](${ORIGIN}/legal/terms)`;
 	return {
+		// Stripe's own labels in the same language as the consent text.
+		locale: de ? ('de' as const) : ('en' as const),
 		consent_collection: { terms_of_service: 'required' as const },
 		terms: team
 			? `${terms}.`
-			: `${terms} and ask KubeLab to start at once. If I withdraw within 14 days, I pay for what I used until then.`
+			: de
+				? `${terms} und verlange, dass KubeLab sofort beginnt. Widerrufe ich innert 14 Tagen, bezahle ich, was ich bis dahin genutzt habe.`
+				: `${terms} and ask KubeLab to start at once. If I withdraw within 14 days, I pay for what I used until then.`
 	};
 }
 
@@ -252,7 +259,7 @@ async function hoursCheckout(u: Buyer) {
 	const until = new Date(now.getTime() + hourPack.days * 86_400_000);
 	const customer = await customerFor(u);
 	const back = `${ORIGIN}/app/settings/billing`;
-	const box = termsBox(false);
+	const box = termsBox(false, u);
 	// Parallel requests must not all pass the cap before any checkout exists.
 	const session = await oneCheckout(u.id, async () => {
 		// Stripe first: a pack recorded between the two reads then counts twice, never zero times.
@@ -277,11 +284,15 @@ async function hoursCheckout(u: Buyer) {
 			// Stripe's shortest expiry is 30 minutes after creation; 31 covers the calls before it.
 			// A session paid much later could land on another plan.
 			expires_at: Math.floor(now.getTime() / 1000) + 31 * 60,
+			locale: box.locale,
 			consent_collection: box.consent_collection,
 			custom_text: {
 				terms_of_service_acceptance: { message: box.terms },
 				submit: {
-					message: `The ${hourPack.hours} lab hours are valid until ${until.toLocaleDateString('en-CH', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}. ${plan.once ? 'Your free hours are used first.' : "Your plan's monthly hours are used first."}`
+					message:
+						box.locale === 'de'
+							? `Die ${hourPack.hours} Lab-Stunden gelten bis ${until.toLocaleDateString('de-CH', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}. ${plan.once ? 'Zuerst werden die Stunden des Free-Plans gebraucht.' : 'Zuerst werden die Monatsstunden deines Plans gebraucht.'}`
+							: `The ${hourPack.hours} lab hours are valid until ${until.toLocaleDateString('en-CH', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}. ${plan.once ? 'Your free hours are used first.' : "Your plan's monthly hours are used first."}`
 				}
 			},
 			// The page waits for a pack bought since. No session id: the URL reaches Plausible.
@@ -342,7 +353,7 @@ export async function checkout(u: Buyer, plan: Paid, interval: Interval = 'year'
 
 	const back = `${ORIGIN}/app/settings/${plan === 'team' ? 'team' : 'billing'}`;
 	const customer = await customerFor(u);
-	const box = termsBox(plan === 'team');
+	const box = termsBox(plan === 'team', u);
 	const session = await oneCheckout(u.id, async () => {
 		// The webhook may lag: Stripe knows a subscription paid a minute ago.
 		const subs = await stripe().subscriptions.list({ customer, status: 'all', limit: 100 });
@@ -388,6 +399,7 @@ export async function checkout(u: Buyer, plan: Paid, interval: Interval = 'year'
 				tax_id_collection: { enabled: true },
 				customer_update: { name: 'auto' as const, address: 'auto' as const }
 			}),
+			locale: box.locale,
 			consent_collection: box.consent_collection,
 			custom_text: {
 				terms_of_service_acceptance: { message: box.terms },

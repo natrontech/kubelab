@@ -17,7 +17,9 @@ export const load = async ({ locals }) => {
 			email: u.email,
 			image: u.image ?? null,
 			role: u.role ?? 'user',
-			verified: u.emailVerified
+			verified: u.emailVerified,
+			// The language the learner signed up in (ADR 0013); the app follows it where translated.
+			locale: u.locale === 'de' ? ('de' as const) : ('en' as const)
 		},
 		xp: s.xp,
 		level: s.level,

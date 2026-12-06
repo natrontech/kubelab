@@ -9,6 +9,7 @@ const GERMAN = [
 	/^\/courses\/[^/]+$/,
 	/^\/pricing$/,
 	/^\/workshops$/,
+	/^\/legal\/(terms|privacy|imprint|subprocessors)$/,
 	/^\/(login|signup|check-email|confirm-email|forgot-password|reset-password|two-factor|sign-in-link)$/
 ];
 

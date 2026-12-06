@@ -49,10 +49,10 @@
 		[
 			m.footer_legal(),
 			[
-				[m.footer_privacy(), '/legal/privacy'],
-				[m.footer_terms(), '/legal/terms'],
-				[m.footer_imprint(), '/legal/imprint'],
-				[m.footer_subprocessors(), '/legal/subprocessors']
+				[m.footer_privacy(), href('/legal/privacy')],
+				[m.footer_terms(), href('/legal/terms')],
+				[m.footer_imprint(), href('/legal/imprint')],
+				[m.footer_subprocessors(), href('/legal/subprocessors')]
 			]
 		],
 		[m.footer_source(), [['GitHub', 'https://github.com/natrontech/kubelab']]]

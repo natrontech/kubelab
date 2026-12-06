@@ -72,3 +72,25 @@ test('a pass bought ahead counts only from its own start', async ({ page }) => {
 		await sql.end();
 	}
 });
+
+test('a learner who signed up in German sees the withdrawal in German', async ({ page }) => {
+	test.skip(!process.env.STRIPE_SECRET_KEY, 'needs the Stripe env of make e2e');
+	const t = Date.now();
+	const email = `e2e-withdraw-de-${t}@example.test`;
+	await signUp(page, email, `${PASSWORD}-${t}`);
+	const sql = postgres(process.env.DATABASE_URL!);
+	const [u] = await sql`SELECT id FROM "user" WHERE email = ${email}`;
+	try {
+		await sql`UPDATE "user" SET locale = 'de' WHERE id = ${u.id}`;
+		await sql`INSERT INTO lab_pack (id, user_id, minutes, bought_at, expires_at, payment_intent)
+			VALUES (${`cs_withdraw_de_${t}`}, ${u.id}, 1200, now(), now() + interval '365 days', ${`pi_withdraw_de_${t}`})`;
+		await open(page, '/app/settings/billing');
+		const section = page.getByRole('region', { name: 'Widerruf innert 14 Tagen' });
+		await expect(section.getByText(/Lab-Stunden/)).toBeVisible();
+		await section.getByRole('button', { name: 'Vertrag hier widerrufen' }).click();
+		await expect(section.getByRole('button', { name: 'Widerruf bestätigen' })).toBeVisible();
+	} finally {
+		await sql`DELETE FROM "user" WHERE id = ${u.id}`;
+		await sql.end();
+	}
+});
