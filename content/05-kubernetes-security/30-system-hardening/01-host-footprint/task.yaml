@@ -1,0 +1,99 @@
+version: 1
+title: Remove an unused network service
+difficulty: intermediate
+minutes: 10
+xp: 40
+topology: k3s
+objectives:
+  - Find the program behind a listening port with ss and /proc
+  - Stop and disable a systemd service and remove its program
+concepts:
+  - linux.hardening.services
+params:
+  svc: { pick: [telnetd, fingerd, rexecd] }
+  port: { int: [2300, 2399] }
+setup:
+  script: |
+    # Undo an earlier run: every service this task installs, with or without systemd.
+    systemd=0
+    if [ -d /run/systemd/system ]; then systemd=1; fi
+    for s in telnetd fingerd rexecd; do
+      if [ $systemd = 1 ]; then
+        systemctl disable --now "$s.service" >/dev/null 2>&1 || true
+        rm -f "/etc/systemd/system/$s.service"
+      fi
+      pkill -x "$s" 2>/dev/null || true
+      rm -f "/usr/local/sbin/$s"
+    done
+    if [ $systemd = 1 ]; then systemctl daemon-reload; fi
+    for _ in $(seq 50); do pgrep -x 'telnetd|fingerd|rexecd' >/dev/null || break; sleep 0.1; done
+    # The "daemon" is a copy of netcat that accepts connections on the port.
+    install -m 0755 /bin/nc.openbsd /usr/local/sbin/{{svc}}
+    if [ $systemd = 1 ]; then
+      cat > /etc/systemd/system/{{svc}}.service <<'UNIT'
+    [Unit]
+    Description=Remote access daemon (vendor tools)
+    After=network.target
+
+    [Service]
+    ExecStart=/usr/local/sbin/{{svc}} -lk {{port}}
+    Restart=always
+
+    [Install]
+    WantedBy=multi-user.target
+    UNIT
+      systemctl daemon-reload
+      systemctl enable --now {{svc}}.service >/dev/null 2>&1
+    else
+      setsid -f /usr/local/sbin/{{svc}} -lk {{port}} </dev/null >/dev/null 2>&1
+    fi
+    for _ in $(seq 50); do ss -Htln 'sport = :{{port}}' | grep -q . && break; sleep 0.1; done
+    ss -Htln 'sport = :{{port}}' | grep -q . || { echo "the service did not start on port {{port}}" >&2; exit 1; }
+checks:
+  - id: port-closed
+    title: Nothing listens on TCP port {{port}}
+    command:
+      run: |
+        out=$(ss -Htlnp 'sport = :{{port}}')
+        [ -z "$out" ] || { echo "Something still listens on port {{port}}: $(printf '%s' "$out" | grep -o 'users:.*' | head -n 1)"; exit 1; }
+    fail: '{{stdout}}'
+    within: 20s
+  - id: program-deleted
+    title: The program behind the service is deleted from the node
+    file: { path: '/usr/local/sbin/{{svc}}' }
+    expect: '!exists'
+    fail: 'The program that listened on port {{port}} is still on the node.'
+  - id: not-enabled
+    title: Nothing starts the service again at the next boot
+    command:
+      run: |
+        # A node without systemd starts nothing at boot.
+        [ -d /run/systemd/system ] || exit 0
+        state=$(systemctl is-enabled {{svc}}.service 2>/dev/null)
+        case "$state" in
+          enabled*|linked*|alias) echo "The systemd unit of the service is still $state: it starts again at the next boot."; exit 1 ;;
+        esac
+    fail: '{{stdout}}'
+hints:
+  - '`ss -tlnp` lists every TCP socket that waits for connections, with the name and PID of the program that holds it. `/proc/<pid>/exe` links to the file the program was started from.'
+  - 'Killing the process is not enough: systemd started this program and starts it again when it exits. `systemctl status <pid>` names the unit that owns a process. Stop the unit, keep it from starting at boot, then delete the program.'
+  - |
+    Find the program and its unit, then stop, disable and delete both:
+
+    ```bash
+    ss -tlnp 'sport = :{{port}}'
+    systemctl status <pid>
+    systemctl disable --now {{svc}}.service
+    rm /usr/local/sbin/{{svc}} /etc/systemd/system/{{svc}}.service
+    systemctl daemon-reload
+    ```
+solution:
+  run: |
+    if [ -d /run/systemd/system ]; then
+      systemctl disable --now {{svc}}.service
+      rm -f /etc/systemd/system/{{svc}}.service
+      systemctl daemon-reload
+    else
+      pkill -x {{svc}}
+    fi
+    rm -f /usr/local/sbin/{{svc}}

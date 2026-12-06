@@ -2,7 +2,15 @@
 // Pure TS, no Svelte: content.ts lints course.yaml against these lists.
 
 /** Icons drawn for KubeLab (PATHS below). No third-party logos. */
-export const ICONS = ['terminal', 'container', 'helm', 'cluster', 'gateway', 'layers'] as const;
+export const ICONS = [
+	'terminal',
+	'container',
+	'helm',
+	'cluster',
+	'gateway',
+	'layers',
+	'shield'
+] as const;
 /** Course hues in layout.css (`--color-course-*`). Blue and green stay with progress and success. */
 export const COLORS = ['ink', 'teal', 'indigo', 'violet', 'slate'] as const;
 
@@ -19,7 +27,8 @@ export const PATHS: Record<CourseIcon, string> = {
 	cluster:
 		'M14.5 4.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0ZM7.25 17.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0ZM21.75 17.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0ZM10.17 7.78l-3.59 6.44M13.83 7.78l3.59 6.44M8.5 17.5h7',
 	gateway: 'M4 20v-9a8 8 0 0 1 16 0v9M8 15h8M13 12l3 3-3 3',
-	layers: 'M12 3.5 20.5 8 12 12.5 3.5 8ZM3.5 12.25 12 16.75l8.5-4.5M3.5 16.25 12 20.75l8.5-4.5'
+	layers: 'M12 3.5 20.5 8 12 12.5 3.5 8ZM3.5 12.25 12 16.75l8.5-4.5M3.5 16.25 12 20.75l8.5-4.5',
+	shield: 'M12 3 19.5 6v5.5c0 4.6-3.1 8.4-7.5 9.5-4.4-1.1-7.5-4.9-7.5-9.5V6ZM9 12l2.25 2.25L15.5 10'
 };
 
 const pick = <T extends string>(list: readonly T[], v: unknown, fallback: T): T =>

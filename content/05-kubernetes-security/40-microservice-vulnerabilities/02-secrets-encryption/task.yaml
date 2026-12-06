@@ -1,0 +1,173 @@
+version: 1
+title: Encrypt Secrets at rest
+difficulty: advanced
+minutes: 25
+xp: 90
+topology: k3s
+objectives:
+  - Read a Secret straight from the datastore and see it in plain text
+  - Write an EncryptionConfiguration and start the API server with it
+  - Rewrite existing Secrets so the API server encrypts them
+concepts:
+  - k8s.secret.encryption
+params:
+  team: { pick: [payments, ledger, payroll] }
+  secret: { pick: [db-credentials, api-token, smtp-login] }
+  value: { pick: [correct-horse-42, Tr0ub4dor-3, blue-falcon-77] }
+namespaces: ['secrets-{{team}}']
+setup:
+  script: |
+    # Undo an earlier run without losing a Secret. Whatever an earlier config
+    # encrypted goes back to plain text first: identity first, every key found
+    # after it. Only then do the flag and the keys go.
+    db='file:/var/lib/rancher/k3s/server/db/state.db?mode=ro'
+    encrypted() {
+      sqlite3 "$db" "select name from kine where id in (select max(id) from kine group by name) and deleted = 0 and cast(substr(value, 1, 8) as text) = 'k8s:enc:'"
+    }
+    restart() { kubelab-k3s restart >/dev/null && kubelab-k3s wait >/dev/null; }
+    cfgs=$(ls /etc/rancher/k3s/config.yaml /etc/rancher/k3s/config.yaml.d/*.yaml 2>/dev/null || true)
+    flag='^(--)?encryption-provider-config'
+    unflag() {
+      for f in $cfgs; do
+        if yq -e '."kube-apiserver-arg"[]? | select(test("'"$flag"'"))' "$f" >/dev/null 2>&1 || yq -e '."secrets-encryption" == true' "$f" >/dev/null 2>&1; then
+          yq -i 'del(."kube-apiserver-arg"[]? | select(test("'"$flag"'"))) | del(."secrets-encryption")' "$f"
+        fi
+      done
+    }
+    reset=/etc/kubernetes/kubelab-decrypt.yaml
+    active=$(for f in $cfgs; do yq '."kube-apiserver-arg"[]? | select(test("'"$flag"'="))' "$f"; done | sed -E 's/^(--)?encryption-provider-config=//')
+    native=$(for f in $cfgs; do yq '."secrets-encryption" == true' "$f"; done | grep -c '^true$' || true)
+    if [ -n "$active" ] || [ "$native" != 0 ] || [ -n "$(encrypted)" ]; then
+      # k3s's own secrets-encrypt keeps its keys in the cred directory.
+      srcs="$active $(ls -d /etc/kubernetes/enc/* 2>/dev/null || true) /var/lib/rancher/k3s/server/cred/encryption-config.json $reset"
+      keys=$(for f in $srcs; do
+          [ -f "$f" ] || continue
+          yq -o json -I0 '.resources[]?.providers[]?' "$f" 2>/dev/null || true
+        done | jq -sc '[.[] | to_entries[] | select(.key == "aescbc" or .key == "aesgcm" or .key == "secretbox") | {t: .key, k: .value.keys[]?}]
+          | group_by(.t) | map({(.[0].t): {keys: (map(.k) | unique_by(.name))}})')
+      jq -n --argjson p "$keys" '{apiVersion: "apiserver.config.k8s.io/v1", kind: "EncryptionConfiguration",
+        resources: [{resources: ["*.*"], providers: ([{identity: {}}] + $p)}]}' > $reset.new
+      chmod 600 $reset.new && mv $reset.new $reset
+      unflag
+      # A restore that fell back moved config.yaml away (ADR 0016).
+      touch /etc/rancher/k3s/config.yaml
+      yq -i '."kube-apiserver-arg" += ["encryption-provider-config='$reset'"]' /etc/rancher/k3s/config.yaml
+      restart
+      # Write back every type that still has encrypted objects, usually just Secrets.
+      # Keys are /registry/<type>/... or /registry/<group>/<type>/... A second and
+      # third round catch objects that changed between get and replace.
+      types=$(kubectl api-resources --verbs=list,update -o name 2>/dev/null || true)
+      for _ in 1 2 3; do
+        left=$(encrypted)
+        [ -n "$left" ] || break
+        for t in $(printf '%s\n' "$left" | awk -F/ '{print $3; print $4 "." $3} $3 == "services" && $4 == "endpoints" {print "endpoints"} $3 == "ingress" {print "ingresses"} $3 == "minions" {print "nodes"}' | sort -u); do
+          printf '%s\n' "$types" | grep -E "^$t(\.|$)" || true
+        done | sort -u | while read -r r; do
+          kubectl get "$r" -A -o json 2>/dev/null | kubectl replace -f - >/dev/null 2>&1 || true
+        done
+      done
+      left=$(encrypted)
+      if [ -n "$left" ]; then
+        echo "$(printf '%s\n' "$left" | wc -l) objects in the datastore are still encrypted, for example $(printf '%s\n' "$left" | head -n 1). The API server keeps the old keys in $reset to read them. Stop the lab and choose Start fresh." >&2
+        exit 1
+      fi
+      unflag
+      restart
+      rm -f $reset
+    fi
+    rm -rf /etc/kubernetes/enc
+    mkdir -p /etc/kubernetes/enc
+    kubectl -n secrets-{{team}} create secret generic {{secret}} --from-literal=username={{team}}-app --from-literal=password={{value}} >/dev/null
+    kubectl -n secrets-{{team}} create secret generic webhook-signing --from-literal=key=whsec-{{team}}-2f9c1e >/dev/null
+    kubectl -n secrets-{{team}} create secret docker-registry registry-pull --docker-server=registry.example.com --docker-username=ci-{{team}} --docker-password=pull-only-8841 >/dev/null
+checks:
+  - id: new-encrypted
+    title: The API server encrypts new Secrets
+    command:
+      run: |
+        db='file:/var/lib/rancher/k3s/server/db/state.db?mode=ro'
+        n=kubelab-probe-$RANDOM$RANDOM
+        kubectl -n secrets-{{team}} create secret generic $n --from-literal=probe=1 >/dev/null || { echo "kubectl cannot create a Secret in secrets-{{team}}."; exit 1; }
+        p=$(sqlite3 "$db" "select cast(substr(value, 1, 8) as text) from kine where name = '/registry/secrets/secrets-{{team}}/$n' order by id desc limit 1")
+        kubectl -n secrets-{{team}} delete secret $n --wait=false >/dev/null 2>&1
+        [ "$p" = 'k8s:enc:' ] || { echo "A new Secret lands in the datastore in plain text. The API server does not encrypt Secrets yet."; exit 1; }
+    fail: '{{stdout}}'
+    within: 30s
+  - id: existing-encrypted
+    title: Every Secret in secrets-{{team}} is encrypted in the datastore
+    command:
+      run: |
+        db='file:/var/lib/rancher/k3s/server/db/state.db?mode=ro'
+        names=$(kubectl -n secrets-{{team}} get secrets -o jsonpath='{.items[*].metadata.name}') || { echo "The API server cannot list the Secrets in secrets-{{team}}."; exit 1; }
+        [ -n "$names" ] || { echo "There are no Secrets in secrets-{{team}}."; exit 1; }
+        plain=
+        for n in $names; do
+          p=$(sqlite3 "$db" "select cast(substr(value, 1, 8) as text) from kine where name = '/registry/secrets/secrets-{{team}}/$n' order by id desc limit 1")
+          [ "$p" = 'k8s:enc:' ] || plain="$plain, $n"
+        done
+        [ -z "$plain" ] || { echo "These Secrets are still stored in plain text: ${plain#, }."; exit 1; }
+    fail: '{{stdout}}'
+    within: 30s
+  - id: value-intact
+    title: The API server still returns the password in {{secret}}
+    command:
+      run: |
+        v=$(kubectl -n secrets-{{team}} get secret {{secret}} -o jsonpath='{.data.password}' 2>&1) || { echo "kubectl cannot read the Secret {{secret}}: $v"; exit 1; }
+        [ "$(printf '%s' "$v" | base64 -d 2>/dev/null)" = '{{value}}' ] || { echo "The Secret {{secret}} no longer holds its original password."; exit 1; }
+    fail: '{{stdout}}'
+    within: 30s
+  - id: cluster-readable
+    title: The API server can read every Secret in the cluster
+    command:
+      run: |
+        out=$(kubectl get secrets -A -o name 2>&1 >/dev/null) || { echo "Listing all Secrets fails: $out"; exit 1; }
+    fail: '{{stdout}}'
+    within: 30s
+hints:
+  - 'An EncryptionConfiguration lists providers per resource. For `secrets`, put an encrypting provider first and `identity: {}` last: `identity` stores plain text, and the API server still needs it to read the Secrets that are not encrypted yet. `head -c 32 /dev/urandom | base64` makes a key. The API server reads the file named by its flag `--encryption-provider-config`.'
+  - 'Add `encryption-provider-config=<path>` to `kube-apiserver-arg` and restart k3s. New Secrets are encrypted from then on. The API server encrypts a Secret only when it writes it, so the old ones stay in plain text until you write every Secret in `secrets-{{team}}` once more, unchanged. Check the result with the `sqlite3` command from the task.'
+  - |
+    `/etc/kubernetes/enc/enc.yaml`:
+
+    ```yaml
+    apiVersion: apiserver.config.k8s.io/v1
+    kind: EncryptionConfiguration
+    resources:
+    - resources: [secrets]
+      providers:
+      - aescbc:
+          keys:
+          - name: key1
+            secret: <output of head -c 32 /dev/urandom | base64>
+      - identity: {}
+    ```
+
+    ```bash
+    yq -i '."kube-apiserver-arg" += ["encryption-provider-config=/etc/kubernetes/enc/enc.yaml"]' /etc/rancher/k3s/config.yaml
+    systemctl restart k3s
+    kubectl get secrets -n secrets-{{team}} -o json | kubectl replace -f -
+    ```
+solution:
+  run: |
+    mkdir -p /etc/kubernetes/enc
+    # Never replace a key that may already protect Secrets.
+    if [ ! -f /etc/kubernetes/enc/enc.yaml ]; then
+      key=$(head -c 32 /dev/urandom | base64)
+      cat > /etc/kubernetes/enc/enc.yaml <<YAML
+    apiVersion: apiserver.config.k8s.io/v1
+    kind: EncryptionConfiguration
+    resources:
+    - resources: [secrets]
+      providers:
+      - aescbc:
+          keys:
+          - name: key1
+            secret: $key
+      - identity: {}
+    YAML
+      chmod 600 /etc/kubernetes/enc/enc.yaml
+    fi
+    grep -q 'encryption-provider-config=' /etc/rancher/k3s/config.yaml ||
+      yq -i '."kube-apiserver-arg" += ["encryption-provider-config=/etc/kubernetes/enc/enc.yaml"]' /etc/rancher/k3s/config.yaml
+    kubelab-k3s restart && kubelab-k3s wait
+    kubectl get secrets -n secrets-{{team}} -o json | kubectl replace -f -

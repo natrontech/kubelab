@@ -1,0 +1,139 @@
+version: 1
+title: Close a node port with nftables
+difficulty: advanced
+minutes: 20
+xp: 80
+topology: k3s
+objectives:
+  - Write an nftables table with an input chain that drops TCP to one port
+  - Let the node's own programs through on the loopback interface
+  - Add host firewall rules next to the rules of k3s without breaking the cluster
+concepts:
+  - linux.firewall
+params:
+  agent: { pick: [cache-agent, stats-agent, admin-api] }
+  port: { int: [8100, 8199] }
+  table: { pick: [hostguard, nodeguard, portguard] }
+namespaces: ['fw-{{table}}']
+setup:
+  manifests: |
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: probe
+      namespace: fw-{{table}}
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+      - name: probe
+        image: busybox:1.37
+        command: [sleep, 1d]
+        resources:
+          requests: { cpu: 5m, memory: 8Mi }
+          limits: { memory: 32Mi }
+  script: |
+    # Undo an earlier run: this task's own nftables tables and its service. The tables of k3s stay.
+    for t in hostguard nodeguard portguard; do
+      for fam in inet ip ip6; do nft delete table "$fam" "$t" 2>/dev/null || true; done
+    done
+    systemd=0
+    if [ -d /run/systemd/system ]; then systemd=1; fi
+    for s in cache-agent stats-agent admin-api; do
+      if [ $systemd = 1 ]; then
+        systemctl disable --now "$s.service" >/dev/null 2>&1 || true
+        rm -f "/etc/systemd/system/$s.service"
+      fi
+      pkill -x "$s" 2>/dev/null || true
+      rm -f "/usr/local/sbin/$s"
+    done
+    if [ $systemd = 1 ]; then systemctl daemon-reload; fi
+    for _ in $(seq 50); do pgrep -x 'cache-agent|stats-agent|admin-api' >/dev/null || break; sleep 0.1; done
+    # The service is a copy of netcat. With -6 it binds [::], which takes IPv4 connections too.
+    install -m 0755 /bin/nc.openbsd /usr/local/sbin/{{agent}}
+    if [ $systemd = 1 ]; then
+      cat > /etc/systemd/system/{{agent}}.service <<'UNIT'
+    [Unit]
+    Description={{agent}}, used by programs on this node
+    After=network.target
+
+    [Service]
+    ExecStart=/usr/local/sbin/{{agent}} -6 -lk {{port}}
+    Restart=always
+
+    [Install]
+    WantedBy=multi-user.target
+    UNIT
+      systemctl daemon-reload
+      systemctl enable --now {{agent}}.service >/dev/null 2>&1
+    else
+      setsid -f /usr/local/sbin/{{agent}} -6 -lk {{port}} </dev/null >/dev/null 2>&1
+    fi
+    for _ in $(seq 50); do ss -Htln 'sport = :{{port}}' | grep -q . && break; sleep 0.1; done
+    ss -Htln 'sport = :{{port}}' | grep -q . || { echo "{{agent}} did not start on port {{port}}" >&2; exit 1; }
+    kubectl -n fw-{{table}} wait --for=condition=Ready pod/probe --timeout=120s >/dev/null
+checks:
+  - id: table
+    title: The nftables table {{table}} has a rule for port {{port}}
+    command:
+      run: |
+        fam=$(nft list tables | awk '$3 == "{{table}}" {print $2; exit}')
+        [ -n "$fam" ] || { echo "There is no nftables table {{table}}."; exit 1; }
+        nft list table "$fam" {{table}} | grep -qw {{port}} || { echo "The table $fam {{table}} has no rule for port {{port}}."; exit 1; }
+    fail: '{{stdout}}'
+  - id: local-open
+    title: Programs on the node still reach 127.0.0.1:{{port}}
+    command:
+      run: |
+        ss -Htln 'sport = :{{port}}' | grep -Eq '(\*|0\.0\.0\.0|\[::\]):{{port}}[[:space:]]' || { echo "{{agent}} no longer listens on every address of the node. Leave the service as it is and block the port with nftables."; exit 1; }
+        nc -z -w 2 127.0.0.1 {{port}} 2>/dev/null || { echo "Programs on the node cannot connect to 127.0.0.1:{{port}} any more."; exit 1; }
+    fail: '{{stdout}}'
+  - id: pods-blocked
+    title: Pods cannot connect to port {{port}} on any address of the node
+    command:
+      run: |
+        # The node's addresses and the pod network's gateway on cni0.
+        ips="$(kubectl get node kubelab -o json | jq -r '.status.addresses[] | select(.type == "InternalIP") | .address') $(ip -4 -o addr show cni0 2>/dev/null | awk '{print $4}' | cut -d/ -f1)"
+        # One exec for all addresses: each exec costs seconds on a busy node.
+        out=$(kubectl -n fw-{{table}} exec probe -- sh -c 'for ip; do nc -z -w 2 "$ip" {{port}} 2>/dev/null && echo "$ip"; done; echo end' sh $ips 2>/dev/null)
+        case "$out" in *end) ;; *) echo "The pod probe in fw-{{table}} does not run, so there is nothing to test from. Reset exercise brings it back."; exit 1 ;; esac
+        open=$(printf '%s\n' "$out" | grep -v '^end$' | paste -sd ' ' -)
+        [ -z "$open" ] || { echo "The pod probe still connects to port {{port}} on the node address $open."; exit 1; }
+    fail: '{{stdout}}'
+  - id: cluster-works
+    title: Pods still reach the API server and cluster DNS
+    command:
+      run: |
+        out=$(kubectl -n fw-{{table}} exec probe -- sh -c 'nslookup kubernetes.default.svc.cluster.local >/dev/null 2>&1 || { echo dns; exit 0; }; nc -z -w 3 kubernetes.default.svc.cluster.local 443 2>/dev/null || { echo api; exit 0; }; echo ok' 2>/dev/null)
+        case "$out" in
+          ok) ;;
+          dns) echo "The pod probe cannot resolve kubernetes.default.svc.cluster.local: cluster DNS is broken."; exit 1 ;;
+          api) echo "The pod probe cannot reach the API server at kubernetes.default.svc.cluster.local:443."; exit 1 ;;
+          *) echo "The pod probe in fw-{{table}} does not run, so there is nothing to test from. Reset exercise brings it back."; exit 1 ;;
+        esac
+    fail: '{{stdout}}'
+    within: 30s
+hints:
+  - 'A chain with `type filter hook input` sees every packet addressed to the node. Put one in your own table of family `inet`, which covers IPv4 and IPv6, and keep its policy `accept`: it should drop only TCP to port {{port}}, and only when the packet did not come from the node itself.'
+  - 'Packets from programs on the node, to `127.0.0.1` or to the node''s own addresses, arrive on the loopback interface `lo`. Packets from pods arrive on the bridge `cni0`. In one chain, accept everything from `iifname lo` first, then drop `tcp dport {{port}}`.'
+  - |
+    Create the table, the chain and the two rules, then test from the pod:
+
+    ```bash
+    nft add table inet {{table}}
+    nft add chain inet {{table}} input '{ type filter hook input priority filter; policy accept; }'
+    nft add rule inet {{table}} input iifname lo accept
+    nft add rule inet {{table}} input tcp dport {{port}} drop
+    nft list table inet {{table}}
+    kubectl -n fw-{{table}} exec probe -- nc -z -w 2 <node address> {{port}}
+    ```
+solution:
+  run: |
+    nft -f - <<'NFT'
+    table inet {{table}} {
+      chain input {
+        type filter hook input priority filter; policy accept;
+        iifname "lo" accept
+        tcp dport {{port}} drop
+      }
+    }
+    NFT

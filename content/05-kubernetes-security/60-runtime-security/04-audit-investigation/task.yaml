@@ -1,0 +1,191 @@
+version: 1
+title: Find an attacker in the audit log
+difficulty: advanced
+minutes: 20
+xp: 80
+topology: k3s
+objectives:
+  - Filter an audit log with jq by user, resource, verb and response code
+  - Follow the phases of an attack through the API server's events
+  - Remove the access of one user and keep everyone else's
+concepts:
+  - runtime.investigate
+params:
+  team: { pick: [billing, invoicing, payroll] }
+  u1: { pick: [anna, alice, amara] }
+  u2: { pick: [ben, boris, bruno] }
+  u3: { pick: [chen, carla, colin] }
+  attacker: { int: [1, 3] }
+  secret: { pick: [db-root, payment-api-key, smtp-relay] }
+namespaces: ['{{team}}-backend']
+setup:
+  script: |
+    # Undo an earlier run: the answer files and the log. The namespace comes back fresh.
+    rm -f /root/incident/attacker.txt /root/incident/secret.txt
+    mkdir -p /root/incident
+    rm -rf /var/log/kubernetes/investigation
+    mkdir -p /var/log/kubernetes/investigation
+    ns={{team}}-backend
+    users=({{u1}} {{u2}} {{u3}})
+    a=${users[{{attacker}} - 1]}
+    rest=()
+    for u in "${users[@]}"; do [ "$u" = "$a" ] || rest+=("$u"); done
+    for u in "${users[@]}"; do
+      kubectl -n $ns create rolebinding $u-edit --clusterrole=edit --user=$u >/dev/null
+    done
+    kubectl -n $ns create serviceaccount api >/dev/null
+    kubectl -n $ns create configmap api-config --from-literal=LOG_LEVEL=info >/dev/null
+    kubectl -n $ns create secret generic {{secret}} --from-literal=value=$(openssl rand -hex 16) >/dev/null
+    kubectl -n $ns create secret generic api-tls --from-literal=tls.key=$(openssl rand -hex 16) >/dev/null
+    kubectl -n $ns create secret generic registry-pull --from-literal=token=$(openssl rand -hex 16) >/dev/null
+    # The log of the last 90 minutes: control plane noise, two users at work
+    # (dev debugs a pod, ops scales and renews a certificate) and the attack.
+    jq -nc --arg ns $ns --arg a "$a" --arg dev "${rest[0]}" --arg ops "${rest[1]}" --arg secret {{secret}} \
+      --argjson now "$(date +%s)" --argjson seed $((RANDOM * 32768 + RANDOM)) '
+    def hex($w): . as $n | reduce range($w) as $i ({v: $n, s: ""};
+      .s = ("0123456789abcdef"[(.v % 16):(.v % 16) + 1] + .s) | .v = ((.v / 16) | floor)) | .s;
+    def rnd($i; $k): ($i * 2654435761 + $k * 40503 + $seed * 69069) % 4294967296;
+    def uuid($i): "\(rnd($i; 1) | hex(8))-\(rnd($i; 2) | hex(4))-4\(rnd($i; 3) | hex(3))-\(8 + rnd($i; 4) % 4 | hex(1))\(rnd($i; 5) | hex(3))-\(rnd($i; 6) | hex(6))\(rnd($i; 7) | hex(6))";
+    def ts: floor as $s | ($s | strftime("%Y-%m-%dT%H:%M:%S")) + "." + ("000000" + ((. - $s) * 1000000 | floor | tostring))[-6:] + "Z";
+    def k3s: "k3s/v1.37.3+k3s1 (linux/amd64) kubernetes/77c4746";
+    def human($n; $ip; $os): {name: $n, groups: ["system:authenticated"], ip: $ip, ua: "kubectl/v1.37.3 (\($os)) kubernetes/77c4746", rb: "\($n)-edit"};
+    {
+      kcm: {name: "system:kube-controller-manager", groups: ["system:authenticated"], ip: "127.0.0.1", ua: "\(k3s)/leader-election"},
+      sched: {name: "system:kube-scheduler", groups: ["system:authenticated"], ip: "127.0.0.1", ua: "\(k3s)/leader-election"},
+      node: {name: "system:node:kubelab", groups: ["system:nodes", "system:authenticated"], ip: "127.0.0.1", ua: k3s},
+      apiserver: {name: "system:apiserver", groups: ["system:authenticated", "system:masters"], ip: "127.0.0.1", ua: k3s},
+      supervisor: {name: "system:k3s-supervisor", groups: ["system:masters", "system:authenticated"], ip: "127.0.0.1", ua: k3s},
+      app: {name: "system:serviceaccount:\($ns):api", groups: ["system:serviceaccounts", "system:serviceaccounts:\($ns)", "system:authenticated"], ip: "10.42.0.31", ua: "api/2.14.0"},
+      dev: human($dev; "10.0.12.21"; "darwin/arm64"),
+      ops: human($ops; "10.0.12.34"; "linux/amd64"),
+      a: human($a; "10.0.12.57"; "linux/amd64")
+    } as $u
+    | "api-6c9f7d8b5d" as $rs
+    | ($now - 5400) as $start
+    | [
+        {u: $u.kcm, verb: "update", grp: "coordination.k8s.io", res: "leases", ns: "kube-system", name: "kube-controller-manager"},
+        {u: $u.sched, verb: "update", grp: "coordination.k8s.io", res: "leases", ns: "kube-system", name: "kube-scheduler"},
+        {u: $u.node, verb: "update", grp: "coordination.k8s.io", res: "leases", ns: "kube-node-lease", name: "kubelab"},
+        {u: $u.node, verb: "patch", res: "nodes", name: "kubelab", sub: "status"},
+        {u: $u.node, verb: "get", res: "nodes", name: "kubelab"},
+        {u: $u.apiserver, verb: "get", res: "endpoints", ns: "default", name: "kubernetes"},
+        {u: $u.supervisor, verb: "list", res: "secrets", ns: "kube-system"},
+        {u: $u.kcm, verb: "get", res: "serviceaccounts", ns: $ns, name: "api"},
+        {u: $u.app, verb: "get", res: "configmaps", ns: $ns, name: "api-config"},
+        {u: $u.app, verb: "list", res: "configmaps", ns: $ns}
+      ] as $noise
+    | [ foreach range(0; 330) as $i ($start; . + 10 + rnd($i; 8) % 21; {t: ., n: $i}) | select(.t < $now - 300)
+        | $noise[rnd(.n; 9) % ($noise | length)] + {t: (.t + (rnd(.n; 10) % 1000000) / 1000000)} ]
+    + ([
+        {o: 600, u: $u.a, verb: "list", res: "pods", ns: $ns},
+        {o: 612, u: $u.a, verb: "get", grp: "apps", res: "deployments", ns: $ns, name: "api"},
+        {o: 1020, u: $u.dev, verb: "list", res: "pods", ns: $ns},
+        {o: 1031, u: $u.dev, verb: "get", res: "pods", ns: $ns, name: "\($rs)-x7k2p"},
+        {o: 1046, u: $u.dev, verb: "get", res: "pods", ns: $ns, name: "\($rs)-x7k2p", sub: "log"},
+        {o: 1102, u: $u.dev, verb: "get", res: "pods", ns: $ns, name: "\($rs)-x7k2p", sub: "exec", q: "command=sh&container=api&stdin=true&stdout=true&tty=true", dur: 214},
+        {o: 1405, u: $u.dev, verb: "list", grp: "apps", res: "deployments", ns: $ns},
+        {o: 1890, u: $u.ops, verb: "list", grp: "apps", res: "deployments", ns: $ns},
+        {o: 1903, u: $u.ops, verb: "get", grp: "apps", res: "deployments", ns: $ns, name: "api"},
+        {o: 1921, u: $u.ops, verb: "patch", grp: "apps", res: "deployments", ns: $ns, name: "api", sub: "scale"},
+        {o: 2240, u: $u.ops, verb: "list", res: "secrets", ns: "kube-system", code: 403},
+        {o: 2302, u: $u.ops, verb: "get", res: "secrets", ns: $ns, name: "api-tls"},
+        {o: 2350, u: $u.ops, verb: "update", res: "secrets", ns: $ns, name: "api-tls"},
+        {o: 2410, u: $u.ops, verb: "list", res: "events", ns: $ns},
+        {o: 3310, u: $u.a, verb: "list", res: "pods", ns: $ns},
+        {o: 3335, u: $u.a, verb: "list", res: "secrets", ns: "kube-system", code: 403},
+        {o: 3349, u: $u.a, verb: "list", res: "secrets", ns: $ns},
+        {o: 3392, u: $u.a, verb: "get", res: "secrets", ns: $ns, name: $secret},
+        {o: 3460, u: $u.a, verb: "get", res: "pods", ns: $ns, name: "\($rs)-qm4tz"},
+        {o: 3477, u: $u.a, verb: "get", res: "pods", ns: $ns, name: "\($rs)-qm4tz", sub: "exec", q: "command=%2Fbin%2Fsh&container=api&stdin=true&stdout=true&tty=true", dur: 403},
+        {o: 4012, u: $u.dev, verb: "list", res: "pods", ns: $ns},
+        {o: 4105, u: $u.dev, verb: "get", res: "configmaps", ns: $ns, name: "api-config"}
+      ] | map(.t = $start + .o + (rnd(.o; 11) % 1000000) / 1000000))
+    | . as $all
+    | [range(0; length) as $i | $all[$i] + {id: $i}]
+    | map(
+        (.code // (if .sub == "exec" then 101 else 200 end)) as $code
+        | (if .verb == "list" then "limit=500" else .q end) as $q
+        | . as $e
+        | {
+            kind: "Event", apiVersion: "audit.k8s.io/v1", level: "Metadata", auditID: uuid(.id),
+            stage: "ResponseComplete",
+            requestURI: ((if .grp then "/apis/\(.grp)/v1" else "/api/v1" end)
+              + (if .ns then "/namespaces/\(.ns)" else "" end) + "/\(.res)"
+              + (if .name then "/\(.name)" else "" end) + (if .sub then "/\(.sub)" else "" end)
+              + (if $q then "?\($q)" else "" end)),
+            verb: .verb,
+            user: {username: .u.name, groups: .u.groups}, sourceIPs: [.u.ip], userAgent: .u.ua,
+            objectRef: ({resource: .res, namespace: .ns, name: .name, apiGroup: .grp, apiVersion: "v1", subresource: .sub} | with_entries(select(.value != null))),
+            responseStatus: ({metadata: {}, code: $code} + (if $code == 403 then {status: "Failure", message: "\(.res) is forbidden: User \"\(.u.name)\" cannot \(.verb) resource \"\(.res)\" in API group \"\" in the namespace \"\(.ns)\"", reason: "Forbidden", details: {kind: .res}} else {} end)),
+            requestReceivedTimestamp: (.t | ts)
+          } as $ev
+        | {
+            "authorization.k8s.io/decision": (if $code == 403 then "forbid" else "allow" end),
+            "authorization.k8s.io/reason": (if $code != 403 and $e.u.rb then "RBAC: allowed by RoleBinding \"\($e.u.rb)/\($e.ns)\" of ClusterRole \"edit\" to User \"\($e.u.name)\"" else "" end)
+          } as $ann
+        | if .sub == "exec" then
+            ($ev + {stage: "ResponseStarted", stageTimestamp: (.t + 0.047 | ts), annotations: $ann, _s: (.t + 0.047)}),
+            ($ev + {stageTimestamp: (.t + .dur | ts), annotations: $ann, _s: (.t + .dur)})
+          else $ev + {stageTimestamp: (.t + 0.002 + (rnd(.id; 12) % 3000) / 1000000 | ts), annotations: $ann, _s: .t}
+          end
+      )
+    | sort_by(._s) | .[] | del(._s)
+    ' > /var/log/kubernetes/investigation/audit.log
+checks:
+  - id: attacker-unbound
+    title: No RoleBinding in {{team}}-backend grants the attacker access
+    k8s: { kind: rolebinding, namespace: '{{team}}-backend' }
+    expect: >-
+      !objects.exists(rb, rb.?subjects.orValue([]).exists(s,
+        s.kind == 'User' && s.name == [params.u1, params.u2, params.u3][params.attacker - 1]))
+    fail: 'The attacker can still work in {{team}}-backend: a RoleBinding there still names them.'
+  - id: others-bound
+    title: The other two users keep their access to {{team}}-backend
+    k8s: { kind: rolebinding, namespace: '{{team}}-backend' }
+    expect: >-
+      [params.u1, params.u2, params.u3].filter(u, u != [params.u1, params.u2, params.u3][params.attacker - 1]).all(u,
+        objects.exists(rb, rb.roleRef.name == 'edit' && rb.?subjects.orValue([]).exists(s, s.kind == 'User' && s.name == u)))
+    fail: 'Only the attacker loses access. Each of the other two users still needs their RoleBinding to the ClusterRole edit in {{team}}-backend.'
+  - id: attacker-named
+    title: /root/incident/attacker.txt holds the attacker's username
+    file: { path: /root/incident/attacker.txt }
+    expect: exists && content.trim() == [params.u1, params.u2, params.u3][params.attacker - 1]
+    fail: '/root/incident/attacker.txt should hold the username of the attacker. It holds: {{content}}'
+  - id: secret-named
+    title: /root/incident/secret.txt holds the name of the Secret the attacker read
+    file: { path: /root/incident/secret.txt }
+    expect: exists && content.trim() == params.secret
+    fail: '/root/incident/secret.txt should hold the name of the Secret the attacker read. It holds: {{content}}'
+hints:
+  - 'Each line of the log is one event in JSON. Start with the events about Secrets in `{{team}}-backend`: `jq` selects them by `.objectRef.resource` and `.objectRef.namespace`, and prints who sent them from `.user.username`.'
+  - 'Listing Secrets has the verb `list`, reading one has the verb `get` and a name in `.objectRef.name`. An exec is a request to the subresource `exec` of a pod: `.objectRef.subresource`. `.responseStatus.code` 403 means the API server refused. The annotation `authorization.k8s.io/reason` names the RoleBinding that allowed a request.'
+  - |
+    Show the phases per user, then act on the one who did all three:
+
+    ```bash
+    log=/var/log/kubernetes/investigation/audit.log
+    jq -r 'select(.objectRef.namespace == "{{team}}-backend" and (.objectRef.resource == "secrets" or .objectRef.subresource == "exec"))
+      | [.requestReceivedTimestamp, .user.username, .verb, .objectRef.resource, .objectRef.name // "-", .objectRef.subresource // "-", .responseStatus.code] | @tsv' $log
+    echo <user> > /root/incident/attacker.txt
+    echo <secret> > /root/incident/secret.txt
+    kubectl -n {{team}}-backend get rolebindings -o wide
+    kubectl -n {{team}}-backend delete rolebinding <name>
+    ```
+solution:
+  run: |
+    log=/var/log/kubernetes/investigation/audit.log
+    ns={{team}}-backend
+    # Users who listed Secrets, read one and opened an exec, all in the namespace and allowed.
+    user=$(jq -rs --arg ns $ns '
+      [.[] | select(.objectRef.namespace == $ns and .responseStatus.code < 400)] as $e
+      | [$e[] | select(.objectRef.resource == "secrets" and .verb == "get") | .user.username] as $read
+      | [$e[] | select(.objectRef.subresource == "exec") | .user.username] as $exec
+      | [$e[] | select(.objectRef.resource == "secrets" and .verb == "list") | .user.username]
+      | unique | .[] | select(IN($read[]) and IN($exec[]))' $log)
+    secret=$(jq -r --arg ns $ns --arg u "$user" 'select(.user.username == $u and .objectRef.namespace == $ns
+      and .objectRef.resource == "secrets" and .verb == "get") | .objectRef.name' $log | head -n 1)
+    echo "$user" > /root/incident/attacker.txt
+    echo "$secret" > /root/incident/secret.txt
+    kubectl -n $ns get rolebindings -o json \
+      | jq -r --arg u "$user" '.items[] | select(any(.subjects[]?; .kind == "User" and .name == $u)) | .metadata.name' \
+      | xargs -r kubectl -n $ns delete rolebinding

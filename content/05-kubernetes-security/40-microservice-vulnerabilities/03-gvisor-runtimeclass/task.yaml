@@ -1,0 +1,102 @@
+version: 1
+title: Run pods in the gVisor sandbox
+difficulty: intermediate
+minutes: 10
+xp: 40
+topology: k3s
+objectives:
+  - Create a RuntimeClass for a handler that containerd already knows
+  - Run the pods of a Deployment with that RuntimeClass
+  - Check from inside a pod that it runs in gVisor
+concepts:
+  - k8s.runtimeclass
+params:
+  app: { pick: [upload-scanner, pdf-renderer, image-resizer] }
+  rc: { pick: [gvisor-sandbox, untrusted, sandboxed] }
+  replicas: { int: [2, 3] }
+namespaces: ['sandbox-{{app}}']
+setup:
+  manifests: |
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: {{app}}
+      namespace: sandbox-{{app}}
+    spec:
+      replicas: {{replicas}}
+      selector:
+        matchLabels:
+          app: {{app}}
+      template:
+        metadata:
+          labels:
+            app: {{app}}
+        spec:
+          terminationGracePeriodSeconds: 1
+          containers:
+          - name: {{app}}
+            image: nginx:1.29-alpine
+            ports:
+            - containerPort: 80
+  script: |
+    # Undo an earlier run: the RuntimeClass of every seed goes.
+    kubectl delete runtimeclass gvisor-sandbox untrusted sandboxed --ignore-not-found >/dev/null
+checks:
+  - id: runtimeclass
+    title: The RuntimeClass {{rc}} uses the handler runsc
+    k8s: { kind: runtimeclass, name: '{{rc}}' }
+    expect: exists && object.handler == 'runsc'
+    fail: 'There is no RuntimeClass {{rc}} with the handler runsc. Its handler: {{object.handler}}.'
+  - id: template
+    title: The pods of {{app}} ask for the RuntimeClass {{rc}}
+    k8s: { kind: deployment, name: '{{app}}', namespace: 'sandbox-{{app}}' }
+    expect: exists && object.spec.template.spec.?runtimeClassName.orValue('') == params.rc
+    fail: 'The pod template of {{app}} has the RuntimeClass {{object.spec.template.spec.runtimeClassName}}. Expected {{rc}}.'
+  - id: ready
+    title: All {{replicas}} pods of {{app}} run the current pod template and are ready
+    k8s: { kind: deployment, name: '{{app}}', namespace: 'sandbox-{{app}}' }
+    expect: >-
+      exists && object.spec.replicas == params.replicas &&
+      object.status.?updatedReplicas.orValue(0) == params.replicas &&
+      object.status.?readyReplicas.orValue(0) == params.replicas &&
+      object.status.?replicas.orValue(0) == params.replicas
+    fail: '{{object.status.readyReplicas}} of {{replicas}} pods of {{app}} are ready and {{object.status.updatedReplicas}} run the current pod template.'
+    within: 90s
+  - id: sandboxed
+    title: Every pod of {{app}} runs in gVisor
+    command:
+      run: |
+        ns=sandbox-{{app}}
+        pods=$(kubectl get pods -n $ns -l app={{app}} -o json | jq -r '.items[] | select(.metadata.deletionTimestamp == null) | .metadata.name')
+        [ -n "$pods" ] || { echo "No pod of {{app}} is running."; exit 1; }
+        for p in $pods; do
+          kubectl exec -n $ns $p -- dmesg 2>/dev/null | grep -q 'Starting gVisor' || { echo "The pod $p does not run in gVisor: its kernel log is the host's, or it does not run yet."; exit 1; }
+        done
+    fail: '{{stdout}}'
+    within: 90s
+hints:
+  - 'A RuntimeClass maps a name that pods use to a handler in the container runtime. The handler for gVisor is called `runsc` here. A pod asks for a RuntimeClass with `runtimeClassName` in its spec.'
+  - 'A RuntimeClass is cluster-scoped and needs only `metadata.name` and `handler`. The Deployment needs `runtimeClassName: {{rc}}` in `spec.template.spec`. Then `kubectl exec` into a new pod and run `dmesg`: gVisor writes its own boot messages.'
+  - |
+    ```yaml
+    apiVersion: node.k8s.io/v1
+    kind: RuntimeClass
+    metadata:
+      name: {{rc}}
+    handler: runsc
+    ```
+
+    ```bash
+    kubectl -n sandbox-{{app}} patch deployment {{app}} -p '{"spec":{"template":{"spec":{"runtimeClassName":"{{rc}}"}}}}'
+    ```
+solution:
+  run: |
+    kubectl apply -f - <<'YAML'
+    apiVersion: node.k8s.io/v1
+    kind: RuntimeClass
+    metadata:
+      name: {{rc}}
+    handler: runsc
+    YAML
+    kubectl -n sandbox-{{app}} patch deployment {{app}} -p '{"spec":{"template":{"spec":{"runtimeClassName":"{{rc}}"}}}}'
+    kubectl -n sandbox-{{app}} rollout status deployment {{app}} --timeout=120s

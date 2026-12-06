@@ -1,0 +1,132 @@
+version: 1
+title: Remove workloads with critical vulnerabilities
+difficulty: advanced
+minutes: 20
+xp: 70
+topology: k3s
+objectives:
+  - Scan the images that a cluster runs with Trivy
+  - Find and delete the workloads whose images have CRITICAL vulnerabilities
+concepts:
+  - supply-chain.scan
+params:
+  team: { pick: [atlas, borealis, cygnus] }
+namespaces: ['vuln-{{team}}']
+setup:
+  manifests: |
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: frontend
+      namespace: vuln-{{team}}
+    spec:
+      replicas: 1
+      selector:
+        matchLabels: { app: frontend }
+      template:
+        metadata:
+          labels: { app: frontend }
+        spec:
+          containers:
+          - name: nginx
+            image: nginx:1.29.1-alpine
+    ---
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: sessions
+      namespace: vuln-{{team}}
+    spec:
+      replicas: 1
+      selector:
+        matchLabels: { app: sessions }
+      template:
+        metadata:
+          labels: { app: sessions }
+        spec:
+          containers:
+          - name: redis
+            image: redis:6.0.5-alpine
+    ---
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: proxy
+      namespace: vuln-{{team}}
+    spec:
+      replicas: 1
+      selector:
+        matchLabels: { app: proxy }
+      template:
+        metadata:
+          labels: { app: proxy }
+        spec:
+          containers:
+          - name: httpd
+            image: httpd:2.4.46-alpine
+    ---
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: headroom
+      namespace: vuln-{{team}}
+    spec:
+      replicas: 1
+      selector:
+        matchLabels: { app: headroom }
+      template:
+        metadata:
+          labels: { app: headroom }
+        spec:
+          containers:
+          - name: pause
+            image: registry.k8s.io/pause:3.10
+  script: |
+    # Trivy scans the images that containerd already holds: wait until every pod runs.
+    kubectl -n vuln-{{team}} wait --for=condition=Available deployment --all --timeout=150s >/dev/null
+checks:
+  - id: critical-gone
+    title: No Deployment in vuln-{{team}} runs an image with a CRITICAL vulnerability
+    command:
+      run: |
+        left=0
+        for d in frontend sessions proxy; do
+          if kubectl -n vuln-{{team}} get deployment $d >/dev/null 2>&1; then left=$((left + 1)); fi
+        done
+        case $left in
+          0) ;;
+          1) echo "One Deployment in vuln-{{team}} still runs an image with a CRITICAL vulnerability."; exit 1 ;;
+          *) echo "$left Deployments in vuln-{{team}} still run an image with a CRITICAL vulnerability."; exit 1 ;;
+        esac
+    fail: '{{stdout}}'
+  - id: clean-kept
+    title: Deployments without a CRITICAL vulnerability still run
+    command:
+      run: |
+        r=$(kubectl -n vuln-{{team}} get deployment headroom -o jsonpath='{.status.readyReplicas}' 2>/dev/null) || { echo "You deleted a Deployment whose image has no CRITICAL vulnerability."; exit 1; }
+        [ "${r:-0}" -ge 1 ] || { echo "A Deployment whose image has no CRITICAL vulnerability is not ready."; exit 1; }
+    fail: '{{stdout}}'
+hints:
+  - 'List the image of every Deployment first, then scan the images one by one. `--severity` limits a Trivy report to one level.'
+  - '`crictl images` shows the full names. `trivy image --image-src containerd --severity CRITICAL IMAGE` scans one image. The first scan downloads the vulnerability database, later scans reuse it. A Deployment goes if its report lists at least one CRITICAL vulnerability.'
+  - |
+    ```bash
+    kubectl -n vuln-{{team}} get deployments -o custom-columns='NAME:.metadata.name,IMAGE:.spec.template.spec.containers[*].image'
+    trivy image --image-src containerd --severity CRITICAL --scanners vuln docker.io/library/nginx:1.29.1-alpine
+    ```
+
+    Scan each image like the second line, then `kubectl -n vuln-{{team}} delete deployment NAME` for each one with a CRITICAL finding.
+solution:
+  run: |
+    # The learner's shell sets these in /etc/bash.bashrc; this script runs without it.
+    export CONTAINERD_ADDRESS=/run/k3s/containerd/containerd.sock CONTAINERD_NAMESPACE=k8s.io
+    export TRIVY_DB_REPOSITORY=ghcr.io/aquasecurity/trivy-db:2 TRIVY_JAVA_DB_REPOSITORY=ghcr.io/aquasecurity/trivy-java-db:1
+    ns=vuln-{{team}}
+    for d in $(kubectl -n $ns get deployments -o jsonpath='{.items[*].metadata.name}'); do
+      # containerd knows the image by its full name, which the pod status shows.
+      img=$(kubectl -n $ns get pods -l app=$d -o jsonpath='{.items[0].status.containerStatuses[0].image}')
+      n=$(trivy image --image-src containerd --scanners vuln --severity CRITICAL --format json --quiet "$img" | jq '[.Results[]?.Vulnerabilities[]?] | length')
+      echo "$d $img: ${n:-scan failed} CRITICAL"
+      if [ "${n:-0}" -gt 0 ]; then kubectl -n $ns delete deployment $d; fi
+    done
+    kubectl -n $ns get deployments

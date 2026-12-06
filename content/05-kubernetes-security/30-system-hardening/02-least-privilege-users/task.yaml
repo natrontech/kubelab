@@ -1,0 +1,106 @@
+version: 1
+title: Take away the rights a user does not need
+difficulty: intermediate
+minutes: 10
+xp: 40
+topology: k3s
+objectives:
+  - Find a user's sudo rights in the group sudo and in /etc/sudoers.d
+  - Remove sudo rights and keep the account
+  - Give a service account no login shell and a locked password
+concepts:
+  - linux.users
+params:
+  dev: { pick: [mara, jonas, priya] }
+  svcuser: { pick: [svc-backup, svc-reports, svc-sync] }
+setup:
+  script: |
+    # Undo an earlier run: the users of every variant, their groups and sudoers files.
+    for u in mara jonas priya svc-backup svc-reports svc-sync; do
+      if id "$u" >/dev/null 2>&1; then
+        pkill -KILL -u "$u" 2>/dev/null || true
+        userdel -r "$u" >/dev/null 2>&1 || userdel "$u" >/dev/null 2>&1 || true
+      fi
+      if getent group "$u" >/dev/null; then groupdel "$u" >/dev/null 2>&1 || true; fi
+      rm -rf "/home/$u"
+      rm -f "/etc/sudoers.d/90-$u"
+    done
+    mkdir -p /etc/sudoers.d
+    useradd -m -s /bin/bash -c 'Developer' -G sudo {{dev}}
+    useradd -m -s /bin/bash -c 'Nightly job' {{svcuser}}
+    for u in {{dev}} {{svcuser}}; do echo "$u:$(openssl rand -hex 16)" | chpasswd; done
+    cat > /etc/sudoers.d/90-{{dev}} <<'SUDO'
+    # Temporary, for the database migration.
+    {{dev}} ALL=(ALL) NOPASSWD: ALL
+    SUDO
+    chmod 0440 /etc/sudoers.d/90-{{dev}}
+checks:
+  - id: dev-no-group
+    title: '{{dev}} is not in the group sudo'
+    command:
+      run: |
+        id {{dev}} >/dev/null 2>&1 || { echo "The user {{dev}} is gone. Take away the rights, keep the account."; exit 1; }
+        for g in $(id -nG {{dev}}); do
+          case "$g" in sudo|admin|wheel) echo "{{dev}} is still in the group $g."; exit 1 ;; esac
+        done
+    fail: '{{stdout}}'
+  - id: dev-no-rule
+    title: No sudoers rule names {{dev}}
+    command:
+      run: |
+        for f in /etc/sudoers /etc/sudoers.d/*; do
+          [ -f "$f" ] || continue
+          # sudo skips files in sudoers.d whose name has a dot or ends with ~.
+          case "$f" in /etc/sudoers.d/*) case "${f##*/}" in *.*|*~) continue ;; esac ;; esac
+          if sed 's/#.*//' "$f" | grep -qw '{{dev}}'; then echo "$f still has a rule for {{dev}}."; exit 1; fi
+        done
+        if command -v sudo >/dev/null && ! sudo -l -U {{dev}} 2>/dev/null | grep -q 'not allowed'; then
+          echo "sudo -l -U {{dev}} still lists rules for {{dev}}."; exit 1
+        fi
+    fail: '{{stdout}}'
+  - id: dev-can-log-in
+    title: '{{dev}} can still log in'
+    command:
+      run: |
+        e=$(getent passwd {{dev}}) || { echo "The user {{dev}} is gone. Take away the rights, keep the account."; exit 1; }
+        shell=${e##*:}
+        grep -qx "$shell" /etc/shells || { echo "{{dev}} has the shell $shell. A developer still needs a login shell."; exit 1; }
+        [ "$(passwd -S {{dev}} | awk '{print $2}')" = P ] || { echo "The password of {{dev}} is locked or empty. A developer still needs to log in."; exit 1; }
+    fail: '{{stdout}}'
+  - id: svc-no-shell
+    title: '{{svcuser}} has no login shell'
+    command:
+      run: |
+        e=$(getent passwd {{svcuser}}) || { echo "The user {{svcuser}} is gone. The nightly job runs as it: keep the account."; exit 1; }
+        shell=${e##*:}
+        case "$shell" in
+          */nologin|*/false) ;;
+          *) echo "{{svcuser}} still has the login shell $shell."; exit 1 ;;
+        esac
+    fail: '{{stdout}}'
+  - id: svc-locked
+    title: The password of {{svcuser}} is locked
+    command:
+      run: |
+        id {{svcuser}} >/dev/null 2>&1 || { echo "The user {{svcuser}} is gone. The nightly job runs as it: keep the account."; exit 1; }
+        s=$(passwd -S {{svcuser}} | awk '{print $2}')
+        [ "$s" = L ] || { echo "passwd -S {{svcuser}} shows the status $s. A locked password shows L."; exit 1; }
+    fail: '{{stdout}}'
+hints:
+  - '`id <user>` lists the groups of a user. sudo gives root rights to the members of the group `sudo`, and it reads more rules from every file in `/etc/sudoers.d/`. `grep -r` finds the rules that name a user.'
+  - '`gpasswd -d <user> <group>` takes a user out of a group. A rule file you no longer need can go. For the service account, `usermod` sets the login shell with `-s` and locks the password with `-L`. The shell `/usr/sbin/nologin` refuses every login.'
+  - |
+    Remove the sudo rights of {{dev}}, then lock {{svcuser}}:
+
+    ```bash
+    gpasswd -d {{dev}} sudo
+    grep -rl {{dev}} /etc/sudoers.d/
+    rm /etc/sudoers.d/90-{{dev}}
+    usermod -s /usr/sbin/nologin -L {{svcuser}}
+    passwd -S {{svcuser}}
+    ```
+solution:
+  run: |
+    gpasswd -d {{dev}} sudo >/dev/null
+    rm -f /etc/sudoers.d/90-{{dev}}
+    usermod -s /usr/sbin/nologin -L {{svcuser}}

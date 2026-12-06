@@ -1,0 +1,148 @@
+version: 1
+title: Serve an Ingress over HTTPS
+difficulty: intermediate
+minutes: 15
+xp: 40
+topology: k3s
+objectives:
+  - Create a TLS Secret from a certificate and a private key
+  - Terminate TLS for a host name at the Ingress controller
+concepts:
+  - k8s.ingress.tls
+params:
+  app: { pick: [portal, payments, docs] }
+  secret: { pick: [web-tls, site-cert, edge-tls] }
+  port: { int: [8081, 8089] }
+namespaces: ['tls-{{app}}']
+setup:
+  manifests: |
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: {{app}}
+      namespace: tls-{{app}}
+    spec:
+      replicas: 1
+      selector:
+        matchLabels:
+          app: {{app}}
+      template:
+        metadata:
+          labels:
+            app: {{app}}
+        spec:
+          terminationGracePeriodSeconds: 1
+          containers:
+          - name: web
+            image: busybox:1.37
+            command: ["sh", "-c", "mkdir -p /www && echo '{{app}} answers over HTTPS' > /www/index.html && exec httpd -f -p 8080 -h /www"]
+            ports:
+            - containerPort: 8080
+            readinessProbe:
+              tcpSocket:
+                port: 8080
+              periodSeconds: 2
+    ---
+    apiVersion: v1
+    kind: Service
+    metadata:
+      name: {{app}}
+      namespace: tls-{{app}}
+    spec:
+      selector:
+        app: {{app}}
+      ports:
+      - name: http
+        port: {{port}}
+        targetPort: 8080
+  script: |
+    # A new key and certificate on every setup: the old Secret went with the namespace.
+    dir=/root/ingress-tls
+    rm -rf $dir && mkdir -p $dir
+    openssl req -x509 -newkey rsa:2048 -nodes -days 365 \
+      -subj "/CN={{app}}.kubelab.test" -addext "subjectAltName=DNS:{{app}}.kubelab.test" \
+      -keyout $dir/{{app}}.key -out $dir/{{app}}.crt 2>/dev/null
+    chmod 600 $dir/{{app}}.key
+    kubectl -n tls-{{app}} rollout status deployment {{app}} --timeout=120s >/dev/null
+checks:
+  - id: secret
+    title: The Secret {{secret}} is a TLS Secret with the certificate from /root/ingress-tls
+    command:
+      run: |
+        ns=tls-{{app}}
+        type=$(kubectl -n $ns get secret {{secret}} -o jsonpath='{.type}' 2>/dev/null) || { echo "There is no Secret {{secret}} in $ns."; exit 1; }
+        [ "$type" = kubernetes.io/tls ] || { echo "The Secret {{secret}} has the type $type. Expected kubernetes.io/tls."; exit 1; }
+        want=$(openssl x509 -in /root/ingress-tls/{{app}}.crt -noout -fingerprint -sha256 2>/dev/null) || { echo "/root/ingress-tls/{{app}}.crt is missing. Reset the exercise."; exit 1; }
+        got=$(kubectl -n $ns get secret {{secret}} -o jsonpath='{.data.tls\.crt}' | base64 -d | openssl x509 -noout -fingerprint -sha256 2>/dev/null)
+        [ "$got" = "$want" ] || { echo "The certificate in {{secret}} is not /root/ingress-tls/{{app}}.crt."; exit 1; }
+    fail: '{{stdout}}'
+  - id: ingress
+    title: An Ingress of class traefik serves {{app}}.kubelab.test over TLS with the Secret {{secret}}
+    k8s: { kind: ingress, namespace: 'tls-{{app}}' }
+    expect: >-
+      objects.exists(i,
+        i.spec.?ingressClassName.orValue('') == 'traefik' &&
+        i.spec.?tls.orValue([]).exists(t, t.?secretName.orValue('') == params.secret &&
+          (params.app + '.kubelab.test') in t.?hosts.orValue([])) &&
+        i.spec.?rules.orValue([]).exists(r, r.?host.orValue('') == params.app + '.kubelab.test' &&
+          r.?http.paths.orValue([]).exists(p, p.backend.?service.name.orValue('') == params.app)))
+    fail: 'No Ingress in tls-{{app}} has the class traefik, a tls entry for {{app}}.kubelab.test with the Secret {{secret}}, and a rule for that host to the Service {{app}}. The first Ingress has the class {{object.spec.ingressClassName}}, the tls entries {{object.spec.tls}} and the rules {{object.spec.rules}}.'
+  - id: certificate
+    title: Traefik presents the certificate for {{app}}.kubelab.test
+    command:
+      run: |
+        ip=$(kubectl -n kube-system get svc traefik -o jsonpath='{.spec.clusterIP}')
+        want=$(openssl x509 -in /root/ingress-tls/{{app}}.crt -noout -fingerprint -sha256 2>/dev/null) || { echo "/root/ingress-tls/{{app}}.crt is missing. Reset the exercise."; exit 1; }
+        cert=$(openssl s_client -connect "$ip:443" -servername {{app}}.kubelab.test </dev/null 2>/dev/null | openssl x509 -noout -subject -fingerprint -sha256 2>/dev/null)
+        [ -n "$cert" ] || { echo "Traefik answers no TLS handshake on $ip:443."; exit 1; }
+        case $cert in *"$want"*) ;; *) echo "Traefik presents another certificate for {{app}}.kubelab.test: $(printf '%s' "$cert" | head -n1)"; exit 1 ;; esac
+    fail: '{{stdout}}'
+    within: 60s
+  - id: https
+    title: https://{{app}}.kubelab.test/ answers 200 through Traefik
+    command:
+      run: |
+        ip=$(kubectl -n kube-system get svc traefik -o jsonpath='{.spec.clusterIP}')
+        out=$(curl -sk --max-time 5 -w '\n%{http_code}' --resolve {{app}}.kubelab.test:443:$ip https://{{app}}.kubelab.test/)
+        code=${out##*$'\n'}
+        [ "$code" = 200 ] || { echo "HTTPS for {{app}}.kubelab.test answers $code."; exit 1; }
+        case $out in *"{{app}} answers over HTTPS"*) ;; *) echo "HTTPS for {{app}}.kubelab.test answers 200, but not with the page of {{app}}."; exit 1 ;; esac
+    fail: '{{stdout}}'
+    within: 60s
+hints:
+  - 'Two objects in `tls-{{app}}`: a Secret of type `kubernetes.io/tls` that holds the certificate and the key from `/root/ingress-tls`, and an Ingress that names the Secret in its `tls` section. `kubectl create secret --help` lists a subcommand for the first.'
+  - 'The Ingress needs `ingressClassName: traefik`, a `tls` entry with `hosts: [{{app}}.kubelab.test]` and `secretName: {{secret}}`, and a rule for the same host to the Service `{{app}}` on port {{port}}. `kubectl create ingress --help` shows a `tls=` option for `--rule`.'
+  - |
+    ```bash
+    kubectl -n tls-{{app}} create secret tls {{secret}} \
+      --cert=/root/ingress-tls/{{app}}.crt --key=/root/ingress-tls/{{app}}.key
+    kubectl -n tls-{{app}} create ingress {{app}} --class=traefik \
+      --rule="{{app}}.kubelab.test/*={{app}}:{{port}},tls={{secret}}"
+    ```
+solution:
+  run: |
+    kubectl -n tls-{{app}} create secret tls {{secret}} --cert=/root/ingress-tls/{{app}}.crt --key=/root/ingress-tls/{{app}}.key
+    kubectl apply -f - <<'YAML'
+    apiVersion: networking.k8s.io/v1
+    kind: Ingress
+    metadata:
+      name: {{app}}
+      namespace: tls-{{app}}
+    spec:
+      ingressClassName: traefik
+      tls:
+      - hosts:
+        - {{app}}.kubelab.test
+        secretName: {{secret}}
+      rules:
+      - host: {{app}}.kubelab.test
+        http:
+          paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{app}}
+                port:
+                  number: {{port}}
+    YAML

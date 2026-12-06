@@ -1,0 +1,184 @@
+version: 1
+title: Block the cloud metadata endpoint
+difficulty: intermediate
+minutes: 15
+xp: 40
+topology: k3s
+objectives:
+  - Block egress to the cloud metadata endpoint with an ipBlock and except
+  - Keep all other egress, in-cluster Services and DNS included
+concepts:
+  - k8s.node-metadata
+params:
+  app: { pick: [reports, billing, search] }
+  policy: { pick: [deny-metadata, block-metadata, no-instance-metadata] }
+namespaces: ['metadata-{{app}}']
+setup:
+  manifests: |
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: {{app}}-api
+      namespace: metadata-{{app}}
+    spec:
+      replicas: 1
+      selector:
+        matchLabels:
+          app: {{app}}-api
+      template:
+        metadata:
+          labels:
+            app: {{app}}-api
+        spec:
+          terminationGracePeriodSeconds: 1
+          containers:
+          - name: api
+            image: busybox:1.37
+            command: ["sh", "-c", "mkdir -p /www && echo '{{app}}-api is up' > /www/index.html && exec httpd -f -p 8080 -h /www"]
+            ports:
+            - containerPort: 8080
+            readinessProbe:
+              tcpSocket:
+                port: 8080
+              periodSeconds: 2
+    ---
+    apiVersion: v1
+    kind: Service
+    metadata:
+      name: {{app}}-api
+      namespace: metadata-{{app}}
+    spec:
+      selector:
+        app: {{app}}-api
+      ports:
+      - name: http
+        port: 80
+        targetPort: 8080
+    ---
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: worker
+      namespace: metadata-{{app}}
+      labels:
+        app: worker
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+      - name: worker
+        image: busybox:1.37
+        command: ["sleep", "infinity"]
+  script: |
+    kubectl -n metadata-{{app}} rollout status deployment {{app}}-api --timeout=120s >/dev/null
+    kubectl -n metadata-{{app}} wait --for=condition=Ready pod/worker --timeout=120s >/dev/null
+checks:
+  - id: policy
+    title: The NetworkPolicy {{policy}} allows egress to 0.0.0.0/0 except 169.254.169.254 for every pod
+    command:
+      run: |
+        ns=metadata-{{app}}
+        # Does the IPv4 CIDR in $1 contain 169.254.169.254?
+        meta() {
+          case $1 in *:*|*/*/*) return 1 ;; esac
+          local p=${1#*/} a b c d; [ "$p" = "$1" ] && p=32
+          IFS=. read -r a b c d <<<"${1%/*}"
+          local s=$((32 - p)) n=$(( (a << 24) + (b << 16) + (c << 8) + d )) t=$(( (169 << 24) + (254 << 16) + (169 << 8) + 254 ))
+          [ $((n >> s)) -eq $((t >> s)) ]
+        }
+        pol=$(kubectl -n $ns get networkpolicy {{policy}} -o json 2>/dev/null) || { echo "There is no NetworkPolicy {{policy}} in $ns."; exit 1; }
+        jq -e '(.spec.podSelector.matchLabels // {} | length) == 0 and (.spec.podSelector.matchExpressions // [] | length) == 0' <<<"$pol" >/dev/null \
+          || { echo "{{policy}} selects only some pods. An empty podSelector selects every pod in $ns."; exit 1; }
+        jq -e 'any(.spec.policyTypes[]?; . == "Egress")' <<<"$pol" >/dev/null || { echo "{{policy}} has no policyType Egress."; exit 1; }
+        # Rules on all ports with the peer 0.0.0.0/0: one except per line, "-" for none.
+        ex=$(jq -r '.spec.egress[]? | select((.ports // []) | length == 0) | .to[]? | select(.ipBlock.cidr == "0.0.0.0/0") | (.ipBlock.except // []) as $e | if ($e | length) == 0 then "-" else $e[] end' <<<"$pol")
+        [ -n "$ex" ] || { echo "{{policy}} has no egress rule to the ipBlock 0.0.0.0/0 on all ports, so it blocks more than the metadata endpoint."; exit 1; }
+        for x in $ex; do
+          [ "$x" != - ] && meta "$x" || continue
+          [ "${x#*/}" -ge 16 ] 2>/dev/null || { echo "The except $x in {{policy}} blocks more than 169.254.0.0/16."; exit 1; }
+          exit 0
+        done
+        echo "The ipBlock 0.0.0.0/0 in {{policy}} has no except that contains 169.254.169.254."; exit 1
+    fail: '{{stdout}}'
+  - id: no-other-way
+    title: No NetworkPolicy in metadata-{{app}} allows egress to 169.254.169.254
+    command:
+      run: |
+        ns=metadata-{{app}}
+        meta() {
+          case $1 in *:*|*/*/*) return 1 ;; esac
+          local p=${1#*/} a b c d; [ "$p" = "$1" ] && p=32
+          IFS=. read -r a b c d <<<"${1%/*}"
+          local s=$((32 - p)) n=$(( (a << 24) + (b << 16) + (c << 8) + d )) t=$(( (169 << 24) + (254 << 16) + (169 << 8) + 254 ))
+          [ $((n >> s)) -eq $((t >> s)) ]
+        }
+        kubectl -n $ns get networkpolicy {{policy}} >/dev/null 2>&1 || { echo "There is no NetworkPolicy {{policy}} in $ns."; exit 1; }
+        # One line per egress peer that can match an IP: policy, CIDR, excepts. "*" is a rule without "to".
+        peers=$(kubectl -n $ns get networkpolicy -o json | jq -r '.items[] | .metadata.name as $n | .spec.egress[]? |
+          if ((.to // []) | length) == 0 then "\($n) * -" else (.to[] | select(.ipBlock) | "\($n) \(.ipBlock.cidr) \((.ipBlock.except // ["-"]) | join(","))") end')
+        while read -r n cidr ex; do
+          [ -n "$n" ] || continue
+          [ "$cidr" = "*" ] && { echo "An egress rule in $n has no \"to\" and allows every destination, 169.254.169.254 included."; exit 1; }
+          meta "$cidr" || continue
+          ok=0; for x in ${ex//,/ }; do [ "$x" != - ] && meta "$x" && ok=1; done
+          [ $ok = 1 ] || { echo "The ipBlock $cidr in $n allows 169.254.169.254."; exit 1; }
+        done <<<"$peers"
+    fail: '{{stdout}}'
+  - id: dns
+    title: Pods in metadata-{{app}} still resolve names
+    command:
+      run: |
+        ns=metadata-{{app}}
+        kubectl -n $ns get networkpolicy {{policy}} >/dev/null 2>&1 || { echo "There is no NetworkPolicy {{policy}} in $ns."; exit 1; }
+        kubectl -n $ns exec worker -- true 2>/dev/null || { echo "The pod worker is not running. Reset the exercise."; exit 1; }
+        kubectl -n $ns exec worker -- nslookup -timeout=2 -retry=1 {{app}}-api.$ns.svc.cluster.local >/dev/null 2>&1 \
+          || { echo "The pod worker cannot resolve {{app}}-api.$ns.svc.cluster.local."; exit 1; }
+    fail: '{{stdout}}'
+    within: 60s
+  - id: service
+    title: Pods in metadata-{{app}} still reach the Service {{app}}-api
+    command:
+      run: |
+        ns=metadata-{{app}}
+        kubectl -n $ns get networkpolicy {{policy}} >/dev/null 2>&1 || { echo "There is no NetworkPolicy {{policy}} in $ns."; exit 1; }
+        out=$(kubectl -n $ns exec worker -- wget -qO- -T 3 http://{{app}}-api/ 2>&1)
+        case $out in *"{{app}}-api is up"*) ;; *) echo "The pod worker cannot reach http://{{app}}-api/: $out"; exit 1 ;; esac
+    fail: '{{stdout}}'
+    within: 60s
+hints:
+  - 'A NetworkPolicy cannot deny one destination directly: it lists what is allowed. Allow everything except the metadata endpoint. An `ipBlock` takes a `cidr` and a list of `except` CIDRs inside it.'
+  - 'Use an empty `podSelector`, `policyTypes: [Egress]`, and one egress rule with the peer `ipBlock` `0.0.0.0/0` and `except: [169.254.169.254/32]`. Leave out `ports`, so the rule covers every port. Then test DNS and the Service from the pod `worker`.'
+  - |
+    ```yaml
+    apiVersion: networking.k8s.io/v1
+    kind: NetworkPolicy
+    metadata:
+      name: {{policy}}
+      namespace: metadata-{{app}}
+    spec:
+      podSelector: {}
+      policyTypes: [Egress]
+      egress:
+      - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [169.254.169.254/32]
+    ```
+solution:
+  run: |
+    kubectl apply -f - <<'YAML'
+    apiVersion: networking.k8s.io/v1
+    kind: NetworkPolicy
+    metadata:
+      name: {{policy}}
+      namespace: metadata-{{app}}
+    spec:
+      podSelector: {}
+      policyTypes: [Egress]
+      egress:
+      - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [169.254.169.254/32]
+        - ipBlock:
+            cidr: ::/0
+    YAML

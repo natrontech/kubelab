@@ -1,0 +1,104 @@
+version: 1
+title: Fix CIS benchmark findings with kube-bench
+difficulty: advanced
+minutes: 20
+xp: 70
+topology: k3s
+objectives:
+  - Run the CIS Kubernetes Benchmark with kube-bench and read its findings
+  - Fix failing API server and kubelet settings and restart the control plane
+concepts:
+  - k8s.cis
+  - k8s.cis.kube-bench
+params:
+  token: { int: [100000000, 999999999] }
+setup:
+  script: |
+    # Undo an earlier run: none of this task's flags anywhere in the k3s config.
+    touch /etc/rancher/k3s/config.yaml
+    files="/etc/rancher/k3s/config.yaml $(ls /etc/rancher/k3s/config.yaml.d/*.yaml 2>/dev/null || true)"
+    before=$( (cat $files /etc/kubernetes/cis/tokens.csv 2>/dev/null || true) | sha256sum)
+    for f in $files; do
+      [ -f "$f" ] || continue
+      if yq -e '."kube-apiserver-arg"[] | select(test("^(--)?(token-auth-file|profiling)="))' "$f" >/dev/null 2>&1; then
+        yq -i 'del(."kube-apiserver-arg"[] | select(test("^(--)?(token-auth-file|profiling)=")))' "$f"
+      fi
+      if yq -e '."kubelet-arg"[] | select(test("^(--)?read-only-port="))' "$f" >/dev/null 2>&1; then
+        yq -i 'del(."kubelet-arg"[] | select(test("^(--)?read-only-port=")))' "$f"
+      fi
+    done
+    # The findings: CIS 1.2.2, 1.2.15 and 4.2.4. The token makes anyone who has it cluster-admin.
+    mkdir -p /etc/kubernetes/cis
+    echo 'bg-{{token}},break-glass,break-glass,system:masters' > /etc/kubernetes/cis/tokens.csv
+    chmod 600 /etc/kubernetes/cis/tokens.csv
+    yq -i '."kube-apiserver-arg" += ["token-auth-file=/etc/kubernetes/cis/tokens.csv", "profiling=true"] | ."kubelet-arg" += ["read-only-port=10255"]' /etc/rancher/k3s/config.yaml
+    # Restart only when the config changed or k3s still runs without the findings.
+    if [ "$before" != "$(cat $files /etc/kubernetes/cis/tokens.csv | sha256sum)" ] \
+      || ! curl -s --max-time 2 -o /dev/null http://127.0.0.1:10255/healthz; then
+      kubelab-k3s restart >/dev/null && kubelab-k3s wait >/dev/null
+    fi
+    # The kubelet answers a few seconds after the API server.
+    for _ in $(seq 20); do
+      curl -s --max-time 1 -o /dev/null http://127.0.0.1:10255/healthz && break
+      sleep 1
+    done
+checks:
+  - id: token-auth-file
+    title: The API server does not use a static token file (CIS 1.2.2)
+    command:
+      run: |
+        for f in /etc/rancher/k3s/config.yaml /etc/rancher/k3s/config.yaml.d/*.yaml; do
+          [ -f "$f" ] && yq '."kube-apiserver-arg"[]' "$f" 2>/dev/null
+        done | grep -q 'token-auth-file' && { echo "The k3s config still sets token-auth-file for the API server."; exit 1; }
+        code=$(curl -sk -o /dev/null -w '%{http_code}' --max-time 5 -H 'Authorization: Bearer bg-{{token}}' https://127.0.0.1:6443/api)
+        case $code in
+          401) ;;
+          000) echo "The API server does not answer on 127.0.0.1:6443. Is k3s running? journalctl -u k3s shows why not."; exit 1 ;;
+          *) echo "The API server still accepts the token from /etc/kubernetes/cis/tokens.csv (it answers $code). Restart k3s after you change its config."; exit 1 ;;
+        esac
+    fail: '{{stdout}}'
+    within: 60s
+  - id: profiling
+    title: The API server does not serve profiling data (CIS 1.2.15)
+    command:
+      run: |
+        out=$(kubectl get --raw /debug/pprof/ 2>&1) && { echo "The API server serves /debug/pprof/: profiling is on."; exit 1; }
+        case $out in
+          *NotFound*|*"could not find the requested resource"*) ;;
+          *) echo "The API server did not answer: $(printf '%s' "$out" | tail -n1)"; exit 1 ;;
+        esac
+    fail: '{{stdout}}'
+    within: 60s
+  - id: read-only-port
+    title: The kubelet has no read-only port (CIS 4.2.4)
+    command:
+      run: |
+        ! curl -s --max-time 3 -o /dev/null http://127.0.0.1:10255/pods || { echo "The kubelet still serves its read-only API on port 10255."; exit 1; }
+        port=$(kubectl get --raw /api/v1/nodes/kubelab/proxy/configz 2>/dev/null | jq -r '.kubeletconfig.readOnlyPort // 0')
+        [ -n "$port" ] || { echo "The kubelet does not answer through the API server yet."; exit 1; }
+        [ "$port" = 0 ] || { echo "The kubelet runs with readOnlyPort $port. Expected 0."; exit 1; }
+    fail: '{{stdout}}'
+    within: 60s
+hints:
+  - '`kube-bench run --benchmark k3s-cis-1.9 --targets master,node` checks the API server (section 1.2) and the kubelet (section 4.2). Each `[FAIL]` line has a check id, and the remediations after each section say what to change. Fix the flags, then restart k3s so it reads them.'
+  - 'Three checks fail because of the k3s config: 1.2.2 (`--token-auth-file`), 1.2.15 (`--profiling`) and 4.2.4 (`--read-only-port`). They are under `kube-apiserver-arg` and `kubelet-arg` in `/etc/rancher/k3s/config.yaml`. k3s has secure defaults for all three, so you can delete the entries. `kube-bench run --benchmark k3s-cis-1.9 --check 1.2.2,1.2.15,4.2.4` runs only those.'
+  - |
+    Remove the three entries, restart k3s and run the checks again:
+
+    ```bash
+    yq -i 'del(."kube-apiserver-arg"[] | select(test("^(token-auth-file|profiling)="))) | del(."kubelet-arg"[] | select(test("^read-only-port=")))' /etc/rancher/k3s/config.yaml
+    systemctl restart k3s
+    kube-bench run --benchmark k3s-cis-1.9 --check 1.2.2,1.2.15,4.2.4
+    ```
+solution:
+  run: |
+    for f in /etc/rancher/k3s/config.yaml /etc/rancher/k3s/config.yaml.d/*.yaml; do
+      [ -f "$f" ] || continue
+      if yq -e '."kube-apiserver-arg"[] | select(test("^(--)?(token-auth-file|profiling)="))' "$f" >/dev/null 2>&1; then
+        yq -i 'del(."kube-apiserver-arg"[] | select(test("^(--)?(token-auth-file|profiling)=")))' "$f"
+      fi
+      if yq -e '."kubelet-arg"[] | select(test("^(--)?read-only-port="))' "$f" >/dev/null 2>&1; then
+        yq -i 'del(."kubelet-arg"[] | select(test("^(--)?read-only-port=")))' "$f"
+      fi
+    done
+    kubelab-k3s restart && kubelab-k3s wait

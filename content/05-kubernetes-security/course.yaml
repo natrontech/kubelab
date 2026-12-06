@@ -1,0 +1,8 @@
+title: Kubernetes security
+summary: "Harden a cluster from the node to the workload: NetworkPolicies, RBAC, AppArmor and seccomp, Pod Security, gVisor, Secrets at rest, image scanning, audit logs and Falco, in the style of the CKS exam."
+level: advanced
+certificate: true
+track: cks
+icon: shield
+color: slate
+after: [kubernetes-advanced]

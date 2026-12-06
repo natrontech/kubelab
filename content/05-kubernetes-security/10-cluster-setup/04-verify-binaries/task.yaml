@@ -1,0 +1,59 @@
+version: 1
+title: Verify downloaded Kubernetes binaries
+difficulty: intermediate
+minutes: 10
+xp: 30
+topology: k3s
+objectives:
+  - Compare the SHA-512 checksums of downloaded binaries with the published ones
+  - Remove a binary that does not match its published checksum
+concepts:
+  - k8s.binary-verify
+params:
+  bad: { pick: [kube-apiserver, kube-controller-manager, kube-scheduler, kube-proxy, kubelet] }
+setup:
+  script: |
+    # Small stand-ins for the real binaries: copies of ELF files from coreutils.
+    # The checks compare the kept ones with the same sources.
+    dir=/root/k8s-binaries
+    rm -rf $dir && mkdir -p $dir
+    cp /usr/bin/ls $dir/kube-apiserver
+    cp /usr/bin/cp $dir/kube-controller-manager
+    cp /usr/bin/mv $dir/kube-scheduler
+    cp /usr/bin/date $dir/kube-proxy
+    cp /usr/bin/touch $dir/kubelet
+    (cd $dir && sha512sum kube-apiserver kube-controller-manager kube-scheduler kube-proxy kubelet > SHA512SUMS)
+    # Changed after the checksums were published.
+    printf '\0kubelab-modified\0' >> $dir/{{bad}}
+    chmod 755 $dir/kube-* $dir/kubelet
+checks:
+  - id: tampered-removed
+    title: The binary that does not match its checksum is gone
+    file: { path: '/root/k8s-binaries/{{bad}}' }
+    expect: '!exists'
+    fail: 'One binary in /root/k8s-binaries does not match its checksum in SHA512SUMS, and it is still there.'
+  - id: others-kept
+    title: The binaries that match their checksums are still in /root/k8s-binaries, unchanged
+    command:
+      run: |
+        dir=/root/k8s-binaries
+        for pair in kube-apiserver:ls kube-controller-manager:cp kube-scheduler:mv kube-proxy:date kubelet:touch; do
+          name=${pair%%:*}
+          [ "$name" = {{bad}} ] && continue
+          [ -f $dir/$name ] || { echo "$dir/$name matched its checksum, but it is gone."; exit 1; }
+          cmp -s $dir/$name /usr/bin/${pair#*:} || { echo "$dir/$name changed since the download."; exit 1; }
+        done
+    fail: '{{stdout}}'
+hints:
+  - '`sha512sum` prints the checksum of a file. Compare each binary in `/root/k8s-binaries` with its line in `SHA512SUMS`. Do not trust the size or the file date.'
+  - '`sha512sum --check` (`-c`) reads a file of checksums and file names, computes each checksum again and prints `OK` or `FAILED` per file.'
+  - |
+    ```bash
+    cd /root/k8s-binaries
+    sha512sum -c SHA512SUMS
+    rm <the file marked FAILED>
+    ```
+solution:
+  run: |
+    cd /root/k8s-binaries
+    sha512sum -c SHA512SUMS 2>/dev/null | awk -F': ' '$2 == "FAILED" { print $1 }' | xargs -r rm -f

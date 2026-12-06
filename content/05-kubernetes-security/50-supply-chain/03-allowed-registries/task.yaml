@@ -1,0 +1,183 @@
+version: 1
+title: Allow images from one registry only
+difficulty: advanced
+minutes: 20
+xp: 80
+topology: k3s
+objectives:
+  - Write a ValidatingAdmissionPolicy that checks the image of every container with CEL
+  - Bind the policy to the namespaces with a given label and deny what fails it
+concepts:
+  - k8s.admission.registries
+params:
+  team: { pick: [ordering, invoicing, shipping] }
+  registry: { pick: [registry.k8s.io, ghcr.io, quay.io] }
+  policy: { pick: [allowed-registries, trusted-registries, approved-registries] }
+namespaces: ['{{team}}-prod', '{{team}}-staging', '{{team}}-dev']
+setup:
+  script: |
+    # Undo earlier runs with any seed (practice and exams draw other names):
+    # each policy and every binding that points to it.
+    for p in allowed-registries trusted-registries approved-registries; do
+      kubectl get validatingadmissionpolicybindings -o json \
+        | jq -r --arg p "$p" '.items[] | select(.spec.policyName == $p) | .metadata.name' \
+        | xargs -r kubectl delete validatingadmissionpolicybinding >/dev/null
+      kubectl delete validatingadmissionpolicybinding $p-binding --ignore-not-found >/dev/null
+      kubectl delete validatingadmissionpolicy $p --ignore-not-found >/dev/null
+    done
+    for ns in {{team}}-prod {{team}}-staging; do
+      kubectl label namespace $ns registry-policy=restricted --overwrite >/dev/null
+    done
+checks:
+  - id: policy
+    title: The ValidatingAdmissionPolicy {{policy}} exists
+    k8s: { kind: validatingadmissionpolicy, name: '{{policy}}' }
+    fail: There is no ValidatingAdmissionPolicy {{policy}}.
+  - id: binding
+    title: The binding {{policy}}-binding denies requests that fail {{policy}}
+    k8s: { kind: validatingadmissionpolicybinding, name: '{{policy}}-binding' }
+    expect: exists && object.spec.?policyName.orValue('') == params.policy && object.spec.?validationActions.orValue([]).exists(a, a == 'Deny')
+    fail: There is no ValidatingAdmissionPolicyBinding {{policy}}-binding with policyName {{policy}} and the validation action Deny.
+  - id: pods-denied
+    title: Pods with images from other registries are refused in {{team}}-prod and {{team}}-staging
+    command:
+      run: |
+        for ns in {{team}}-prod {{team}}-staging; do
+          for img in docker.io/library/nginx:1.29-alpine nginx:1.29-alpine {{registry}}.attacker.example/nginx:1.29; do
+            if out=$(kubectl -n $ns run registry-probe --image=$img --dry-run=server -o name 2>&1); then
+              echo "A Pod with the image $img is accepted in $ns."; exit 1
+            fi
+            echo "$out" | grep -q 'denied request' || { echo "A Pod with the image $img fails in $ns, but not because of a policy: $out"; exit 1; }
+          done
+        done
+    fail: '{{stdout}}'
+    within: 30s
+  - id: init-denied
+    title: Init containers count too
+    command:
+      run: |
+        pod='{"apiVersion":"v1","kind":"Pod","metadata":{"name":"registry-probe"},"spec":{"initContainers":[{"name":"init","image":"docker.io/library/busybox:1.37"}],"containers":[{"name":"app","image":"{{registry}}/kubelab/app:1.0"}]}}'
+        for ns in {{team}}-prod {{team}}-staging; do
+          if out=$(echo "$pod" | kubectl -n $ns create --dry-run=server -o name -f - 2>&1); then
+            echo "A Pod whose init container uses docker.io/library/busybox:1.37 is accepted in $ns."; exit 1
+          fi
+          echo "$out" | grep -q 'denied request' || { echo "The Pod with an init container fails in $ns, but not because of a policy: $out"; exit 1; }
+        done
+    fail: '{{stdout}}'
+    within: 30s
+  - id: deployments-denied
+    title: Deployments with images from other registries are refused in {{team}}-prod and {{team}}-staging
+    command:
+      run: |
+        for ns in {{team}}-prod {{team}}-staging; do
+          if out=$(kubectl -n $ns create deployment registry-probe --image=docker.io/library/nginx:1.29-alpine --dry-run=server -o name 2>&1); then
+            echo "A Deployment with the image docker.io/library/nginx:1.29-alpine is accepted in $ns."; exit 1
+          fi
+          echo "$out" | grep -q 'denied request' || { echo "The Deployment fails in $ns, but not because of a policy: $out"; exit 1; }
+        done
+    fail: '{{stdout}}'
+    within: 30s
+  - id: allowed
+    title: Pods and Deployments with images from {{registry}} are accepted
+    command:
+      run: |
+        img={{registry}}/kubelab/app:1.0
+        pod='{"apiVersion":"v1","kind":"Pod","metadata":{"name":"registry-probe"},"spec":{"initContainers":[{"name":"init","image":"'$img'"}],"containers":[{"name":"app","image":"'$img'"}]}}'
+        for ns in {{team}}-prod {{team}}-staging; do
+          out=$(kubectl -n $ns run registry-probe --image=$img --dry-run=server -o name 2>&1) || { echo "A Pod with the image $img is refused in $ns: $out"; exit 1; }
+          out=$(echo "$pod" | kubectl -n $ns create --dry-run=server -o name -f - 2>&1) || { echo "A Pod with an init container from $img is refused in $ns: $out"; exit 1; }
+          out=$(kubectl -n $ns create deployment registry-probe --image=$img --dry-run=server -o name 2>&1) || { echo "A Deployment with the image $img is refused in $ns: $out"; exit 1; }
+        done
+    fail: '{{stdout}}'
+    within: 30s
+  - id: other-namespaces
+    title: '{{team}}-dev still accepts images from any registry'
+    command:
+      run: |
+        img=docker.io/library/nginx:1.29-alpine
+        out=$(kubectl -n {{team}}-dev run registry-probe --image=$img --dry-run=server -o name 2>&1) || { echo "A Pod with the image $img is refused in {{team}}-dev: $out"; exit 1; }
+        out=$(kubectl -n {{team}}-dev create deployment registry-probe --image=$img --dry-run=server -o name 2>&1) || { echo "A Deployment with the image $img is refused in {{team}}-dev: $out"; exit 1; }
+    fail: '{{stdout}}'
+    within: 30s
+hints:
+  - 'The policy holds the rule, the binding says where it applies. In the policy, `matchConstraints` selects Pods and Deployments. In the binding, `matchResources.namespaceSelector` selects the namespaces, and `validationActions` decides what happens when the rule fails.'
+  - 'A Pod keeps its containers in `object.spec`, a Deployment in `object.spec.template.spec`. CEL''s `all()` checks every element of a list, for example `object.spec.containers.all(c, c.image.startsWith(''{{registry}}/''))`. A Pod without init containers has no `initContainers` field: guard it with `has()`.'
+  - |
+    ```yaml
+    apiVersion: admissionregistration.k8s.io/v1
+    kind: ValidatingAdmissionPolicy
+    metadata:
+      name: {{policy}}
+    spec:
+      failurePolicy: Fail
+      matchConstraints:
+        resourceRules:
+        - apiGroups: [""]
+          apiVersions: ["v1"]
+          operations: ["CREATE", "UPDATE"]
+          resources: ["pods"]
+        - apiGroups: ["apps"]
+          apiVersions: ["v1"]
+          operations: ["CREATE", "UPDATE"]
+          resources: ["deployments"]
+      variables:
+      - name: spec
+        expression: "object.kind == 'Pod' ? object.spec : object.spec.template.spec"
+      - name: images
+        expression: "variables.spec.containers.map(c, c.image) + (has(variables.spec.initContainers) ? variables.spec.initContainers.map(c, c.image) : [])"
+      validations:
+      - expression: "variables.images.all(i, i.startsWith('{{registry}}/'))"
+        message: "Images must come from {{registry}}/."
+    ---
+    apiVersion: admissionregistration.k8s.io/v1
+    kind: ValidatingAdmissionPolicyBinding
+    metadata:
+      name: {{policy}}-binding
+    spec:
+      policyName: {{policy}}
+      validationActions: [Deny]
+      matchResources:
+        namespaceSelector:
+          matchLabels:
+            registry-policy: restricted
+    ```
+solution:
+  run: |
+    kubectl apply -f - <<'YAML'
+    apiVersion: admissionregistration.k8s.io/v1
+    kind: ValidatingAdmissionPolicy
+    metadata:
+      name: {{policy}}
+    spec:
+      failurePolicy: Fail
+      matchConstraints:
+        resourceRules:
+        - apiGroups: [""]
+          apiVersions: ["v1"]
+          operations: ["CREATE", "UPDATE"]
+          resources: ["pods"]
+        - apiGroups: ["apps"]
+          apiVersions: ["v1"]
+          operations: ["CREATE", "UPDATE"]
+          resources: ["deployments"]
+      variables:
+      - name: spec
+        expression: "object.kind == 'Pod' ? object.spec : object.spec.template.spec"
+      - name: images
+        expression: "variables.spec.containers.map(c, c.image) + (has(variables.spec.initContainers) ? variables.spec.initContainers.map(c, c.image) : [])"
+      validations:
+      - expression: "variables.images.all(i, i.startsWith('{{registry}}/'))"
+        message: "Images must come from {{registry}}/."
+    ---
+    apiVersion: admissionregistration.k8s.io/v1
+    kind: ValidatingAdmissionPolicyBinding
+    metadata:
+      name: {{policy}}-binding
+    spec:
+      policyName: {{policy}}
+      validationActions: [Deny]
+      matchResources:
+        namespaceSelector:
+          matchLabels:
+            registry-policy: restricted
+    YAML

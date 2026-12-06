@@ -1,0 +1,74 @@
+version: 1
+title: Find a package version in an SBOM
+difficulty: intermediate
+minutes: 10
+xp: 40
+topology: k3s
+objectives:
+  - Generate an SPDX SBOM of a container image with bom
+  - Look up the version of a package in an SBOM
+concepts:
+  - supply-chain.sbom
+params:
+  app: { pick: [storefront, docs-site, status-page] }
+  pkg: { pick: [libcrypto3, libxml2, libexpat, pcre2, zlib] }
+setup:
+  script: |
+    rm -rf /root/sbom
+    mkdir -p /root/sbom
+checks:
+  - id: spdx
+    title: /root/sbom/{{app}}.spdx.json is an SPDX document in JSON
+    command:
+      run: |
+        f=/root/sbom/{{app}}.spdx.json
+        [ -s $f ] || { echo "There is no $f."; exit 1; }
+        jq -e . $f >/dev/null 2>&1 || { echo "$f is not JSON."; exit 1; }
+        jq -e '(.spdxVersion // "") | startswith("SPDX-2")' $f >/dev/null || { echo "$f has no spdxVersion SPDX-2.x, so it is not an SPDX 2 document."; exit 1; }
+        jq -e '(.packages // []) | length > 0' $f >/dev/null || { echo "$f lists no packages."; exit 1; }
+    fail: '{{stdout}}'
+  - id: image
+    title: The SBOM describes nginx:1.29.1-alpine
+    command:
+      run: |
+        f=/root/sbom/{{app}}.spdx.json
+        jq -e . $f >/dev/null 2>&1 || { echo "There is no SBOM in $f yet."; exit 1; }
+        # The image's name, or the nginx package of that release (an archive saved by image ID has no name).
+        grep -q 'nginx:1\.29\.1-alpine' $f && exit 0
+        jq -e 'any(.packages[]?; .name == "nginx" and ((.versionInfo // "") | startswith("1.29.1-")))' $f >/dev/null && exit 0
+        echo "$f does not describe nginx:1.29.1-alpine."
+        exit 1
+    fail: '{{stdout}}'
+  - id: version
+    title: /root/sbom/{{pkg}}.txt holds the version of {{pkg}} that the SBOM lists
+    command:
+      run: |
+        f=/root/sbom/{{app}}.spdx.json
+        a=/root/sbom/{{pkg}}.txt
+        [ -s $a ] || { echo "There is no $a."; exit 1; }
+        jq -e . $f >/dev/null 2>&1 || { echo "There is no SBOM in $f yet to compare $a with."; exit 1; }
+        want=$(jq -r 'first(.packages[]? | select(.name == "{{pkg}}") | .versionInfo // empty) // ""' $f)
+        [ -n "$want" ] || { echo "$f lists no package {{pkg}}."; exit 1; }
+        got=$(tr -d '[:space:]' < $a)
+        [ "$got" = "$want" ] || { echo "$a holds \"$got\". That is not the version of {{pkg}} in $f."; exit 1; }
+    fail: '{{stdout}}'
+hints:
+  - '`bom` cannot pull images on this lab. Export the image to an archive with Podman first, then give the archive to `bom generate`. In the SBOM, each package has a `name` and a `versionInfo`.'
+  - '`podman save -o FILE IMAGE` writes the archive. `bom generate --image-archive FILE --format json --output PATH` writes SPDX JSON. `jq` with `select(.name == "{{pkg}}")` finds one package in `.packages`.'
+  - |
+    ```bash
+    cd /root/sbom
+    podman pull nginx:1.29.1-alpine
+    podman save -o nginx.tar nginx:1.29.1-alpine
+    bom generate --image-archive nginx.tar --format json --output {{app}}.spdx.json
+    jq -r '.packages[] | select(.name == "{{pkg}}") | .versionInfo' {{app}}.spdx.json > {{pkg}}.txt
+    ```
+solution:
+  run: |
+    mkdir -p /root/sbom
+    cd /root/sbom
+    podman pull nginx:1.29.1-alpine
+    podman save -o nginx.tar nginx:1.29.1-alpine
+    bom generate --image-archive nginx.tar --format json --output {{app}}.spdx.json
+    jq -r '.packages[] | select(.name == "{{pkg}}") | .versionInfo' {{app}}.spdx.json > {{pkg}}.txt
+    cat {{pkg}}.txt
