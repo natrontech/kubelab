@@ -54,7 +54,43 @@
 		</p>
 	{/if}
 
-	{#if !data.sub}
+	{#if data.membership}
+		<section class="card" aria-labelledby="member-h">
+			<div class="p-5">
+				<h2 id="member-h" class="font-semibold">{data.membership.name}</h2>
+				<p class="mt-0.5 text-sm text-muted">
+					{data.membership.covered
+						? 'You are a member. The team plan gives you everything in Pro.'
+						: 'You are a member. The team plan has no seat for you right now: ask a team admin.'}
+				</p>
+				{#if form?.leave?.error}
+					<p class="mt-2 text-sm text-danger-700" role="alert">{form.leave.error}</p>
+				{/if}
+			</div>
+			<form
+				method="POST"
+				action="?/leave"
+				class="flex justify-end border-t border-line px-5 py-3"
+				use:enhance={async ({ cancel }) => {
+					const yes = await ask({
+						title: `Leave ${data.membership?.name}?`,
+						body: 'The team plan stops covering you now, and you stop teaching its open workshops. Your progress and certificates stay. To come back, ask for a new invite.',
+						ok: 'Leave team',
+						danger: true
+					});
+					return yes ? submit('leave')() : cancel();
+				}}
+			>
+				<button class="btn-secondary btn-sm" disabled={!!busy} aria-busy={busy === 'leave'}>
+					{busy === 'leave' ? 'Leaving' : 'Leave team'}
+				</button>
+			</form>
+		</section>
+	{:else if form?.leave && !form.leave.error}
+		<p class="text-sm text-success-600" role="status">You left the team.</p>
+	{/if}
+
+	{#if !data.sub && !data.membership}
 		<section class="card" aria-labelledby="start-h">
 			<div class="p-5">
 				{#if !data.org}
@@ -99,7 +135,7 @@
 				{/if}
 			</div>
 		</section>
-	{:else}
+	{:else if data.sub}
 		<section class="card" aria-labelledby="seats-h">
 			<div class="p-5">
 				<h2 id="seats-h" class="font-semibold">{data.org?.name}</h2>

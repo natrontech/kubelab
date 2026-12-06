@@ -91,6 +91,9 @@ test('a learner downloads their data without secrets', async ({ page }) => {
 	const data = JSON.parse(body);
 	expect(data.profile.email).toBe('learner@example.test');
 	expect(data.progress.length).toBeGreaterThan(0);
+	for (const k of ['exams', 'examTasks', 'workshopsYouRan', 'newsletter'])
+		expect(data).toHaveProperty(k);
+	expect(body).not.toContain('resolvedBy');
 	expect(body).not.toMatch(/"(password|token|accessToken|refreshToken|secret|publicKey)"/);
 });
 

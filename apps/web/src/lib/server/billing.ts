@@ -2,7 +2,21 @@
 // Entitlements come only from webhooks (billing-events.ts maps them).
 import Stripe from 'stripe';
 import { json } from '@sveltejs/kit';
-import { and, desc, eq, gt, gte, inArray, isNull, lte, max, ne, notLike, sql } from 'drizzle-orm';
+import {
+	and,
+	desc,
+	eq,
+	gt,
+	gte,
+	inArray,
+	isNotNull,
+	isNull,
+	lte,
+	max,
+	ne,
+	notLike,
+	sql
+} from 'drizzle-orm';
 import {
 	ORIGIN,
 	STRIPE_API_BASE,
@@ -451,29 +465,46 @@ export async function paymentFailed(userId: string) {
 	return !!s;
 }
 
-/** Before an account is deleted: stop personal subscriptions. Teams need a hand-over. */
-export async function cancelForDeletion(userId: string) {
-	const subs = await db
-		.select({ id: subscription.id, org: subscription.organizationId })
+/**
+ * Throws BillingError while the user pays for a team: support hands it over first.
+ * Returns the Stripe customer and the subscriptions to cancel. Stripe, not our rows:
+ * a plan paid a minute ago may not have its webhook yet.
+ */
+async function billingToEnd(userId: string) {
+	const [team] = await db
+		.select({ id: subscription.id })
 		.from(subscription)
 		.where(
 			and(
 				eq(subscription.userId, userId),
-				inArray(subscription.status, [
-					'active',
-					'trialing',
-					'past_due',
-					'unpaid',
-					'incomplete'
-				]),
-				notLike(subscription.id, 'pass_%')
+				isNotNull(subscription.organizationId),
+				inArray(subscription.status, LIVE)
 			)
-		);
-	if (subs.some((s) => s.org))
+		)
+		.limit(1);
+	const customer =
+		(await customerOf(userId)) ??
+		(await stripe().customers.search({ query: `metadata['user_id']:'${userId}'` })).data[0]?.id;
+	const subs = customer
+		? (await stripe().subscriptions.list({ customer, status: 'all', limit: 100 })).data.filter(
+				(s) => s.status !== 'canceled' && s.status !== 'incomplete_expired'
+			)
+		: [];
+	if (team || subs.some((s) => s.metadata?.plan === 'team'))
 		throw new BillingError(
 			`You pay for a team. Write to ${SUPPORT_ADDRESS} to hand it over before you delete your account.`
 		);
-	// Cancels now, without a refund. Refunds stay with the owner.
+	return { customer, subs };
+}
+
+/** Before anything else is undone: throws BillingError while the account cannot go. */
+export const checkDeletion = async (userId: string) => void (await billingToEnd(userId));
+
+/** Cancels now, without a refund (refunds stay with the owner), and closes open checkouts. */
+export async function cancelForDeletion(userId: string) {
+	const { customer, subs } = await billingToEnd(userId);
+	// A checkout paid after the account is gone would charge for nothing.
+	if (customer) await expireOpen(customer);
 	for (const s of subs) await stripe().subscriptions.cancel(s.id);
 }
 

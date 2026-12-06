@@ -333,8 +333,8 @@ test('a passkey signs in on its own', async ({ page }) => {
 	await page.waitForURL('**/app');
 
 	await open(page, '/app/settings/security');
-	await page.getByRole('button', { name: 'Remove', exact: true }).click();
-	await page.getByRole('button', { name: 'Remove Work laptop' }).click();
+	await page.getByRole('button', { name: 'Remove Work laptop', exact: true }).click();
+	await page.getByRole('button', { name: 'Yes, remove Work laptop' }).click();
 	await expect(page.getByText('No passkeys yet.')).toBeVisible();
 });
 

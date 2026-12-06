@@ -12,6 +12,11 @@ test('a learner deletes their account in Settings', async ({ page }) => {
 	const [{ n }] =
 		await sql`SELECT count(*)::int AS n FROM event WHERE user_id = ${u.id} AND name = 'sign_in'`;
 	expect(n).toBeGreaterThanOrEqual(1);
+	// A team only they own goes with them; nobody could manage or pay for it after.
+	const org = crypto.randomUUID();
+	await sql`INSERT INTO organization (id, name, slug, created_at) VALUES (${org}, 'Gone Corp', ${org}, now())`;
+	await sql`INSERT INTO member (id, organization_id, user_id, role, created_at)
+		VALUES (${crypto.randomUUID()}, ${org}, ${u.id}, 'owner', now())`;
 
 	await open(page, '/app/settings/account');
 	await page.getByLabel(/to confirm/).fill(email);
@@ -24,7 +29,40 @@ test('a learner deletes their account in Settings', async ({ page }) => {
 	await page.waitForURL((url) => url.pathname === '/');
 	expect(await sql`SELECT 1 FROM "user" WHERE id = ${u.id}`).toHaveLength(0);
 	expect(await sql`SELECT 1 FROM event WHERE user_id = ${u.id}`).toHaveLength(0);
+	expect(await sql`SELECT 1 FROM organization WHERE id = ${org}`).toHaveLength(0);
 	await sql.end();
+});
+
+test('a team member sees their team in Settings and leaves it', async ({ page }) => {
+	const email = `e2e-leave-${Date.now()}@example.test`;
+	await signUp(page, email, `${PASSWORD}-${Date.now()}`);
+	const sql = postgres(process.env.DATABASE_URL!);
+	const [u] = await sql`SELECT id FROM "user" WHERE email = ${email}`;
+	const [org] = await sql`SELECT id FROM organization WHERE slug = 'demo-corp'`;
+	const [owner] =
+		await sql`SELECT user_id FROM member WHERE organization_id = ${org.id} AND role = 'owner'`;
+	await sql`INSERT INTO member (id, organization_id, user_id, role, created_at)
+		VALUES (${crypto.randomUUID()}, ${org.id}, ${u.id}, 'member', now())`;
+	// Leaving runs no Better Auth hook: the team's open workshops lose them as a trainer too.
+	const code = `LEAVE-${Date.now()}`;
+	const [ws] =
+		await sql`INSERT INTO workshop (organization_id, owner_id, title, code, course_id, seats, starts_at, ends_at)
+		VALUES (${org.id}, ${owner.user_id}, 'Leave test', ${code}, 'kubernetes-basics', 5, now(), now() + interval '2 hours')
+		RETURNING id`;
+	await sql`INSERT INTO workshop_member (workshop_id, user_id, role) VALUES (${ws.id}, ${u.id}, 'instructor')`;
+	try {
+		await open(page, '/app/settings/team');
+		await expect(page.getByRole('heading', { name: 'Demo Corp' })).toBeVisible();
+		await expect(page.getByText('The team plan gives you everything in Pro.')).toBeVisible();
+		await page.getByRole('button', { name: 'Leave team' }).click();
+		await page.getByRole('dialog').getByRole('button', { name: 'Leave team' }).click();
+		await expect(page.getByText('You left the team.')).toBeVisible();
+		expect(await sql`SELECT 1 FROM member WHERE user_id = ${u.id}`).toHaveLength(0);
+		expect(await sql`SELECT 1 FROM workshop_member WHERE user_id = ${u.id}`).toHaveLength(0);
+	} finally {
+		await sql`DELETE FROM workshop WHERE id = ${ws.id}`;
+		await sql.end();
+	}
 });
 
 test('an account without a password is deleted only right after a sign-in', async ({ page }) => {

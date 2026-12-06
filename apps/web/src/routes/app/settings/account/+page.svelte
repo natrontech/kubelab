@@ -41,7 +41,7 @@
 	<section class="card p-5" aria-labelledby="email-h">
 		<h2 id="email-h" class="font-semibold">Email</h2>
 		<p class="mt-0.5 text-sm text-muted">We send sign-in links and receipts here.</p>
-		<p class="mt-4 font-mono text-sm">{data.email}</p>
+		<p class="mt-4 font-mono text-sm break-all">{data.email}</p>
 		<p class="mt-2 text-sm text-muted">
 			To change it, write to <a
 				class="text-accent-600 underline underline-offset-2"
@@ -202,6 +202,7 @@
 						<li>your profile, sign-in methods and sessions</li>
 						<li>your progress, XP, badges and certificates</li>
 						<li>your support messages</li>
+						<li>teams only you own, with their member lists and invites</li>
 						<li>your lab environment (we stop it first)</li>
 						<li>your plan: a subscription is cancelled now, without a refund</li>
 					</ul>
@@ -209,7 +210,7 @@
 				</div>
 				<div>
 					<label class="label" for="confirm">
-						Type <span class="font-mono">{data.email}</span> to confirm
+						Type <span class="font-mono break-all">{data.email}</span> to confirm
 					</label>
 					<input
 						class="field"

@@ -10,14 +10,9 @@
 			text: 'A reminder when your streak is about to end.'
 		},
 		{
-			name: 'productMail',
-			title: 'Product updates',
-			text: 'New courses and features.'
-		},
-		{
 			name: 'workshopMail',
 			title: 'Workshop messages',
-			text: 'Start times and notes for workshops you joined.'
+			text: 'A reminder the day before a workshop you joined starts.'
 		}
 	] as const;
 </script>
@@ -57,6 +52,11 @@
 				</label>
 			{/each}
 		</div>
+		<p class="text-sm text-muted">
+			News about courses and features goes out as a <a class="underline" href="/newsletter">
+				newsletter
+			</a>, which you subscribe to on its own.
+		</p>
 	</fieldset>
 	<div class="flex items-center justify-end gap-3 border-t border-line px-5 py-3">
 		{#if form?.saved}<p class="mr-auto text-sm text-success-600" role="status">Saved</p>{/if}

@@ -16,6 +16,14 @@ export async function purgeAccount(userId: string) {
 	// Events have no foreign key: keep the counts, drop the link to the person.
 	await db.update(event).set({ userId: null }).where(eq(event.userId, userId));
 	await db.delete(supportMessage).where(eq(supportMessage.userId, userId));
+	// A team only this user owns could never be managed or paid for again. A live team
+	// plan blocked the deletion (cancelForDeletion); members, invites and old rows cascade.
+	await db.execute(sql`
+		DELETE FROM organization o
+		WHERE EXISTS (SELECT 1 FROM member m WHERE m.organization_id = o.id
+			AND m.user_id = ${userId} AND m.role = 'owner')
+		AND NOT EXISTS (SELECT 1 FROM member m WHERE m.organization_id = o.id
+			AND m.user_id <> ${userId} AND m.role = 'owner')`);
 	// Better Auth's own delete endpoint is off; the internal adapter deletes the
 	// user, sessions and accounts. Our tables cascade on user_id.
 	await (await auth.$context).internalAdapter.deleteUser(userId);

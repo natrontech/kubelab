@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { goto, refreshAll } from '$app/navigation';
 	import { encode } from 'uqr';
 	import { authClient } from '#lib/auth-client.ts';
@@ -19,6 +19,16 @@
 	let keyStatus = $state('');
 
 	onMount(() => (supported = typeof PublicKeyCredential !== 'undefined'));
+
+	// The buttons that open an edit or a removal disappear with it: focus moves on by hand.
+	const focusId = async (id: string) => {
+		await tick();
+		document.getElementById(id)?.focus();
+	};
+	function stopEdit(id: string) {
+		editing = '';
+		focusId(`rename-btn-${id}`);
+	}
 
 	const fresh = 'Sign in again first. We ask for a recent sign-in before this change.';
 	const locked = 'Too many wrong codes. Wait 15 minutes, then try again.';
@@ -62,9 +72,9 @@
 		const { error } = await authClient.passkey.updatePasskey({ id, name: editName.trim() });
 		busy = '';
 		if (error) return (keyError = 'We could not rename the passkey. Try again.');
-		editing = '';
 		keyStatus = 'Passkey renamed';
 		await refreshAll();
+		stopEdit(id);
 	}
 
 	async function remove(id: string) {
@@ -75,6 +85,7 @@
 		if (error) return (keyError = 'We could not remove the passkey. Try again.');
 		keyStatus = 'Passkey removed';
 		await refreshAll();
+		focusId('pk-h');
 	}
 
 	// Two-factor
@@ -182,7 +193,7 @@
 	{/if}
 
 	<section class="card p-5" aria-labelledby="pk-h">
-		<h2 id="pk-h" class="font-semibold">Passkeys</h2>
+		<h2 id="pk-h" class="font-semibold focus:outline-none" tabindex="-1">Passkeys</h2>
 		<p class="mt-0.5 text-sm text-muted">
 			A passkey signs you in with your fingerprint, face or device PIN. It replaces both the
 			password and the code.
@@ -202,10 +213,11 @@
 										maxlength="60"
 										required
 										bind:value={editName}
+										{@attach (el) => el.focus()}
 									/>
 								</div>
 								<button class="btn-primary btn-sm" disabled={busy === k.id}>Save</button>
-								<button type="button" class="btn-ghost btn-sm" onclick={() => (editing = '')}>
+								<button type="button" class="btn-ghost btn-sm" onclick={() => stopEdit(k.id)}>
 									Cancel
 								</button>
 							</form>
@@ -222,17 +234,30 @@
 										aria-busy={busy === k.id}
 										onclick={() => remove(k.id)}
 									>
-										Remove {k.name || 'passkey'}
+										Yes, remove {k.name || 'passkey'}
 									</button>
-									<button class="btn-ghost btn-sm" onclick={() => (removing = '')}>Keep</button>
+									<button
+										class="btn-ghost btn-sm"
+										{@attach (el) => el.focus()}
+										onclick={() => ((removing = ''), focusId(`remove-btn-${k.id}`))}
+									>
+										Keep
+									</button>
 								{:else}
 									<button
+										id="rename-btn-{k.id}"
 										class="btn-secondary btn-sm"
+										aria-label="Rename {k.name || 'passkey'}"
 										onclick={() => ((editing = k.id), (editName = k.name ?? ''))}
 									>
 										Rename
 									</button>
-									<button class="btn-secondary btn-sm" onclick={() => (removing = k.id)}>
+									<button
+										id="remove-btn-{k.id}"
+										class="btn-secondary btn-sm"
+										aria-label="Remove {k.name || 'passkey'}"
+										onclick={() => (removing = k.id)}
+									>
 										Remove
 									</button>
 								{/if}

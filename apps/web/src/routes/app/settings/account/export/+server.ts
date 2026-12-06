@@ -1,4 +1,4 @@
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
 import { requireUser } from '#lib/server/api.ts';
 import { db } from '#lib/server/db/index.ts';
@@ -9,9 +9,10 @@ import { bonusPrefix } from '#lib/server/lab.ts';
 // Everything we hold about the signed-in user, as JSON (nFADP and GDPR access right).
 // Secrets stay out: password hashes, OAuth and session tokens, passkey keys, 2FA secrets.
 export const GET = async (ev) => {
-	const id = requireUser(ev).id;
+	const { id, email } = requireUser(ev);
 	const own = (table: PgTable & { userId: PgColumn }) =>
 		db.select().from(table).where(eq(table.userId, id));
+	const attempts = await db.select().from(t.examAttempt).where(eq(t.examAttempt.userId, id));
 	const data = {
 		exportedAt: new Date().toISOString(),
 		profile: (
@@ -40,7 +41,8 @@ export const GET = async (ev) => {
 				userAgent: session.userAgent
 			})
 			.from(session)
-			.where(eq(session.userId, id)),
+			// Support's impersonation sessions are support's record, not the learner's.
+			.where(and(eq(session.userId, id), isNull(session.impersonatedBy))),
 		passkeys: await db
 			.select({ name: passkey.name, createdAt: passkey.createdAt })
 			.from(passkey)
@@ -60,7 +62,33 @@ export const GET = async (ev) => {
 		badges: await own(t.badge),
 		certificates: await own(t.certificate),
 		workshops: await own(t.workshopMember),
-		helpRequests: await own(t.helpRequest),
+		workshopsYouRan: await db.select().from(t.workshop).where(eq(t.workshop.ownerId, id)),
+		// Which trainer answered stays out: that is the other account's data.
+		helpRequests: await db
+			.select({
+				id: t.helpRequest.id,
+				workshopId: t.helpRequest.workshopId,
+				exerciseId: t.helpRequest.exerciseId,
+				kind: t.helpRequest.kind,
+				message: t.helpRequest.message,
+				status: t.helpRequest.status,
+				createdAt: t.helpRequest.createdAt,
+				resolvedAt: t.helpRequest.resolvedAt
+			})
+			.from(t.helpRequest)
+			.where(eq(t.helpRequest.userId, id)),
+		exams: attempts,
+		examTasks: attempts.length
+			? await db
+					.select()
+					.from(t.examTask)
+					.where(
+						inArray(
+							t.examTask.attemptId,
+							attempts.map((a) => a.id)
+						)
+					)
+			: [],
 		subscriptions: await own(t.subscription),
 		hourPacks: await own(t.labPack),
 		// Who invited you stays out: that is the other account's data.
@@ -80,6 +108,15 @@ export const GET = async (ev) => {
 		environments: await own(t.environment),
 		labAssignments: await own(t.vmAssignment),
 		supportMessages: await own(t.supportMessage),
+		// Keyed by address: the newsletter needs no account.
+		newsletter: await db
+			.select({
+				email: t.subscriber.email,
+				confirmedAt: t.subscriber.confirmedAt,
+				createdAt: t.subscriber.createdAt
+			})
+			.from(t.subscriber)
+			.where(sql`lower(${t.subscriber.email}) = lower(${email})`),
 		events: await own(t.event)
 	};
 	return new Response(JSON.stringify(data, null, 2), {
