@@ -56,6 +56,8 @@ type Server struct {
 	connectBySource, connectByVM *limiter
 	fsByEnv                      *limiter
 	fsBusy                       map[string]int // env id -> file requests in flight, under mu
+	termBusy                     map[string]int // env id -> open terminals, under mu
+	archives                     chan struct{}  // archive slots: each buffers a 16 MiB upload part
 	m                            *meters
 }
 
@@ -82,7 +84,8 @@ func New(cfg Config) *Server {
 	if cfg.Metrics == nil {
 		cfg.Metrics = prometheus.NewRegistry()
 	}
-	s := &Server{cfg: cfg, agents: map[string]*agentConn{}, pending: map[string]*pending{}, fsBusy: map[string]int{},
+	s := &Server{cfg: cfg, agents: map[string]*agentConn{}, pending: map[string]*pending{},
+		fsBusy: map[string]int{}, termBusy: map[string]int{}, archives: make(chan struct{}, maxArchives),
 		// Agents back off from 1 s to 30 s, so a healthy one stays far below these.
 		connectBySource: newLimiter(60, time.Minute),
 		connectByVM:     newLimiter(12, time.Minute),
@@ -217,12 +220,6 @@ func (s *Server) agentConnect(w http.ResponseWriter, r *http.Request) {
 		s.cfg.DB.Exec(r.Context(), `UPDATE vm SET last_seen_at = now() WHERE id = $1::uuid`, vm)
 	case v.state == "booting" && subtle.ConstantTimeCompare([]byte(h), []byte(v.bootHash)) == 1:
 		issued = token.Random(32)
-		tag, err := s.cfg.DB.Exec(r.Context(), `UPDATE vm SET agent_key_hash = $2, state = 'ready', ready_at = now(),
-			last_seen_at = now(), updated_at = now() WHERE id = $1::uuid AND state = 'booting'`, vm, token.Hash(issued))
-		if err != nil || tag.RowsAffected() != 1 {
-			s.reject(w, "claim", http.StatusForbidden)
-			return
-		}
 		h = token.Hash(issued)
 	default:
 		s.reject(w, "bad_key", http.StatusForbidden)
@@ -236,6 +233,17 @@ func (s *Server) agentConnect(w http.ResponseWriter, r *http.Request) {
 	if err := wsjson.Write(r.Context(), c, proto.Hello{Op: "hello", AgentKey: issued}); err != nil {
 		c.CloseNow()
 		return
+	}
+	// Store the new key only once the agent has it. A key lost on the way would
+	// lock the VM out until reap; this way the agent falls back to its boot key.
+	if issued != "" {
+		tag, err := s.cfg.DB.Exec(r.Context(), `UPDATE vm SET agent_key_hash = $2, state = 'ready', ready_at = now(),
+			last_seen_at = now(), updated_at = now() WHERE id = $1::uuid AND state = 'booting'`, vm, h)
+		if err != nil || tag.RowsAffected() != 1 {
+			s.m.rejected.WithLabelValues("claim").Inc()
+			c.Close(websocket.StatusPolicyViolation, "forbidden")
+			return
+		}
 	}
 	ac := &agentConn{c: c, keyHash: h}
 	s.mu.Lock()
@@ -283,6 +291,24 @@ func (s *Server) agentConnect(w http.ResponseWriter, r *http.Request) {
 	slog.Info("agent disconnected", "vm", vm)
 }
 
+// hold counts one more request for key in busy, unless n are already in flight.
+// The returned func gives the slot back; nil means busy.
+func (s *Server) hold(busy map[string]int, key string, n int) func() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if busy[key] >= n {
+		return nil
+	}
+	busy[key]++
+	return func() {
+		s.mu.Lock()
+		if busy[key]--; busy[key] <= 0 {
+			delete(busy, key)
+		}
+		s.mu.Unlock()
+	}
+}
+
 // reject refuses an agent connect. The reason is one of rejectReasons, never
 // request input; the response says no more than before.
 func (s *Server) reject(w http.ResponseWriter, reason string, code int) {
@@ -303,27 +329,38 @@ func (s *Server) agentStream(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
+	// Claim the stream before the handshake: the agent runs its script as soon
+	// as its dial succeeds, so a stream open gave up on must fail the dial.
+	s.mu.Lock()
+	late := p.done
+	p.done = true
+	s.mu.Unlock()
+	if late {
+		http.Error(w, "stream expired or duplicate", http.StatusGone)
+		return
+	}
 	c, err := websocket.Accept(w, r, nil)
 	if err != nil {
+		p.ch <- streamConn{} // open gets no stream; the agent's dial failed, so nothing ran
 		return
 	}
 	c.SetReadLimit(1 << 20)
 	sc := streamConn{c: c, done: make(chan struct{})}
-	s.mu.Lock()
-	ok := !p.done
-	if ok {
-		p.done = true
-		p.ch <- sc
-	}
-	s.mu.Unlock()
-	if !ok {
-		c.Close(websocket.StatusPolicyViolation, "stream expired or duplicate")
-		return
-	}
+	p.ch <- sc
 	<-sc.done
 }
 
-var errOffline = errors.New("environment agent is offline")
+var (
+	errOffline  = errors.New("environment agent is offline")
+	errNotReady = errors.New("environment not ready")
+	errNotYours = errors.New("not your environment")
+	errLookup   = errors.New("environment lookup failed, try again") // the database, not the environment
+)
+
+const (
+	maxTerminals = 8 // per environment: tabs and reconnects, not a flood from one token
+	maxArchives  = 8 // at once, across all VMs
+)
 
 var (
 	errNoStream = errors.New("agent did not open the stream")
@@ -367,6 +404,9 @@ func (s *Server) openOnce(ctx context.Context, vm string, o proto.Open) (streamC
 	var err error
 	select {
 	case sc := <-p.ch:
+		if sc.c == nil {
+			return streamConn{}, errNoStream
+		}
 		return sc, nil
 	case <-time.After(streamWait):
 		err = errNoStream
@@ -382,6 +422,9 @@ func (s *Server) openOnce(ctx context.Context, vm string, o proto.Open) (streamC
 		return streamConn{}, err
 	}
 	sc := <-p.ch
+	if sc.c == nil {
+		return streamConn{}, err
+	}
 	if err == errNoStream {
 		return sc, nil
 	}
@@ -401,11 +444,14 @@ func (s *Server) touch(ctx context.Context, env string) {
 func (s *Server) readyVM(ctx context.Context, env, user string) (string, error) {
 	var vm, owner string
 	err := s.cfg.DB.QueryRow(ctx, `SELECT vm_id::text, user_id FROM environment WHERE id = $1::uuid AND state = 'ready' AND vm_id IS NOT NULL`, env).Scan(&vm, &owner)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", errNotReady
+	}
 	if err != nil {
-		return "", errors.New("environment not ready")
+		return "", errLookup
 	}
 	if user != "" && owner != user {
-		return "", errors.New("not your environment")
+		return "", errNotYours
 	}
 	return vm, nil
 }
@@ -421,10 +467,20 @@ func (s *Server) term(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	vm, err := s.readyVM(r.Context(), env, user)
+	if errors.Is(err, errLookup) {
+		http.Error(w, err.Error(), http.StatusServiceUnavailable)
+		return
+	}
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusConflict)
 		return
 	}
+	free := s.hold(s.termBusy, env, maxTerminals)
+	if free == nil {
+		http.Error(w, "too many terminals", http.StatusTooManyRequests)
+		return
+	}
+	defer free()
 	b, err := websocket.Accept(w, r, &websocket.AcceptOptions{OriginPatterns: s.cfg.Origins})
 	if err != nil {
 		return
@@ -456,7 +512,8 @@ func (s *Server) term(w http.ResponseWriter, r *http.Request) {
 			case <-ctx.Done():
 				return
 			case <-t.C:
-				if v, err := s.readyVM(ctx, env, user); ctx.Err() == nil && (err != nil || v != vm) {
+				// A failed lookup is the database, not a stop: keep the session.
+				if v, err := s.readyVM(ctx, env, user); ctx.Err() == nil && !errors.Is(err, errLookup) && (err != nil || v != vm) {
 					b.Close(websocket.StatusGoingAway, "environment stopped")
 					cancel()
 					return
@@ -618,6 +675,14 @@ func (s *Server) archive(w http.ResponseWriter, r *http.Request) {
 	defer func() { s.m.observe("archive", start, result) }()
 	ctx, cancel := context.WithTimeout(r.Context(), time.Duration(q.Timeout+60)*time.Second)
 	defer cancel()
+	// A workshop that ends at once must not take the gateway's memory with it.
+	select {
+	case s.archives <- struct{}{}:
+		defer func() { <-s.archives }()
+	case <-ctx.Done():
+		http.Error(w, "archive slots busy", http.StatusServiceUnavailable)
+		return
+	}
 	sc, err := s.open(ctx, vm, proto.Open{Kind: proto.KindExec, Script: q.Script, Timeout: q.Timeout})
 	if err != nil {
 		result = outcome(0, err)

@@ -58,23 +58,12 @@ func (s *Server) fs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Bounds gateway memory per learner: each request may buffer up to a few MB.
-	s.mu.Lock()
-	busy := s.fsBusy[q.Env] >= fsInFlight
-	if !busy {
-		s.fsBusy[q.Env]++
-	}
-	s.mu.Unlock()
-	if busy {
+	free := s.hold(s.fsBusy, q.Env, fsInFlight)
+	if free == nil {
 		writeFS(w, http.StatusTooManyRequests, fsResp{Error: "too many file requests at once"})
 		return
 	}
-	defer func() {
-		s.mu.Lock()
-		if s.fsBusy[q.Env]--; s.fsBusy[q.Env] <= 0 {
-			delete(s.fsBusy, q.Env)
-		}
-		s.mu.Unlock()
-	}()
+	defer free()
 	vm, err := s.readyVM(r.Context(), q.Env, q.User)
 	if err != nil {
 		writeFS(w, http.StatusConflict, fsResp{Error: err.Error()})
