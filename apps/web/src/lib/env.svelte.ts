@@ -11,9 +11,16 @@ export type EnvStatus = {
 		requestedAt: string;
 		readyAt: string | null;
 		idleMinutes: number;
+		lastActivityAt: string;
+		/** The restore failed: the lab started empty and is not archived. */
+		unsaved: boolean;
 		queue: number;
 	} | null;
 	lastError: string | null;
+	/** Why the last lab stopped on its own: idle, session limit or account suspended. */
+	stopReason: string | null;
+	/** The last lab was archived when it stopped. */
+	saved: boolean;
 	terminal: { url: string; token: string } | null;
 	plan: {
 		id: string;
@@ -67,6 +74,9 @@ export class Env {
 		this.busy = false;
 		this.poll();
 	}
+
+	/** Counts as activity, so the idle stop waits. */
+	keep = () => this.#call('PATCH');
 
 	async stop() {
 		this.busy = true;
