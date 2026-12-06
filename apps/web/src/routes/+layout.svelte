@@ -10,6 +10,7 @@
 	import { navigating, page } from '$app/state';
 	import { WifiOff } from '@lucide/svelte';
 	import { net } from '#lib/net.svelte.ts';
+	import { m } from '#lib/paraglide/messages.js';
 
 	let { children, data } = $props();
 	void LAB_GATEWAY_WS;
@@ -68,7 +69,7 @@
 	<div
 		class="fixed inset-x-0 top-0 z-60 h-0.5 overflow-hidden bg-accent-100"
 		role="progressbar"
-		aria-label="Loading page"
+		aria-label={m.nav_loading()}
 	>
 		<div class="nav-bar h-full w-1/3 bg-accent-600"></div>
 	</div>
@@ -85,7 +86,7 @@
 		role="status"
 	>
 		<WifiOff class="size-4 text-warning-500" aria-hidden="true" />
-		You are offline. KubeLab reconnects when your network is back.
+		{m.net_offline_banner()}
 	</p>
 {/if}
 

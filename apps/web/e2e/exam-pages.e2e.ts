@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { open } from './helpers.ts';
+import { login, open } from './helpers.ts';
 
 test('/ckad maps the curriculum to exercises and links them', async ({ page }) => {
 	await open(page, '/ckad');
@@ -45,4 +45,18 @@ test('a course on a track links to its exam page', async ({ page }) => {
 	await open(page, '/courses/kubernetes-basics');
 	await page.getByRole('link', { name: 'Aligned with the CKAD curriculum' }).click();
 	await expect(page).toHaveURL(/\/ckad$/);
+});
+
+test('a signed-in learner starts an exam page course in the app, not at sign-up', async ({
+	page
+}) => {
+	await open(page, '/ckad');
+	const start = page.getByRole('main').getByRole('link', { name: 'Start free' });
+	await expect(start).toHaveAttribute('href', /^\/signup\?next=%2Fapp%2Fcourses%2F/);
+	await login(page, 'learner@example.test');
+	await open(page, '/ckad');
+	await expect(page.getByRole('main').getByRole('link', { name: 'Open course' })).toHaveAttribute(
+		'href',
+		/^\/app\/courses\/[\w-]+$/
+	);
 });

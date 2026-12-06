@@ -13,6 +13,8 @@ test('every English message has a German one, and no German one is left over', (
 test('only pages with a German version exist under /de', () => {
 	expect(germanRoute('/de/courses')).toBe('/courses');
 	expect(germanRoute('/de')).toBe('/');
+	expect(germanRoute('/de/')).toBe('/');
+	expect(germanRoute('/de/pricing/')).toBe('/pricing');
 	expect(germanRoute('/de/courses/linux-basics')).toBe('/courses/linux-basics');
 	expect(germanRoute('/de/login')).toBe('/login');
 	expect(germanRoute('/de/two-factor')).toBe('/two-factor');

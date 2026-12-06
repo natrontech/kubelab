@@ -3,7 +3,8 @@
 	import Captcha from '#lib/components/Captcha.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
-	// Double opt-in sign-up. Posts to /newsletter, which also answers without JavaScript.
+	// Double opt-in sign-up. Posts to /newsletter, which also answers without JavaScript
+	// when the captcha is off.
 	// The proof of work loads on the first focus, not on every page view.
 	let { id, captcha }: { id: string; captcha: boolean } = $props();
 	let sent = $state(false);
@@ -66,6 +67,9 @@
 			</button>
 		</div>
 		{#if armed}<div class="mt-2"><Captcha enabled={captcha} /></div>{/if}
+		{#if captcha}<noscript>
+				<p class="mt-2 text-sm text-danger-600">{m.captcha_noscript()}</p>
+			</noscript>{/if}
 		{#if error}<p class="mt-2 text-sm text-danger-600" role="alert">{error}</p>{/if}
 		<p class="mt-2 text-xs text-muted">
 			{m.newsletter_privacy()}

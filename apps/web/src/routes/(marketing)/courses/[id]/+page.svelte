@@ -56,7 +56,9 @@
 			{m.courses_title()}
 		</a>
 		<div class="mt-4 flex gap-2 text-xs">
-			<span class="rounded-xs bg-subtle px-2 font-medium text-fg-2 capitalize">{c.level}</span>
+			<span class="rounded-xs bg-subtle px-2 font-medium text-fg-2 capitalize" lang="en">
+				{c.level}
+			</span>
 			{#if c.track}<a
 					href={(EXAM_PAGES as readonly string[]).includes(c.track) ? `/${c.track}` : undefined}
 					class="rounded-xs bg-accent-50 px-2 font-medium text-accent-700 hover:underline"
@@ -64,11 +66,12 @@
 					{m.courses_track({ track: c.track.toUpperCase() })}
 				</a>{/if}
 		</div>
-		<h1 class="mt-4 flex items-center gap-4 text-4xl font-semibold">
+		<!-- Course content is English, also on the German page. -->
+		<h1 class="mt-4 flex items-center gap-4 text-4xl font-semibold" lang="en">
 			<CourseMark icon={c.icon} color={c.color} size="lg" />
 			{c.title}
 		</h1>
-		<p class="mt-3 text-lg text-fg-2">{c.summary}</p>
+		<p class="mt-3 text-lg text-fg-2" lang="en">{c.summary}</p>
 		<p class="mt-3 text-sm text-muted">
 			{m.course_meta({
 				exercises: c.total,
@@ -81,7 +84,7 @@
 			<section class="mt-8">
 				<h2 class="text-sm font-semibold">
 					<span class="text-muted">{m.course_module({ n: i + 1 })}</span>
-					{mod.title}
+					<span lang="en">{mod.title}</span>
 				</h2>
 				<ol class="mt-3 card-list">
 					{#each mod.exercises as e (e.id)}
@@ -91,8 +94,10 @@
 								class="flex items-center gap-3 px-4 py-3 text-sm transition-colors hover:bg-accent-50"
 							>
 								<Circle class="size-4 shrink-0 text-faint" />
-								<span class="min-w-0 flex-1 truncate">{e.title}</span>
-								<span class="hidden text-xs text-muted capitalize sm:inline">{e.difficulty}</span>
+								<span class="min-w-0 flex-1 truncate" lang="en">{e.title}</span>
+								<span class="hidden text-xs text-muted capitalize sm:inline" lang="en">
+									{e.difficulty}
+								</span>
 								<span class="w-14 text-right text-xs text-muted">{e.minutes} min</span>
 							</a>
 						</li>
