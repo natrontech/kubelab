@@ -1,11 +1,14 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { page } from '$app/state';
 	import { authClient } from '#lib/auth-client.ts';
 
 	let { data, form } = $props();
 	let busy = $state('');
 	let linkError = $state('');
 	let confirm = $state('');
+	let delPassword = $state('');
+	const connectFailed = $derived(page.url.searchParams.get('connect') === 'failed');
 
 	const names: Record<string, string> = { github: 'GitHub', google: 'Google' };
 
@@ -20,7 +23,11 @@
 	async function connect(provider: string) {
 		busy = provider;
 		linkError = '';
-		const r = await authClient.linkSocial({ provider, callbackURL: '/app/settings/account' });
+		const r = await authClient.linkSocial({
+			provider,
+			callbackURL: '/app/settings/account',
+			errorCallbackURL: '/app/settings/account?connect=failed'
+		});
 		if (r.error) {
 			linkError = `${names[provider] ?? provider} did not open. Try again.`;
 			busy = '';
@@ -95,13 +102,31 @@
 				</div>
 			</form>
 		{:else}
-			<div class="p-5">
-				<h2 id="pw-h" class="font-semibold">Password</h2>
-				<p class="mt-0.5 text-sm text-muted">
-					You sign in with an email link or a connected account. You have no password yet.
-				</p>
-				<a class="mt-4 btn-secondary btn-sm" href="/forgot-password">Set a password</a>
-			</div>
+			<form method="POST" action="?/setPassword" use:enhance={submit('password')}>
+				<div class="p-5">
+					<h2 id="pw-h" class="font-semibold">Password</h2>
+					<p class="mt-0.5 text-sm text-muted">
+						You sign in with an email link or a connected account. To add a password, we email you a
+						link to choose one.
+					</p>
+				</div>
+				<div class="flex items-center justify-end gap-3 border-t border-line px-5 py-3">
+					{#if form?.password?.error}
+						<p class="mr-auto text-sm text-danger-700" role="alert">{form.password.error}</p>
+					{:else if form?.password?.saved}
+						<p class="mr-auto text-sm text-success-600" role="status">
+							We sent a link to {data.email}.
+						</p>
+					{/if}
+					<button
+						class="btn-primary btn-sm"
+						disabled={busy === 'password' || !!form?.password?.saved}
+						aria-busy={busy === 'password'}
+					>
+						{busy === 'password' ? 'Sending' : 'Email me a link'}
+					</button>
+				</div>
+			</form>
 		{/if}
 	</section>
 
@@ -142,6 +167,11 @@
 			</ul>
 			{#if form?.social?.error || linkError}
 				<p class="mt-2 text-sm text-danger-700" role="alert">{form?.social?.error || linkError}</p>
+			{:else if connectFailed}
+				<p class="mt-2 text-sm text-danger-700" role="alert">
+					The account was not connected. Its email must match yours, and accounts with two-factor
+					sign-in cannot connect one.
+				</p>
 			{/if}
 		{:else}
 			<p class="mt-4 rounded-md bg-subtle px-3 py-2 text-sm text-muted">
@@ -192,6 +222,20 @@
 						aria-invalid={form?.del?.error ? 'true' : undefined}
 					/>
 				</div>
+				{#if data.hasPassword}
+					<div>
+						<label class="label" for="del-password">Your password</label>
+						<input
+							class="field"
+							id="del-password"
+							name="password"
+							type="password"
+							autocomplete="current-password"
+							required
+							bind:value={delPassword}
+						/>
+					</div>
+				{/if}
 			</div>
 			<div class="flex items-center justify-end gap-3 border-t border-line px-5 py-3">
 				{#if form?.del?.error}
@@ -201,7 +245,9 @@
 				{/if}
 				<button
 					class="btn-danger btn-sm"
-					disabled={busy === 'delete' || confirm.trim().toLowerCase() !== data.email.toLowerCase()}
+					disabled={busy === 'delete' ||
+						confirm.trim().toLowerCase() !== data.email.toLowerCase() ||
+						(data.hasPassword && !delPassword)}
 					aria-busy={busy === 'delete'}
 				>
 					{busy === 'delete' ? 'Deleting' : 'Delete my account'}

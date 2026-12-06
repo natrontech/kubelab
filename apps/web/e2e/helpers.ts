@@ -49,7 +49,13 @@ export async function fromMail(to: string, re: RegExp, since = 0) {
 	throw new Error(`no matching mail for ${to}`);
 }
 
-export const verifyLink = (to: string) => fromMail(to, /(https?:\/\/\S+verify-email\S+)/);
+export const verifyLink = (to: string) => fromMail(to, /(https?:\/\/\S+confirm-email\S+)/);
+
+/** Opens the confirmation link and presses its button, as the owner does. */
+export async function confirmEmail(page: Page, to: string) {
+	await page.goto(await verifyLink(to));
+	await page.getByRole('button', { name: 'Confirm email' }).click();
+}
 
 /** With ALTCHA_HMAC_KEY set, a form submits only after the widget solved its challenge. */
 export async function captchaSolved(page: Page) {
@@ -59,6 +65,13 @@ export async function captchaSolved(page: Page) {
 
 /** Signs up through the form and confirms the email. Ends on /app. */
 export async function signUp(page: Page, email: string, password: string) {
+	await signUpForm(page, email, password);
+	await confirmEmail(page, email);
+	await page.waitForURL('**/app**');
+}
+
+/** Sends the sign-up form. Ends on /check-email, the address not confirmed. */
+export async function signUpForm(page: Page, email: string, password: string) {
 	await open(page, '/signup');
 	await page.getByLabel('Name').fill('E2E Learner');
 	await page.getByLabel('Work or personal email').fill(email);
@@ -67,8 +80,6 @@ export async function signUp(page: Page, email: string, password: string) {
 	await captchaSolved(page);
 	await page.getByRole('button', { name: 'Create account', exact: true }).click();
 	await page.waitForURL('**/check-email');
-	await page.goto(await verifyLink(email));
-	await page.waitForURL('**/app**');
 }
 
 /** RFC 6238 code (SHA-1, 30 s, 6 digits) for a base32 secret. */

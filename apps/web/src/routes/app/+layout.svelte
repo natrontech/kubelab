@@ -48,7 +48,9 @@
 
 	async function signOut() {
 		await authClient.signOut();
-		goto('/');
+		// The header reads the session from the root load: run it again, so it shows the
+		// real state, also when the sign-out failed.
+		goto('/', { refreshAll: true });
 	}
 </script>
 

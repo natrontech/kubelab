@@ -56,6 +56,19 @@ const app: Handle = async ({ event, resolve }) => {
 	if (bare === '/api/auth/admin/update-user') return new Response('Not Found', { status: 404 });
 	// remove-user skips the lab stop, the Stripe cancel and the cleanup of purgeAccount.
 	if (bare === '/api/auth/admin/remove-user') return new Response('Not Found', { status: 404 });
+	// With a session and the password, these hand out the TOTP secret or fresh backup codes,
+	// which would let a thief keep two-factor for good (ADR 0011). The rest are password
+	// checks our form actions do themselves, with a per-user limit.
+	if (
+		[
+			'/api/auth/two-factor/get-totp-uri',
+			'/api/auth/two-factor/generate-backup-codes',
+			'/api/auth/verify-password',
+			'/api/auth/change-password',
+			'/api/auth/set-password'
+		].includes(bare)
+	)
+		return new Response('Not Found', { status: 404 });
 
 	let session = await auth.api.getSession({ headers: event.request.headers });
 	// Impersonation lasts one hour, also when the session refresh would extend it.

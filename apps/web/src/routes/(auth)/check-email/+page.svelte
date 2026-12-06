@@ -35,6 +35,10 @@
 		<p class="text-sm leading-6">
 			We sent a link to <strong class="break-all">{email || 'your inbox'}</strong>. It can take a
 			minute. Check your spam folder if nothing arrives.
+			{#if !isLink}
+				Open it in this browser to keep the password you chose. Opened elsewhere, it signs you in
+				without one, and you can add it under Settings.
+			{/if}
 		</p>
 	</div>
 	<div class="mt-6 flex items-center justify-between text-sm">

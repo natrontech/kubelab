@@ -421,7 +421,7 @@
 		{:else if !data.hasPassword}
 			<p class="mt-4 rounded-md bg-subtle px-3 py-2 text-sm text-muted">
 				Two-factor sign-in protects a password, and you have none yet.
-				<a class="underline" href="/forgot-password">Set a password</a> first, or add a passkey.
+				<a class="underline" href="/app/settings/account">Set a password</a> first, or add a passkey.
 			</p>
 		{:else if data.twoFactor && data.admin}
 			<p class="mt-4 rounded-md bg-subtle px-3 py-2 text-sm text-muted">

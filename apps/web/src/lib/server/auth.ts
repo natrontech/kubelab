@@ -20,9 +20,16 @@ import { track } from '#lib/server/events.ts';
 import { welcome } from '#lib/server/mail-jobs.ts';
 import { recordReferral, REF_COOKIE } from '#lib/server/referral.ts';
 import { CODE_HEADER, needsTwoFactorSetup, refusedSession, type Who } from '#lib/mfa.ts';
-import { and, count, eq, gt, like, lte } from 'drizzle-orm';
-import { verification } from '#lib/server/db/auth.schema.ts';
+import { and, count, eq, gt, like, lte, ne } from 'drizzle-orm';
+import {
+	account,
+	passkey as passkeys,
+	session,
+	user,
+	verification
+} from '#lib/server/db/auth.schema.ts';
 import { ipAddress } from '#lib/server/client-ip.ts';
+import { takePassword } from '#lib/server/pending-password.ts';
 
 // Passkeys are bound to the public host, so dev, kind and prod each get their own.
 const site = new URL(ORIGIN);
@@ -71,11 +78,37 @@ export const auth = betterAuth({
 	emailVerification: {
 		sendOnSignUp: true,
 		autoSignInAfterVerification: true,
+		// The sign-up password joins only from the browser that chose it (pending-password.ts).
+		// Whatever reached the account before the owner's click is unproven: a provider
+		// account, a passkey, sessions. Only what this browser chose at sign-up joins.
+		// A password stays: sign-up stores none, so it came through a reset link to the inbox.
+		beforeEmailVerification: async (u) => {
+			const held = await takePassword(getRequestEvent().cookies, u.id);
+			await db
+				.delete(account)
+				.where(and(eq(account.userId, u.id), ne(account.providerId, 'credential')));
+			await db.delete(passkeys).where(eq(passkeys.userId, u.id));
+			await db.delete(session).where(eq(session.userId, u.id));
+			if (!held) return;
+			await db.update(user).set({ name: held.name }).where(eq(user.id, u.id));
+			const { internalAdapter } = await auth.$context;
+			if (await internalAdapter.findCredentialAccount(u.id))
+				await internalAdapter.updatePassword(u.id, held.hash);
+			else
+				await internalAdapter.linkAccount({
+					userId: u.id,
+					providerId: 'credential',
+					accountId: u.id,
+					password: held.hash
+				});
+		},
 		afterEmailVerification: async (u) => {
 			await track('email_verified', u.id, { method: 'email' });
 			welcome(u);
 		},
-		sendVerificationEmail: async ({ user, url }) => {
+		// The link opens a page with a button: mail scanners that open links must not use it up.
+		sendVerificationEmail: async ({ user, url: api }) => {
+			const url = `${ORIGIN}/confirm-email${new URL(api).search}`;
 			await send({
 				to: user.email,
 				subject: 'Confirm your email for KubeLab',
@@ -98,7 +131,12 @@ export const auth = betterAuth({
 		max: 30,
 		storage: 'memory',
 		// It checks a two-factor code for accounts that have one (hooks.before).
-		customRules: { '/passkey/verify-registration': { window: 10, max: 3 } }
+		customRules: {
+			'/passkey/verify-registration': { window: 10, max: 3 },
+			// Both take the password: a stolen session must not guess it at 30 a minute.
+			'/two-factor/enable': { window: 60, max: 5 },
+			'/two-factor/disable': { window: 60, max: 5 }
+		}
 	},
 	advanced: { ipAddress },
 	databaseHooks: {
@@ -233,6 +271,11 @@ export const auth = betterAuth({
 						code: 'ADMIN_KEEPS_TWO_FACTOR',
 						message: 'Admins keep two-factor sign-in on.'
 					});
+				// The password first: a typo must not use up a backup code.
+				await auth.api.verifyPassword({
+					headers: ctx.headers ?? new Headers(),
+					body: { password: String(ctx.body?.password ?? '') }
+				});
 				await requireCode(ctx.headers, String(ctx.body?.code ?? ''), s.user.id);
 			}
 			// A passkey counts as both factors, so a stolen session alone must not add one.
