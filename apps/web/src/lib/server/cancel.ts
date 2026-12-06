@@ -1,6 +1,6 @@
 // The cancel button (§312k BGB). The page asks for no password: courts hold that a login
 // before the cancellation breaks the rule (KG Berlin, 18.11.2025, 5 UKl 10/25; the BGH has
-// not decided yet). Signed in, the learner's own plan is cancelled here and now. Anything we
+// not decided yet). Signed in, the learner's own plan is canceled here and now. Anything we
 // cannot match goes to support. Every cancellation is confirmed by mail at once, with its
 // content, the time we received it and when the contract ends (§312k para. 4).
 import { and, eq, gt, inArray, isNotNull, or } from 'drizzle-orm';

@@ -78,3 +78,14 @@ test('no message or legal text names Germany as a location: we say EU (Jan, 2026
 	];
 	for (const f of files) expect(readFileSync(f, 'utf8'), f).not.toMatch(/germany|deutschland/i);
 });
+
+test('English copy spells canceled the US way, as the rest of the app does', () => {
+	const us = /\b[Cc]ancell(ed|ing)\b/;
+	const files = readdirSync('src', { recursive: true, encoding: 'utf8' }).filter(
+		(f) => /\.(svelte|md|ts)$/.test(f) && !/\.test\.ts$|(^|\/)(de|paraglide)\//.test(f)
+	);
+	expect(files.length).toBeGreaterThan(100);
+	for (const f of files) expect(readFileSync(`src/${f}`, 'utf8'), f).not.toMatch(us);
+	const en = Object.values(JSON.parse(readFileSync('messages/en.json', 'utf8'))).join('\n');
+	expect(en).not.toMatch(us);
+});
