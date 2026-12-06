@@ -311,3 +311,22 @@ test('back from checkout, the plan cards wait until the purchase shows', async (
 	await open(page, '/app/settings/billing');
 	await expect(page.getByRole('heading', { name: 'Get more lab time' })).toBeVisible();
 });
+
+test('every settings page starts level with its menu and marks where it is', async ({ page }) => {
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await login(page, 'learner@example.test');
+	for (const path of ['profile', 'billing', 'team']) {
+		await open(page, `/app/settings/${path}`);
+		const menu = page.getByRole('navigation', { name: 'Settings' });
+		await expect(menu.locator('[aria-current="page"]')).toHaveAttribute(
+			'href',
+			`/app/settings/${path}`
+		);
+		const gap = await menu.evaluate((nav) => {
+			const stack = nav.nextElementSibling!.firstElementChild!;
+			const first = [...stack.children].find((c) => c.getBoundingClientRect().height > 0)!;
+			return first.getBoundingClientRect().top - nav.getBoundingClientRect().top;
+		});
+		expect(Math.abs(gap), path).toBeLessThan(2);
+	}
+});

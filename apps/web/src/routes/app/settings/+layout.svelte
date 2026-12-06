@@ -9,7 +9,10 @@
 		{ href: '/app/settings/security', label: 'Security', icon: ShieldCheck },
 		{ href: '/app/settings/notifications', label: 'Notifications', icon: Bell },
 		{ href: '/app/settings/billing', label: 'Billing', icon: CreditCard },
-		...(data.teamAdmin ? [{ href: '/app/settings/team', label: 'Team', icon: Users }] : [])
+		// Billing links a learner without a team here too: the menu then shows where they are.
+		...(data.teamAdmin || page.url.pathname.startsWith('/app/settings/team')
+			? [{ href: '/app/settings/team', label: 'Team', icon: Users }]
+			: [])
 	]);
 </script>
 
