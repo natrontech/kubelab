@@ -604,21 +604,22 @@
 		<nav class="flex min-w-0 items-center gap-1.5 text-sm" aria-label="Breadcrumb">
 			<a
 				href="/app/courses/{data.course.id}"
-				class="hidden items-center gap-2 truncate text-muted hover:text-fg md:inline-flex"
+				class="hidden min-w-0 items-center gap-2 text-muted hover:text-fg md:inline-flex"
 			>
 				<CourseMark icon={data.course.icon} color={data.course.color} size="sm" />
-				{data.course.title}
+				<!-- Below lg the bar has room for the mark only. -->
+				<span class="truncate max-lg:sr-only">{data.course.title}</span>
 			</a>
 			<span class="hidden text-faint md:inline" aria-hidden="true">/</span>
-			<span class="hidden truncate text-muted lg:inline">{data.module}</span>
-			<span class="hidden text-faint lg:inline" aria-hidden="true">/</span>
+			<span class="hidden truncate text-muted xl:inline">{data.module}</span>
+			<span class="hidden text-faint xl:inline" aria-hidden="true">/</span>
 			<Popover.Root bind:open={outlineOpen}>
 				<Popover.Trigger
 					bind:ref={outlineBtn}
-					class="flex min-w-0 items-center gap-1 rounded-md px-1 py-1 font-medium tabular-nums hover:bg-subtle data-[state=open]:bg-subtle sm:px-1.5"
+					class="flex shrink-0 items-center gap-1 rounded-md px-1 py-1 font-medium whitespace-nowrap tabular-nums hover:bg-subtle data-[state=open]:bg-subtle sm:px-1.5"
 				>
 					<span class="sr-only">Exercise</span>
-					<span class="truncate">{data.nav.index} of {data.nav.total}</span>
+					<span>{data.nav.index} of {data.nav.total}</span>
 					<span class="sr-only">, show the module's exercises</span>
 					<ChevronDown class="size-3.5 shrink-0 text-muted max-sm:hidden" aria-hidden="true" />
 				</Popover.Trigger>
@@ -731,15 +732,18 @@
 				<span class="size-2 rounded-full {pill.dot}"></span><span class="max-[380px]:sr-only">
 					{pill.text}
 				</span>{#if pill.detail}<span class="max-sm:hidden" aria-hidden="true">
-						&nbsp;·&nbsp;{pill.detail}
+						·&nbsp;{pill.detail}
 					</span>{/if}
 			</span>
+			<!-- Lab time on the plan, next to the session's own countdown in the pill: the clock tells them apart. -->
 			<span
-				class="hidden font-mono text-xs whitespace-nowrap tabular-nums sm:inline {env.minutesLeft <
+				class="hidden items-center gap-1 font-mono text-xs whitespace-nowrap tabular-nums sm:inline-flex {env.minutesLeft <
 				60
 					? 'text-warning-700'
 					: 'text-muted'}"
+				title="Lab time left on your plan"
 			>
+				<Clock class="size-3.5" aria-hidden="true" /><span class="sr-only">Lab time:</span>
 				{hoursLeft}
 			</span>
 			{#if env.state === 'ready'}
