@@ -132,6 +132,15 @@ deploy() {
 		# The agent in the snapshot must match the release: checks and file ops change with it.
 		built=$(lab image describe "$image" -o json | jq -r '.labels["kubelab/version"] // empty')
 		[ "$built" = "$VERSION" ] || { echo "snapshot $image is for '$built', not $VERSION: make snapshot VERSION=$VERSION" >&2; exit 1; }
+		# The node pulls without credentials. Check before the apply, not in ImagePullBackOff after it.
+		local n t
+		for n in web lab; do
+			t=$(curl -sS "https://ghcr.io/token?scope=repository:natrontech/kubelab-$n:pull" | jq -r .token)
+			curl -fsS -o /dev/null -H "Authorization: Bearer $t" \
+				-H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.docker.distribution.manifest.v2+json' \
+				"https://ghcr.io/v2/natrontech/kubelab-$n/manifests/$VERSION" 2>/dev/null ||
+				{ echo "ghcr.io/natrontech/kubelab-$n:$VERSION is not pullable without a login: wait for the Release workflow, then make the package public" >&2; exit 1; }
+		done
 	fi
 	[ -n "$image" ] || { echo "no learner snapshot in context $lab_ctx: make snapshot" >&2; exit 1; }
 
