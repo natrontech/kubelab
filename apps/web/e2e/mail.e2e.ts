@@ -5,7 +5,9 @@ import { PASSWORD, fromMail, signUp } from './helpers.ts';
 // Lifecycle mail. /api/dev/mail-jobs runs the reminder jobs at a given time (dev only).
 test('streak and workshop reminders go out once', async ({ page, request }) => {
 	const email = `e2e-mail-${Date.now()}@example.test`;
+	const zone = page.waitForResponse((r) => r.url().endsWith('/app/timezone'));
 	await signUp(page, email, `${PASSWORD}-${Date.now()}`);
+	await zone;
 	const at = new Date(Date.now() + 2 * 86400_000);
 	at.setUTCHours(19, 0, 0, 0);
 	const day = (n: number) => new Date(at.getTime() - n * 86400_000);
@@ -18,7 +20,7 @@ test('streak and workshop reminders go out once', async ({ page, request }) => {
 	const streaks = async () =>
 		(await sql`SELECT 1 FROM event WHERE user_id = ${u.id} AND name = 'mail_streak'`).length;
 	// 19:00 UTC is 11:00 in Los Angeles: too early in the learner's day for a reminder.
-	await sql`INSERT INTO user_pref (user_id, timezone) VALUES (${u.id}, 'America/Los_Angeles')`;
+	await sql`UPDATE user_pref SET timezone = 'America/Los_Angeles' WHERE user_id = ${u.id}`;
 	expect((await run()).error).toBeUndefined();
 	expect(await streaks()).toBe(0);
 	await sql`DELETE FROM user_pref WHERE user_id = ${u.id}`;
@@ -41,6 +43,32 @@ test('streak and workshop reminders go out once', async ({ page, request }) => {
 	expect(again).toBe(n);
 	await sql`DELETE FROM workshop WHERE id = ${w.id}`;
 	await sql.end();
+});
+
+test.describe('in Tokyo', () => {
+	test.use({ timezoneId: 'Asia/Tokyo' });
+	test('the browser time zone counts until the learner picks one', async ({ page }) => {
+		const email = `e2e-zone-${Date.now()}@example.test`;
+		const sent = () => page.waitForResponse((r) => r.url().endsWith('/app/timezone'));
+		const first = sent();
+		await signUp(page, email, `${PASSWORD}-${Date.now()}`);
+		expect((await first).status()).toBe(204);
+		const sql = postgres(process.env.DATABASE_URL!);
+		const zone = async () =>
+			(
+				await sql`SELECT p.timezone FROM user_pref p JOIN "user" u ON u.id = p.user_id
+					WHERE u.email = ${email}`
+			)[0]?.timezone;
+		expect(await zone()).toBe('Asia/Tokyo');
+		// A zone chosen in Settings, Profile stays.
+		await sql`UPDATE user_pref SET timezone = 'Europe/Zurich'
+			WHERE user_id = (SELECT id FROM "user" WHERE email = ${email})`;
+		const again = sent();
+		await page.reload();
+		expect((await again).status()).toBe(204);
+		expect(await zone()).toBe('Europe/Zurich');
+		await sql.end();
+	});
 });
 
 test('a learner who signed up in German gets the reminders in German', async ({
