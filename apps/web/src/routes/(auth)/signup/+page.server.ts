@@ -15,6 +15,7 @@ import { client, inbox, wait as limited } from '#lib/server/limit.ts';
 import { REF_COOKIE } from '#lib/server/referral.ts';
 import { href } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { getLocale } from '#lib/paraglide/runtime.js';
 
 /** A unique violation, however deep the adapters wrapped it. */
 const duplicate = (e: unknown): boolean =>
@@ -86,9 +87,14 @@ export const actions = {
 		event.cookies.delete(REF_COOKIE, { path: '/' });
 		// The name joins with the password, at confirmation: a stranger's sign-up must not rename it.
 		await holdPassword(event.cookies, id, { hash, name });
+		// Mails go out in the language of the latest sign-up page (ADR 0013), this one first.
+		// null is English. Not awaited either, so this path takes no longer than the others.
+		const locale = getLocale() === 'de' ? 'de' : null;
 		if (id)
-			auth.api
-				.sendVerificationEmail({ body: { email, callbackURL } })
+			db.update(user)
+				.set({ locale })
+				.where(eq(user.id, id))
+				.then(() => auth.api.sendVerificationEmail({ body: { email, callbackURL } }))
 				.catch((e) => console.error('verification mail failed', e));
 		// The address goes in a short-lived cookie, never in the URL.
 		const check = href('/check-email');
