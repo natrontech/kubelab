@@ -22,16 +22,18 @@ esac
 verify() { echo "$1  $2" | sha256sum -c - >/dev/null || { echo "checksum mismatch: $2" >&2; exit 1; }; }
 
 export DEBIAN_FRONTEND=noninteractive
-apt-get update
+# On a fresh VM, cloud-init may still hold the dpkg lock when Packer starts: wait for it.
+apt_get() { apt-get -o DPkg::Lock::Timeout=300 "$@"; }
+apt_get update
 # The container's base is pinned, the snapshot's is Hetzner's current image: both get today's fixes.
 # Keep the base image's changed config files: no prompt, no replaced file.
-apt-get full-upgrade -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold
-apt-get install -y --no-install-recommends \
+apt_get full-upgrade -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold
+apt_get install -y --no-install-recommends \
   ca-certificates curl wget bash-completion vim nano less jq git iproute2 iptables \
   procps psmisc dnsutils iputils-ping netcat-openbsd tree tmux dtach openssl gzip tar file man-db
 # Containers course: Podman with a docker command. netavark needs nft,
 # aardvark-dns resolves container names on a network, catatonit is --init.
-apt-get install -y --no-install-recommends podman podman-docker aardvark-dns catatonit nftables
+apt_get install -y --no-install-recommends podman podman-docker aardvark-dns catatonit nftables
 rm -rf /var/lib/apt/lists/*
 mkdir -p /etc/containers/registries.conf.d
 # Short names like nginx mean Docker Hub, as with docker. Each VM's user-data adds

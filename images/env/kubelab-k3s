@@ -15,12 +15,13 @@ case "${1:-}" in
   wait)
     export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
     k() { kubectl --request-timeout=5s "$@"; }
-    # Seconds, not rounds: the agent stops the script at 180 s.
-    end=$(($(date +%s) + 170))
+    # Seconds, not rounds: the agent stops the script at 180 s. A round of three
+    # kubectl calls can take 15 s, so the last one starts by 150 s.
+    end=$(($(date +%s) + 150))
     until k get --raw /readyz >/dev/null 2>&1 \
       && k get nodes 2>/dev/null | grep -q ' Ready' \
       && k -n default get serviceaccount default >/dev/null 2>&1; do
-      [ "$(date +%s)" -lt "$end" ] || { echo "k3s not ready after 170s" >&2; exit 1; }
+      [ "$(date +%s)" -lt "$end" ] || { echo "k3s not ready after 150s" >&2; exit 1; }
       sleep 1
     done
     # CoreDNS too: without it no Pod resolves a name. Capped at 60 s: a saved lab keeps a
