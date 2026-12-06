@@ -62,6 +62,14 @@ test.describe('public pages on a phone', () => {
 		);
 		expect(new Set(lefts).size, `${lefts}`).toBe(1);
 	});
+
+	test('an exercise page offers the lab before the next exercise', async ({ page }) => {
+		await page.goto('/courses/kubernetes-basics/first-steps/run-pod');
+		const main = page.getByRole('main');
+		const cta = await main.getByRole('link', { name: 'Start free' }).boundingBox();
+		const next = await main.getByRole('navigation', { name: 'Exercises' }).boundingBox();
+		expect(cta!.y).toBeLessThan(next!.y);
+	});
 });
 
 test('the exercise marquee keeps drifting after a click and shows whole chips', async ({
