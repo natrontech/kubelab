@@ -63,9 +63,7 @@ test('a new paid plan counts one upgrade, its later updates none', async ({ requ
 	}
 });
 
-test('an incomplete event from the same second does not undo an active plan', async ({
-	request
-}) => {
+test('events from the same second leave the latest stage of the plan', async ({ request }) => {
 	test.skip(
 		!process.env.STRIPE_SECRET_KEY || !process.env.STRIPE_WEBHOOK_SECRET,
 		'needs the Stripe env of make e2e'
@@ -79,7 +77,7 @@ test('an incomplete event from the same second does not undo an active plan', as
 	const created = Math.floor(Date.now() / 1000);
 	const send = (type: string, status: string) => {
 		const body = JSON.stringify({
-			id: `evt_${sub}_${type}`,
+			id: `evt_${sub}_${type}_${status}`,
 			object: 'event',
 			type,
 			created,
@@ -110,8 +108,13 @@ test('an incomplete event from the same second does not undo an active plan', as
 	try {
 		expect((await send('customer.subscription.updated', 'active')).status()).toBe(200);
 		expect((await send('customer.subscription.created', 'incomplete')).status()).toBe(200);
-		const [row] = await sql`SELECT status FROM subscription WHERE id = ${sub}`;
-		expect(row.status).toBe('active');
+		const status = async () =>
+			(await sql`SELECT status FROM subscription WHERE id = ${sub}`)[0].status;
+		expect(await status()).toBe('active');
+		// A cancel next to a renewal update of the same second: the cancel holds.
+		expect((await send('customer.subscription.deleted', 'canceled')).status()).toBe(200);
+		expect((await send('customer.subscription.updated', 'past_due')).status()).toBe(200);
+		expect(await status()).toBe('canceled');
 	} finally {
 		await sql`DELETE FROM "user" WHERE id = ${u.id}`;
 		await sql`DELETE FROM event WHERE user_id = ${u.id}`;

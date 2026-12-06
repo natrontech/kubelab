@@ -17,7 +17,8 @@ import {
 	ne,
 	notLike,
 	or,
-	sql
+	sql,
+	type SQLWrapper
 } from 'drizzle-orm';
 import {
 	ORIGIN,
@@ -746,12 +747,16 @@ async function apply(tx: Tx, c: Change) {
 				updatedAt: row.updatedAt
 			},
 			setWhere: and(
-				// Stripe stamps events in whole seconds: subscription.created (incomplete) and
-				// .updated (active) often share one and arrive in any order. Incomplete
-				// replaces a row only when it is newer, never an active one of the same second.
-				row.status === 'incomplete'
-					? lt(subscription.updatedAt, row.updatedAt)
-					: lte(subscription.updatedAt, row.updatedAt),
+				or(
+					lt(subscription.updatedAt, row.updatedAt),
+					// Stripe stamps whole seconds, and events of one second arrive in any order
+					// (created and updated at checkout, a cancel next to a renewal). Within one
+					// second, the later stage of a subscription's life wins.
+					and(
+						eq(subscription.updatedAt, row.updatedAt),
+						sql`${stage(subscription.status)} <= ${stage(row.status)}`
+					)
+				),
 				ne(subscription.status, 'refunded')
 			)
 		})
@@ -766,6 +771,11 @@ async function apply(tx: Tx, c: Change) {
 			props: { plan: row.plan, seats: row.seats }
 		});
 }
+
+/** Order of a subscription's life: incomplete, then live, unpaid, ended. */
+const stage = (s: SQLWrapper | string) =>
+	sql`case ${s}::text when 'incomplete' then 0 when 'unpaid' then 2
+		when 'canceled' then 3 when 'incomplete_expired' then 3 else 1 end`;
 
 /** Verifies the signature, records the event once, applies it. One transaction: a failure is retried by Stripe. */
 export async function handleWebhook(body: string, signature: string | null) {
