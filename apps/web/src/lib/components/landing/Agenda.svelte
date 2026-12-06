@@ -18,7 +18,7 @@
 			[null, 12, 13],
 			['Storage', 13, 14],
 			['ConfigMaps & Secrets', 14, 15],
-			['Troubleshooting', 15, 17]
+			[m.workshops_topic_troubleshooting(), 15, 17]
 		]
 	};
 	const formats: { id: string; name: string; time: string; text: string; days: Day[] }[] = [
@@ -55,12 +55,12 @@
 				{
 					color: 'violet',
 					blocks: [
-						['RBAC & Security', 9, 11],
+						[m.workshops_topic_security(), 9, 11],
 						['Helm', 11, 12],
 						[null, 12, 13],
 						['Kustomize', 13, 14],
 						['Autoscaling', 14, 15],
-						['Cluster debugging', 15, 17]
+						[m.workshops_topic_debugging(), 15, 17]
 					]
 				}
 			]
