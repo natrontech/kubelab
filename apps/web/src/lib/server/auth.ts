@@ -20,7 +20,7 @@ import { track } from '#lib/server/events.ts';
 import { welcome } from '#lib/server/mail-jobs.ts';
 import { recordReferral, REF_COOKIE } from '#lib/server/referral.ts';
 import { CODE_HEADER, needsTwoFactorSetup, refusedSession, type Who } from '#lib/mfa.ts';
-import { and, count, eq, gt, like, lte } from 'drizzle-orm';
+import { and, count, eq, gt, like, lte, ne } from 'drizzle-orm';
 import {
 	account,
 	passkey as passkeys,
@@ -81,21 +81,26 @@ export const auth = betterAuth({
 		// The sign-up password joins only from the browser that chose it (pending-password.ts).
 		// Whatever reached the account before the owner's click is unproven: a provider
 		// account, a passkey, sessions. Only what this browser chose at sign-up joins.
+		// A password stays: sign-up stores none, so it came through a reset link to the inbox.
 		beforeEmailVerification: async (u) => {
 			const held = await takePassword(getRequestEvent().cookies, u.id);
-			await db.delete(account).where(eq(account.userId, u.id));
+			await db
+				.delete(account)
+				.where(and(eq(account.userId, u.id), ne(account.providerId, 'credential')));
 			await db.delete(passkeys).where(eq(passkeys.userId, u.id));
 			await db.delete(session).where(eq(session.userId, u.id));
 			if (!held) return;
 			await db.update(user).set({ name: held.name }).where(eq(user.id, u.id));
-			await (
-				await auth.$context
-			).internalAdapter.linkAccount({
-				userId: u.id,
-				providerId: 'credential',
-				accountId: u.id,
-				password: held.hash
-			});
+			const { internalAdapter } = await auth.$context;
+			if (await internalAdapter.findCredentialAccount(u.id))
+				await internalAdapter.updatePassword(u.id, held.hash);
+			else
+				await internalAdapter.linkAccount({
+					userId: u.id,
+					providerId: 'credential',
+					accountId: u.id,
+					password: held.hash
+				});
 		},
 		afterEmailVerification: async (u) => {
 			await track('email_verified', u.id, { method: 'email' });
