@@ -100,7 +100,8 @@ export const POST = (event) =>
 export const PATCH = (event) =>
 	guarded(async () => {
 		const u = requireUser(event);
-		limit(u.id, 'env-change', 10);
+		// Its own budget: pressing Keep running must never make Stop answer 429.
+		limit(u.id, 'env-keep', 10);
 		await keepAlive(u.id);
 		return status(u.id, Boolean(event.locals.session?.impersonatedBy));
 	});

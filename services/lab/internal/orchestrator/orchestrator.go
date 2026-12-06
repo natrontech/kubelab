@@ -138,9 +138,16 @@ func (o *O) Tick(ctx context.Context) {
 // stopped_at is set here: billing ends at the stop, not after the archive.
 func (o *O) expire(ctx context.Context) error {
 	_, err := o.cfg.DB.Exec(ctx, `
-		UPDATE environment SET state = 'stopping', stopped_at = now(), updated_at = now(),
-			error = CASE WHEN state = 'ready' THEN 'session limit' ELSE 'did not start in time' END
-		WHERE state IN ('provisioning','ready') AND expires_at < now()`)
+		UPDATE environment SET state = 'stopping', error = 'session limit', stopped_at = now(), updated_at = now()
+		WHERE state = 'ready' AND expires_at < now()`)
+	if err != nil {
+		return err
+	}
+	// Provisioning has its own deadline: a few minutes left must not end every start.
+	// updated_at is the claim; restore and cluster wait take at most 8 minutes.
+	_, err = o.cfg.DB.Exec(ctx, `
+		UPDATE environment SET state = 'stopping', error = 'did not start in time', stopped_at = now(), updated_at = now()
+		WHERE state = 'provisioning' AND updated_at < now() - interval '20 minutes'`)
 	if err != nil {
 		return err
 	}
@@ -655,7 +662,8 @@ func (o *O) reap(ctx context.Context) error {
 // nobody would ever notice them otherwise.
 func (o *O) Sweep(ctx context.Context) int {
 	// Assignments: close rows a crash left open, keep 90 days (ADR 0004).
-	o.cfg.DB.Exec(ctx, `UPDATE vm_assignment a SET ended_at = coalesce(e.stopped_at, now()) FROM environment e
+	// now(), not stopped_at: the learner's pods run on the IP until the archive and recycle end.
+	o.cfg.DB.Exec(ctx, `UPDATE vm_assignment a SET ended_at = now() FROM environment e
 		WHERE a.environment_id = e.id AND a.ended_at IS NULL AND e.state IN ('stopped', 'failed')`)
 	o.cfg.DB.Exec(ctx, `UPDATE vm_assignment a SET ended_at = now() WHERE a.ended_at IS NULL
 		AND NOT EXISTS (SELECT 1 FROM environment e WHERE e.id = a.environment_id)`)
