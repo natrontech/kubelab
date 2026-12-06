@@ -355,6 +355,7 @@ var (
 	errNotReady = errors.New("environment not ready")
 	errNotYours = errors.New("not your environment")
 	errLookup   = errors.New("environment lookup failed, try again") // the database, not the environment
+	errTooLarge = errors.New("archive too large")
 )
 
 const (
@@ -705,7 +706,7 @@ func (s *Server) archive(w http.ResponseWriter, r *http.Request) {
 	var n int64
 	end, err := collect(ctx, sc.c, func(b []byte) error {
 		if n += int64(len(b)); n > s.cfg.MaxArchive {
-			return errors.New("archive too large")
+			return errTooLarge
 		}
 		_, err := pw.Write(b)
 		return err
@@ -717,7 +718,11 @@ func (s *Server) archive(w http.ResponseWriter, r *http.Request) {
 		pw.CloseWithError(err)
 		<-put
 		s.cfg.S3.RemoveObject(context.Background(), s.cfg.Bucket, tmp, minio.RemoveObjectOptions{})
-		http.Error(w, err.Error(), http.StatusBadGateway)
+		code := http.StatusBadGateway
+		if errors.Is(err, errTooLarge) {
+			code = http.StatusRequestEntityTooLarge // the orchestrator gives up at once
+		}
+		http.Error(w, err.Error(), code)
 		return
 	}
 	pw.Close()

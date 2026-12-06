@@ -86,6 +86,9 @@ func (a *agent) session(ctx context.Context) error {
 	c.SetReadLimit(1 << 20)
 	slog.Info("connected", "gateway", a.cfg.Gateway)
 
+	// Streams have their own sockets: a dropped control socket must not kill a
+	// restore halfway (k3s stopped, its data deleted).
+	run := ctx
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	go func() {
@@ -122,7 +125,7 @@ func (a *agent) session(ctx context.Context) error {
 			}
 		case "open":
 			go func() {
-				if err := a.stream(ctx, m); err != nil {
+				if err := a.stream(run, m); err != nil {
 					slog.Warn("stream failed", "kind", m.Kind, "err", err)
 				}
 			}()
