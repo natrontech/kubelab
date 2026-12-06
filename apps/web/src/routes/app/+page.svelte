@@ -57,7 +57,7 @@
 				<h2 class="mt-4 text-4xl font-extrabold tracking-tight">{data.next.title}</h2>
 				<p class="mt-1 text-sm text-accent-100">{data.next.course} · {data.next.minutes} min</p>
 				{#if data.fresh}<p class="mt-4 max-w-md text-sm text-accent-100">
-						You get a VM with Kubernetes. It boots in about 20 seconds. Type commands, press Check,
+						You get a VM with Kubernetes. It boots in about a minute. Type commands, press Check,
 						and the checks tell you what is still missing.
 					</p>{/if}
 				<span

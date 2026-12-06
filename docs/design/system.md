@@ -247,7 +247,7 @@ No animation library. CSS and a few lines of Svelte cover every case above. No n
 
 KubeLab talks like a senior engineer pairing with you: plain, exact, a little dry.
 
-- Say what happens, with the number. "Your lab boots in about 20 seconds", not "Get started in no time".
+- Say what happens, with the number. "Your lab boots in about a minute", not "Get started in no time".
 - Name the thing. "Pod web has no endpoints", not "Something went wrong".
 - Verbs on buttons, and the same verb everywhere for the same action: Start, Continue, Check, Stop.
 - One joke per screen at most, and never in an error.

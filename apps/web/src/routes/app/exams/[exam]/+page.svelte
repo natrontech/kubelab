@@ -163,7 +163,7 @@
 		{:else}
 			<p class="font-semibold">Ready when you are</p>
 			<p class="mt-1 text-sm text-fg-2">
-				Starting boots your lab first if it is not running. That takes about 20 seconds and does not
+				Starting boots your lab first if it is not running. That takes about a minute and does not
 				count.
 			</p>
 			<button
