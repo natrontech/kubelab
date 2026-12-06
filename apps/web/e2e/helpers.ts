@@ -118,7 +118,17 @@ export async function emailCode(page: Page, email: string) {
 	}
 	const code = await fromMail(email, /sign-in code: (\d{6})/, since);
 	await page.getByLabel('Code from the email').fill(code);
-	await page.getByRole('button', { name: 'Sign in with the code' }).click();
+	// Code sign-ins allow 3 a minute per address, and every worker signs in from 127.0.0.1.
+	const alert = page.getByRole('alert');
+	for (let i = 0; i < 5; i++) {
+		await page.getByRole('button', { name: 'Sign in with the code' }).click();
+		const left = await Promise.race([
+			alert.waitFor().then(() => false),
+			page.waitForURL((u) => !u.pathname.endsWith('/login')).then(() => true)
+		]);
+		if (left || !(await alert.textContent())?.includes('Too many attempts')) return;
+		await page.waitForTimeout(15_000);
+	}
 }
 
 /**
