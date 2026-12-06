@@ -90,7 +90,9 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 		await page.waitForLoadState('networkidle');
 		const since = Date.now() - 1_000;
 		await page.getByRole('button', { name: 'Resend confirmation mail' }).click();
-		await expect(page.getByText(`Confirmation mail sent to ${email}.`)).toBeVisible();
+		await expect(
+			page.getByText(`Confirmation mail requested for ${email}. At most 5 go out an hour.`)
+		).toBeVisible();
 		expect(await fromMail(email, /(https?:\/\/\S+confirm-email\S+)/, since)).toContain(
 			'token='
 		);
@@ -119,12 +121,25 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 		expect(await post('/api/env')).toBe(403);
 		expect((await page.request.get('/api/auth/list-sessions')).status()).toBe(403);
 		expect((await page.request.get('/api/auth/get-session')).status()).toBe(200);
+		const exp = await page.request.get('/app/settings/account/export');
+		expect(exp.status()).toBe(403);
+		expect(await exp.text()).toContain('Not while impersonating.');
 		await banner.getByRole('button', { name: 'Stop impersonating' }).click();
 		await page.waitForURL(back);
 		await expect(
 			page.getByRole('heading', { name: 'E2E Unconfirmed', level: 1 })
 		).toBeVisible();
 		await expect(page.getByRole('complementary', { name: 'Impersonation' })).toHaveCount(0);
+	});
+
+	await test.step('an admin cannot delete their own account', async () => {
+		await open(page, '/app/settings/account');
+		await page.getByLabel(/to confirm/).fill(ADMIN);
+		await page.getByLabel('Your password').fill(PASSWORD);
+		await page.getByRole('button', { name: 'Delete my account' }).click();
+		await expect(page.getByRole('alert')).toHaveText(
+			'Admins cannot delete their account. Ask another admin to remove your admin role first.'
+		);
 	});
 
 	await test.step('send a newsletter issue with an unsubscribe link', async () => {
@@ -217,9 +232,20 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 			FROM workshop WHERE code = 'DEMO-2026' RETURNING id`;
 		await sql`INSERT INTO workshop_member (workshop_id, user_id, role)
 			SELECT ${ws.id}, id, 'instructor' FROM "user" WHERE email = ${promoted}`;
-		await page.getByRole('button', { name: 'Remove admin' }).click();
-		await page.getByRole('dialog').getByRole('button', { name: 'Confirm' }).click();
+		// An impersonation they started ends with the role.
+		const [learner] = await sql`SELECT id FROM "user" WHERE email = 'learner@example.test'`;
+		const token = `e2e-imp-${Date.now()}`;
+		await sql`INSERT INTO session (id, token, user_id, impersonated_by, expires_at, created_at, updated_at)
+			SELECT ${token}, ${token}, ${learner.id}, id, now() + interval '1 hour', now(), now()
+			FROM "user" WHERE email = ${promoted}`;
+		await page.getByRole('button', { name: `Remove admin ${promoted}` }).click();
+		await page.getByRole('dialog').getByRole('button', { name: 'Remove admin' }).click();
 		await expect(page.getByText('Admin role removed.')).toBeVisible();
+		await expect(page.getByText('Admin role removed.')).toBeFocused();
+		expect(await sql`SELECT 1 FROM session WHERE token = ${token}`).toHaveLength(0);
+		const [rec] = await sql`SELECT user_id FROM event WHERE name = 'admin_set_role'
+			AND props->>'role' = 'user' ORDER BY created_at DESC LIMIT 1`;
+		expect(rec.user_id).not.toBeNull();
 		expect(await sql`SELECT 1 FROM workshop_member WHERE workshop_id = ${ws.id}`).toHaveLength(
 			0
 		);
@@ -273,7 +299,7 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 		expect(create).toBe(403);
 		await open(page, `/admin/users/${id}`);
 		await page.getByRole('button', { name: 'Remove trainer' }).click();
-		await page.getByRole('dialog').getByRole('button', { name: 'Confirm' }).click();
+		await page.getByRole('dialog').getByRole('button', { name: 'Remove trainer role' }).click();
 		await expect(page.getByText('This account is no longer a trainer.')).toBeVisible();
 		const gone = await trainer.goto(`/app/teach/${wid}`);
 		expect(gone?.status()).toBe(404);

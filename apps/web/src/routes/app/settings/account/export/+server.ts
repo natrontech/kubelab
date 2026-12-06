@@ -1,3 +1,4 @@
+import { error } from '@sveltejs/kit';
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
 import { requireUser } from '#lib/server/api.ts';
@@ -9,6 +10,8 @@ import { bonusPrefix } from '#lib/server/lab.ts';
 // Everything we hold about the signed-in user, as JSON (nFADP and GDPR access right).
 // Secrets stay out: password hashes, OAuth and session tokens, passkey keys, 2FA secrets.
 export const GET = async (ev) => {
+	// Support sees the app as the learner does, not a bulk copy of their data.
+	if (ev.locals.session?.impersonatedBy) error(403, 'Not while impersonating.');
 	const { id, email } = requireUser(ev);
 	const own = (table: PgTable & { userId: PgColumn }) =>
 		db.select().from(table).where(eq(table.userId, id));

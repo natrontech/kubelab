@@ -95,6 +95,13 @@ export const actions = {
 		const typed = String(f.get('confirm') ?? '').trim();
 		if (typed.toLowerCase() !== u.email.toLowerCase())
 			return fail(400, { del: { error: 'Type your email address exactly as shown.' } });
+		// Another admin removes the role first: that change is on record (admin_set_role).
+		if (u.role === 'admin')
+			return fail(400, {
+				del: {
+					error: 'Admins cannot delete their account. Ask another admin to remove your admin role first.'
+				}
+			});
 		// The workshop goes with the account: its learners would find the code dead.
 		const [open] = await db
 			.select({ title: workshop.title })

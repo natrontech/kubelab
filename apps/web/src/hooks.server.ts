@@ -9,6 +9,7 @@ import { needsTwoFactorSetup } from '#lib/mfa.ts';
 import { startMailJobs } from '#lib/server/mail-jobs.ts';
 import { startRetentionJob } from '#lib/server/account.ts';
 import { crossSiteForm } from '#lib/server/csrf.ts';
+import { track } from '#lib/server/events.ts';
 
 // Webhooks authenticate with signatures, not cookies.
 const WEBHOOKS = ['/api/stripe/webhook', '/api/inbound'];
@@ -85,6 +86,10 @@ const app: Handle = async ({ event, resolve }) => {
 		Date.now() - +new Date(session.session.createdAt) > IMPERSONATION_MS
 	) {
 		await (await auth.$context).internalAdapter.deleteSession(session.session.token);
+		await track('admin_impersonate_stop', session.session.impersonatedBy, {
+			user: session.user.id,
+			timeout: true
+		});
 		session = null;
 	}
 	if (session) {

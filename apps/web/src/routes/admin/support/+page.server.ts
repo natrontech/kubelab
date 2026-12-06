@@ -6,6 +6,7 @@ import { FEEDBACK_DIR } from '$app/env/private';
 import { db } from '#lib/server/db/index.ts';
 import { supportMessage } from '#lib/server/db/schema.ts';
 import { requireAdmin } from '#lib/server/admin.ts';
+import { audit } from '#lib/server/events.ts';
 
 const STATUSES = ['new', 'answered', 'escalated', 'closed'];
 
@@ -49,7 +50,7 @@ export const load = async ({ locals }) => {
 
 export const actions = {
 	status: async ({ locals, request }) => {
-		requireAdmin(locals);
+		const admin = requireAdmin(locals);
 		const f = await request.formData();
 		const id = String(f.get('id') ?? '');
 		const status = String(f.get('status') ?? '');
@@ -61,6 +62,7 @@ export const actions = {
 			.where(eq(supportMessage.id, id))
 			.returning({ id: supportMessage.id });
 		if (!saved.length) return fail(404, { error: 'This message no longer exists.' });
+		await audit('admin_support_status', admin.id, { message: id, status });
 		return { done: 'Status saved.' };
 	}
 };

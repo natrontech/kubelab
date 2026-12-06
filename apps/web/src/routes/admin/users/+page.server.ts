@@ -1,13 +1,13 @@
 import { fail } from '@sveltejs/kit';
 import { APIError } from 'better-auth/api';
-import { asc, eq, ilike, or, sql } from 'drizzle-orm';
+import { and, asc, eq, ilike, or, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
-import { user } from '#lib/server/db/schema.ts';
+import { session, user } from '#lib/server/db/schema.ts';
 import { auth } from '#lib/server/auth.ts';
 import { planFor, stopEnv } from '#lib/server/lab.ts';
 import { stopRenewals } from '#lib/server/billing.ts';
 import { requireAdmin } from '#lib/server/admin.ts';
-import { track } from '#lib/server/events.ts';
+import { audit } from '#lib/server/events.ts';
 import { dropAssignments } from '#lib/server/workshop.ts';
 
 const LIMIT = 25;
@@ -40,7 +40,7 @@ export const load = async ({ locals, url }) => {
 			last: sql<number | null>`(extract(epoch from greatest(
 				(select max(c.created_at) from check_run c where c.user_id = "user"."id"),
 				(select max(e.requested_at) from environment e where e.user_id = "user"."id"),
-				(select max(s.updated_at) from session s where s.user_id = "user"."id")
+				(select max(s.updated_at) from session s where s.user_id = "user"."id" and s.impersonated_by is null)
 			)) * 1000)::float8`
 		})
 		.from(user)
@@ -92,7 +92,7 @@ export const actions = {
 		if (failed) return failed;
 		// The lab stops too; its archive stays as evidence (ADR 0004).
 		await stopEnv(id);
-		await track('admin_ban', u.id, { user: id });
+		await audit('admin_ban', u.id, { user: id });
 		const done = 'Account suspended. Its sessions are signed out and its lab stops.';
 		try {
 			const n = await stopRenewals(id);
@@ -112,8 +112,10 @@ export const actions = {
 			auth.api.unbanUser({ body: { userId: id }, headers: request.headers })
 		);
 		if (failed) return failed;
-		await track('admin_unban', u.id, { user: id });
-		return { done: 'Account active again.' };
+		await audit('admin_unban', u.id, { user: id });
+		return {
+			done: 'Account active again. A subscription that the suspension stopped from renewing still ends at its period end.'
+		};
 	},
 
 	role: async ({ locals, request }) => {
@@ -121,14 +123,23 @@ export const actions = {
 		const { f, id, self } = await target(request, u.id);
 		const role = f.get('role') === 'admin' ? 'admin' : 'user';
 		if (self) return fail(400, { error: 'You cannot change your own role.' });
-		// Make admin then Remove admin leaves a plain user: a trainer's assignments go too.
-		// First, so a failed delete leaves the role as it was.
-		if (role === 'user') await dropAssignments(id);
-		const failed = await call(() =>
-			auth.api.setRole({ body: { userId: id, role }, headers: request.headers })
-		);
+		// Two admins removing each other at once would leave none: one change at a time,
+		// and the acting admin must still be one.
+		const failed = await db.transaction(async (tx) => {
+			await tx.execute(sql`select pg_advisory_xact_lock(hashtext('admin_role'))`);
+			const [me] = await tx.select({ role: user.role }).from(user).where(eq(user.id, u.id));
+			if (me?.role !== 'admin') return fail(403, { error: 'You are no longer an admin.' });
+			// Make admin then Remove admin leaves a plain user: a trainer's assignments go too.
+			// First, so a failed delete leaves the role as it was.
+			if (role === 'user') await dropAssignments(id);
+			return call(() =>
+				auth.api.setRole({ body: { userId: id, role }, headers: request.headers })
+			);
+		});
 		if (failed) return failed;
-		await track('admin_set_role', u.id, { user: id, role });
+		// A former admin's impersonations end with the role.
+		if (role === 'user') await db.delete(session).where(eq(session.impersonatedBy, id));
+		await audit('admin_set_role', u.id, { user: id, role });
 		return { done: role === 'admin' ? 'Now an admin.' : 'Admin role removed.' };
 	}
 };

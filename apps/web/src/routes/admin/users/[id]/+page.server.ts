@@ -6,7 +6,7 @@ import { member, organization, setting, user } from '#lib/server/db/schema.ts';
 import { auth } from '#lib/server/auth.ts';
 import { activeEnv, bonusKey, bonusPrefix, lastEnv, quota, stopEnv } from '#lib/server/lab.ts';
 import { requireAdmin } from '#lib/server/admin.ts';
-import { track } from '#lib/server/events.ts';
+import { audit } from '#lib/server/events.ts';
 import { dropAssignments } from '#lib/server/workshop.ts';
 
 const MAX_HOURS = 20;
@@ -37,7 +37,7 @@ export const load = async ({ locals, params }) => {
 		db.execute<{ last: number | null }>(sql`select (extract(epoch from greatest(
 			(select max(c.created_at) from check_run c where c.user_id = ${u.id}),
 			(select max(e.requested_at) from environment e where e.user_id = ${u.id}),
-			(select max(s.updated_at) from session s where s.user_id = ${u.id})
+			(select max(s.updated_at) from session s where s.user_id = ${u.id} and s.impersonated_by is null)
 		)) * 1000)::float8 as last`)
 	]);
 	return {
@@ -83,8 +83,9 @@ export const actions = {
 			if (e instanceof APIError) return fail(400, { error: e.body?.message ?? e.message });
 			throw e;
 		}
-		await track('admin_resend_verification', me.id, { user: u.id });
-		return { done: `Confirmation mail sent to ${u.email}.` };
+		await audit('admin_resend_verification', me.id, { user: u.id });
+		// The mail goes out unless the hourly limit (5 per address) is reached.
+		return { done: `Confirmation mail requested for ${u.email}. At most 5 go out an hour.` };
 	},
 
 	stop: async ({ locals, params }) => {
@@ -93,7 +94,7 @@ export const actions = {
 		if (!env) return fail(400, { error: 'No lab is running for this account.' });
 		if (env.state === 'stopping') return fail(400, { error: 'The lab is stopping already.' });
 		await stopEnv(u.id);
-		await track('admin_stop_lab', me.id, { user: u.id });
+		await audit('admin_stop_lab', me.id, { user: u.id });
 		return { done: 'The lab stops now. Its work is saved like at a normal stop.' };
 	},
 
@@ -126,7 +127,7 @@ export const actions = {
 					}
 				});
 		});
-		await track('admin_add_hours', me.id, { user: u.id, hours });
+		await audit('admin_add_hours', me.id, { user: u.id, hours });
 		return { done: `Added ${hours} h for this month.` };
 	},
 
@@ -142,7 +143,7 @@ export const actions = {
 				.where(and(eq(user.id, u.id), sql`coalesce(${user.role}, 'user') <> 'admin'`));
 			if (!on) await dropAssignments(u.id, tx);
 		});
-		await track(on ? 'admin_make_trainer' : 'admin_remove_trainer', me.id, { user: u.id });
+		await audit(on ? 'admin_make_trainer' : 'admin_remove_trainer', me.id, { user: u.id });
 		return {
 			done: on ? 'This account is a trainer now.' : 'This account is no longer a trainer.'
 		};
@@ -160,7 +161,7 @@ export const actions = {
 			if (e instanceof APIError) return fail(400, { error: e.body?.message ?? e.message });
 			throw e;
 		}
-		await track('admin_impersonate', me.id, { user: u.id });
+		await audit('admin_impersonate', me.id, { user: u.id });
 		redirect(303, '/app');
 	}
 };
