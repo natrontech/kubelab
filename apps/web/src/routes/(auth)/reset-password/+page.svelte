@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import AuthShell from '#lib/components/AuthShell.svelte';
@@ -11,6 +12,9 @@
 	let password = $state('');
 	let error = $state('');
 	let busy = $state(false);
+	// Disabled until hydrated: a click before that posts the form natively, and the route has no action (405).
+	let ready = $state(false);
+	onMount(() => (ready = true));
 	async function submit(e: SubmitEvent) {
 		e.preventDefault();
 		if (busy) return;
@@ -55,7 +59,7 @@
 			{#if error}<p class="rounded-lg bg-danger-50 px-3 py-2 text-sm text-danger-600" role="alert">
 					{error}
 				</p>{/if}
-			<button class="btn-primary w-full" disabled={busy} aria-busy={busy}>
+			<button class="btn-primary w-full" disabled={busy || !ready} aria-busy={busy}>
 				{busy ? m.reset_saving() : m.reset_submit()}
 			</button>
 		</form>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { safeNext } from '#lib/next.ts';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
@@ -13,6 +14,9 @@
 	let backup = $state(false);
 	let trustDevice = $state(false);
 	let busy = $state(false);
+	// Disabled until hydrated: a click before that posts the form natively, and the route has no action (405).
+	let ready = $state(false);
+	onMount(() => (ready = true));
 	let error = $state('');
 	let expired = $state(false);
 
@@ -98,7 +102,7 @@
 					</a>{/if}
 			</div>
 		{/if}
-		<button class="btn-primary w-full" disabled={busy} aria-busy={busy}>
+		<button class="btn-primary w-full" disabled={busy || !ready} aria-busy={busy}>
 			{busy ? m.two_factor_checking() : m.two_factor_continue()}
 		</button>
 		<button type="button" class="btn-ghost w-full" onclick={toggle}>
