@@ -3,7 +3,8 @@ import postgres from 'postgres';
 import { captchaSolved, PASSWORD, fromMail, login, open, signUp, verifyLink } from './helpers.ts';
 
 test('public pages render', async ({ page }) => {
-	await page.goto('/');
+	// open waits out the reload a cold dev server sends once it has bundled its dependencies.
+	await open(page, '/');
 	await expect(page.getByRole('heading', { level: 1 })).toContainText(
 		'Your own Kubernetes cluster'
 	);
