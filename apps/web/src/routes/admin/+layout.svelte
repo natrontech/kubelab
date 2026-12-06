@@ -1,4 +1,5 @@
 <script lang="ts">
+	import SkipLink from '#lib/components/SkipLink.svelte';
 	import { navigating, page } from '$app/state';
 	import {
 		ArrowLeft,
@@ -31,6 +32,7 @@
 		href === '/admin' ? page.url.pathname === '/admin' : page.url.pathname.startsWith(href);
 </script>
 
+<SkipLink />
 <header class="sticky top-0 z-30 border-b border-line bg-surface">
 	<div class="flex h-14 items-center gap-4 px-4 md:px-6">
 		<Logo href="/app" />
@@ -72,7 +74,7 @@
 			{/each}
 		</ul>
 	</nav>
-	<main class="min-w-0 flex-1 px-4 py-8 md:px-8" aria-busy={Boolean(navigating.to)}>
+	<main id="main" class="min-w-0 flex-1 px-4 py-8 md:px-8" aria-busy={Boolean(navigating.to)}>
 		<div class="mx-auto max-w-page">
 			{@render children()}
 		</div>

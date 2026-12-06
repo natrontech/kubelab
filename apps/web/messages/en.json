@@ -8,6 +8,7 @@
 	"courses_track": "Aligned with the {track} curriculum",
 	"courses_progress": "{done} of {total} exercises solved",
 	"courses_completed": "Course completed",
+	"skip_to_content": "Skip to content",
 	"nav_courses": "Courses",
 	"nav_pricing": "Pricing",
 	"nav_workshops": "Workshops",
