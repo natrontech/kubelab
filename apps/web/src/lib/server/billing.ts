@@ -35,22 +35,24 @@ export type Interval = 'month' | 'year';
 
 /** Statuses that still bill or grant access. */
 const LIVE = ['active', 'trialing', 'past_due', 'unpaid', 'incomplete', 'paid'];
+/** Stripe subscription statuses that grant access, as planFor counts them. */
+const ACCESS = ['active', 'trialing', 'past_due'];
 
 let client: Stripe | undefined;
 export function stripe() {
 	if (!STRIPE_SECRET_KEY) throw new BillingError('Billing is not set up yet.');
 	if (!client) {
 		const base = STRIPE_API_BASE ? new URL(STRIPE_API_BASE) : null;
-		client = new Stripe(
-			STRIPE_SECRET_KEY,
-			base
-				? {
-						host: base.hostname,
-						port: base.port,
-						protocol: base.protocol === 'http:' ? 'http' : 'https'
-					}
-				: {}
-		);
+		// Short: a checkout waits on these calls while the learner looks at a spinner.
+		client = new Stripe(STRIPE_SECRET_KEY, {
+			timeout: 10_000,
+			maxNetworkRetries: 1,
+			...(base && {
+				host: base.hostname,
+				port: base.port,
+				protocol: base.protocol === 'http:' ? 'http' : 'https'
+			})
+		});
 	}
 	return client;
 }
@@ -167,6 +169,28 @@ function termsBox(team: boolean) {
 	};
 }
 
+// ponytail: in-process like limit(), one web replica; a database lock if the app scales out.
+// A database lock would hold a connection for as long as Stripe takes.
+const opening = new Set<string>();
+
+/** One checkout opens per user at a time, so two tabs cannot both pass the checks. */
+async function oneCheckout<T>(userId: string, fn: () => Promise<T>) {
+	if (opening.has(userId))
+		throw new BillingError('A checkout is already opening. Try again in a moment.');
+	opening.add(userId);
+	try {
+		return await fn();
+	} finally {
+		opening.delete(userId);
+	}
+}
+
+/** One open checkout per customer: an older one paid later would bill twice or overlap. */
+async function expireOpen(customer: string) {
+	for await (const s of stripe().checkout.sessions.list({ customer, status: 'open', limit: 100 }))
+		await stripe().checkout.sessions.expire(s.id);
+}
+
 /** An hour pack, valid for hourPack.days, only on a plan that has one. */
 async function hoursCheckout(u: Buyer) {
 	const { plan } = await planFor(u.id);
@@ -177,17 +201,14 @@ async function hoursCheckout(u: Buyer) {
 	const customer = await customerFor(u);
 	const back = `${ORIGIN}/app/settings/billing`;
 	const box = termsBox(false);
-	// The lock keeps parallel requests from all passing the cap before any checkout exists.
-	const session = await db.transaction(async (tx) => {
-		await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`hours:${u.id}`}))`);
-		if ((await packsBoughtThisMonth(u.id, tx)) >= hourPack.perMonth)
+	// Parallel requests must not all pass the cap before any checkout exists.
+	const session = await oneCheckout(u.id, async () => {
+		if ((await packsBoughtThisMonth(u.id)) >= hourPack.perMonth)
 			throw new BillingError(
 				`You added ${hourPack.perMonth * hourPack.hours} hours this month, the most we sell. Write to ${SUPPORT_ADDRESS} if you need more.`
 			);
-		// One open pack checkout at a time: the cap above holds even with several tabs.
-		const open = await stripe().checkout.sessions.list({ customer, status: 'open', limit: 20 });
-		for (const s of open.data)
-			if (s.metadata?.plan === 'hours') await stripe().checkout.sessions.expire(s.id);
+		// The cap above holds even with several tabs.
+		await expireOpen(customer);
 		return stripe().checkout.sessions.create({
 			mode: 'payment',
 			customer,
@@ -214,6 +235,10 @@ async function hoursCheckout(u: Buyer) {
 	return session.url;
 }
 
+const passUnderPro = 'Pro already includes everything in Exam Pass. Buy the pass once Pro ends.';
+const teamNote =
+	'Team includes Pro for you. Your Pro subscription stops renewing and runs until its paid period ends.';
+
 /** Stripe Checkout URL. Prices are looked up by key; the amount never comes from the client. */
 export async function checkout(u: Buyer, plan: Paid, interval: Interval = 'year', seats = 0) {
 	if (plan === 'hours') return hoursCheckout(u);
@@ -238,16 +263,15 @@ export async function checkout(u: Buyer, plan: Paid, interval: Interval = 'year'
 		const pro = await liveSub('pro', u.id);
 		if (pro) {
 			metadata.replaces = pro.id;
-			note =
-				'Team includes Pro for you. Your Pro subscription stops renewing and runs until its paid period ends.';
+			note = teamNote;
 		}
 	} else {
 		const now = await planFor(u.id);
 		if (now.source === 'team')
 			throw new BillingError(`Your team plan already includes everything in ${p.name}.`);
 		// The pass starts at once: its days would run out under Pro.
-		if (plan === 'pass' && (await liveSub('pro', u.id)))
-			throw new BillingError('Pro already includes everything in Exam Pass.');
+		if (plan === 'pass' && now.plan.id === 'pro' && now.source === 'subscription')
+			throw new BillingError(passUnderPro);
 		if (plan === 'pro' && now.plan.id === 'pass')
 			note =
 				'Pro starts now. Your Exam Pass keeps running until its end date and is not refunded.';
@@ -261,33 +285,28 @@ export async function checkout(u: Buyer, plan: Paid, interval: Interval = 'year'
 	const back = `${ORIGIN}/app/settings/${plan === 'team' ? 'team' : 'billing'}`;
 	const customer = await customerFor(u);
 	const box = termsBox(plan === 'team');
-	// The lock keeps two tabs from both passing the checks below.
-	const session = await db.transaction(async (tx) => {
-		await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`checkout:${u.id}`}))`);
-		if (plan !== 'pass') {
-			// The webhook may not have arrived yet: Stripe knows a subscription paid a minute ago.
-			const subs = await stripe().subscriptions.list({ customer, status: 'all', limit: 100 });
-			if (
-				subs.data.some(
-					(s) =>
-						LIVE.includes(s.status) &&
-						s.metadata?.plan === plan &&
-						(plan !== 'team' ||
-							s.metadata?.organization_id === metadata.organization_id)
-				)
-			)
-				throw new BillingError(already);
-			// A checkout left open in another tab would make a second subscription.
-			const open = await stripe().checkout.sessions.list({
-				customer,
-				status: 'open',
-				limit: 20
-			});
-			for (const o of open.data)
-				if (o.metadata?.plan === plan) await stripe().checkout.sessions.expire(o.id);
+	const session = await oneCheckout(u.id, async () => {
+		// The webhook may lag: Stripe knows a subscription paid a minute ago.
+		const subs = await stripe().subscriptions.list({ customer, status: 'all', limit: 100 });
+		const live = (p: string) =>
+			subs.data.find(
+				(s) =>
+					ACCESS.includes(s.status) &&
+					s.metadata?.plan === p &&
+					(p !== 'team' || s.metadata?.organization_id === metadata.organization_id)
+			);
+		if (plan !== 'pass' && live(plan)) throw new BillingError(already);
+		if (plan === 'pass' && live('pro')) throw new BillingError(passUnderPro);
+		const pro = plan === 'team' && !metadata.replaces && live('pro');
+		if (pro) {
+			metadata.replaces = pro.id;
+			note = teamNote;
 		}
+		await expireOpen(customer);
 		return stripe().checkout.sessions.create({
 			mode: plan === 'pass' ? 'payment' : 'subscription',
+			// An open checkout paid much later could overlap a plan bought meanwhile.
+			expires_at: Math.floor(Date.now() / 1000) + 30 * 60,
 			customer,
 			client_reference_id: u.id,
 			line_items: [{ price: await priceId(key), quantity }],

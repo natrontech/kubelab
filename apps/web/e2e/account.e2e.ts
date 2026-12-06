@@ -140,7 +140,9 @@ test('a Pro subscriber cannot buy Exam Pass on top', async ({ page }) => {
 			headers: { origin: new URL(page.url()).origin }
 		});
 		expect(r.status()).toBe(409);
-		expect((await r.json()).message).toBe('Pro already includes everything in Exam Pass.');
+		expect((await r.json()).message).toBe(
+			'Pro already includes everything in Exam Pass. Buy the pass once Pro ends.'
+		);
 	} finally {
 		await sql`DELETE FROM "user" WHERE email = ${email}`;
 		await sql.end();
