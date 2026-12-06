@@ -43,6 +43,33 @@ test('streak and workshop reminders go out once', async ({ page, request }) => {
 	await sql.end();
 });
 
+test('a learner who signed up in German gets the reminders in German', async ({
+	page,
+	request
+}) => {
+	const email = `e2e-mail-de-${Date.now()}@example.test`;
+	await signUp(page, email, `${PASSWORD}-${Date.now()}`);
+	const at = new Date(Date.now() + 3 * 86400_000);
+	at.setUTCHours(19, 0, 0, 0);
+	const day = (n: number) => new Date(at.getTime() - n * 86400_000);
+	const sql = postgres(process.env.DATABASE_URL!);
+	const [u] = await sql`UPDATE "user" SET locale = 'de' WHERE email = ${email} RETURNING id`;
+	await sql`INSERT INTO xp_event (user_id, amount, reason, created_at)
+		VALUES (${u.id}, 1, 'e2e', ${day(1)}), (${u.id}, 1, 'e2e', ${day(2)})`;
+	const [w] =
+		await sql`INSERT INTO workshop (owner_id, title, code, course_id, seats, starts_at, ends_at)
+		VALUES (${u.id}, 'E2E Erinnerung', ${`E2E-DE-${Date.now()}`}, 'kubernetes-basics', 5,
+			${new Date(at.getTime() + 3600_000)}, ${new Date(at.getTime() + 4 * 3600_000)}) RETURNING id`;
+	await sql`INSERT INTO workshop_member (workshop_id, user_id) VALUES (${w.id}, ${u.id})`;
+	expect(
+		(await (await request.get(`/api/dev/mail-jobs?at=${at.toISOString()}`)).json()).error
+	).toBeUndefined();
+	expect(await fromMail(email, /(Eine Übung vor Mitternacht)/)).toBeTruthy();
+	expect(await fromMail(email, /(Dein Workshop beginnt am)/)).toBeTruthy();
+	await sql`DELETE FROM workshop WHERE id = ${w.id}`;
+	await sql.end();
+});
+
 test('a withdrawal receipt that failed to send goes out from the mail job, once', async ({
 	page,
 	request
