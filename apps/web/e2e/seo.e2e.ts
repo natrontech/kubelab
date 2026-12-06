@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { loadContent, renderExercise } from '../src/lib/server/content.ts';
 import { plans } from '../src/lib/plans.ts';
+import { open } from './helpers.ts';
 
 /** Every JSON-LD node on the page, flattened out of its @graph. */
 async function ld(page: Page) {
@@ -26,7 +27,8 @@ test('robots.txt points at the sitemap, which lists the courses', async ({ reque
 });
 
 test('public pages carry structured data', async ({ page }) => {
-	await page.goto('/');
+	// open waits out the reload a cold dev server sends once it has bundled its dependencies.
+	await open(page, '/');
 	const home = await ld(page);
 	expect(home.map((n) => n['@type'])).toEqual(['Organization', 'WebSite', 'FAQPage']);
 	expect((home[2].mainEntity as unknown[]).length).toBeGreaterThan(3);
