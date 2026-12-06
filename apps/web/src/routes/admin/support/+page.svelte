@@ -45,6 +45,9 @@
 							<p class="font-medium break-words">{m.subject || '(no subject)'}</p>
 							<p class="text-sm text-muted">
 								{m.fromAddress} (sender not verified) · {when(m.createdAt)}
+								{#if m.userId}· <a class="text-accent-600 underline" href="/admin/users/{m.userId}">
+										Account with this address
+									</a>{/if}
 							</p>
 						</div>
 						<span

@@ -44,6 +44,32 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 		).toBeVisible();
 	});
 
+	await test.step('the 7 days are the 7 UTC days of the daily table', async () => {
+		await expect(
+			page.getByRole('region', { name: 'Sign-ups by day' }).getByRole('rowheader')
+		).toHaveCount(7);
+	});
+
+	await test.step('workshops list live ones before upcoming ones', async () => {
+		const sql = postgres(process.env.DATABASE_URL!);
+		const t = Date.now();
+		await sql`INSERT INTO workshop (organization_id, owner_id, title, code, course_id, seats, starts_at, ends_at)
+			SELECT organization_id, owner_id, t.title, t.code, course_id, 4, now() + t.starts, now() + t.starts + interval '4 hours'
+			FROM workshop, (VALUES (${`E2E live ${t}`}, ${`E2EL${t}`}, interval '-1 hour'),
+				(${`E2E next week ${t}`}, ${`E2EN${t}`}, interval '7 days')) AS t(title, code, starts)
+			WHERE workshop.code = 'DEMO-2026'`;
+		try {
+			await open(page, '/admin/workshops');
+			const titles = await page.getByRole('rowheader').allInnerTexts();
+			const at = (s: string) => titles.findIndex((x) => x.startsWith(s));
+			expect(at(`E2E live ${t}`)).toBeGreaterThanOrEqual(0);
+			expect(at(`E2E live ${t}`)).toBeLessThan(at(`E2E next week ${t}`));
+		} finally {
+			await sql`DELETE FROM workshop WHERE code IN (${`E2EL${t}`}, ${`E2EN${t}`})`;
+			await sql.end();
+		}
+	});
+
 	await test.step('the kill switch pauses new labs, and focus follows', async () => {
 		// A run that failed half-way may have left labs paused.
 		const reset = postgres(process.env.DATABASE_URL!);

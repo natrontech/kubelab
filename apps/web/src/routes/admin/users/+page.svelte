@@ -128,6 +128,10 @@
 											class="rounded-xs bg-accent-50 px-2 py-0.5 text-xs font-medium text-accent-700"
 										>
 											Admin
+										</span>{:else if u.role === 'trainer'}<span
+											class="rounded-xs bg-accent-50 px-2 py-0.5 text-xs font-medium text-accent-700"
+										>
+											Trainer
 										</span>{/if}
 									{#if u.banned}<span
 											class="rounded-xs bg-danger-50 px-2 py-0.5 text-xs font-medium text-danger-700"
