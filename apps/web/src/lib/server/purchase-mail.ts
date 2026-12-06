@@ -5,7 +5,7 @@ import { ORIGIN, SUPPORT_ADDRESS } from '$app/env/private';
 import { sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { event } from '#lib/server/db/schema.ts';
-import { layout, mailError, send } from '#lib/server/email.ts';
+import { layout, mailError, mailMarkdown, send } from '#lib/server/email.ts';
 import { stripe } from '#lib/server/billing.ts';
 import { withdrawUntil } from '#lib/server/withdrawal.ts';
 import { contractName } from '#lib/contract.ts';
@@ -59,7 +59,7 @@ export async function purchaseMail(r: Row) {
 	const billing = `${ORIGIN}/app/settings/billing`;
 	const termsUrl = `${ORIGIN}${locale === 'de' ? '/de' : ''}/legal/terms`;
 	const subject = m.mail_purchase_subject({ contract }, { locale });
-	const text = `${r.name ? m.mail_withdraw_hello({ name: r.name }, { locale }) : m.mail_withdraw_hello_anon({}, { locale })}
+	const intro = `${r.name ? m.mail_withdraw_hello({ name: r.name }, { locale }) : m.mail_withdraw_hello_anon({}, { locale })}
 
 ${m.mail_purchase_intro({ contract, bought: day(at, locale) }, { locale })} ${runs}
 
@@ -74,15 +74,16 @@ ${m.mail_purchase_withdraw(
 	{ locale }
 )}
 
-${m.mail_purchase_terms({ url: termsUrl }, { locale })}
-
-${terms[locale === 'de' ? '/src/lib/legal/de/terms.md' : '/src/lib/legal/terms.md'].replaceAll('](/', `](${ORIGIN}/`)}`;
+${m.mail_purchase_terms({ url: termsUrl }, { locale })}`;
+	const md = terms[
+		locale === 'de' ? '/src/lib/legal/de/terms.md' : '/src/lib/legal/terms.md'
+	].replaceAll('](/', `](${ORIGIN}/`);
 	await send({
 		to: r.email,
 		replyTo: SUPPORT_ADDRESS,
 		subject,
-		text,
-		html: layout(subject, text, undefined, { locale })
+		text: `${intro}\n\n${md}`,
+		html: layout(subject, intro, undefined, { locale, html: mailMarkdown(md) })
 	});
 }
 
