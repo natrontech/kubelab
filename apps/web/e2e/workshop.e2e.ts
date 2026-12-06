@@ -183,3 +183,95 @@ test('an ended workshop no longer offers its join code', async ({ page }) => {
 		await sql.end();
 	}
 });
+
+test('a trainer stops only the labs their workshop pays for', async ({ page }) => {
+	const t = Date.now();
+	const id = `e2e-two-ws-${t}`;
+	const sql = postgres(process.env.DATABASE_URL!);
+	const lab = async () =>
+		(
+			await sql`SELECT state FROM environment WHERE user_id = ${id} ORDER BY requested_at DESC LIMIT 1`
+		)[0]?.state;
+	try {
+		await sql`INSERT INTO "user" (id, name, email, email_verified, created_at, updated_at)
+			VALUES (${id}, ${`Two Workshops ${t}`}, ${`${id}@example.test`}, true, now(), now())`;
+		// Starts in two hours: its plan already counts, as the running DEMO-2026 does.
+		const [ws] = await sql`
+			INSERT INTO workshop (organization_id, owner_id, title, code, course_id, seats, starts_at, ends_at)
+			SELECT organization_id, owner_id, ${`Later today ${t}`}, ${`E2ED${t}`}, course_id, 4,
+				now() + interval '2 hours', now() + interval '6 hours'
+			FROM workshop WHERE code = 'DEMO-2026' RETURNING id`;
+		await sql`INSERT INTO workshop_member (workshop_id, user_id, role)
+			SELECT w.id, ${id}, 'learner' FROM workshop w WHERE w.code IN ('DEMO-2026', ${`E2ED${t}`})`;
+		await sql`INSERT INTO environment (user_id, size, state, expires_at)
+			VALUES (${id}, 'standard', 'ready', now() + interval '1 hour')`;
+
+		// The running workshop still grants the lab: removing them from the later one leaves it.
+		await login(page, 'teacher@example.test');
+		await open(page, `/app/teach/${ws.id}`);
+		await page.getByRole('button', { name: `Remove Two Workshops ${t}` }).click();
+		await page
+			.getByRole('dialog', { name: `Remove Two Workshops ${t}?` })
+			.getByRole('button', { name: 'Remove' })
+			.click();
+		await expect(page.getByText('Participant removed. Their seat is free.')).toBeVisible();
+		expect(await lab()).toBe('ready');
+
+		// Only the later workshop grants it now: ending that one stops the lab.
+		await sql`DELETE FROM workshop_member WHERE user_id = ${id}`;
+		await sql`INSERT INTO workshop_member (workshop_id, user_id, role) VALUES (${ws.id}, ${id}, 'learner')`;
+		await open(page, `/app/teach/${ws.id}`);
+		await page.getByRole('button', { name: 'End workshop' }).click();
+		await page
+			.getByRole('dialog', { name: 'End this workshop?' })
+			.getByRole('button', { name: 'End workshop' })
+			.click();
+		await expect(page.getByText('The workshop has ended.')).toBeVisible();
+		await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+		expect(await lab()).toBe('stopping');
+	} finally {
+		await sql`DELETE FROM workshop WHERE code = ${`E2ED${t}`}`;
+		await sql`DELETE FROM "user" WHERE id = ${id}`;
+		await sql.end();
+	}
+});
+
+test('a participant reaches no trainer endpoint, and asks only once per kind', async ({
+	page,
+	baseURL
+}) => {
+	const sql = postgres(process.env.DATABASE_URL!);
+	try {
+		const [ws] = await sql`SELECT id FROM workshop WHERE code = 'DEMO-2026'`;
+		await login(page, 'learner@example.test');
+		expect((await page.request.get(`/app/teach/${ws.id}/live`)).status()).toBe(404);
+		expect((await page.request.get(`/app/teach/${ws.id}/export`)).status()).toBe(404);
+		const end = await page.request.post(`/app/teach/${ws.id}?/end`, {
+			form: {},
+			headers: { origin: baseURL! }
+		});
+		expect(end.status()).toBe(404);
+		expect(
+			(await sql`SELECT ended_at FROM workshop WHERE id = ${ws.id}`)[0].ended_at
+		).toBeNull();
+
+		// Three clicks at once leave one open request.
+		const message = `Double click ${Date.now()}`;
+		const asks = await Promise.all(
+			[1, 2, 3].map(() =>
+				page.request.post('/api/workshop/help', {
+					data: { exerciseId: exercise.id, kind: 'problem', message },
+					headers: { origin: baseURL! }
+				})
+			)
+		);
+		for (const r of asks) expect(r.ok(), `${r.status()} ${await r.text()}`).toBe(true);
+		expect(
+			await sql`SELECT 1 FROM help_request WHERE workshop_id = ${ws.id} AND kind = 'problem'
+				AND status = 'open' AND message = ${message}`
+		).toHaveLength(1);
+	} finally {
+		await sql`DELETE FROM help_request WHERE kind = 'problem' AND message LIKE 'Double click %'`;
+		await sql.end();
+	}
+});

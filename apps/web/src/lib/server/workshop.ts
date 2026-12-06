@@ -65,7 +65,8 @@ export const mayTeach = async (u: Who) => (await teachScope(u)).allowed;
  */
 export const owned = (userId: string) =>
 	sql`(${workshop.ownerId} = ${userId} and (${workshop.organizationId} is null and exists (
-		select 1 from ${user} where ${user.id} = ${userId} and ${user.role} = 'admin') or exists (
+		select 1 from ${user} where ${user.id} = ${userId} and ${user.role} = 'admin'
+		and ${user.twoFactorEnabled}) or exists (
 		select 1 from ${member} where ${member.organizationId} = ${workshop.organizationId}
 		and ${member.userId} = ${userId} and string_to_array(${member.role}, ',') && array['owner', 'admin'])))`;
 
@@ -223,17 +224,25 @@ export async function isMember(workshopId: string, userId: string) {
 export const hasEnded = (w: Pick<Workshop, 'endedAt' | 'endsAt'>) =>
 	Boolean(w.endedAt) || w.endsAt.getTime() <= Date.now();
 
-/** Takes a seat. The row lock makes two last-seat joins wait for each other. */
+/**
+ * Takes a seat. The row lock makes two last-seat joins wait for each other, and for End:
+ * the workshop is read again under it.
+ */
 export async function takeSeat(w: Workshop, userId: string) {
 	return db.transaction(async (tx) => {
-		await tx.execute(sql`select 1 from ${workshop} where ${workshop.id} = ${w.id} for update`);
+		const [l] = await tx
+			.select({ seats: workshop.seats, endedAt: workshop.endedAt, endsAt: workshop.endsAt })
+			.from(workshop)
+			.where(eq(workshop.id, w.id))
+			.for('update');
+		if (!l || hasEnded(l)) return 'ended';
 		const [r] = await tx
 			.select({ n: count() })
 			.from(workshopMember)
 			.where(and(eq(workshopMember.workshopId, w.id), eq(workshopMember.role, 'learner')));
-		if ((r?.n ?? 0) >= w.seats) return false;
+		if ((r?.n ?? 0) >= l.seats) return 'full';
 		await tx.insert(workshopMember).values({ workshopId: w.id, userId }).onConflictDoNothing();
-		return true;
+		return 'joined';
 	});
 }
 
@@ -367,7 +376,14 @@ export async function consoleData(w: Workshop) {
 					? db
 							.select({ userId: checkRun.userId, at: max(checkRun.createdAt) })
 							.from(checkRun)
-							.where(inArray(checkRun.userId, ids))
+							.where(
+								and(
+									inArray(checkRun.userId, ids),
+									// Only this workshop's work: practice elsewhere is not the trainer's.
+									inArray(checkRun.exerciseId, exIds.length ? exIds : ['']),
+									gt(checkRun.createdAt, new Date(opens))
+								)
+							)
 							.groupBy(checkRun.userId)
 					: []
 			])

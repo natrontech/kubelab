@@ -66,7 +66,9 @@ export const actions = {
 			return fail(404, { error: 'No workshop with this code. Check it with your trainer.' });
 		if (hasEnded(w)) return fail(410, { error: 'This workshop has ended.' });
 		if (!(await isMember(w.id, u.id))) {
-			if (!(await takeSeat(w, u.id)))
+			const seat = await takeSeat(w, u.id);
+			if (seat === 'ended') return fail(410, { error: 'This workshop has ended.' });
+			if (seat === 'full')
 				return fail(409, {
 					error: `This workshop is full (${w.seats} of ${w.seats}). Tell your trainer.`
 				});

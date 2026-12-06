@@ -2,7 +2,7 @@ import { error } from '@sveltejs/kit';
 import { renderSVG } from 'uqr';
 import { ORIGIN } from '$app/env/private';
 import { md } from '#lib/server/catalog.ts';
-import { managedWorkshop, teachable, teachScope } from '#lib/server/workshop.ts';
+import { hasEnded, managedWorkshop, teachable, teachScope } from '#lib/server/workshop.ts';
 
 /** The first sentence of a module intro: the opener shows one line, the course page has the rest. */
 const firstSentence = (s: string) => {
@@ -26,7 +26,7 @@ export const load = async ({ locals, params, url }) => {
 	// Opened from a workshop console: its join code goes on the first and last slide.
 	const wid = url.searchParams.get('w');
 	const m = wid ? await managedWorkshop(locals.user!, wid) : null;
-	const w = m && m.courseId === c.id && !m.endedAt ? m : null;
+	const w = m && m.courseId === c.id && !hasEnded(m) ? m : null;
 	const join = w && `${ORIGIN}/join/${w.code}`;
 	return {
 		course: { id: c.id, title: c.title, summary: c.summary, track: c.track ?? null },

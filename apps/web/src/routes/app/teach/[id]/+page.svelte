@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Select from '#lib/components/Select.svelte';
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import {
 		ArrowLeft,
@@ -32,6 +32,10 @@
 	// Polling overwrites this; form actions reload the page data and reset it.
 	let live = $derived<ConsoleData>(data.live);
 	let online = $state(true);
+	/** Signed out, or no longer allowed to manage the workshop: polling stops. */
+	let lost = $state(false);
+	/** Bumped by every action: a poll that started before it returns stale data. */
+	let gen = 0;
 	let now = $state(Date.now());
 	let busy = $state(false);
 	let q = $state('');
@@ -49,11 +53,15 @@
 	onMount(() => {
 		const tick = setInterval(() => (now = Date.now()), 1000);
 		const poll = setInterval(async () => {
-			if (document.hidden || live.workshop.endedAt) return;
+			if (document.hidden || busy || ended || lost) return;
+			const g = gen;
 			try {
 				const r = await fetch(`/app/teach/${live.workshop.id}/live`);
+				if ([401, 403, 404].includes(r.status)) return void (lost = true);
 				if (!r.ok) throw new Error(String(r.status));
-				live = await r.json();
+				const next = await r.json();
+				if (g !== gen) return;
+				live = next;
 				online = true;
 			} catch {
 				online = false;
@@ -67,19 +75,36 @@
 
 	/**
 	 * Busy flag, keep form values, and run `close` once the server answers. A refusal closes the
-	 * dialog too: its error shows on the page, which the open dialog would cover.
+	 * dialog too: its error shows on the page, which the open dialog would cover. When the
+	 * focused control is gone (a resolved request, a removed row), focus moves to `focus`.
 	 */
 	const act =
-		(close?: () => void, confirm?: Parameters<typeof ask>[0]): SubmitFunction =>
+		(close?: () => void, confirm?: Parameters<typeof ask>[0], focus?: string): SubmitFunction =>
 		async ({ cancel }) => {
 			if (confirm && !(await ask(confirm))) return cancel();
 			busy = true;
+			gen++;
 			return async ({ result, update }) => {
 				await update({ reset: false });
 				busy = false;
 				if (result.type === 'success' || result.type === 'failure') close?.();
+				await tick();
+				const a = document.activeElement;
+				if (focus && (!a || a === document.body || !a.isConnected))
+					document.getElementById(focus)?.focus();
 			};
 		};
+
+	// The request list changes silently: say what is new.
+	let seen: Set<string> | undefined;
+	let news = $state('');
+	$effect(() => {
+		const fresh = live.help.filter((h) => seen && !seen.has(h.id));
+		seen = new Set(live.help.map((h) => h.id));
+		if (fresh.length)
+			news =
+				fresh.length === 1 ? `New request from ${fresh[0].name}.` : `${fresh.length} new requests.`;
+	});
 
 	const median = $derived.by(() => {
 		const d = live.rows.map((r) => r.done).sort((a, b) => a - b);
@@ -146,7 +171,7 @@
 
 <header class="mt-3 flex flex-wrap items-start gap-x-6 gap-y-4">
 	<div class="min-w-0 flex-1">
-		<h1 class="text-2xl font-semibold">{w.title}</h1>
+		<h1 id="ws-title" class="text-2xl font-semibold outline-none" tabindex="-1">{w.title}</h1>
 		<p class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
 			<span>{w.course}</span>
 			<span>{span(w.startsAt, w.endsAt)}</span>
@@ -169,7 +194,7 @@
 							: 'bg-warning-500'}"
 						aria-hidden="true"
 					></span>
-					{online ? 'Live' : 'Reconnecting'}
+					{lost ? 'Paused' : online ? 'Live' : 'Reconnecting'}
 				</span>
 			{/if}
 		</p>
@@ -209,9 +234,18 @@
 <div aria-live="polite">
 	{#if form?.sent}<p class="mt-4 text-sm text-success-600">{form.sent}</p>{/if}
 	{#if form?.ended}<p class="mt-4 text-sm text-success-600">
-			The workshop has ended. Every lab is stopping.
+			The workshop has ended. Labs on the workshop plan are stopping.
 		</p>{/if}
 </div>
+{#if lost}
+	<p
+		class="text-warning-800 mt-4 flex gap-2 rounded-md border border-warning-200 bg-warning-50 p-3 text-sm"
+		role="alert"
+	>
+		<CircleAlert class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+		Updates stopped: you were signed out, or you no longer manage this workshop. Reload the page.
+	</p>
+{/if}
 {#if form?.error}
 	<p
 		class="mt-4 flex gap-2 rounded-md border border-danger-200 bg-danger-50 p-3 text-sm text-danger-700"
@@ -246,7 +280,7 @@
 
 <div class="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
 	<section aria-labelledby="matrix-title" class="min-w-0">
-		<h2 id="matrix-title" class="sr-only">Participant progress</h2>
+		<h2 id="matrix-title" class="sr-only" tabindex="-1">Participant progress</h2>
 		{#if !live.rows.length}
 			<div class="flex flex-col items-center card px-5 py-12 text-center">
 				<span class="flex size-10 items-center justify-center rounded-full bg-subtle">
@@ -367,16 +401,20 @@
 												method="POST"
 												action="?/remove"
 												class="ml-auto"
-												use:enhance={act(undefined, {
-													title: `Remove ${r.name}?`,
-													body: 'Their seat is free again and their lab stops. They keep their progress and can join again with the code.',
-													ok: 'Remove',
-													danger: true
-												})}
+												use:enhance={act(
+													undefined,
+													{
+														title: `Remove ${r.name}?`,
+														body: 'Their seat is free again, and a lab on the workshop plan stops. They keep their progress and can join again with the code.',
+														ok: 'Remove',
+														danger: true
+													},
+													'matrix-title'
+												)}
 											>
 												<input type="hidden" name="user" value={r.id} />
 												<button
-													class="rounded-xs p-1 text-muted hover:text-danger-700 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"
+													class="rounded-xs p-1 text-muted group-hover:opacity-100 hover:text-danger-700 focus-visible:opacity-100 pointer-fine:opacity-0"
 													aria-label="Remove {r.name}"
 													title="Remove from the workshop"
 													disabled={busy}
@@ -451,9 +489,14 @@
 
 	<div class="flex flex-col gap-6 self-start">
 		<aside aria-labelledby="help-title" class="card">
-			<h2 id="help-title" class="border-b border-line px-5 py-3 text-base font-semibold">
+			<h2
+				id="help-title"
+				class="border-b border-line px-5 py-3 text-base font-semibold outline-none"
+				tabindex="-1"
+			>
 				Requests <span class="text-muted tabular-nums">({live.help.length})</span>
 			</h2>
+			<p class="sr-only" aria-live="polite">{news}</p>
 			{#if live.help.length}
 				<ul class="divide-y divide-line">
 					{#each live.help as h (h.id)}
@@ -470,7 +513,11 @@
 							{#if h.message}<p class="mt-1 text-sm break-words text-fg-2">{h.message}</p>{/if}
 							<div class="mt-2 flex items-center justify-between gap-2">
 								<span class="text-sm text-muted tabular-nums">waiting {ago(now - h.since)}</span>
-								<form method="POST" action="?/resolve" use:enhance={act()}>
+								<form
+									method="POST"
+									action="?/resolve"
+									use:enhance={act(undefined, undefined, 'help-title')}
+								>
 									<input type="hidden" name="id" value={h.id} />
 									<button class="btn-secondary btn-sm" disabled={busy}>Mark resolved</button>
 								</form>
@@ -529,7 +576,7 @@
 			Go to <span class="font-semibold text-fg">{data.joinHost}</span> and enter
 		</p>
 		<p
-			class="font-mono text-5xl font-semibold tracking-wider text-fg sm:text-8xl sm:tracking-widest"
+			class="font-mono text-4xl font-semibold tracking-wide text-fg sm:text-8xl sm:tracking-widest"
 		>
 			{w.code}
 		</p>
@@ -630,10 +677,14 @@
 	class="m-auto w-full max-w-md rounded-lg bg-surface p-6 shadow-lg backdrop:bg-fg/40"
 	aria-labelledby="end-title"
 >
-	<form method="POST" action="?/end" use:enhance={act(() => endDlg?.close())}>
+	<form
+		method="POST"
+		action="?/end"
+		use:enhance={act(() => endDlg?.close(), undefined, 'ws-title')}
+	>
 		<h2 id="end-title" class="text-lg font-semibold">End this workshop?</h2>
 		<p class="mt-2 text-sm text-fg-2">
-			Every participant lab stops now. Participants keep their progress. You cannot restart the
+			Labs on the workshop plan stop now. Participants keep their progress. You cannot restart the
 			workshop.
 		</p>
 		<div class="mt-6 flex justify-end gap-2">
