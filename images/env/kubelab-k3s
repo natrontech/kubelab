@@ -6,7 +6,8 @@ systemd() { [ -d /run/systemd/system ]; }
 case "${1:-}" in
   start)
     if systemd; then systemctl start k3s; else
-      pgrep -f 'k3s server' >/dev/null || nohup k3s server >/var/log/k3s.log 2>&1 &
+      # setsid: k3s leaves the caller's process group, so a timed-out exec does not take it along.
+      pgrep -f 'k3s server' >/dev/null || setsid nohup k3s server >/var/log/k3s.log 2>&1 &
     fi ;;
   stop)
     if systemd; then systemctl stop k3s; else pkill -f 'k3s server'; fi
@@ -18,7 +19,7 @@ case "${1:-}" in
     if systemd; then systemctl restart k3s; else
       pkill -f '^k3s server'
       for _ in $(seq 60); do pgrep -f '^k3s server' >/dev/null || break; sleep 1; done
-      nohup k3s server >>/var/log/k3s.log 2>&1 &
+      setsid nohup k3s server >>/var/log/k3s.log 2>&1 &
     fi ;;
   wait)
     export KUBECONFIG=/etc/rancher/k3s/k3s.yaml

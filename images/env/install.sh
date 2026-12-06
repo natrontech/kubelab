@@ -54,8 +54,9 @@ apt_get full-upgrade -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--
 apt_get install -y --no-install-recommends \
   ca-certificates curl wget bash-completion vim nano less jq git iproute2 iptables \
   procps psmisc dnsutils iputils-ping netcat-openbsd tree tmux dtach openssl gzip tar file man-db
-# CKS course: AppArmor profiles, the k3s datastore (kine on SQLite), the gVisor archive.
-apt_get install -y --no-install-recommends apparmor sqlite3 bzip2
+# CKS course: AppArmor profiles, the k3s datastore (kine on SQLite), the gVisor
+# archive, sudo rules to take away.
+apt_get install -y --no-install-recommends apparmor sqlite3 bzip2 sudo
 # Containers course: Podman with a docker command. netavark needs nft,
 # aardvark-dns resolves container names on a network, catatonit is --init.
 apt_get install -y --no-install-recommends podman podman-docker aardvark-dns catatonit nftables

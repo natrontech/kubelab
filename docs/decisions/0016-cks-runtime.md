@@ -32,7 +32,7 @@ The install script adds these to the container image and the snapshot. Each down
 | `sqlite3` | Debian 13 | Read the k3s datastore | none |
 | kube-bench | v0.16.0 | CIS benchmark, `k3s-cis-1.9` | none |
 | Trivy | v0.76.2 | Scan images in k3s's containerd | the vulnerability DB from ghcr.io |
-| kubesec | v2.15.0 | Static analysis of manifests | none |
+| kubesec | v2.15.0 | Static analysis of manifests | its JSON schema from raw.githubusercontent.com, at every scan |
 | bom | v0.8.0 | SPDX SBOMs from image archives | none |
 | Falco | 0.45.2 | Runtime detection with modern eBPF | none |
 | gVisor | release-20261123.0 | `runsc` handler in containerd | none |
@@ -41,6 +41,7 @@ The install script adds these to the container image and the snapshot. Each down
 - **bom** builds SBOMs from `podman save` archives. `bom generate --image` pulls from the registry itself and fails behind the allowlist.
 - **Falco** uses the modern eBPF probe: no kernel module, no driver download, no falcoctl. A `falco.service` unit is installed but not enabled, because Falco costs CPU on a 1 vCPU lab.
 - **gVisor** gets a containerd drop-in, `config-v3.toml.d/10-runsc.toml`, with the handler `runsc`. Creating the RuntimeClass is part of the exercise.
+- **kubesec** downloads its JSON schema at every scan and has no switch to skip it. Offline it scores 0 with "failed downloading schema". raw.githubusercontent.com is on the allowlist already.
 - The egress allowlist does not change.
 
 ### Exercises that need a VM
