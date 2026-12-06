@@ -3,9 +3,14 @@
      readers meet every exercise once. Hover stops a row, focus resets it. -->
 <script lang="ts">
 	import { hue, type CourseColor } from '#lib/course-look.ts';
+	import { href } from '#lib/i18n.ts';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 
 	type Ex = { id: string; title: string; color: CourseColor };
 	let { exercises }: { exercises: Ex[] } = $props();
+	// Exercise pages are English only (ADR 0013): German pages link the German course page.
+	const to = (id: string) =>
+		getLocale() === 'de' ? href(`/courses/${id.split('/')[0]}`) : `/courses/${id}`;
 	const rows = $derived([
 		exercises.filter((_, i) => i % 2 === 0),
 		exercises.filter((_, i) => i % 2 === 1)
@@ -22,7 +27,7 @@
 						{#each row as e (e.id)}
 							<li>
 								<a
-									href="/courses/{e.id}"
+									href={to(e.id)}
 									class="flex items-center gap-2 rounded-full bg-surface px-4 py-2 text-sm font-medium whitespace-nowrap ring-1 ring-line transition-colors hover:bg-accent-50 hover:text-accent-700"
 									style={hue(e.color)}
 								>
