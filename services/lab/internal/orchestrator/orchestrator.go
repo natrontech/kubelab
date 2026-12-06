@@ -48,6 +48,7 @@ type O struct {
 	fwTried    time.Time            // last guard attempt; Run's goroutine only
 	silent     map[string]time.Time // warm VM id -> first seen silent; Run's goroutine only
 	upSince    time.Time            // since when an agent proves the gateway up; Run's goroutine only
+	upChecked  time.Time            // last successful gatewaySteady check; Run's goroutine only
 	cooldown   map[string]backoff   // size -> wait after failed creates; Run's goroutine only
 	m          *meters
 }
@@ -853,17 +854,19 @@ func (o *O) gateway(ctx context.Context, path string, body any) (int, error) {
 var upHold = time.Minute
 
 // gatewaySteady reports whether agents have proven the gateway up for upHold.
-// An agent seen in the last minute proves it, as in reap.
+// An agent seen in the last minute proves it, as in reap. A gap in the checks
+// (database down, a stalled loop) may hide an outage, so it starts the hold over.
 func (o *O) gatewaySteady(ctx context.Context) (bool, error) {
 	var up bool
 	if err := o.cfg.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM vm WHERE last_seen_at > now() - interval '1 minute')`).Scan(&up); err != nil {
 		return false, err
 	}
-	switch {
-	case !up:
+	if !up || time.Since(o.upChecked) > upHold {
 		o.upSince = time.Time{}
-	case o.upSince.IsZero():
-		o.upSince = time.Now()
+	}
+	o.upChecked = time.Now()
+	if up && o.upSince.IsZero() {
+		o.upSince = o.upChecked
 	}
 	return up && time.Since(o.upSince) >= upHold, nil
 }

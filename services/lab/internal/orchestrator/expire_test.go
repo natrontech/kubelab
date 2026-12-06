@@ -129,6 +129,17 @@ func TestExpireBillsToTheLimit(t *testing.T) {
 	if lost != 0 {
 		t.Errorf("%d labs stopped as lost right after the gateway came up", lost)
 	}
+	// Up a while, but the orchestrator could not check in between (database down).
+	o.upSince, o.upChecked = time.Now().Add(-2*upHold), time.Now().Add(-2*upHold)
+	if err := o.expire(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRow(ctx, `SELECT count(*) FROM environment WHERE user_id LIKE 'expire-bill-%' AND error = 'vm lost'`).Scan(&lost); err != nil {
+		t.Fatal(err)
+	}
+	if lost != 0 {
+		t.Errorf("%d labs stopped as lost right after a gap in the checks", lost)
+	}
 	o.upSince = time.Now().Add(-upHold)
 	if err := o.expire(ctx); err != nil {
 		t.Fatal(err)
