@@ -37,7 +37,7 @@
 			<h2 class="mt-3 font-semibold">{e.title}</h2>
 			<p class="mt-1 text-sm text-fg-2">{e.summary}</p>
 			<p class="mt-3 font-mono text-xs text-muted tabular-nums">
-				{e.tasks} tasks from {e.pool} in {e.source} · pass at {e.passMark} %
+				{e.tasks} tasks from {e.pool} in {e.source} · pass at {e.passMark}%
 			</p>
 			<div class="mt-5">
 				{#if open}
@@ -71,7 +71,7 @@
 					{#if a.state === 'active'}
 						<span class="w-28 text-right font-medium text-accent-700">In progress</span>
 					{:else}
-						<span class="w-12 text-right font-mono tabular-nums">{a.score} %</span>
+						<span class="w-12 text-right font-mono tabular-nums">{a.score}%</span>
 						<span class="w-28 text-right font-medium {a.passed ? 'text-success-600' : 'text-fg-2'}">
 							{a.passed ? 'Passed' : 'Not passed'}
 						</span>
