@@ -214,5 +214,6 @@ test('a German sign-up gets German mail, also when an English page asks for it l
 	expect(res.ok()).toBe(true);
 	const link = await mail(email, /^Dein Anmeldelink für KubeLab$/);
 	expect(link.Text).toContain('Der Link ist 5 Minuten gültig.');
+	expect(link.Text).toContain('/de/sign-in-link?token=');
 	expect(link.HTML).toContain('<html lang="de">');
 });

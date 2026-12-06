@@ -60,5 +60,7 @@ describe('signInError', () => {
 	it('is empty without an error', () => expect(signInError(null)).toBe(''));
 	it('explains a refused one-factor sign-in', () =>
 		expect(signInError('unable_to_create_session')).toMatch(/two-factor/));
+	it('says a sign-in link expired or was used', () =>
+		expect(signInError('INVALID_TOKEN')).toMatch(/expired or was already used/));
 	it('has a fallback', () => expect(signInError('state_mismatch')).toMatch(/did not work/));
 });

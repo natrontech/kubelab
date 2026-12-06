@@ -421,5 +421,7 @@
 	"mail_workshop_subject": "Erinnerung: {title} beginnt bald",
 	"mail_workshop_title": "{title} beginnt bald",
 	"mail_workshop_body": "Dein Workshop beginnt am {when} ({tz}). Öffne KubeLab ein paar Minuten früher, dann ist dein Lab bereit, wenn du beitrittst.",
-	"mail_workshop_button": "Workshop öffnen"
+	"mail_workshop_button": "Workshop öffnen",
+	"sign_in_link_page_title": "Anmelden · KubeLab",
+	"sign_in_link_new": "Fordere auf der Anmeldeseite einen neuen an."
 }

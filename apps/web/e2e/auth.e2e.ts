@@ -526,3 +526,50 @@ test('a resent confirmation keeps where the sign-up was going', async ({ page })
 		'/pricing?checkout=pass&welcome=email'
 	);
 });
+
+test('a sign-in link survives a mail scanner and works once, on the button', async ({
+	page,
+	browser,
+	request
+}) => {
+	const email = unique('link-scan');
+	await signUp(page, email, `${PASSWORD}-${Date.now()}`);
+	const since = Date.now();
+	const origin = new URL(process.env.ORIGIN ?? 'http://localhost:5173').origin;
+	const sent = await request.post('/api/auth/sign-in/magic-link', {
+		headers: { origin },
+		data: { email, callbackURL: '/app', errorCallbackURL: '/login' }
+	});
+	expect(sent.ok()).toBe(true);
+	const link = await fromMail(email, /(https?:\/\/\S+\/sign-in-link\?\S+)/, since);
+	// A scanner opens the page: the token stays unused.
+	expect((await request.get(link)).ok()).toBe(true);
+	// Better Auth's own URL, opened from another site or a mail client, leads to the page too.
+	const api = link.replace('/sign-in-link?', '/api/auth/magic-link/verify?');
+	for (const site of ['cross-site', 'none']) {
+		const r = await request.get(api, { headers: { 'sec-fetch-site': site }, maxRedirects: 0 });
+		expect(r.status()).toBe(303);
+		expect(r.headers().location).toBe(`/sign-in-link${new URL(link).search}`);
+	}
+	const confirm = await request.get('/api/auth/verify-email?token=x&callbackURL=%2Fapp', {
+		headers: { 'sec-fetch-site': 'cross-site' },
+		maxRedirects: 0
+	});
+	expect(confirm.headers().location).toBe('/confirm-email?token=x&callbackURL=%2Fapp');
+
+	const ctx = await browser.newContext();
+	const owner = await ctx.newPage();
+	await owner.goto(link);
+	await owner.getByRole('button', { name: 'Sign in' }).click();
+	await owner.waitForURL('**/app');
+	// The same link in another browser says why it fails.
+	const other = await (await browser.newContext()).newPage();
+	await other.goto(link);
+	await other.getByRole('button', { name: 'Sign in' }).click();
+	await other.waitForURL('**/login?error=INVALID_TOKEN');
+	await expect(other.getByRole('alert')).toContainText(
+		'This link has expired or was already used.'
+	);
+	await other.context().close();
+	await ctx.close();
+});
