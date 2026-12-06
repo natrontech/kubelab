@@ -33,6 +33,13 @@ for (const path of [
 	test(`${path} has no axe violations`, ({ page }) => audit(page, path));
 }
 
+// On a phone, wide tables scroll sideways: the scroll area needs keyboard focus.
+test.describe('on a phone', () => {
+	test.use({ viewport: { width: 375, height: 800 }, isMobile: true, hasTouch: true });
+	for (const path of ['/', '/pricing', '/workshops', '/de/pricing'])
+		test(`${path} has no axe violations`, ({ page }) => audit(page, path));
+});
+
 test('the learner app has no axe violations', async ({ page }) => {
 	await login(page, 'learner@example.test');
 	for (const path of [
