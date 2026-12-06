@@ -14,6 +14,11 @@ async function fakeLab(page: Page) {
 		down: false,
 		fail: 0,
 		silent: false,
+		/** Minutes since the last activity the server saw; PATCH (Keep running) resets it. */
+		idle: 0,
+		keeps: 0,
+		unsaved: false,
+		stopReason: null as string | null,
 		starts: [] as string[],
 		sockets: [] as WebSocketRoute[]
 	};
@@ -22,19 +27,27 @@ async function fakeLab(page: Page) {
 		if (lab.fail) return r.fulfill({ status: lab.fail, json: { message: 'Bad gateway' } });
 		const now = Date.now();
 		const ready = lab.state === 'ready';
+		if (r.request().method() === 'PATCH') {
+			lab.keeps++;
+			lab.idle = 0;
+		}
 		return r.fulfill({
 			json: {
-				env: {
+				env: lab.state !== 'none' && {
 					id: 'e2e-env',
 					state: lab.state,
 					size: 'small',
 					expiresAt: new Date(now + 3600_000).toISOString(),
 					requestedAt: new Date(now - 5000).toISOString(),
 					readyAt: ready ? new Date(now).toISOString() : null,
-					idleMinutes: 0,
+					idleMinutes: 30,
+					lastActivityAt: new Date(now - lab.idle * 60_000).toISOString(),
+					unsaved: lab.unsaved,
 					queue: 0
 				},
 				lastError: null,
+				stopReason: lab.stopReason,
+				saved: !lab.unsaved,
 				terminal: ready ? { url: 'ws://localhost/e2e-term', token: 't' } : null,
 				plan: {
 					id: 'pro',
@@ -196,4 +209,30 @@ test('going back to an exercise sets it up again after another ran', async ({ pa
 	await expect.poll(() => lab.starts).toEqual([EX_ID, OTHER_ID]);
 	await open(page, EX);
 	await expect.poll(() => lab.starts).toEqual([EX_ID, OTHER_ID, EX_ID]);
+});
+
+test('an idle lab warns before it stops, and Keep running holds it', async ({ page }) => {
+	const lab = await fakeLab(page);
+	lab.idle = 28.5;
+	await login(page, 'learner@example.test');
+	await open(page, EX);
+	const keep = page.getByRole('button', { name: 'Keep running' });
+	await expect(page.getByText(/stops in 2 min to save your hours/)).toBeVisible();
+	await keep.click();
+	await expect(keep).toBeHidden();
+	expect(lab.keeps).toBe(1);
+});
+
+test('a lab says when its restore failed and why it stopped', async ({ page }) => {
+	const lab = await fakeLab(page);
+	lab.unsaved = true;
+	await login(page, 'learner@example.test');
+	await open(page, EX);
+	await expect(page.getByText(/could not restore your saved lab/)).toBeVisible();
+
+	lab.state = 'none';
+	lab.stopReason = 'idle';
+	await page.getByRole('button', { name: 'Stop', exact: true }).click();
+	await expect(page.getByText('Lab stopped after idle time')).toBeVisible();
+	await expect(page.getByText(/This lab was not saved/)).toBeVisible();
 });

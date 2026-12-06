@@ -220,6 +220,7 @@
 				)
 			: Infinity
 	);
+	const idleMin = $derived(Math.max(1, Math.ceil(idleLeft / 60)));
 	const warning = $derived(
 		env.state !== 'ready' ? '' : idleLeft <= 180 ? 'idle' : sessionLeft <= 5 ? 'session' : ''
 	);
@@ -229,7 +230,7 @@
 		if (warning && warning !== warned)
 			announce =
 				warning === 'idle'
-					? 'No activity for a while. Your lab stops in 3 minutes unless you keep it running.'
+					? `No activity for a while. Your lab stops in ${idleMin} minutes unless you keep it running.`
 					: `This session ends in ${sessionLeft} minutes.`;
 		warned = warning;
 	});
@@ -764,8 +765,7 @@
 			<Clock class="size-4 shrink-0" aria-hidden="true" />
 			{#if warning === 'idle'}
 				<span class="min-w-0 flex-1">
-					No activity for a while. Your lab stops in {Math.max(1, Math.ceil(idleLeft / 60))} min to save
-					your hours.
+					No activity for a while. Your lab stops in {idleMin} min to save your hours.
 				</span>
 				<button class="btn-secondary btn-sm" onclick={() => env.keep()} disabled={env.busy}>
 					Keep running
