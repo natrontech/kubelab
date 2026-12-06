@@ -152,6 +152,32 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 		await open(page, '/admin');
 	});
 
+	await test.step('support shows the mail to do, closed mail only under All', async () => {
+		const t = Date.now();
+		const sql = postgres(process.env.DATABASE_URL!);
+		try {
+			await sql`INSERT INTO support_message (from_address, subject, text, status) VALUES
+				('a@example.test', ${`Open ${t}`}, 'help', 'new'),
+				('b@example.test', ${`Done ${t}`}, 'thanks', 'closed')`;
+			await open(page, '/admin/support');
+			const mail = page.getByRole('region', { name: 'Mail' });
+			await expect(mail.getByText(`Open ${t}`, { exact: true })).toBeVisible();
+			await expect(mail.getByText(`Done ${t}`, { exact: true })).toHaveCount(0);
+			const row = mail.getByRole('listitem').filter({ hasText: `Open ${t}` });
+			await row.getByLabel('Status').click();
+			await page.getByRole('option', { name: 'closed' }).click();
+			await row.getByRole('button', { name: `Save status of Open ${t}` }).click();
+			await expect(page.getByText('Status saved.')).toBeVisible();
+			await expect(mail.getByText(`Open ${t}`, { exact: true })).toHaveCount(0);
+			await page.getByRole('link', { name: 'All' }).click();
+			await expect(mail.getByText(`Open ${t}`, { exact: true })).toBeVisible();
+			await expect(mail.getByText(`Done ${t}`, { exact: true })).toBeVisible();
+		} finally {
+			await sql`DELETE FROM support_message WHERE subject IN (${`Open ${t}`}, ${`Done ${t}`})`;
+			await sql.end();
+		}
+	});
+
 	await test.step('organizations link to their members', async () => {
 		await open(page, '/admin/orgs');
 		await expect(page.getByRole('heading', { name: 'Organizations', level: 1 })).toBeVisible();
