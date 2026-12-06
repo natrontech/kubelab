@@ -9,6 +9,22 @@ async function ld(page: Page) {
 	return blocks.flatMap((b) => JSON.parse(b)['@graph'] as Record<string, unknown>[]);
 }
 
+test('security.txt sends reports to the private advisories and has not expired', async ({
+	request,
+	baseURL
+}) => {
+	const r = await request.get('/.well-known/security.txt');
+	expect(r.ok()).toBe(true);
+	expect(r.headers()['content-type']).toContain('text/plain');
+	const txt = await r.text();
+	expect(txt).toContain('Contact: https://github.com/natrontech/kubelab/security/advisories/new');
+	expect(txt).toContain(`Canonical: ${baseURL}/.well-known/security.txt`);
+	// RFC 9116: Expires is required and should be less than a year ahead.
+	const expires = Date.parse(txt.match(/^Expires: (.+)$/m)![1]);
+	expect(expires).toBeGreaterThan(Date.now() + 30 * 864e5);
+	expect(expires).toBeLessThan(Date.now() + 365 * 864e5);
+});
+
 test('robots.txt points at the sitemap, which lists the courses', async ({ request, baseURL }) => {
 	const robots = await request.get('/robots.txt');
 	expect(robots.ok()).toBe(true);
