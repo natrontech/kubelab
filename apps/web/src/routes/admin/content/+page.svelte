@@ -91,7 +91,16 @@
 		<section class="mt-8" aria-labelledby="course-{c.id}">
 			<h2 id="course-{c.id}" class="text-base font-semibold">{c.title}</h2>
 			<div class="mt-3 overflow-x-auto card">
-				<table class="w-full text-sm">
+				<!-- Fixed number columns: the course tables line up under each other. -->
+				<table class="w-full min-w-[40rem] table-fixed text-sm">
+					<colgroup>
+						<col />
+						<col class="w-28" />
+						<col class="w-28" />
+						<col class="w-28" />
+						<col class="w-28" />
+						<col class="w-28" />
+					</colgroup>
 					<thead class="bg-subtle text-xs text-muted">
 						<tr>
 							<th scope="col" class="px-4 py-2.5 text-left font-medium">Exercise</th>
