@@ -9,6 +9,8 @@ test('safeNext keeps local paths and rejects other sites', () => {
 		'/\\evil.example',
 		'https://evil.example',
 		'javascript:alert(1)',
+		'/\t/evil.example',
+		'/\n/evil.example',
 		''
 	])
 		expect(safeNext(bad)).toBe('/app');
