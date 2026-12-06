@@ -48,7 +48,7 @@
 	{#if data.next}
 		<a
 			href="/app/learn/{data.next.id}"
-			class="group on-dark relative overflow-hidden rounded-lg bg-accent-600 p-7 text-white lg:col-span-2"
+			class="group on-dark relative flex flex-col overflow-hidden rounded-lg bg-accent-600 p-7 text-white lg:col-span-2"
 		>
 			<div class="relative">
 				<p class="text-sm font-semibold text-accent-100">
@@ -67,6 +67,27 @@
 					<ArrowRight class="size-4" />
 				</span>
 			</div>
+			<!-- The card is as tall as the progress column: the course's progress fills its foot. -->
+			{#if !data.fresh && data.next.total}
+				<div class="relative mt-8 lg:mt-auto">
+					<p class="font-mono text-xs text-accent-100 tabular-nums">
+						{data.next.done}/{data.next.total} solved
+					</p>
+					<div
+						class="mt-2 h-1.5 overflow-hidden rounded-full bg-white/20"
+						role="progressbar"
+						aria-label="{data.next.course} progress"
+						aria-valuenow={data.next.done}
+						aria-valuemin={0}
+						aria-valuemax={data.next.total}
+					>
+						<div
+							class="h-full min-w-1.5 rounded-full bg-white"
+							style="width: {(100 * data.next.done) / data.next.total}%"
+						></div>
+					</div>
+				</div>
+			{/if}
 		</a>
 	{:else}
 		<div class="card p-7 lg:col-span-2">
