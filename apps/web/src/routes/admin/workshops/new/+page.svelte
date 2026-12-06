@@ -22,7 +22,7 @@
 						<li>
 							<label class="flex items-center gap-2 text-sm">
 								<input type="checkbox" name="trainer" value={t.id} />
-								{t.name} <span class="text-muted">{t.email}</span>
+								{t.name} <span class="min-w-0 wrap-anywhere text-muted">{t.email}</span>
 							</label>
 						</li>
 					{/each}

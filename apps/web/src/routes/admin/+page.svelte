@@ -117,7 +117,7 @@
 	{/each}
 </dl>
 
-<div class="mt-6 grid gap-6 lg:grid-cols-2">
+<div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
 	<section class="card p-5" aria-labelledby="daily-title">
 		<h2 id="daily-title" class="text-base font-semibold">Sign-ups and first passing check</h2>
 		<p class="mt-1 flex gap-4 text-sm text-muted">
