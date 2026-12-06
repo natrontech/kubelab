@@ -53,11 +53,11 @@
 	title={m.workshops_seo_title()}
 	description={m.workshops_seo_description()}
 	image={ogImage('workshops')}
-	imageAlt={m.workshops_name()}
+	imageAlt={m.workshops_ld_name()}
 	ld={[
 		{
 			'@type': 'Service',
-			name: m.workshops_name(),
+			name: m.workshops_ld_name(),
 			serviceType: m.workshops_service_type(),
 			provider: org(data.origin),
 			areaServed: { '@type': 'Country', name: 'Switzerland' },

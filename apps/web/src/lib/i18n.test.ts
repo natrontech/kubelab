@@ -10,6 +10,15 @@ test('every English message has a German one, and no German one is left over', (
 	expect(keys('de')).toEqual(keys('en'));
 });
 
+test('no message key appears twice: JSON.parse would keep only the last', () => {
+	for (const locale of ['en', 'de']) {
+		const raw = [
+			...readFileSync(`messages/${locale}.json`, 'utf8').matchAll(/^\t"([^"]+)":/gm)
+		];
+		expect(raw.length, locale).toBe(keys(locale).length);
+	}
+});
+
 test('only pages with a German version exist under /de', () => {
 	expect(germanRoute('/de/courses')).toBe('/courses');
 	expect(germanRoute('/de')).toBe('/');

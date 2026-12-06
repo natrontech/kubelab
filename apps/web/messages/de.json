@@ -149,7 +149,7 @@
 	"pricing_seo_description": "Starte kostenlos mit {hours} Lab-Stunden. Pro für regelmässiges Üben, Exam Pass für 90 Tage Prüfungsvorbereitung, Team für deine Engineers.",
 	"pricing_image_alt": "Preise von KubeLab",
 	"seo_image_alt": "KubeLab: einen Cluster kaputt machen und reparieren.",
-	"workshops_name": "KubeLab-Workshops",
+	"workshops_ld_name": "KubeLab-Workshops",
 	"workshops_service_type": "Kubernetes-Schulung",
 	"pricing_title": "Kostenlos starten. Bezahlen, wenn du mehr willst.",
 	"pricing_intro": "Die Grundlagenkurse kannst du kostenlos ausprobieren. Die Pläne bringen mehr Lab-Stunden, Kubernetes advanced, die Übungsprüfung und Zertifikate.",
