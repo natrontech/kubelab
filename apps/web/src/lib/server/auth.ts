@@ -31,12 +31,16 @@ import {
 } from '#lib/server/db/auth.schema.ts';
 import { ipAddress } from '#lib/server/client-ip.ts';
 import { takePassword } from '#lib/server/pending-password.ts';
-import { inbox, wait } from '#lib/server/limit.ts';
+import { client, inbox, wait } from '#lib/server/limit.ts';
 
-// At most 5 sign-in, reset and confirm mails an hour to one inbox. Better Auth limits
-// per address (IPv6 per /64), which a host with many addresses walks around: it
-// could flood one inbox and spend the sender's reputation that every sign-up needs.
-const mailable = (email: string) => wait(`auth-mail:${inbox(email)}`, 5) === 0;
+// Sign-in, reset and confirm mails to one inbox: at most 5 an hour per network and 30
+// in all. Better Auth limits per address (IPv6 per /64), which a host with many
+// addresses walks around to flood an inbox and spend the sender's reputation. A cap on
+// the inbox alone would let anyone silence a victim's own sign-in mail with 5 requests.
+const mailable = (email: string) => {
+	const key = `auth-mail:${inbox(email)}`;
+	return wait(`${key}:${client(getRequestEvent())}`, 5) === 0 && wait(key, 30) === 0;
+};
 
 // Passkeys are bound to the public host, so dev, kind and prod each get their own.
 const site = new URL(ORIGIN);
@@ -116,10 +120,11 @@ export const auth = betterAuth({
 			welcome(u);
 		},
 		// The link opens a page with a button: mail scanners that open links must not use it up.
+		// Not awaited: a slow or failed send must not tell that an unconfirmed account exists.
 		sendVerificationEmail: async ({ user, url: api }) => {
 			if (!mailable(user.email)) return;
 			const url = `${ORIGIN}/confirm-email${new URL(api).search}`;
-			await send({
+			void send({
 				to: user.email,
 				subject: 'Confirm your email for KubeLab',
 				text: `Confirm your email and start your first lab: ${url}`,
@@ -128,7 +133,7 @@ export const auth = betterAuth({
 					'One click and your first Kubernetes lab is ready.',
 					{ label: 'Confirm email', url }
 				)
-			});
+			}).catch((e) => console.error('confirm mail failed', e));
 		}
 	},
 	socialProviders: social,

@@ -387,7 +387,7 @@ const mails = async (to: string) =>
 		).json()
 	).messages?.length ?? 0;
 
-test('auth mail: no sign-in link to unknown addresses, at most 5 an hour to one inbox', async ({
+test('auth mail: no sign-in link to unknown addresses, at most 5 an hour per inbox and network', async ({
 	page
 }) => {
 	const headers = { origin: new URL(process.env.ORIGIN ?? 'http://localhost:5173').origin };
@@ -408,6 +408,14 @@ test('auth mail: no sign-in link to unknown addresses, at most 5 an hour to one 
 	await page.waitForTimeout(2000);
 	expect(await mails(email)).toBe(5);
 	expect(await mails(nobody)).toBe(0);
+
+	// The cap counts per network: requests from elsewhere cannot silence the owner's mail.
+	const elsewhere = await page.request.post('/api/auth/sign-in/magic-link', {
+		headers: { ...headers, 'x-forwarded-for': '203.0.113.7' },
+		data: { email, callbackURL: '/app' }
+	});
+	expect(elsewhere.ok()).toBe(true);
+	await expect.poll(() => mails(email), { timeout: 10_000 }).toBe(6);
 });
 
 test('an encoded path gets the same sign-in check as the plain one', async ({ page }) => {
