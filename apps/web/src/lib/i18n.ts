@@ -17,7 +17,7 @@ const hasGerman = (route: string) => GERMAN.some((r) => r.test(route));
 /** The route for a German URL (/de/courses → /courses), or undefined when there is none. */
 export function germanRoute(path: string) {
 	const m = /^\/de(\/.*)?$/.exec(path);
-	const route = m && (m[1] ?? '/');
+	const route = m && (m[1]?.replace(/(.)\/$/, '$1') ?? '/');
 	return route && hasGerman(route) ? route : undefined;
 }
 

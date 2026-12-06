@@ -20,6 +20,7 @@ export const GET = () => {
 		'/help',
 		...help.map((d) => `/help/${d.slug}`),
 		'/changelog',
+		'/newsletter',
 		...legal.map((d) => `/legal/${d.slug}`)
 	];
 	// A page with a German version lists both URLs, each with both as alternates.

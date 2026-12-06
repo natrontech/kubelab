@@ -10,9 +10,8 @@
 		x.domains.flatMap((d) => d.competencies.filter((c) => !c.exercises.length).map((c) => c.name))
 	);
 	const first = $derived(data.courses.find((c) => c.free) ?? data.courses[0]);
-	const start = $derived(
-		first ? `/signup?next=${encodeURIComponent(`/app/courses/${first.id}`)}` : '/signup'
-	);
+	const target = $derived(first ? `/app/courses/${first.id}` : '/app');
+	const start = $derived(data.user ? target : `/signup?next=${encodeURIComponent(target)}`);
 	const cost = $derived.by(() => {
 		const free = data.courses
 			.filter((c) => c.free)
@@ -68,7 +67,7 @@
 		<span class="text-muted">in the {x.short} curriculum</span>
 	</p>
 	<div class="mt-8 flex flex-wrap gap-3">
-		<a href={start} class="btn-primary btn-lg">Start free</a>
+		<a href={start} class="btn-primary btn-lg">{data.user ? 'Open course' : 'Start free'}</a>
 		<a href="#curriculum" class="btn-secondary btn-lg">See the curriculum</a>
 	</div>
 </section>

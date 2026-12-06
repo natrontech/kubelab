@@ -63,7 +63,7 @@
 			...(data.price && {
 				offers: {
 					'@type': 'Offer',
-					url: `${data.origin}/workshops`,
+					url: `${data.origin}${href('/workshops')}`,
 					priceSpecification: {
 						'@type': 'PriceSpecification',
 						minPrice: data.price.amount,

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { m } from '#lib/paraglide/messages.js';
 
 	// Proof of work for public forms, checked by lib/server/altcha.ts. Nothing renders
 	// when the server has no key (local dev). Attribute names follow the altcha 3 widget.
@@ -41,7 +42,9 @@
 	});
 </script>
 
-{#if enabled}<altcha-widget
+{#if enabled}<noscript>
+		<p class="text-sm text-danger-600">{m.captcha_noscript()}</p>
+	</noscript><altcha-widget
 		challenge="/api/altcha"
 		auto="onload"
 		configuration={JSON.stringify({ hideFooter: true, hideLogo: true })}

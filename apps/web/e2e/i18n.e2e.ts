@@ -98,8 +98,13 @@ test('/de reaches no page without a German version', async ({ request }) => {
 });
 
 test('German pricing, workshops and course pages', async ({ page }) => {
-	await page.goto('/de/pricing');
+	// A trailing slash finds the German page too.
+	await page.goto('/de/pricing/');
+	await expect(page).toHaveURL(/\/de\/pricing$/);
 	await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+	await expect(page.getByText('Klein, Mittel').first()).toBeAttached();
+	const ld = (await page.locator('script[type="application/ld+json"]').allTextContents()).join();
+	expect(ld).toMatch(/"url":"[^"]*\/de\/pricing"/);
 	await expect(page.getByRole('link', { name: 'English' }).first()).toHaveAttribute(
 		'href',
 		'/pricing'
@@ -113,6 +118,8 @@ test('German pricing, workshops and course pages', async ({ page }) => {
 	).not.toHaveText(/On site/);
 
 	await page.goto('/de/courses/linux-basics');
+	// The course itself is English: screen readers switch voice for it.
+	await expect(page.getByRole('heading', { level: 1 })).toHaveAttribute('lang', 'en');
 	await expect(page.getByRole('link', { name: 'Kurse' }).first()).toHaveAttribute(
 		'href',
 		'/de/courses'

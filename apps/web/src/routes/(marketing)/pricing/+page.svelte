@@ -18,6 +18,7 @@
 	const team = $derived(data.pricing.team);
 	const TeamIcon = planIcon.team;
 	const WorkshopIcon = planIcon.workshop;
+	const sizeName = { small: m.size_small, medium: m.size_medium, large: m.size_large };
 	const teamFeatures = [
 		m.pricing_team_f_pro(),
 		m.pricing_team_f_seats(),
@@ -80,7 +81,7 @@
 				],
 				[m.pricing_r_session(), (p) => m.pricing_v_session({ hours: p.sessionMinutes / 60 })],
 				[m.pricing_r_idle(), (p) => `${p.idleMinutes} min`],
-				[m.pricing_r_sizes(), (p) => p.sizes.join(', ')],
+				[m.pricing_r_sizes(), (p) => p.sizes.map((s) => sizeName[s]()).join(', ')],
 				[m.pricing_r_saved(), (p) => p.persist]
 			]
 		],
@@ -122,7 +123,7 @@
 							name: `${plans[id as keyof typeof plans].name}${id === 'team' ? ' seat' : ''} ${terms[k]}`.trim(),
 							price: p[k],
 							priceCurrency: p.currency,
-							url: `${data.origin}/pricing`
+							url: `${data.origin}${href('/pricing')}`
 						}))
 				: []
 		)

@@ -10,6 +10,7 @@
 	let { data, children } = $props();
 	let scrolled = $state(false);
 	let open = $state(false);
+	let toggle = $state<HTMLButtonElement>();
 	const v = $derived(versions(page.url.pathname));
 	// The other language of this page, when it has one. A full load switches the language.
 	const de = getLocale() === 'de';
@@ -64,7 +65,11 @@
 
 <svelte:window
 	onscroll={() => (scrolled = scrollY > 8)}
-	onkeydown={(e) => e.key === 'Escape' && (open = false)}
+	onkeydown={(e) => {
+		if (e.key !== 'Escape' || !open) return;
+		open = false;
+		toggle?.focus();
+	}}
 />
 
 <header
@@ -117,9 +122,11 @@
 				</a>
 			{/if}
 			<button
+				bind:this={toggle}
 				class="btn-ghost btn-sm md:hidden"
 				onclick={() => (open = !open)}
 				aria-expanded={open}
+				aria-controls="mobile-nav"
 				aria-label={m.nav_menu()}
 			>
 				{#if open}<X class="size-5" />{:else}<Menu class="size-5" />{/if}
@@ -127,7 +134,11 @@
 		</div>
 	</div>
 	{#if open}
-		<nav class="border-t border-line bg-surface px-4 py-3 md:hidden" aria-label={m.nav_mobile()}>
+		<nav
+			id="mobile-nav"
+			class="border-t border-line bg-surface px-4 py-3 md:hidden"
+			aria-label={m.nav_mobile()}
+		>
 			{#each links as l (l.href)}<a
 					href={l.href}
 					class="block rounded-md px-3 py-2.5 font-medium hover:bg-subtle"
