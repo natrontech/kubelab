@@ -5,6 +5,8 @@
 	import { authClient, authError, noAnswerError } from '#lib/auth-client.ts';
 	import { href } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { safeNext, withNext } from '#lib/next.ts';
+	import { mark } from '#lib/goals.ts';
 	import { onMount } from 'svelte';
 
 	let { data } = $props();
@@ -12,14 +14,23 @@
 	let email = $state('');
 	onMount(() => (email = data.email || sessionStorage.getItem('kl_check') || ''));
 	const isLink = $derived(page.url.searchParams.has('link'));
+	// Where the first mail was going: a workshop, a plan's checkout. A resend goes there too.
+	const next = $derived(safeNext(page.url.searchParams.get('next')));
 	let sent = $state(false);
 	let error = $state('');
 
 	async function resend() {
 		error = '';
 		const { error: err } = isLink
-			? await authClient.signIn.magicLink({ email, callbackURL: '/app' })
-			: await authClient.sendVerificationEmail({ email, callbackURL: '/app' });
+			? await authClient.signIn.magicLink({
+					email,
+					callbackURL: next,
+					errorCallbackURL: href('/login')
+				})
+			: await authClient.sendVerificationEmail({
+					email,
+					callbackURL: mark(next, 'welcome', 'email')
+				});
 		if (err) error = noAnswerError(err) ?? authError(err);
 		else sent = true;
 	}
@@ -42,7 +53,9 @@
 		</p>
 	</div>
 	<div class="mt-6 flex items-center justify-between text-sm">
-		<a class="text-muted underline" href={href('/login')}>{m.auth_back()}</a>
+		<a class="text-muted underline" href={href(withNext('/login', next))}>
+			{m.auth_back()}
+		</a>
 		{#if email}
 			<button
 				class="font-medium text-accent-600 disabled:text-muted"

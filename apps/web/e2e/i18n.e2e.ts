@@ -191,7 +191,7 @@ test('a German sign-up gets German mail, also when an English page asks for it l
 	await page.getByLabel('Passwort').fill('e2e-password-123');
 	await page.getByRole('checkbox', { name: /Ich akzeptiere die Nutzungsbedingungen/ }).check();
 	await page.getByRole('button', { name: 'Konto erstellen' }).click();
-	await page.waitForURL('**/de/check-email');
+	await page.waitForURL(/\/de\/check-email(\?|$)/);
 	await expect(page.getByText(email)).toBeVisible();
 
 	const confirm = await mail(email, /^Bestätige deine E-Mail-Adresse für KubeLab$/);

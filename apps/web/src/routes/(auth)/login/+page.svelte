@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { safeNext } from '#lib/next.ts';
+	import { safeNext, withNext } from '#lib/next.ts';
+	import { mark } from '#lib/goals.ts';
 	import { codeOf, signInError } from '#lib/mfa.ts';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
@@ -88,7 +89,7 @@
 			if (err)
 				return (error = err.status === 429 ? m.auth_err_requests() : m.login_err_link_send());
 			sessionStorage.setItem('kl_check', email);
-			return goto(href('/check-email?link=1'));
+			return goto(href(withNext('/check-email?link=1', next)));
 		}
 		if (mode === 'code') {
 			if (!codeSent) {
@@ -142,9 +143,9 @@
 	}
 
 	async function resend() {
-		await authClient.sendVerificationEmail({ email, callbackURL: '/app' });
+		await authClient.sendVerificationEmail({ email, callbackURL: mark(next, 'welcome', 'email') });
 		sessionStorage.setItem('kl_check', email);
-		goto(href('/check-email'));
+		goto(href(withNext('/check-email', next)));
 	}
 
 	const label = $derived(
@@ -252,6 +253,8 @@
 	</form>
 	<p class="mt-6 text-center text-sm text-muted">
 		{m.login_new()}
-		<a class="font-medium text-fg underline" href={href('/signup')}>{m.login_create()}</a>
+		<a class="font-medium text-fg underline" href={href(withNext('/signup', next))}>
+			{m.login_create()}
+		</a>
 	</p>
 </AuthShell>

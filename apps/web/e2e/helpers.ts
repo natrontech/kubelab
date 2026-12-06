@@ -80,7 +80,7 @@ export async function signUpForm(page: Page, email: string, password: string) {
 	await page.getByRole('checkbox', { name: /I accept the terms/ }).check();
 	await captchaSolved(page);
 	await page.getByRole('button', { name: 'Create account', exact: true }).click();
-	await page.waitForURL('**/check-email');
+	await page.waitForURL(/\/check-email(\?|$)/);
 }
 
 /** RFC 6238 code (SHA-1, 30 s, 6 digits) for a base32 secret. */

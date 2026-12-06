@@ -23,7 +23,7 @@ test('sign up, confirm the email, land on the dashboard', async ({ page }) => {
 	await page.getByRole('checkbox', { name: /I accept the terms/ }).check();
 	await captchaSolved(page);
 	await page.getByRole('button', { name: 'Create account', exact: true }).click();
-	await page.waitForURL('**/check-email');
+	await page.waitForURL(/\/check-email(\?|$)/);
 	await expect(page.getByText(email)).toBeVisible();
 
 	const link = await verifyLink(email);

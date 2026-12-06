@@ -9,7 +9,7 @@ import { hasEnded, workshopByCode } from '#lib/server/workshop.ts';
 import { isCode } from '#lib/workshop.ts';
 import { captchaEnabled, captchaPassed } from '#lib/server/altcha.ts';
 import { isDisposable } from '#lib/server/disposable.ts';
-import { safeNext } from '#lib/next.ts';
+import { safeNext, withNext } from '#lib/next.ts';
 import { mark } from '#lib/goals.ts';
 import { client, inbox, wait as limited } from '#lib/server/limit.ts';
 import { REF_COOKIE } from '#lib/server/referral.ts';
@@ -59,11 +59,10 @@ export const actions = {
 		if (wait) return fail(429, { ...values, error: m.signup_err_limit({ minutes: wait }) });
 		// A plan picked on /pricing survives sign-up: the verification link opens checkout.
 		const plan = event.url.searchParams.get('plan') ?? '';
-		const callbackURL = mark(
-			/^(pro-(month|year)|pass|team)$/.test(plan) ? href(`/pricing?checkout=${plan}`) : next,
-			'welcome',
-			'email'
-		);
+		const target = /^(pro-(month|year)|pass|team)$/.test(plan)
+			? href(`/pricing?checkout=${plan}`)
+			: next;
+		const callbackURL = mark(target, 'welcome', 'email');
 		// The password waits until this browser confirms the address (pending-password.ts).
 		// A confirmed address gets no mail; the answer must not tell it apart, so the hash
 		// runs and the cookie goes out either way, and the mail is not awaited.
@@ -102,6 +101,6 @@ export const actions = {
 			sameSite: 'lax',
 			maxAge: 600
 		});
-		redirect(303, check);
+		redirect(303, withNext(check, target));
 	}
 };
