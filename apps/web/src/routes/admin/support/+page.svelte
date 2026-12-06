@@ -73,7 +73,9 @@
 								value={m.status}
 								items={data.statuses.map((s) => ({ value: s, label: s }))}
 							/>
-							<button class="btn-secondary btn-sm" disabled={busy === m.id}>Save</button>
+							<button class="btn-secondary btn-sm" disabled={busy === m.id}>
+								Save<span class="sr-only"> status of {m.subject || 'this message'}</span>
+							</button>
 						</form>
 					</div>
 					<details class="mt-2">
@@ -84,6 +86,11 @@
 				</li>
 			{/each}
 		</ul>
+		{#if data.more}
+			<p class="mt-2 text-sm text-muted">
+				The 100 newest messages, open ones first. Close answered mail to see older ones.
+			</p>
+		{/if}
 	{:else}
 		<div class="mt-3 flex flex-col items-center card px-5 py-12 text-center">
 			<span class="flex size-10 items-center justify-center rounded-full bg-subtle">

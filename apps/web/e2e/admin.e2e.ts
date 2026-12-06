@@ -138,7 +138,17 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 		await page.getByRole('button', { name: 'Send a test to me' }).click();
 		await expect(page.getByText(`Sent a test to ${ADMIN}.`)).toBeVisible();
 		await page.getByRole('button', { name: 'Send to all' }).click();
-		await expect(page.getByText('Send a test first, then tick the box.')).toBeVisible();
+		await expect(page.getByText('Tick the box once the test looks right.')).toBeVisible();
+		// A text changed after the test needs its own test.
+		await page
+			.getByLabel('Text')
+			.fill('First paragraph.\n\nSecond paragraph, with a typo fixed.');
+		await page.getByRole('checkbox', { name: /The test looks right/ }).check();
+		await page.getByRole('button', { name: 'Send to all' }).click();
+		await expect(
+			page.getByText('The text changed since the last test. Send a test first.')
+		).toBeVisible();
+		await page.getByLabel('Text').fill('First paragraph.\n\nSecond paragraph.');
 		await page.getByRole('checkbox', { name: /The test looks right/ }).check();
 		await page.getByRole('button', { name: 'Send to all' }).click();
 		await expect(page.getByText(/^Sent to \d+ subscribers?\.$/)).toBeVisible();
@@ -152,6 +162,8 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 		// The same issue again resumes it: nobody gets it twice.
 		await page.getByLabel('Subject').fill(`E2E issue ${since}`);
 		await page.getByLabel('Text').fill('First paragraph.\n\nSecond paragraph.');
+		await page.getByRole('button', { name: 'Send a test to me' }).click();
+		await expect(page.getByText(`Sent a test to ${ADMIN}.`)).toBeVisible();
 		// A send cleared the box: the next send needs it ticked again.
 		const sure = page.getByRole('checkbox', { name: /The test looks right/ });
 		await expect(sure).not.toBeChecked();
@@ -242,6 +254,7 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 		expect(create).toBe(403);
 		await open(page, `/admin/users/${id}`);
 		await page.getByRole('button', { name: 'Remove trainer' }).click();
+		await page.getByRole('dialog').getByRole('button', { name: 'Confirm' }).click();
 		await expect(page.getByText('This account is no longer a trainer.')).toBeVisible();
 		const gone = await trainer.goto(`/app/teach/${wid}`);
 		expect(gone?.status()).toBe(404);

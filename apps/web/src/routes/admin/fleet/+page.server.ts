@@ -1,7 +1,7 @@
 import { asc, gt, ne, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { poolReservation, vm } from '#lib/server/db/schema.ts';
-import { labCap, labsPaused, requireAdmin } from '#lib/server/admin.ts';
+import { FAILED_START, labCap, labsPaused, requireAdmin } from '#lib/server/admin.ts';
 
 const ms = (d: Date | null) => d?.getTime() ?? null;
 
@@ -33,7 +33,7 @@ export const load = async ({ locals }) => {
 		db.execute<{ error: string; n: number; last: number }>(sql`
 			select coalesce(error, 'No error message') as error, count(*)::int as n,
 				(extract(epoch from max(updated_at)) * 1000)::float8 as last
-			from environment where state = 'failed' and updated_at > now() - interval '24 hours'
+			from environment where ${FAILED_START} and updated_at > now() - interval '24 hours'
 			group by 1 order by 3 desc limit 20`),
 		labsPaused()
 	]);

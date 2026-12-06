@@ -1,19 +1,21 @@
 import { fail } from '@sveltejs/kit';
 import { APIError } from 'better-auth/api';
-import { asc, ilike, sql } from 'drizzle-orm';
+import { asc, eq, ilike, or, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { user } from '#lib/server/db/schema.ts';
 import { auth } from '#lib/server/auth.ts';
 import { planFor, stopEnv } from '#lib/server/lab.ts';
+import { stopRenewals } from '#lib/server/billing.ts';
 import { requireAdmin } from '#lib/server/admin.ts';
 import { track } from '#lib/server/events.ts';
 import { dropAssignments } from '#lib/server/workshop.ts';
 
+const LIMIT = 25;
 const likeEscape = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
 
 // Counts until someone searches; names and emails only for matches.
 export const load = async ({ locals, url }) => {
-	requireAdmin(locals);
+	const self = requireAdmin(locals).id;
 	const q = (url.searchParams.get('q') ?? '').trim().slice(0, 100);
 	const [counts] = await db.execute<{
 		total: number;
@@ -25,7 +27,7 @@ export const load = async ({ locals, url }) => {
 		count(*) filter (where role = 'admin')::int as admins,
 		count(*) filter (where banned)::int as banned
 		from "user"`);
-	if (q.length < 3) return { q, counts: { ...counts }, users: null };
+	if (q.length < 3) return { q, self, counts: { ...counts }, users: null, more: false };
 	const rows = await db
 		.select({
 			id: user.id,
@@ -42,15 +44,19 @@ export const load = async ({ locals, url }) => {
 			)) * 1000)::float8`
 		})
 		.from(user)
-		.where(ilike(user.email, `%${likeEscape(q)}%`))
+		// A user ID from an event or a log finds its account too.
+		.where(or(ilike(user.email, `%${likeEscape(q)}%`), eq(user.id, q)))
 		.orderBy(asc(user.email))
-		.limit(25);
+		.limit(LIMIT + 1);
+	const shown = rows.slice(0, LIMIT);
 	// ponytail: one plan lookup per row; fine for 25 rows.
-	const plans = await Promise.all(rows.map((r) => planFor(r.id)));
+	const plans = await Promise.all(shown.map((r) => planFor(r.id)));
 	return {
 		q,
+		self,
 		counts: { ...counts },
-		users: rows.map((r, i) => ({ ...r, plan: plans[i].plan.name }))
+		users: shown.map((r, i) => ({ ...r, plan: plans[i].plan.name })),
+		more: rows.length > LIMIT
 	};
 };
 
@@ -75,6 +81,8 @@ export const actions = {
 		const u = requireAdmin(locals);
 		const { id, self } = await target(request, u.id);
 		if (self) return fail(400, { error: 'You cannot suspend your own account.' });
+		const [t] = await db.select({ role: user.role }).from(user).where(eq(user.id, id));
+		if (t?.role === 'admin') return fail(400, { error: 'Remove the admin role first.' });
 		const failed = await call(() =>
 			auth.api.banUser({
 				body: { userId: id, banReason: 'Suspended by an admin' },
@@ -84,8 +92,17 @@ export const actions = {
 		if (failed) return failed;
 		// The lab stops too; its archive stays as evidence (ADR 0004).
 		await stopEnv(id);
-		await track('admin_ban', u.id);
-		return { done: 'Account suspended. Its sessions are signed out and its lab stops.' };
+		await track('admin_ban', u.id, { user: id });
+		const done = 'Account suspended. Its sessions are signed out and its lab stops.';
+		try {
+			const n = await stopRenewals(id);
+			return { done: n ? `${done} Its subscription stops renewing.` : done };
+		} catch (e) {
+			console.error('suspend: stopping renewals failed', e);
+			return fail(502, {
+				error: `${done} Stripe did not answer: cancel its subscription in Stripe.`
+			});
+		}
 	},
 
 	unban: async ({ locals, request }) => {
@@ -95,7 +112,7 @@ export const actions = {
 			auth.api.unbanUser({ body: { userId: id }, headers: request.headers })
 		);
 		if (failed) return failed;
-		await track('admin_unban', u.id);
+		await track('admin_unban', u.id, { user: id });
 		return { done: 'Account active again.' };
 	},
 
@@ -111,7 +128,7 @@ export const actions = {
 			auth.api.setRole({ body: { userId: id, role }, headers: request.headers })
 		);
 		if (failed) return failed;
-		await track('admin_set_role', u.id, { role });
+		await track('admin_set_role', u.id, { user: id, role });
 		return { done: role === 'admin' ? 'Now an admin.' : 'Admin role removed.' };
 	}
 };

@@ -1,7 +1,7 @@
 import { fail } from '@sveltejs/kit';
 import { requireAdmin } from '#lib/server/admin.ts';
 import { track } from '#lib/server/events.ts';
-import { counts, issues, sendIssue, sendToAll } from '#lib/server/newsletter.ts';
+import { counts, issueKey, issues, sendIssue, sendToAll } from '#lib/server/newsletter.ts';
 
 export const load = async ({ locals }) => {
 	requireAdmin(locals);
@@ -17,7 +17,8 @@ async function issue(request: Request) {
 		body: String(f.get('body') ?? '')
 			.trim()
 			.slice(0, 20_000),
-		sure: f.get('sure') === 'yes'
+		sure: f.get('sure') === 'yes',
+		tested: String(f.get('tested') ?? '')
 	};
 }
 
@@ -27,13 +28,22 @@ export const actions = {
 		const i = await issue(request);
 		if (!i.subject || !i.body) return fail(400, { ...i, error: 'Write a subject and a text.' });
 		await sendIssue(admin.email, null, i.subject, i.body);
-		return { ...i, done: `Sent a test to ${admin.email}.` };
+		return {
+			...i,
+			tested: issueKey(i.subject, i.body),
+			done: `Sent a test to ${admin.email}.`
+		};
 	},
 	send: async ({ locals, request }) => {
 		const admin = requireAdmin(locals);
 		const i = await issue(request);
 		if (!i.subject || !i.body) return fail(400, { ...i, error: 'Write a subject and a text.' });
-		if (!i.sure) return fail(400, { ...i, error: 'Send a test first, then tick the box.' });
+		if (i.tested !== issueKey(i.subject, i.body))
+			return fail(400, {
+				...i,
+				error: 'The text changed since the last test. Send a test first.'
+			});
+		if (!i.sure) return fail(400, { ...i, error: 'Tick the box once the test looks right.' });
 		const { sent, failed } = await sendToAll(i.subject, i.body);
 		await track('newsletter_issue', admin.id, { sent });
 		if (!sent && !failed) return { done: 'Every subscriber has this issue already.' };

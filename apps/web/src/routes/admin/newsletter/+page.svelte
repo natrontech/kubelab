@@ -51,6 +51,7 @@
 			<textarea class="field min-h-64" id="body" name="body" required value={form?.body ?? ''}
 			></textarea>
 		</div>
+		<input type="hidden" name="tested" value={form?.tested ?? ''} />
 		<label class="flex items-start gap-2.5 text-sm text-fg-2">
 			<input type="checkbox" name="sure" value="yes" class="mt-0.5 size-4 accent-accent-600" />
 			The test looks right. Send it to {data.counts.confirmed} subscriber{data.counts.confirmed ===

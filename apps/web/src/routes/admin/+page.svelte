@@ -18,9 +18,9 @@
 	const cards: Card[] = $derived([
 		{ label: 'Sign-ups', value: String(k.signups), delta: k.signups - p.signups },
 		{ label: 'Active learners', value: String(k.active), delta: k.active - p.active },
-		{ label: 'Labs running now', value: `${data.snap.running} of ${data.snap.cap}` },
+		{ label: 'Labs running now', value: String(data.snap.running) },
 		{ label: 'Lab hours', value: String(round(k.hours)), delta: round(k.hours - p.hours) },
-		{ label: 'Paying subscriptions', value: String(data.snap.paying) },
+		{ label: 'Paying customers', value: String(data.snap.paying) },
 		{
 			label: 'Failed lab starts',
 			value: String(k.failed),
