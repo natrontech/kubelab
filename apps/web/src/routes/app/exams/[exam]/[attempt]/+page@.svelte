@@ -35,7 +35,7 @@
 	let announce = $state('');
 	let tab = $state<'task' | 'terminal'>('task');
 	let tabMoves = $state(false);
-	let termState = $state<'connecting' | 'open' | 'closed'>('connecting');
+	let termState = $state<'connecting' | 'open' | 'closed' | 'failing'>('connecting');
 	let heading = $state<HTMLElement>();
 	let taskPane = $state<HTMLElement>();
 
@@ -467,7 +467,7 @@
 			<div class="relative min-h-0 flex-1">
 				{#if env.state === 'ready' && !finishing && !timeUp}
 					<Terminal connect={env.terminal} onstate={(s) => (termState = s)} {tabMoves} />
-					{#if termState === 'closed'}
+					{#if termState === 'closed' || termState === 'failing'}
 						<div
 							class="absolute inset-x-0 top-0 border-b border-term-line bg-term-chrome/95 px-4 py-2.5 text-sm text-term-muted"
 							role="status"

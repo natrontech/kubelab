@@ -3,12 +3,23 @@ import { login, open } from './helpers.ts';
 
 // Lost networks and slow servers. The lab is faked: /api/env and the terminal socket are
 // mocked, so CI needs no lab plane. `down` makes the mocks fail like a dropped network.
-const EX = '/app/learn/kubernetes-basics/introduction/get-kubectl-version';
+const EX_ID = 'kubernetes-basics/introduction/get-kubectl-version';
+const EX = `/app/learn/${EX_ID}`;
+const OTHER_ID = 'kubernetes-basics/introduction/get-clusterinfo';
+const OTHER = `/app/learn/${OTHER_ID}`;
 
 async function fakeLab(page: Page) {
-	const lab = { state: 'ready', down: false, sockets: [] as WebSocketRoute[] };
+	const lab = {
+		state: 'ready',
+		down: false,
+		fail: 0,
+		silent: false,
+		starts: [] as string[],
+		sockets: [] as WebSocketRoute[]
+	};
 	await page.route('**/api/env', (r) => {
 		if (lab.down) return r.abort('internetdisconnected');
+		if (lab.fail) return r.fulfill({ status: lab.fail, json: { message: 'Bad gateway' } });
 		const now = Date.now();
 		const ready = lab.state === 'ready';
 		return r.fulfill({
@@ -35,11 +46,15 @@ async function fakeLab(page: Page) {
 			}
 		});
 	});
-	await page.route('**/api/exercise/**', (r) =>
-		lab.down ? r.abort('internetdisconnected') : r.fulfill({ json: {} })
-	);
+	await page.route('**/api/exercise/**', (r) => {
+		if (lab.down) return r.abort('internetdisconnected');
+		if (r.request().url().endsWith('/start')) lab.starts.push(r.request().postDataJSON().id);
+		return r.fulfill({ json: {} });
+	});
 	await page.routeWebSocket(/e2e-term/, (ws) => {
 		lab.sockets.push(ws);
+		// A lab whose agent is gone: the gateway accepts the socket, then closes it.
+		if (lab.silent) return ws.close({ code: 1013 });
 		ws.send('kubelab:~# ');
 	});
 	return lab;
@@ -139,4 +154,46 @@ test('a reset link requested offline is not reported as sent', async ({ page }) 
 	await network(page, null, true);
 	await page.getByRole('button', { name: 'Send reset link' }).click();
 	await expect(page.getByText('the link is on its way')).toBeVisible();
+});
+
+test('a server error during boot backs off instead of stopping the boot screen', async ({
+	page
+}) => {
+	const lab = await fakeLab(page);
+	lab.state = 'provisioning';
+	await login(page, 'learner@example.test');
+	await open(page, EX);
+	await expect(page.getByText(/Booting your lab/)).toBeVisible();
+	lab.fail = 502;
+	await page.waitForTimeout(2000);
+	lab.fail = 0;
+	lab.state = 'ready';
+	await expect(check(page)).toBeEnabled({ timeout: 10_000 });
+});
+
+test('a lab that stops answering says so and offers Stop', async ({ page }) => {
+	const lab = await fakeLab(page);
+	await login(page, 'learner@example.test');
+	await open(page, EX);
+	await expect.poll(() => lab.sockets.length).toBe(1);
+	lab.silent = true;
+	await lab.sockets[0].close({ code: 1001 });
+	await expect(page.getByText(/Your lab does not answer/)).toBeVisible({ timeout: 20_000 });
+	await expect(page.getByRole('button', { name: 'Stop lab' })).toBeVisible();
+});
+
+test('going back to an exercise sets it up again after another ran', async ({ page }) => {
+	const lab = await fakeLab(page);
+	await login(page, 'learner@example.test');
+	await open(page, EX);
+	await expect.poll(() => lab.starts).toEqual([EX_ID]);
+	// A reload keeps the learner's work: no second setup.
+	await page.reload();
+	await expect(check(page)).toBeEnabled();
+	expect(lab.starts).toEqual([EX_ID]);
+	// Another exercise's setup deletes this one's namespace: back here, it runs again.
+	await open(page, OTHER);
+	await expect.poll(() => lab.starts).toEqual([EX_ID, OTHER_ID]);
+	await open(page, EX);
+	await expect.poll(() => lab.starts).toEqual([EX_ID, OTHER_ID, EX_ID]);
 });
