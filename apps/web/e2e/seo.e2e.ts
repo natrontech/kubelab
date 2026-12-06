@@ -178,6 +178,20 @@ test('German pages describe their preview in German', async ({ page }) => {
 	});
 });
 
+test('a German course page describes the course in German, within 160 characters', async ({
+	request
+}) => {
+	const description = async (path: string) =>
+		(await (await request.get(path)).text()).match(
+			/<meta name="description" content="([^"]*)"/
+		)![1];
+	const en = await description('/courses/linux-basics');
+	const de = await description('/de/courses/linux-basics');
+	expect(de).toMatch(/^\d+ Übungen mit automatischen Checks\. /);
+	expect(de).not.toBe(en);
+	expect(de.length).toBeLessThanOrEqual(160);
+});
+
 // Search results cut titles past about 60 characters and descriptions past about 160.
 test('every page in the sitemap has a title and a description that fit a search result', async ({
 	request

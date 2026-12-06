@@ -274,7 +274,7 @@
 	"workshops_error_choices": "Pick a team size, a format and a place.",
 	"workshops_error_captcha": "The spam check did not pass. Wait a second and try again.",
 	"workshops_error_limit": "Too many requests from your network. Try again in {minutes} min.",
-	"course_seo_description": "{summary} {exercises} exercises with automatic checks.",
+	"course_seo_description": "{exercises} exercises with automatic checks. {summary}",
 	"course_image_alt": "{title}: a KubeLab course",
 	"course_meta": "{exercises} exercises · {modules} modules · {duration}",
 	"course_module": "Module {n} ·",
