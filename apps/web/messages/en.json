@@ -316,6 +316,7 @@
 	"auth_or": "or",
 	"auth_sign_in": "Sign in",
 	"auth_email": "Email",
+	"password_show": "Show password",
 	"auth_password": "Password",
 	"auth_back": "Back to sign in",
 	"auth_resend": "Send it again",

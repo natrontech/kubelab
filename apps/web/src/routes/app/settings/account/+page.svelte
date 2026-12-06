@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PasswordInput from '#lib/components/PasswordInput.svelte';
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
 	import { authClient } from '#lib/auth-client.ts';
@@ -62,24 +63,15 @@
 					</div>
 					<div>
 						<label class="label" for="current">Current password</label>
-						<input
-							class="field"
-							id="current"
-							name="current"
-							type="password"
-							autocomplete="current-password"
-							required
-						/>
+						<PasswordInput id="current" name="current" autocomplete="current-password" required />
 					</div>
 					<div>
 						<label class="label" for="new">New password</label>
-						<input
-							class="field"
+						<PasswordInput
 							id="new"
 							name="new"
-							type="password"
 							autocomplete="new-password"
-							minlength="10"
+							minlength={10}
 							required
 							aria-describedby="new-help"
 						/>
@@ -235,11 +227,9 @@
 				{:else}
 					<div>
 						<label class="label" for="del-password">Your password</label>
-						<input
-							class="field"
+						<PasswordInput
 							id="del-password"
 							name="password"
-							type="password"
 							autocomplete="current-password"
 							required
 							bind:value={delPassword}

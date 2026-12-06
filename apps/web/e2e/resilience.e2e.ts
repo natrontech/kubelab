@@ -157,7 +157,7 @@ test('a network blip during boot does not stall the boot screen', async ({ page 
 test('sign-in offline shows a message instead of hanging', async ({ page }) => {
 	await open(page, '/login');
 	await page.getByLabel('Email').fill('learner@example.test');
-	await page.getByLabel('Password').fill('not-the-password');
+	await page.getByLabel('Password', { exact: true }).fill('not-the-password');
 	await network(page, null, false);
 	await expect(page.getByRole('status').getByText('You are offline')).toBeVisible();
 	await page.getByRole('button', { name: 'Sign in', exact: true }).click();

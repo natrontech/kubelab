@@ -15,7 +15,7 @@ export async function open(page: Page, path: string) {
 export async function login(page: Page, email: string, password = PASSWORD, landing = '**/app') {
 	await open(page, '/login');
 	await page.getByLabel('Email').fill(email);
-	await page.getByLabel('Password').fill(password);
+	await page.getByLabel('Password', { exact: true }).fill(password);
 	const submit = page.getByRole('button', { name: 'Sign in', exact: true });
 	const limited = page.getByText('Too many attempts');
 	// Sign-in allows 3 tries per 10 s per address; the suite logs in more often.
@@ -76,7 +76,7 @@ export async function signUpForm(page: Page, email: string, password: string) {
 	await open(page, '/signup');
 	await page.getByLabel('Name').fill('E2E Learner');
 	await page.getByLabel('Work or personal email').fill(email);
-	await page.getByLabel('Password').fill(password);
+	await page.getByLabel('Password', { exact: true }).fill(password);
 	await page.getByRole('checkbox', { name: /I accept the terms/ }).check();
 	await captchaSolved(page);
 	await page.getByRole('button', { name: 'Create account', exact: true }).click();

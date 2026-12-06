@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PasswordInput from '#lib/components/PasswordInput.svelte';
 	import { enhance } from '$app/forms';
 	import AuthShell from '#lib/components/AuthShell.svelte';
 	import Captcha from '#lib/components/Captcha.svelte';
@@ -79,13 +80,11 @@
 		</div>
 		<div>
 			<label class="label" for="password">{m.auth_password()}</label>
-			<input
-				class="field"
+			<PasswordInput
 				id="password"
 				name="password"
-				type="password"
 				autocomplete="new-password"
-				minlength="10"
+				minlength={10}
 				required
 				aria-describedby="pw-help"
 			/>

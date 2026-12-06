@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PasswordInput from '#lib/components/PasswordInput.svelte';
 	import { onMount, tick } from 'svelte';
 	import { goto, refreshAll } from '$app/navigation';
 	import { enhance } from '$app/forms';
@@ -432,10 +433,8 @@
 				{/if}
 				<div>
 					<label class="label" for="tf-pw">Your password</label>
-					<input
-						class="field"
+					<PasswordInput
 						id="tf-pw"
-						type="password"
 						autocomplete="current-password"
 						required
 						bind:value={password}

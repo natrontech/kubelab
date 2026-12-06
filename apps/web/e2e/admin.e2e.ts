@@ -186,7 +186,7 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 	await open(learner, '/signup');
 	await learner.getByLabel('Name').fill('E2E Unconfirmed');
 	await learner.getByLabel('Work or personal email').fill(email);
-	await learner.getByLabel('Password').fill(`${PASSWORD}-${Date.now()}`);
+	await learner.getByLabel('Password', { exact: true }).fill(`${PASSWORD}-${Date.now()}`);
 	await learner.getByRole('checkbox', { name: /I accept the terms/ }).check();
 	await captchaSolved(learner);
 	await learner.getByRole('button', { name: 'Create account', exact: true }).click();

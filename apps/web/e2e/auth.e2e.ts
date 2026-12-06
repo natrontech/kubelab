@@ -37,7 +37,7 @@ test('an admin without two-factor cannot sign in with the password alone', async
 
 	await open(page, '/login');
 	await page.getByLabel('Email').fill(email);
-	await page.getByLabel('Password').fill(password);
+	await page.getByLabel('Password', { exact: true }).fill(password);
 	// Sign-in allows 3 tries per 10 s; parallel specs share that budget.
 	await expect(async () => {
 		await page.getByRole('button', { name: 'Sign in', exact: true }).click();
@@ -499,7 +499,7 @@ test('a suspended account is told so, not asked to confirm', async ({ page }) =>
 	await page.context().clearCookies();
 	await open(page, '/login');
 	await page.getByLabel('Email').fill(email);
-	await page.getByLabel('Password').fill(password);
+	await page.getByLabel('Password', { exact: true }).fill(password);
 	await page.getByRole('button', { name: 'Sign in', exact: true }).click();
 	await expect(page.getByRole('alert')).toContainText('This account is suspended.');
 	await expect(page.getByRole('button', { name: 'Send it again' })).toHaveCount(0);
@@ -527,7 +527,7 @@ test('a resent confirmation keeps where the sign-up was going', async ({ page })
 	await open(page, '/signup?plan=pass');
 	await page.getByLabel('Name').fill('E2E Learner');
 	await page.getByLabel('Work or personal email').fill(email);
-	await page.getByLabel('Password').fill(`${PASSWORD}-${Date.now()}`);
+	await page.getByLabel('Password', { exact: true }).fill(`${PASSWORD}-${Date.now()}`);
 	await page.getByRole('checkbox', { name: /I accept the terms/ }).check();
 	await captchaSolved(page);
 	await page.getByRole('button', { name: 'Create account', exact: true }).click();
@@ -600,7 +600,7 @@ test('keyboard focus follows the login steps, and fields point at the error', as
 	await expect(page.getByLabel('Email')).toBeFocused();
 	await page.getByLabel('Email').fill(unique('focus'));
 	await page.getByRole('button', { name: 'Use my password' }).click();
-	await expect(page.getByLabel('Password')).toBeFocused();
+	await expect(page.getByLabel('Password', { exact: true })).toBeFocused();
 	await page.getByRole('button', { name: 'Email me a code' }).click();
 	await expect(page.locator('#login-submit')).toBeFocused();
 	await page.locator('#login-submit').click();
@@ -609,10 +609,13 @@ test('keyboard focus follows the login steps, and fields point at the error', as
 	await expect(page.locator('#login-submit')).toBeFocused();
 
 	await page.getByRole('button', { name: 'Use my password' }).click();
-	await page.getByLabel('Password').fill('wrong-password-123');
+	await page.getByLabel('Password', { exact: true }).fill('wrong-password-123');
 	await page.locator('#login-submit').click();
 	await expect(page.getByRole('alert')).toBeVisible();
-	await expect(page.getByLabel('Password')).toHaveAttribute('aria-describedby', 'login-error');
+	await expect(page.getByLabel('Password', { exact: true })).toHaveAttribute(
+		'aria-describedby',
+		'login-error'
+	);
 });
 
 test('check-email tells someone with an account why no mail comes', async ({ page }) => {
@@ -622,4 +625,21 @@ test('check-email tells someone with an account why no mail comes', async ({ pag
 		'href',
 		'/forgot-password'
 	);
+});
+
+test('a password field shows what was typed and hides it again on submit', async ({ page }) => {
+	await open(page, '/login');
+	await page.getByLabel('Email').fill(unique('show'));
+	const pw = page.getByLabel('Password', { exact: true });
+	const show = page.getByRole('button', { name: 'Show password' });
+	await pw.fill('wrong-password-123');
+	await expect(pw).toHaveAttribute('type', 'password');
+	await show.click();
+	await expect(pw).toHaveAttribute('type', 'text');
+	await expect(show).toHaveAttribute('aria-pressed', 'true');
+	await expect(pw).toHaveValue('wrong-password-123');
+	// Hidden on submit: browsers offer to save only a password field.
+	await page.locator('#login-submit').click();
+	await expect(pw).toHaveAttribute('type', 'password');
+	await expect(show).toHaveAttribute('aria-pressed', 'false');
 });

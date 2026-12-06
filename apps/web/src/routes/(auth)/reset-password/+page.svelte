@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PasswordInput from '#lib/components/PasswordInput.svelte';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
@@ -45,13 +46,11 @@
 		<form class="space-y-4" method="POST" onsubmit={submit}>
 			<div>
 				<label class="label" for="password">{m.reset_password()}</label>
-				<input
-					class="field"
+				<PasswordInput
 					id="password"
-					type="password"
 					autocomplete="new-password"
-					minlength="10"
-					maxlength="128"
+					minlength={10}
+					maxlength={128}
 					required
 					bind:value={password}
 				/>

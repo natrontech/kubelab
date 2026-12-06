@@ -134,7 +134,7 @@ test('German sign-in and sign-up pages link each other and the public pages link
 	await page.goto('/de/login');
 	await expect(page.locator('html')).toHaveAttribute('lang', 'de');
 	await expect(page.getByRole('heading', { level: 1, name: 'Anmelden' })).toBeVisible();
-	await expect(page.getByLabel('Passwort')).toBeVisible();
+	await expect(page.getByLabel('Passwort', { exact: true })).toBeVisible();
 	await expect(page.getByRole('link', { name: 'Vergessen?' })).toHaveAttribute(
 		'href',
 		'/de/forgot-password'
@@ -181,7 +181,7 @@ test('the German sign-up form answers in German', async ({ page }) => {
 	await page
 		.getByLabel('Geschäftliche oder private E-Mail')
 		.fill(`e2e-${Date.now()}@mailinator.com`);
-	await page.getByLabel('Passwort').fill('e2e-password-123');
+	await page.getByLabel('Passwort', { exact: true }).fill('e2e-password-123');
 	await page.getByRole('checkbox', { name: /Ich akzeptiere die Nutzungsbedingungen/ }).check();
 	await page.getByRole('button', { name: 'Konto erstellen' }).click();
 	await expect(page.getByRole('alert')).toHaveText(
@@ -197,7 +197,7 @@ test('a German sign-up gets German mail, also when an English page asks for it l
 	await page.waitForLoadState('networkidle');
 	await page.getByLabel('Name').fill('E2E');
 	await page.getByLabel('Geschäftliche oder private E-Mail').fill(email);
-	await page.getByLabel('Passwort').fill('e2e-password-123');
+	await page.getByLabel('Passwort', { exact: true }).fill('e2e-password-123');
 	await page.getByRole('checkbox', { name: /Ich akzeptiere die Nutzungsbedingungen/ }).check();
 	await page.getByRole('button', { name: 'Konto erstellen' }).click();
 	await page.waitForURL(/\/de\/check-email(\?|$)/);

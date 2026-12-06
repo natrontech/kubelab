@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PasswordInput from '#lib/components/PasswordInput.svelte';
 	import { onMount, tick } from 'svelte';
 	import { safeNext, withNext } from '#lib/next.ts';
 	import { mark } from '#lib/goals.ts';
@@ -210,10 +211,8 @@
 						{m.login_forgot()}
 					</a>
 				</div>
-				<input
-					class="field"
+				<PasswordInput
 					id="password"
-					type="password"
 					autocomplete="current-password"
 					required
 					aria-describedby={error ? 'login-error' : undefined}

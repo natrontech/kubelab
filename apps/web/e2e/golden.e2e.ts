@@ -20,7 +20,7 @@ test('sign up, confirm the email, land on the dashboard', async ({ page }) => {
 	await open(page, '/signup');
 	await page.getByLabel('Name').fill('E2E Learner');
 	await page.getByLabel('Work or personal email').fill(email);
-	await page.getByLabel('Password').fill(`${PASSWORD}-${Date.now()}`);
+	await page.getByLabel('Password', { exact: true }).fill(`${PASSWORD}-${Date.now()}`);
 	await page.getByRole('checkbox', { name: /I accept the terms/ }).check();
 	await captchaSolved(page);
 	await page.getByRole('button', { name: 'Create account', exact: true }).click();
