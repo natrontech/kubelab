@@ -1,7 +1,7 @@
 // Account deletion, by the learner in Settings or by the retention job after 24
 // months without activity (privacy policy, "How long").
 import { ORIGIN } from '$app/env/private';
-import { and, eq, lt, notLike, sql } from 'drizzle-orm';
+import { eq, lt, sql } from 'drizzle-orm';
 import { auth } from '#lib/server/auth.ts';
 import { BillingError, cancelForDeletion } from '#lib/server/billing.ts';
 import { alone, db } from '#lib/server/db/index.ts';
@@ -13,12 +13,13 @@ import { DAY, INACTIVE_DAYS, NOTICE_DAYS, retention } from '#lib/server/retentio
 
 /** Deletes the user and their data. Billing must be settled first (cancelForDeletion). */
 export async function purgeAccount(userId: string) {
-	// Events have no foreign key: keep the counts, drop the link to the person. Admin
-	// actions keep it: the audit trail says which admin acted.
+	// Events have no foreign key: keep the counts, drop the link to the person, also
+	// where an admin action names them (props.user).
+	await db.update(event).set({ userId: null }).where(eq(event.userId, userId));
 	await db
 		.update(event)
-		.set({ userId: null })
-		.where(and(eq(event.userId, userId), notLike(event.name, 'admin\\_%')));
+		.set({ props: sql`${event.props} - 'user'` })
+		.where(sql`${event.props}->>'user' = ${userId}`);
 	await db.delete(supportMessage).where(eq(supportMessage.userId, userId));
 	// A team only this user owns could never be managed or paid for again. A live team
 	// plan blocked the deletion (cancelForDeletion); members, invites and old rows cascade.

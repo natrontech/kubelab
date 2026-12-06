@@ -3,7 +3,7 @@ import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { user } from '#lib/server/db/schema.ts';
 import { requireAdmin } from '#lib/server/admin.ts';
-import { track } from '#lib/server/events.ts';
+import { audit } from '#lib/server/events.ts';
 import {
 	insertWorkshop,
 	MAX_SEATS,
@@ -79,7 +79,7 @@ export const actions = {
 				field: 'title',
 				error: 'Could not create the workshop. Try again.'
 			});
-		await track('workshop_create', me.id, {
+		await audit('admin_workshop_create', me.id, {
 			workshop: id,
 			seats: r.seats,
 			trainers: ids.length

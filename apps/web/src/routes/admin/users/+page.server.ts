@@ -83,6 +83,7 @@ export const actions = {
 		if (self) return fail(400, { error: 'You cannot suspend your own account.' });
 		const [t] = await db.select({ role: user.role }).from(user).where(eq(user.id, id));
 		if (t?.role === 'admin') return fail(400, { error: 'Remove the admin role first.' });
+		await audit('admin_ban', u.id, { user: id });
 		const failed = await call(() =>
 			auth.api.banUser({
 				body: { userId: id, banReason: 'Suspended by an admin' },
@@ -92,7 +93,6 @@ export const actions = {
 		if (failed) return failed;
 		// The lab stops too; its archive stays as evidence (ADR 0004).
 		await stopEnv(id);
-		await audit('admin_ban', u.id, { user: id });
 		const done = 'Account suspended. Its sessions are signed out and its lab stops.';
 		try {
 			const n = await stopRenewals(id);
@@ -108,11 +108,11 @@ export const actions = {
 	unban: async ({ locals, request }) => {
 		const u = requireAdmin(locals);
 		const { id } = await target(request, u.id);
+		await audit('admin_unban', u.id, { user: id });
 		const failed = await call(() =>
 			auth.api.unbanUser({ body: { userId: id }, headers: request.headers })
 		);
 		if (failed) return failed;
-		await audit('admin_unban', u.id, { user: id });
 		return {
 			done: 'Account active again. A subscription that the suspension stopped from renewing still ends at its period end.'
 		};
@@ -124,14 +124,19 @@ export const actions = {
 		const role = f.get('role') === 'admin' ? 'admin' : 'user';
 		if (self) return fail(400, { error: 'You cannot change your own role.' });
 		// Two admins removing each other at once would leave none: one change at a time,
-		// and the acting admin must still be one.
+		// and the acting admin must still be one. A try-lock: a waiting request would hold a
+		// pool connection that the lock holder needs for setRole.
 		const failed = await db.transaction(async (tx) => {
-			await tx.execute(sql`select pg_advisory_xact_lock(hashtext('admin_role'))`);
+			const [l] = await tx.execute<{ ok: boolean }>(
+				sql`select pg_try_advisory_xact_lock(hashtext('admin_role')) as ok`
+			);
+			if (!l.ok) return fail(409, { error: 'Another role change is running. Try again.' });
 			const [me] = await tx.select({ role: user.role }).from(user).where(eq(user.id, u.id));
 			if (me?.role !== 'admin') return fail(403, { error: 'You are no longer an admin.' });
+			await audit('admin_set_role', u.id, { user: id, role });
 			// Make admin then Remove admin leaves a plain user: a trainer's assignments go too.
 			// First, so a failed delete leaves the role as it was.
-			if (role === 'user') await dropAssignments(id);
+			if (role === 'user') await dropAssignments(id, tx);
 			return call(() =>
 				auth.api.setRole({ body: { userId: id, role }, headers: request.headers })
 			);
@@ -139,7 +144,6 @@ export const actions = {
 		if (failed) return failed;
 		// A former admin's impersonations end with the role.
 		if (role === 'user') await db.delete(session).where(eq(session.impersonatedBy, id));
-		await audit('admin_set_role', u.id, { user: id, role });
 		return { done: role === 'admin' ? 'Now an admin.' : 'Admin role removed.' };
 	}
 };

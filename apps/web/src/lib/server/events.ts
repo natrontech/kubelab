@@ -2,8 +2,7 @@ import { db } from '#lib/server/db/index.ts';
 import { event } from '#lib/server/db/schema.ts';
 
 /**
- * An admin action's record: it must exist, so a failed insert fails the action.
- * Account deletion keeps the link to the admin (purgeAccount).
+ * An admin action's record, written before the action runs: a failed insert stops it.
  */
 export async function audit(
 	name: `admin_${string}`,

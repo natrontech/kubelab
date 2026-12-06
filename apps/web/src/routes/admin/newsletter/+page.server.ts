@@ -1,6 +1,6 @@
 import { fail } from '@sveltejs/kit';
 import { requireAdmin } from '#lib/server/admin.ts';
-import { track } from '#lib/server/events.ts';
+import { audit } from '#lib/server/events.ts';
 import { counts, issueKey, issues, sendIssue, sendToAll } from '#lib/server/newsletter.ts';
 
 export const load = async ({ locals }) => {
@@ -45,7 +45,7 @@ export const actions = {
 			});
 		if (!i.sure) return fail(400, { ...i, error: 'Tick the box once the test looks right.' });
 		const { sent, failed } = await sendToAll(i.subject, i.body);
-		await track('newsletter_issue', admin.id, { sent });
+		await audit('admin_newsletter_send', admin.id, { sent, failed });
 		if (!sent && !failed) return { done: 'Every subscriber has this issue already.' };
 		const done = `Sent to ${sent} subscriber${sent === 1 ? '' : 's'}.`;
 		if (!failed) return { done };
