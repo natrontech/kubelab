@@ -232,7 +232,7 @@ EOF
 		for d in kubelab-web kubelab-gateway kubelab-orchestrator; do k -n kubelab rollout undo "deploy/$d" >/dev/null 2>&1 || true; done
 		exit 1
 	}
-	echo "deploy: $tag on https://$host (gateway.$host, mirror.$host)"
+	echo "deploy: $tag on https://$host (gateway.$host, mirror.$host)${warned:+, $warned WARN above: look at it today}"
 }
 
 smoke() {
@@ -241,8 +241,9 @@ smoke() {
 	check() { # what, expected, actual
 		if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: got '$3', want '$2'"; fail=1; fi
 	}
+	warned=''
 	warn() { # the same, reported only: never a reason to roll back
-		if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "WARN $1: got '$3', want '$2'"; fi
+		if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "WARN $1: got '$3', want '$2'"; warned=$((${warned:-0} + 1)); fi
 	}
 	# Certificates can take a minute after the first deploy.
 	for _ in $(seq 18); do quiet curl -fsS "https://$host/healthz" && break; sleep 10; done
@@ -273,8 +274,14 @@ smoke() {
 		archiving() { k -n kubelab get cluster kubelab-db -o json | jq -r '.status.conditions[]? | select(.type == "ContinuousArchiving") | .status'; }
 		backed() { k -n kubelab get backup -o json | jq -r '[.items[] | select(.status.phase == "completed"
 			and (.status.stoppedAt | fromdateiso8601) > now - 26 * 3600)] | length > 0'; }
+		busy() { k -n kubelab get backup -o json | jq -r '[.items[] | select(.status.phase // "pending" | IN("pending", "started", "running"))] | length > 0'; }
 		# CNPG sets the condition after the first WAL archive; the first deploy starts a backup.
-		for _ in $(seq 15); do [ "$(archiving)" = True ] && [ "$(backed)" = true ] && break; sleep 20; done
+		# After a minute, stop waiting once no backup is on its way (a failed nightly one).
+		for i in $(seq 15); do
+			[ "$(archiving)" = True ] && [ "$(backed)" = true ] && break
+			[ "$i" -gt 3 ] && [ "$(busy)" = false ] && break
+			sleep 20
+		done
 		warn "Postgres archives WAL" True "$(archiving)"
 		warn "a base backup completed in the last 26 hours" true "$(backed)"
 	fi
@@ -340,7 +347,7 @@ EOF
 	for _ in $(seq 60); do quiet k get --raw /readyz && break; sleep 5; done
 	addresses
 	smoke
-	echo "upgrade: $name on k3s $want"
+	echo "upgrade: $name on k3s $want${warned:+, $warned WARN above: look at it today}"
 }
 
 down() {
