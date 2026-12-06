@@ -1,6 +1,7 @@
 import { dev } from '$app/env';
 import { fail } from '@sveltejs/kit';
 import { SUPPORT_ADDRESS } from '$app/env/private';
+import { captchaEnabled, captchaPassed } from '#lib/server/altcha.ts';
 import { cancel, contracts } from '#lib/server/cancel.ts';
 import { isAddress } from '#lib/server/email.ts';
 import { DAY, client, inbox, wait } from '#lib/server/limit.ts';
@@ -11,6 +12,7 @@ export const load = async ({ locals }) => {
 	const u = locals.user;
 	return {
 		me: u ? { name: u.name, email: u.email } : null,
+		captcha: !u && captchaEnabled,
 		contracts: u ? await contracts(u.id) : []
 	};
 };
@@ -49,6 +51,8 @@ export const actions = {
 		const date = values.when === 'date' ? new Date(`${values.date}T00:00:00Z`) : null;
 		if (date && (!/^\d{4}-\d{2}-\d{2}$/.test(values.date) || Number.isNaN(+date)))
 			return failed(m.cancel_error_date());
+		// Proof of work, no account: signed out, the form mails text a stranger wrote.
+		if (!u && !(await captchaPassed(f))) return failed(m.workshops_error_captcha());
 		const minutes = dev
 			? 0
 			: u
@@ -58,8 +62,16 @@ export const actions = {
 		if (minutes)
 			return failed(m.cancel_error_limit({ minutes, support: SUPPORT_ADDRESS }), 429);
 
+		// Over 50 signed-out mails an hour, the cancellation still counts and support mails the
+		// confirmation: an attacker with many /64s cannot use the form as a mail relay.
+		const mail = Boolean(u) || dev || !wait('cancel-mail', 50);
 		// The confirmation speaks the page's language: the one the cancellation was written in.
-		const receipt = await cancel(u ? { id: u.id } : null, { ...values, date }, getLocale());
-		return { receipt, email: values.email };
+		const receipt = await cancel(
+			u ? { id: u.id } : null,
+			{ ...values, date },
+			getLocale(),
+			mail
+		);
+		return { receipt, email: values.email, mailed: mail };
 	}
 };

@@ -522,6 +522,7 @@
 	"cancel_done_title": "Kündigung erhalten",
 	"cancel_done_at": "Wir haben deine Kündigung am {at} (Schweizer Zeit) erhalten.",
 	"cancel_done_mail": "Die Bestätigung geht an {email}.",
+	"cancel_done_mail_later": "Der Support schickt dir die Bestätigung innert 2 Arbeitstagen an {email}.",
 	"cancel_print": "Diese Seite drucken oder speichern",
 	"cancel_sent_with": "Gesendet mit der Schaltfläche «Jetzt kündigen» auf {url}.",
 	"cancel_l_name": "Name",
