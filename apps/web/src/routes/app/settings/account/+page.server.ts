@@ -7,11 +7,13 @@ import { BillingError, cancelForDeletion } from '#lib/server/billing.ts';
 import { db } from '#lib/server/db/index.ts';
 import { account, environment } from '#lib/server/db/schema.ts';
 import { activeEnv } from '#lib/server/lab.ts';
-import { wait as limited } from '#lib/server/limit.ts';
+import { forgive, wait as limited } from '#lib/server/limit.ts';
 
 // Form actions call auth.api, which skips Better Auth's rate limit: a stolen session
-// could guess the password here without end.
+// could guess the password here without end. Every try counts up front, so parallel
+// guesses cannot slip past; a right one is forgiven.
 const tooMany = (userId: string) => limited(`password:${userId}`, 10);
+const wasRight = (userId: string) => forgive(`password:${userId}`);
 const tryLater = (w: number) => `Too many tries. Try again in ${w} minute${w === 1 ? '' : 's'}.`;
 
 export const load = async ({ locals }) => {
@@ -55,24 +57,20 @@ export const actions = {
 				password: { error: 'Your current password is not correct.', saved: false }
 			});
 		}
+		wasRight(locals.user!.id);
 		return { password: { error: '', saved: true } };
 	},
 
 	// For accounts that sign in by email or GitHub: /forgot-password is closed while signed in.
-	setPassword: async ({ request }) => {
-		const newPassword = String((await request.formData()).get('new') ?? '');
-		if (newPassword.length < 10 || newPassword.length > 128)
-			return fail(400, {
-				password: { error: 'Use 10 to 128 characters for the password.', saved: false }
-			});
-		try {
-			await auth.api.setPassword({ body: { newPassword }, headers: request.headers });
-		} catch (e) {
-			if (!(e instanceof APIError)) throw e;
-			return fail(400, {
-				password: { error: 'You have a password already. Reload the page.', saved: false }
-			});
-		}
+	// The link goes to the mailbox, so a stolen session alone cannot set a password.
+	setPassword: async ({ locals }) => {
+		const u = locals.user!;
+		const w = limited(`set-password:${u.id}`, 3);
+		if (w) return fail(429, { password: { error: tryLater(w), saved: false } });
+		await auth.api.requestPasswordReset({
+			body: { email: u.email, redirectTo: '/reset-password' }
+		});
+		// Only passwordless accounts see this form: saved means the link went out.
 		return { password: { error: '', saved: true } };
 	},
 
@@ -114,6 +112,7 @@ export const actions = {
 				if (!(e instanceof APIError)) throw e;
 				return fail(400, { del: { error: 'Your password is not correct.' } });
 			}
+			wasRight(u.id);
 		}
 
 		// The lab goes first. Deleting the user removes its environment row, and a VM

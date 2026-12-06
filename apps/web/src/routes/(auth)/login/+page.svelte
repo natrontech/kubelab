@@ -124,7 +124,7 @@
 					? 'Confirm your email first. We can send the link again.'
 					: err.status === 429
 						? 'Too many attempts. Try again in 10 seconds.'
-						: 'That email and password do not match.');
+						: 'That email and password do not match. Just signed up? Open the link in your email first.');
 	}
 
 	async function resend() {

@@ -34,3 +34,6 @@ export function wait(key: string, max: number, window = HOUR, now = Date.now()) 
 	recent.push(now);
 	return 0;
 }
+
+/** Takes back one hit, for a try that turned out right: only failures should add up. */
+export const forgive = (key: string) => void hits.get(key)?.pop();

@@ -63,9 +63,7 @@ export const actions = {
 		// A plan picked on /pricing survives sign-up: the verification link opens checkout.
 		const plan = event.url.searchParams.get('plan') ?? '';
 		const callbackURL = mark(
-			/^(pro-(month|year)|pass|team)$/.test(plan)
-				? `/pricing?checkout=${plan}`
-				: next,
+			/^(pro-(month|year)|pass|team)$/.test(plan) ? `/pricing?checkout=${plan}` : next,
 			'welcome',
 			'email'
 		);
@@ -82,7 +80,12 @@ export const actions = {
 		if (!known?.verified) {
 			id = known
 				? known.id
-				: (await ctx.internalAdapter.createUser({ name, email, emailVerified: false })).id;
+				: (
+						await ctx.internalAdapter.createUser(
+							{ name, email, emailVerified: false },
+							{ method: 'email-password' }
+						)
+					).id;
 			if (known) await db.update(user).set({ name }).where(eq(user.id, id));
 		}
 		await holdPassword(event.cookies, id, hash);

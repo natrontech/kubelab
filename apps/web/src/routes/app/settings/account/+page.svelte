@@ -103,39 +103,27 @@
 			</form>
 		{:else}
 			<form method="POST" action="?/setPassword" use:enhance={submit('password')}>
-				<div class="space-y-4 p-5">
-					<div>
-						<h2 id="pw-h" class="font-semibold">Password</h2>
-						<p class="mt-0.5 text-sm text-muted">
-							You sign in with an email link or a connected account. You have no password yet.
-						</p>
-					</div>
-					<div>
-						<label class="label" for="new">New password</label>
-						<input
-							class="field"
-							id="new"
-							name="new"
-							type="password"
-							autocomplete="new-password"
-							minlength="10"
-							maxlength="128"
-							required
-							aria-describedby="new-help"
-						/>
-						<p id="new-help" class="mt-1.5 text-sm text-muted">At least 10 characters.</p>
-					</div>
+				<div class="p-5">
+					<h2 id="pw-h" class="font-semibold">Password</h2>
+					<p class="mt-0.5 text-sm text-muted">
+						You sign in with an email link or a connected account. To add a password, we email you a
+						link to choose one.
+					</p>
 				</div>
 				<div class="flex items-center justify-end gap-3 border-t border-line px-5 py-3">
 					{#if form?.password?.error}
 						<p class="mr-auto text-sm text-danger-700" role="alert">{form.password.error}</p>
+					{:else if form?.password?.saved}
+						<p class="mr-auto text-sm text-success-600" role="status">
+							We sent a link to {data.email}.
+						</p>
 					{/if}
 					<button
 						class="btn-primary btn-sm"
-						disabled={busy === 'password'}
+						disabled={busy === 'password' || !!form?.password?.saved}
 						aria-busy={busy === 'password'}
 					>
-						{busy === 'password' ? 'Saving' : 'Set password'}
+						{busy === 'password' ? 'Sending' : 'Email me a link'}
 					</button>
 				</div>
 			</form>

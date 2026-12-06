@@ -24,7 +24,12 @@ export async function holdPassword(cookies: Cookies, userId: string | undefined,
 	if (!userId) return;
 	await db
 		.delete(verification)
-		.where(and(like(verification.identifier, `${PREFIX}%`), lte(verification.expiresAt, new Date())));
+		.where(
+			and(
+				like(verification.identifier, `${PREFIX}%`),
+				lte(verification.expiresAt, new Date())
+			)
+		);
 	await db.insert(verification).values({
 		id: crypto.randomUUID(),
 		identifier: key(userId, nonce),
@@ -41,7 +46,10 @@ export async function takePassword(cookies: Cookies, userId: string) {
 	const [row] = await db
 		.delete(verification)
 		.where(
-			and(eq(verification.identifier, key(userId, nonce)), gt(verification.expiresAt, new Date()))
+			and(
+				eq(verification.identifier, key(userId, nonce)),
+				gt(verification.expiresAt, new Date())
+			)
 		)
 		.returning({ hash: verification.value });
 	return row?.hash ?? null;
