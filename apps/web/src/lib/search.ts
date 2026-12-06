@@ -28,8 +28,22 @@ export const norm = (s: string) =>
 		.trim();
 
 /**
+ * A typo that drops letters: "netwrk" finds "networking", "deplymnt" "deployment". The letters
+ * keep their order inside one word with the same first letter, at most twice as long.
+ */
+const dropped = (w: string, s: string) =>
+	w.length > 3 &&
+	s.split(' ').some((t) => {
+		if (t[0] !== w[0] || t.length > 2 * w.length) return false;
+		let i = 0;
+		for (const c of t) if (c === w[i]) i++;
+		return i === w.length;
+	});
+
+/**
  * Every word of the query must match. A word that starts a title word counts most, then
- * one that starts a word in the text, then one found anywhere ("map" in "ConfigMap").
+ * one that starts a word in the text, then one found anywhere ("map" in "ConfigMap"),
+ * then one with dropped letters.
  * Ties keep catalog order, so courses and early exercises come first.
  */
 export function search(items: Hit[], q: string, limit = 30): Hit[] {
@@ -43,7 +57,7 @@ export function search(items: Hit[], q: string, limit = 30): Hit[] {
 		for (const w of words) {
 			if (title.includes(` ${w}`)) score += 10;
 			else if (text.includes(` ${w}`)) score += 3;
-			else if (title.includes(w) || text.includes(w)) score += 1;
+			else if (title.includes(w) || text.includes(w) || dropped(w, title + text)) score += 1;
 			else return;
 		}
 		if (title.startsWith(` ${words.join(' ')}`)) score += 5;
