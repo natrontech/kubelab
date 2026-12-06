@@ -1,11 +1,20 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import { goto, refreshAll } from '$app/navigation';
+	import { enhance } from '$app/forms';
 	import { encode } from 'uqr';
 	import { authClient } from '#lib/auth-client.ts';
 	import { codeOf } from '#lib/mfa.ts';
 
-	let { data } = $props();
+	let { data, form } = $props();
+	let signingOut = $state(false);
+	const when = (d: Date) =>
+		d.toLocaleDateString('en-CH', {
+			day: 'numeric',
+			month: 'long',
+			year: 'numeric',
+			timeZone: 'Europe/Zurich'
+		});
 
 	// Passkeys
 	let supported = $state(true);
@@ -485,5 +494,54 @@
 		{:else if tfStatus}
 			<p class="mt-2 text-sm text-success-600" role="status">{tfStatus}</p>
 		{/if}
+	</section>
+
+	<section class="card" aria-labelledby="ses-h">
+		<div class="p-5">
+			<h2 id="ses-h" class="font-semibold">Signed-in devices</h2>
+			<p class="mt-0.5 text-sm text-muted">
+				Every browser where you are signed in. Sign out the ones you do not use any more.
+			</p>
+			<ul class="mt-4 divide-y divide-line">
+				{#each data.sessions as s, i (i)}
+					<li class="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
+						<span>
+							<span class="font-medium">{s.device}</span>
+							{#if s.current}<span class="ml-2 badge h-5 px-2">This device</span>{/if}
+						</span>
+						<span class="text-muted">
+							Signed in {when(s.since)}, last active {when(s.active)}
+						</span>
+					</li>
+				{/each}
+			</ul>
+		</div>
+		<form
+			method="POST"
+			action="?/signOutOthers"
+			class="flex items-center justify-end gap-3 border-t border-line px-5 py-3"
+			use:enhance={() => {
+				signingOut = true;
+				return async ({ update }) => {
+					await update();
+					signingOut = false;
+				};
+			}}
+		>
+			{#if form?.sessions?.error}
+				<p class="mr-auto text-sm text-danger-700" role="alert">{form.sessions.error}</p>
+			{:else if form?.sessions}
+				<p class="mr-auto text-sm text-success-600" role="status">
+					You are signed out everywhere else.
+				</p>
+			{/if}
+			<button
+				class="btn-secondary btn-sm"
+				disabled={signingOut || data.sessions.length < 2 || data.impersonating}
+				aria-busy={signingOut}
+			>
+				{signingOut ? 'Signing out' : 'Sign out everywhere else'}
+			</button>
+		</form>
 	</section>
 </div>

@@ -15,7 +15,7 @@ import { passkey } from '@better-auth/passkey';
 import { sveltekitCookies } from 'better-auth/svelte-kit';
 import { getRequestEvent } from '$app/server';
 import { db } from '#lib/server/db/index.ts';
-import { send, layout } from '#lib/server/email.ts';
+import { layout, mailError, send } from '#lib/server/email.ts';
 import { track } from '#lib/server/events.ts';
 import { welcome } from '#lib/server/mail-jobs.ts';
 import { recordReferral, REF_COOKIE } from '#lib/server/referral.ts';
@@ -48,6 +48,11 @@ const mailable = (email: string) => {
 // /api/auth URLs that send most mails carry no /de, so the request cannot tell.
 const lang = (u: object | null | undefined): Locale =>
 	u && 'locale' in u && u.locale === 'de' ? 'de' : 'en';
+
+// Whether the reset mail of a request went out, for a caller that waits for it. It never
+// rejects: on the public endpoint nobody waits, and an unhandled rejection ends the process.
+const resetMails = new WeakMap<object, Promise<boolean>>();
+export const resetMail = (event: object) => resetMails.get(event);
 
 // Passkeys are bound to the public host, so dev, kind and prod each get their own.
 const site = new URL(ORIGIN);
@@ -82,11 +87,16 @@ export const auth = betterAuth({
 		requireEmailVerification: true,
 		minPasswordLength: 10,
 		revokeSessionsOnPasswordReset: true,
-		// Not awaited: a known address must answer as fast as an unknown one.
+		// Not awaited: a known address must answer as fast as an unknown one. The signed-in
+		// "Email me a link" (settings/account) waits for it through resetMail.
 		sendResetPassword: async ({ user, url }) => {
-			if (!mailable(user.email)) return;
+			const event = getRequestEvent();
+			if (!mailable(user.email)) {
+				resetMails.set(event, Promise.resolve(false));
+				return;
+			}
 			const locale = lang(user);
-			void send({
+			const sent = send({
 				to: user.email,
 				subject: m.mail_reset_subject({}, { locale }),
 				text: m.mail_reset_text({ url }, { locale }),
@@ -96,7 +106,17 @@ export const auth = betterAuth({
 					{ label: m.mail_reset_button({}, { locale }), url },
 					{ locale }
 				)
-			}).catch((e) => console.error('reset mail failed', e));
+			});
+			resetMails.set(
+				event,
+				sent.then(
+					() => true,
+					(e) => {
+						console.error('reset mail failed', mailError(e));
+						return false;
+					}
+				)
+			);
 		}
 	},
 	emailVerification: {
@@ -578,7 +598,7 @@ export async function allowPasskey(headers: Headers, code: string) {
 }
 
 /** Two-factor's "trust this browser" records: verification rows keyed by user id. */
-async function forgetTrustedBrowsers(userId: string) {
+export async function forgetTrustedBrowsers(userId: string) {
 	await db
 		.delete(verification)
 		.where(
