@@ -24,7 +24,7 @@
 			{a.state === 'expired'
 				? `Time ran out after ${a.minutes} min`
 				: `Finished after ${a.minutes} min`}
-			on {day(a.startedAt)}. Pass mark {data.exam.passMark} %.
+			on {day(a.startedAt)}. Pass mark {data.exam.passMark}%.
 		</p>
 	</div>
 	<p
@@ -32,7 +32,7 @@
 			? 'text-success-600'
 			: 'text-fg'}"
 	>
-		{a.score} %
+		{a.score}%
 	</p>
 </div>
 

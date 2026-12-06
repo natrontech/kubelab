@@ -142,7 +142,7 @@ test('start an exam, work and flag tasks, finish, read the result', async ({ pag
 
 	// Result: the fake lab ran no checks on the server, so every task scores 0.
 	await expect(page.getByRole('heading', { name: 'Not passed' })).toBeVisible();
-	await expect(page.getByText('0 %', { exact: true })).toBeVisible();
+	await expect(page.getByText('0%', { exact: true })).toBeVisible();
 	await expect(page.getByText('0 of 10 tasks completed.')).toBeVisible();
 	await expect(page.getByText('Not checked')).toHaveCount(10);
 	await expect(page.getByRole('link', { name: /Review the exercise/ })).toHaveCount(10);
@@ -151,7 +151,7 @@ test('start an exam, work and flag tasks, finish, read the result', async ({ pag
 	// The attempt is listed, and the exercises are open again.
 	await open(page, '/app/exams');
 	await expect(
-		page.getByRole('link', { name: /Kubernetes practice exam.*0 %.*Not passed/ }).first()
+		page.getByRole('link', { name: /Kubernetes practice exam.*0%.*Not passed/ }).first()
 	).toBeVisible();
 	await page.goto('/app/learn/kubernetes-basics/introduction/get-kubectl-version');
 	await expect(page).toHaveURL(/\/app\/learn\//);

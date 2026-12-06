@@ -1047,7 +1047,7 @@
 							class="mt-2 btn-secondary w-full justify-start"
 							onclick={hint}
 							disabled={hintBusy}
-							title="Each hint costs 20 % of this exercise's XP, down to 30 % of it"
+							title="Each hint costs 20% of this exercise's XP, down to 30% of it"
 						>
 							{#if hintBusy}<Loader class="size-4 animate-spin" />{:else}<Lightbulb
 									class="size-4"

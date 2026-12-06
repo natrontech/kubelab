@@ -108,7 +108,7 @@
 			</div>
 			<div>
 				<dt class="text-muted">Pass mark</dt>
-				<dd class="mt-1 text-2xl leading-none font-semibold tabular-nums">{e.passMark} %</dd>
+				<dd class="mt-1 text-2xl leading-none font-semibold tabular-nums">{e.passMark}%</dd>
 			</div>
 		</dl>
 
