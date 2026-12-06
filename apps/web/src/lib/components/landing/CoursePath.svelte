@@ -46,16 +46,19 @@
 				href={href(`/courses/${c.id}`)}
 				class="group flex h-full flex-col card p-6 transition-[background-color,translate] hover:-translate-y-1 hover:bg-accent-50"
 			>
+				<!-- The track badge sits up here: under the meta line it wrapped in narrow cards and lifted that line. -->
 				<span class="flex items-center justify-between">
 					<CourseMark icon={c.icon} color={c.color} />
-					<span class="text-sm font-semibold text-muted tabular-nums xl:hidden">{i + 1}</span>
+					<span class="flex items-center gap-3">
+						{#if c.track}<span class="badge">{c.track.toUpperCase()}</span>{/if}
+						<span class="text-sm font-semibold text-muted tabular-nums xl:hidden">{i + 1}</span>
+					</span>
 				</span>
 				<!-- Course text stays English (ADR 0013). -->
 				<h3 class="mt-4 text-lg font-semibold group-hover:text-accent-600" lang="en">{c.title}</h3>
 				<p class="mt-1 text-sm text-fg-2" lang="en">{c.summary}</p>
-				<p class="mt-auto flex flex-wrap items-center gap-2 pt-5 text-sm text-muted">
+				<p class="mt-auto pt-5 text-sm text-muted">
 					{m.courses_count({ exercises: c.exercises })} · {duration(c.minutes)}
-					{#if c.track}<span class="badge">{c.track.toUpperCase()}</span>{/if}
 				</p>
 			</a>
 		</li>
