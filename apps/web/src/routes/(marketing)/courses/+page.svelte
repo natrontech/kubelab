@@ -2,6 +2,7 @@
 	import CourseGlyph from '#lib/components/CourseGlyph.svelte';
 	import CourseMark from '#lib/components/CourseMark.svelte';
 	import CourseProgress from '#lib/components/CourseProgress.svelte';
+	import Platform from '#lib/components/landing/Platform.svelte';
 	import { hue } from '#lib/course-look.ts';
 	import { duration } from '#lib/format.ts';
 	import Seo from '#lib/components/Seo.svelte';
@@ -78,3 +79,5 @@
 		{/each}
 	</div>
 </section>
+
+<section class="mx-auto max-w-page px-4 pt-16 md:px-8"><Platform /></section>

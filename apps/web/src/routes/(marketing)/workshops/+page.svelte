@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { CircleCheck, Presentation } from '@lucide/svelte';
+	import BoardMock from '#lib/components/landing/BoardMock.svelte';
 	import Captcha from '#lib/components/Captcha.svelte';
 	import Seo from '#lib/components/Seo.svelte';
 	import { money } from '#lib/money.ts';
@@ -79,17 +80,23 @@
 	]}
 />
 
-<section class="mx-auto max-w-page px-4 pt-12 md:px-8 md:pt-20">
-	<Presentation class="size-6 text-accent-600" aria-hidden="true" />
-	<h1 class="mt-4 max-w-3xl text-4xl font-semibold text-balance md:text-5xl">
-		{m.workshops_title()}
-	</h1>
-	<p class="mt-4 max-w-2xl text-lg text-fg-2">{m.workshops_intro()}</p>
-	{#if from}<p class="mt-6 text-lg">
-			<span class="font-semibold">{m.workshops_from({ price: from })}</span>
-			<span class="text-muted">{m.workshops_from_note()}</span>
-		</p>{/if}
-	<a href="#request" class="mt-8 btn-primary btn-lg">{m.workshops_request()}</a>
+<section
+	class="mx-auto grid max-w-page grid-cols-1 items-center gap-12 px-4 pt-12 md:px-8 md:pt-20 lg:grid-cols-12"
+>
+	<div class="lg:col-span-6">
+		<Presentation class="size-6 text-accent-600" aria-hidden="true" />
+		<h1 class="mt-4 max-w-3xl text-4xl font-semibold text-balance md:text-5xl">
+			{m.workshops_title()}
+		</h1>
+		<p class="mt-4 max-w-2xl text-lg text-fg-2">{m.workshops_intro()}</p>
+		{#if from}<p class="mt-6 text-lg">
+				<span class="font-semibold">{m.workshops_from({ price: from })}</span>
+				<span class="text-muted">{m.workshops_from_note()}</span>
+			</p>{/if}
+		<a href="#request" class="mt-8 btn-primary btn-lg">{m.workshops_request()}</a>
+	</div>
+	<!-- What the trainer sees during the workshop. -->
+	<div class="lg:col-span-6"><BoardMock /></div>
 </section>
 
 <section class="mx-auto max-w-page px-4 py-16 md:px-8" aria-labelledby="formats">

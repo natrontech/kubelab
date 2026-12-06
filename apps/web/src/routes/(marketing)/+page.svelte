@@ -140,27 +140,7 @@
 	<div class="mt-10 md:mt-14"><CoursePath courses={f.courses} /></div>
 </section>
 
-<section class="mx-auto max-w-page px-4 pb-16 md:px-8 md:pb-28">
-	<div
-		class="grid grid-cols-1 items-center gap-12 rounded-[2rem] bg-subtle/60 p-6 md:p-12 lg:grid-cols-12"
-	>
-		<div class="lg:col-span-5">
-			<p class="eyebrow">{m.landing_platform_eyebrow()}</p>
-			<h2 class="mt-2 text-3xl font-semibold text-balance md:text-5xl">
-				{m.landing_platform_title()}
-			</h2>
-			<p class="mt-4 text-lg text-fg-2">{m.landing_platform_text()}</p>
-			<a
-				href="mailto:hello@kubelab.ch?subject={encodeURIComponent(m.landing_platform_subject())}"
-				class="mt-8 btn-primary btn-lg"
-			>
-				{m.landing_platform_cta()}
-				<ArrowRight class="size-4" />
-			</a>
-		</div>
-		<div class="lg:col-span-7"><Platform /></div>
-	</div>
-</section>
+<section class="mx-auto max-w-page px-4 pb-16 md:px-8 md:pb-28"><Platform /></section>
 
 <section class="mx-auto max-w-page px-4 pb-16 md:px-8">
 	<h2 class="text-3xl font-semibold md:text-5xl">{m.landing_pricing_title()}</h2>
