@@ -3,11 +3,7 @@ import { eq } from 'drizzle-orm';
 import { auth } from '#lib/server/auth.ts';
 import { db } from '#lib/server/db/index.ts';
 import { certificate, userPref } from '#lib/server/db/schema.ts';
-
-// Only the IANA names the list offers. Intl also takes aliases and offsets such as `AET` or
-// `+05:00`, which Postgres rejects or reads with the opposite sign (mail-jobs.ts, progress.ts).
-const zones = new Set(Intl.supportedValuesOf('timeZone'));
-const validZone = (tz: string) => tz === 'UTC' || zones.has(tz);
+import { validZone } from '#lib/server/progress.ts';
 
 export const load = async ({ locals }) => {
 	const [p] = await db

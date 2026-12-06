@@ -31,6 +31,11 @@ export { earnedXp, streakFromDays };
 
 export type CheckResult = { id: string; title: string; passed: boolean; output: string };
 
+// Only the IANA names Settings, Profile offers. Intl also takes aliases and offsets such as
+// `AET` or `+05:00`, which Postgres rejects or reads with the opposite sign (mail-jobs.ts).
+const zones = new Set(Intl.supportedValuesOf('timeZone'));
+export const validZone = (tz: string) => tz === 'UTC' || zones.has(tz);
+
 /** Today's date (YYYY-MM-DD) in a time zone. */
 const todayIn = (tz: string) =>
 	new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date());

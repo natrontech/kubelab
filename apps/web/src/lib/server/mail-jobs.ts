@@ -167,7 +167,7 @@ export async function workshopReminders(now = new Date()) {
 			locale,
 			m.mail_workshop_subject({ title }, { locale }),
 			m.mail_workshop_title({ title }, { locale }),
-			m.mail_workshop_body({ when, tz: String(r.tz) }, { locale }),
+			m.mail_workshop_body({ when, tz: String(r.tz).replace(/_/g, ' ') }, { locale }),
 			`${ORIGIN}/join/${r.code}`,
 			m.mail_workshop_button({}, { locale })
 		);
