@@ -8,6 +8,7 @@
 	"courses_track": "Folgt dem {track}-Curriculum",
 	"courses_progress": "{done} von {total} Übungen gelöst",
 	"courses_completed": "Kurs abgeschlossen",
+	"skip_to_content": "Zum Inhalt springen",
 	"nav_courses": "Kurse",
 	"nav_pricing": "Preise",
 	"nav_workshops": "Workshops",

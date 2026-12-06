@@ -1,4 +1,5 @@
 <script lang="ts">
+	import SkipLink from '#lib/components/SkipLink.svelte';
 	import { Menu, X } from '@lucide/svelte';
 	import Logo from '#lib/components/Logo.svelte';
 	import NewsletterForm from '#lib/components/NewsletterForm.svelte';
@@ -67,6 +68,7 @@
 </script>
 
 <svelte:window onscroll={() => (scrolled = scrollY > 8)} />
+<SkipLink />
 
 <header
 	class="sticky top-0 z-40 transition-colors {scrolled || open
@@ -161,7 +163,7 @@
 	</nav>
 </header>
 
-<main>{@render children()}</main>
+<main id="main">{@render children()}</main>
 
 <footer class="mt-24 border-t border-line bg-surface">
 	<div class="mx-auto grid max-w-page gap-8 px-4 py-12 sm:grid-cols-2 md:grid-cols-6 md:px-8">

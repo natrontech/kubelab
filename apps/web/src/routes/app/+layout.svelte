@@ -1,4 +1,5 @@
 <script lang="ts">
+	import SkipLink from '#lib/components/SkipLink.svelte';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
@@ -71,6 +72,7 @@
 
 <svelte:window {onkeydown} />
 <SearchPalette bind:this={palette} />
+<SkipLink />
 
 <header class="sticky top-0 z-30 border-b border-line bg-surface/90 backdrop-blur">
 	<div class="mx-auto flex h-14 max-w-6xl items-center gap-6 px-5">
@@ -226,6 +228,6 @@
 	</div>
 {/if}
 
-<main class="mx-auto max-w-6xl px-5 py-8">
+<main id="main" class="mx-auto max-w-6xl px-5 py-8">
 	{@render children()}
 </main>

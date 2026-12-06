@@ -1,4 +1,4 @@
-import { test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import postgres from 'postgres';
 import { axe as audit, login, open } from './helpers.ts';
 
@@ -96,4 +96,26 @@ test('the trainer pages have no axe violations', async ({ page }) => {
 		.getAttribute('href');
 	await audit(page, console!);
 	await audit(page, '/app/teach/slides/kubernetes-basics');
+});
+
+// The first Tab offers a skip link, and the Tab after it lands in <main>, past the header.
+async function skips(page: Page, name: RegExp) {
+	await page.keyboard.press('Tab');
+	await expect(page.getByRole('link', { name })).toBeFocused();
+	await page.keyboard.press('Enter');
+	await page.keyboard.press('Tab');
+	expect(await page.evaluate(() => !!document.activeElement?.closest('main'))).toBe(true);
+}
+
+test('a skip link jumps past the header', async ({ page }) => {
+	for (const [path, name] of [
+		['/', /^Skip to content$/],
+		['/de/pricing', /^Zum Inhalt springen$/]
+	] as const) {
+		await open(page, path);
+		await skips(page, name);
+	}
+	await login(page, 'learner@example.test');
+	await open(page, '/app/exams');
+	await skips(page, /^Skip to content$/);
 });
