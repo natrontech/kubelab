@@ -676,11 +676,13 @@ func (s *Server) archive(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), time.Duration(q.Timeout+60)*time.Second)
 	defer cancel()
 	// A workshop that ends at once must not take the gateway's memory with it.
+	// 429 at once: the orchestrator tries again next tick and does not count it
+	// as a failure, so waiting here would only eat the archive's own timeout.
 	select {
 	case s.archives <- struct{}{}:
 		defer func() { <-s.archives }()
-	case <-ctx.Done():
-		http.Error(w, "archive slots busy", http.StatusServiceUnavailable)
+	default:
+		http.Error(w, "archive slots busy", http.StatusTooManyRequests)
 		return
 	}
 	sc, err := s.open(ctx, vm, proto.Open{Kind: proto.KindExec, Script: q.Script, Timeout: q.Timeout})

@@ -41,6 +41,7 @@ type O struct {
 	cfg        Config
 	inflight   sync.Map // env id -> struct{}
 	activating sync.Map // env id -> context.CancelFunc, so a stop interrupts activation
+	archiveErr sync.Map // env id -> time.Time of its first failed archive
 	http       *http.Client
 	fwOK       atomic.Bool          // learner firewall rules confirmed (driver.Guard)
 	fwTried    time.Time            // last guard attempt; Run's goroutine only
@@ -418,9 +419,14 @@ func (o *O) activate(ctx context.Context) error {
 	return nil
 }
 
-// archiveRetry is how long release keeps retrying a failed archive before it
-// gives up the learner's work. A var so tests can shorten it.
-var archiveRetry = 3 * time.Minute
+// release keeps retrying a failed archive for archiveRetry after the first
+// failure. A busy gateway (429, all archive slots taken) is no failure: it
+// waits its turn, up to archiveGiveUp after the stop, so a stuck archive
+// cannot keep a VM running for ever.
+var (
+	archiveRetry  = 3 * time.Minute
+	archiveGiveUp = 20 * time.Minute
+)
 
 // release archives state and recycles or deletes the VM (sched.OnRelease).
 func (o *O) release(ctx context.Context) error {
@@ -439,9 +445,14 @@ func (o *O) release(ctx context.Context) error {
 			// Archive only what activation finished restoring: a fresh cluster
 			// must never overwrite a saved lab.
 			if e.persist && e.wasReady && e.vmState == "ready" {
-				if _, err := o.gateway(ctx, "/internal/archive", map[string]any{"vm_id": e.vm, "key": stateKey(e.user), "script": archiveScript, "timeout": 300}); err != nil {
+				if code, err := o.gateway(ctx, "/internal/archive", map[string]any{"vm_id": e.vm, "key": stateKey(e.user), "script": archiveScript, "timeout": 300}); err != nil {
 					// A gateway rollout or an agent reconnect passes: try again next tick.
-					if time.Since(e.stopped) < archiveRetry {
+					first := time.Now()
+					if code != http.StatusTooManyRequests {
+						v, _ := o.archiveErr.LoadOrStore(e.env, first)
+						first = v.(time.Time)
+					}
+					if time.Since(first) < archiveRetry && time.Since(e.stopped) < archiveGiveUp {
 						slog.Warn("archive failed, retrying", "env", e.env, "err", err)
 						return
 					}
@@ -460,6 +471,7 @@ func (o *O) release(ctx context.Context) error {
 				slog.Error("stop not recorded, next tick retries", "env", e.env, "err", err)
 				return
 			}
+			o.archiveErr.Delete(e.env)
 			o.cfg.DB.Exec(ctx, `UPDATE vm_assignment SET ended_at = now() WHERE environment_id = $1::uuid AND ended_at IS NULL`, e.env)
 			slog.Info("environment stopped", "env", e.env)
 		})
