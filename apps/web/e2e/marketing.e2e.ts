@@ -183,3 +183,15 @@ for (const path of [
 		);
 	});
 }
+
+test('the team mock speaks the page language, its app screen stays English', async ({ page }) => {
+	for (const [path, note] of [
+		['/', 'One invoice for the team'],
+		['/de', 'Eine Rechnung fürs ganze Team']
+	]) {
+		await open(page, path);
+		await page.getByRole('tab', { name: 'Teams' }).click();
+		await expect(page.getByText(note, { exact: true })).toBeVisible();
+		await expect(page.getByText('Invite pending', { exact: true })).toBeVisible();
+	}
+});

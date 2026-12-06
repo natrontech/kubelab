@@ -106,6 +106,8 @@
 	"landing_for_teams_1": "Ab 5 Sitzplätzen, auf einer Rechnung",
 	"landing_for_teams_2": "Per E-Mail einladen, Sitzplätze selbst verwalten",
 	"landing_for_teams_3": "Eigene Sessions in der Trainer-Konsole leiten",
+	"landing_team_mock_seats": "Pro für jeden Sitzplatz",
+	"landing_team_mock_invoice": "Eine Rechnung fürs ganze Team",
 	"landing_for_trainers": "Trainer",
 	"landing_for_trainers_title": "Workshops, in denen jedes Lab läuft",
 	"landing_for_trainers_text": "Die Labs laufen schon, wenn der Workshop beginnt. Du siehst die Checks aller Teilnehmenden live und hilfst, wo jemand feststeckt.",
