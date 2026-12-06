@@ -17,7 +17,7 @@ type Curriculum = {
 
 const cache: Record<string, { exam: string; version: string; domains: Domain[] }> = {};
 
-/** The exam's domains with the public exercises that practise each competency. */
+/** The exam's domains with the public exercises that practice each competency. */
 export function coverage(exam: string) {
 	if (cache[exam]) return cache[exam];
 	const m: Curriculum = parse(

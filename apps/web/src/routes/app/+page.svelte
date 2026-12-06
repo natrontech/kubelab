@@ -77,7 +77,7 @@
 			<p class="mt-2 text-sm text-fg-2">
 				{data.locked
 					? `${data.locked} more course${data.locked === 1 ? '' : 's'} open with a paid plan.`
-					: 'New exercises land here. Practise for the exam in the meantime.'}
+					: 'New exercises land here. Practice for the exam in the meantime.'}
 			</p>
 			<a class="mt-6 btn-primary" href={data.locked ? '/pricing' : '/app/exams'}>
 				{data.locked ? 'See plans' : 'Practice exams'}

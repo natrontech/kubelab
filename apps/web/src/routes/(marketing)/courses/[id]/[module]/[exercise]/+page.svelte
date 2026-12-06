@@ -58,7 +58,7 @@
 		<!-- eslint-disable-next-line svelte/no-at-html-tags -->
 		<article class="prose mt-8 max-w-none prose-kubelab">{@html e.html}</article>
 		{#if e.objectives.length}
-			<h2 class="mt-10 text-lg font-semibold">What you practise</h2>
+			<h2 class="mt-10 text-lg font-semibold">What you practice</h2>
 			<ul class="mt-3 list-disc space-y-1 pl-5 text-fg-2">
 				{#each e.objectives as o (o)}<li>{o}</li>{/each}
 			</ul>

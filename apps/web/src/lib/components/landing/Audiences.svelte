@@ -42,13 +42,12 @@
 		}
 	]);
 	let active = $state(0);
-	const buttons: HTMLButtonElement[] = [];
 	// Arrow keys move between tabs, as in every tab list.
 	function key(e: KeyboardEvent) {
 		const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
 		if (!step) return;
 		active = (active + step + tabs.length) % tabs.length;
-		buttons[active]?.focus();
+		document.getElementById(`for-${tabs[active].id}`)?.focus();
 	}
 </script>
 
@@ -62,7 +61,6 @@
 	>
 		{#each tabs as t, i (t.id)}
 			<button
-				bind:this={buttons[i]}
 				type="button"
 				role="tab"
 				id="for-{t.id}"

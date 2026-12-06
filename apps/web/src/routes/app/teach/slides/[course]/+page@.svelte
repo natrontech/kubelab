@@ -224,7 +224,7 @@
 					<div class="split">
 						<div>
 							<p class="logo"><Flask class="mark" />KubeLab</p>
-							<h2 class="big">{data.join ? 'Join the workshop' : 'Keep practising'}</h2>
+							<h2 class="big">{data.join ? 'Join the workshop' : 'Keep practicing'}</h2>
 							<p class="sub">
 								{data.join
 									? 'Scan the code or open the address and enter the code.'

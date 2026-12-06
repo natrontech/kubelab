@@ -10,7 +10,7 @@ const NAMES: Record<string, string> = {
 	cka: 'Certified Kubernetes Administrator'
 };
 
-// /ckad and /cka: what the exam's curriculum asks and which exercises practise it.
+// /ckad and /cka: what the exam's curriculum asks and which exercises practice it.
 // Coverage comes from content/curriculum, so the page cannot claim more than the courses hold.
 export const load = ({ params }) => {
 	const c = coverage(params.exam);

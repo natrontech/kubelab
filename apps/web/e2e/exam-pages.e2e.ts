@@ -4,14 +4,14 @@ import { login, open } from './helpers.ts';
 test('/ckad maps the curriculum to exercises and links them', async ({ page }) => {
 	await open(page, '/ckad');
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-		'Practise for the CKAD on a real cluster'
+		'Practice for the CKAD on a real cluster'
 	);
 	await expect(page.getByText(/Exercises for \d+ of \d+ competencies/)).toBeVisible();
 	await expect(page.getByRole('link', { name: /Kubernetes basics/ }).first()).toHaveAttribute(
 		'href',
 		'/courses/kubernetes-basics'
 	);
-	// A competency opens to the exercises that practise it.
+	// A competency opens to the exercises that practice it.
 	const rbac = page.locator('details', {
 		hasText: 'Authentication, authorization and admission control'
 	});
