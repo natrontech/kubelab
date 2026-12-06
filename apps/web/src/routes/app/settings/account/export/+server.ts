@@ -22,7 +22,8 @@ export const GET = async (ev) => {
 					email: user.email,
 					emailVerified: user.emailVerified,
 					createdAt: user.createdAt,
-					twoFactorEnabled: user.twoFactorEnabled
+					twoFactorEnabled: user.twoFactorEnabled,
+					locale: user.locale
 				})
 				.from(user)
 				.where(eq(user.id, id))

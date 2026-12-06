@@ -9,7 +9,7 @@ import {
 } from '$app/env/private';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { APIError, createAuthMiddleware, getSessionFromCtx } from 'better-auth/api';
+import { APIError, createAuthMiddleware, getOAuthState, getSessionFromCtx } from 'better-auth/api';
 import { admin, emailOTP, magicLink, organization, twoFactor } from 'better-auth/plugins';
 import { passkey } from '@better-auth/passkey';
 import { sveltekitCookies } from 'better-auth/svelte-kit';
@@ -32,6 +32,8 @@ import {
 import { ipAddress } from '#lib/server/client-ip.ts';
 import { takePassword } from '#lib/server/pending-password.ts';
 import { client, inbox, wait } from '#lib/server/limit.ts';
+import { m } from '#lib/paraglide/messages.js';
+import type { Locale } from '#lib/paraglide/runtime.js';
 
 // Sign-in, reset and confirm mails to one inbox: at most 5 an hour per network and 30
 // in all. Better Auth limits per address (IPv6 per /64), which a host with many
@@ -41,6 +43,11 @@ const mailable = (email: string) => {
 	const key = `auth-mail:${inbox(email)}`;
 	return wait(`${key}:${client(getRequestEvent())}`, 5) === 0 && wait(key, 30) === 0;
 };
+
+// A mail goes out in the language the user signed up in (user.locale, ADR 0013). The
+// /api/auth URLs that send most mails carry no /de, so the request cannot tell.
+const lang = (u: object | null | undefined): Locale =>
+	u && 'locale' in u && u.locale === 'de' ? 'de' : 'en';
 
 // Passkeys are bound to the public host, so dev, kind and prod each get their own.
 const site = new URL(ORIGIN);
@@ -68,6 +75,8 @@ export const auth = betterAuth({
 		'/email-otp/request-email-change',
 		'/email-otp/change-email'
 	],
+	// Set by our sign-up form and a provider sign-up (databaseHooks), never by a client.
+	user: { additionalFields: { locale: { type: 'string', required: false, input: false } } },
 	emailAndPassword: {
 		enabled: true,
 		requireEmailVerification: true,
@@ -76,14 +85,16 @@ export const auth = betterAuth({
 		// Not awaited: a known address must answer as fast as an unknown one.
 		sendResetPassword: async ({ user, url }) => {
 			if (!mailable(user.email)) return;
+			const locale = lang(user);
 			void send({
 				to: user.email,
-				subject: 'Reset your KubeLab password',
-				text: `Reset your password: ${url}\n\nIf you did not ask for this, ignore this mail.`,
+				subject: m.mail_reset_subject({}, { locale }),
+				text: m.mail_reset_text({ url }, { locale }),
 				html: layout(
-					'Reset your password',
-					'Click the button to choose a new password. The link expires in one hour. If you did not ask for this, ignore this mail.',
-					{ label: 'Reset password', url }
+					m.mail_reset_title({}, { locale }),
+					m.mail_reset_body({}, { locale }),
+					{ label: m.mail_reset_button({}, { locale }), url },
+					{ locale }
 				)
 			}).catch((e) => console.error('reset mail failed', e));
 		}
@@ -123,15 +134,19 @@ export const auth = betterAuth({
 		// Not awaited: a slow or failed send must not tell that an unconfirmed account exists.
 		sendVerificationEmail: async ({ user, url: api }) => {
 			if (!mailable(user.email)) return;
-			const url = `${ORIGIN}/confirm-email${new URL(api).search}`;
+			// At sign-up the form stored the page language just before this call.
+			const locale = lang(user);
+			const page = locale === 'de' ? '/de/confirm-email' : '/confirm-email';
+			const url = `${ORIGIN}${page}${new URL(api).search}`;
 			void send({
 				to: user.email,
-				subject: 'Confirm your email for KubeLab',
-				text: `Confirm your email and start your first lab: ${url}`,
+				subject: m.mail_confirm_subject({}, { locale }),
+				text: m.mail_confirm_text({ url }, { locale }),
 				html: layout(
-					'Confirm your email',
-					'One click and your first Kubernetes lab is ready.',
-					{ label: 'Confirm email', url }
+					m.mail_confirm_title({}, { locale }),
+					m.mail_confirm_body({}, { locale }),
+					{ label: m.mail_confirm_button({}, { locale }), url },
+					{ locale }
 				)
 			}).catch((e) => console.error('confirm mail failed', e));
 		}
@@ -157,12 +172,20 @@ export const auth = betterAuth({
 	databaseHooks: {
 		user: {
 			create: {
-				before: async (u) => ({
-					data: {
-						...u,
-						role: ADMIN_EMAILS.includes(u.email.toLowerCase()) ? 'admin' : 'user'
-					}
-				}),
+				before: async (u, ctx) => {
+					// A provider sign-up brings the page language in the OAuth state (SocialButtons).
+					// The browser sets it, so only 'de' counts.
+					const state = ctx?.path?.startsWith('/callback/')
+						? await getOAuthState().catch(() => null)
+						: null;
+					return {
+						data: {
+							...u,
+							role: ADMIN_EMAILS.includes(u.email.toLowerCase()) ? 'admin' : 'user',
+							...(state?.locale === 'de' && { locale: 'de' })
+						}
+					};
+				},
 				after: async (u) => {
 					// A social provider confirms the address at sign-up.
 					const method = u.emailVerified ? 'social' : 'email';
@@ -340,15 +363,18 @@ export const auth = betterAuth({
 			// Better Auth mails any address; disableSignUp applies only to the click.
 			sendMagicLink: async ({ email, url }) => {
 				const { internalAdapter } = await auth.$context;
-				if (!(await internalAdapter.findUserByEmail(email)) || !mailable(email)) return;
+				const found = await internalAdapter.findUserByEmail(email);
+				if (!found || !mailable(email)) return;
+				const locale = lang(found.user);
 				void send({
 					to: email,
-					subject: 'Your KubeLab sign-in link',
-					text: `Sign in to KubeLab: ${url}\n\nThe link expires in 5 minutes.`,
+					subject: m.mail_link_subject({}, { locale }),
+					text: m.mail_link_text({ url }, { locale }),
 					html: layout(
-						'Sign in to KubeLab',
-						'The link expires in 5 minutes and works once.',
-						{ label: 'Sign in', url }
+						m.mail_link_title({}, { locale }),
+						m.mail_link_body({}, { locale }),
+						{ label: m.auth_sign_in({}, { locale }), url },
+						{ locale }
 					)
 				}).catch((e) => console.error('sign-in link mail failed', e));
 			}
@@ -363,15 +389,21 @@ export const auth = betterAuth({
 			// Not awaited: a known address must answer as fast as an unknown one.
 			sendVerificationOTP: async ({ email, otp, type }) => {
 				if (type !== 'sign-in' || !mailable(email)) return;
-				void send({
-					to: email,
-					subject: `${otp} is your KubeLab sign-in code`,
-					text: `Your KubeLab sign-in code: ${otp}\n\nIt expires in 5 minutes. If you did not ask for it, ignore this mail.`,
-					html: layout(
-						`Your sign-in code: ${otp}`,
-						'Type this code on the sign-in page. It expires in 5 minutes and works once. If you did not ask for it, ignore this mail.'
-					)
-				}).catch((e) => console.error('sign-in code mail failed', e));
+				void (async () => {
+					const { internalAdapter } = await auth.$context;
+					const locale = lang((await internalAdapter.findUserByEmail(email))?.user);
+					await send({
+						to: email,
+						subject: m.mail_code_subject({ otp }, { locale }),
+						text: m.mail_code_text({ otp }, { locale }),
+						html: layout(
+							m.mail_code_title({ otp }, { locale }),
+							m.mail_code_body({}, { locale }),
+							undefined,
+							{ locale }
+						)
+					});
+				})().catch((e) => console.error('sign-in code mail failed', e));
 			}
 		}),
 		// Turning it on needs the password, so passwordless accounts set one first.

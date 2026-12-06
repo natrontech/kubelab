@@ -13,7 +13,7 @@
 	const start = $derived(
 		data.user
 			? `/app/courses/${c.id}`
-			: `/signup?next=${encodeURIComponent(`/app/courses/${c.id}`)}`
+			: href(`/signup?next=${encodeURIComponent(`/app/courses/${c.id}`)}`)
 	);
 </script>
 

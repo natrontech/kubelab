@@ -8,6 +8,7 @@ import { passkey } from '@better-auth/passkey';
 export const auth = betterAuth({
 	database: drizzleAdapter({} as never, { provider: 'pg' }),
 	emailAndPassword: { enabled: true },
+	user: { additionalFields: { locale: { type: 'string', required: false, input: false } } },
 	plugins: [
 		magicLink({ sendMagicLink: async () => {} }),
 		emailOTP({ sendVerificationOTP: async () => {} }),

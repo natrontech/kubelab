@@ -95,7 +95,7 @@ export function sendIssue(to: string, id: string | null, subject: string, body: 
 		to,
 		subject,
 		text: `${body}\n\n--\nYou get this because you subscribed to the KubeLab newsletter.\nUnsubscribe: ${url}`,
-		html: layout(subject, body, undefined, url),
+		html: layout(subject, body, undefined, { unsubscribe: url }),
 		headers: id
 			? {
 					'List-Unsubscribe': `<${url}>`,

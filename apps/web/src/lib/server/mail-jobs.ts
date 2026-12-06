@@ -24,7 +24,7 @@ async function mail(
 		to,
 		subject,
 		text: `${body}\n\n${cta}: ${url}${footer}`,
-		html: layout(title, body, { label: cta, url }, prefs)
+		html: layout(title, body, { label: cta, url }, { unsubscribe: prefs })
 	});
 }
 

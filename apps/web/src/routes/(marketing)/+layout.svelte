@@ -100,7 +100,7 @@
 				<a href="/app" class="btn-primary btn-sm">{m.nav_open()}</a>
 			{:else}
 				<a
-					href="/login"
+					href={href('/login')}
 					class="btn-ghost hidden btn-sm sm:inline-flex {onBlue
 						? 'text-white hover:bg-white/10 hover:text-white'
 						: ''}"
@@ -108,7 +108,7 @@
 					{m.nav_login()}
 				</a>
 				<a
-					href="/signup"
+					href={href('/signup')}
 					class="btn-sm {onBlue
 						? 'btn bg-white text-accent-700 hover:bg-accent-50'
 						: 'btn-primary'} plausible-event-name=Start+free plausible-event-position=nav"
@@ -135,7 +135,7 @@
 					{l.label}
 				</a>{/each}
 			{#if !data.user}<a
-					href="/login"
+					href={href('/login')}
 					class="block rounded-md px-3 py-2.5 font-medium hover:bg-subtle"
 				>
 					{m.nav_login()}

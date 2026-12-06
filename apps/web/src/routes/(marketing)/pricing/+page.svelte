@@ -39,7 +39,7 @@
 	}
 
 	async function buyTeam() {
-		if (!data.user) return (location.href = '/signup?plan=team');
+		if (!data.user) return (location.href = href('/signup?plan=team'));
 		teamBusy = true;
 		await checkout({ plan: 'team', interval: 'year', seats: plans.team.minSeats });
 		teamBusy = false;

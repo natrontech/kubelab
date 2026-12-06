@@ -99,7 +99,7 @@
 			</p>
 			<div class="mt-9 flex flex-wrap gap-3">
 				<a
-					href="/signup"
+					href={href('/signup')}
 					class="plausible-event-name=Start+free plausible-event-position=hero btn btn-lg bg-white text-accent-700 hover:bg-accent-50"
 				>
 					{m.cta_start_free()}
@@ -334,7 +334,7 @@
 			</p>
 			<div class="mt-8 flex flex-wrap justify-center gap-3">
 				<a
-					href="/signup"
+					href={href('/signup')}
 					class="plausible-event-name=Start+free plausible-event-position=final btn btn-lg bg-white text-accent-700 hover:bg-accent-50"
 				>
 					{m.cta_start_free()}

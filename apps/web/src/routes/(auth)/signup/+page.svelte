@@ -4,28 +4,30 @@
 	import Captcha from '#lib/components/Captcha.svelte';
 	import SocialButtons from '#lib/components/SocialButtons.svelte';
 	import { noAnswer } from '#lib/net.svelte.ts';
-	import { invite } from '#lib/plans.ts';
+	import { invite, plans } from '#lib/plans.ts';
 	import { page } from '$app/state';
 	import { safeNext } from '#lib/next.ts';
+	import { href } from '#lib/i18n.ts';
+	import { m } from '#lib/paraglide/messages.js';
 
 	let { data, form } = $props();
 	// Same target as the form action: a plan from /pricing, else ?next (a workshop invite).
 	const plan = $derived(page.url.searchParams.get('plan') ?? '');
 	const next = $derived(
 		/^(pro-(month|year)|pass|team)$/.test(plan)
-			? `/pricing?checkout=${plan}`
+			? href(`/pricing?checkout=${plan}`)
 			: safeNext(page.url.searchParams.get('next'))
 	);
 	let busy = $state(false);
 	let lost = $state('');
 </script>
 
-<svelte:head><title>Create your account · KubeLab</title></svelte:head>
+<svelte:head><title>{m.signup_page_title()}</title></svelte:head>
 
-<AuthShell title="Create your account" subtitle="2 free lab hours to try. No credit card.">
+<AuthShell title={m.signup_title()} subtitle={m.signup_subtitle({ hours: plans.free.hours })}>
 	{#if data.invited}
 		<p class="mb-6 rounded-md border border-accent-200 bg-accent-50 p-3 text-sm text-accent-700">
-			A friend invited you. You both get {invite.hours} extra lab hours when you finish your first exercise.
+			{m.signup_invited({ hours: invite.hours })}
 		</p>
 	{/if}
 	<SocialButtons providers={data.providers} {next} />
@@ -53,7 +55,7 @@
 		}}
 	>
 		<div>
-			<label class="label" for="name">Name</label>
+			<label class="label" for="name">{m.signup_name()}</label>
 			<input
 				class="field"
 				id="name"
@@ -64,7 +66,7 @@
 			/>
 		</div>
 		<div>
-			<label class="label" for="email">Work or personal email</label>
+			<label class="label" for="email">{m.signup_email()}</label>
 			<input
 				class="field"
 				id="email"
@@ -76,7 +78,7 @@
 			/>
 		</div>
 		<div>
-			<label class="label" for="password">Password</label>
+			<label class="label" for="password">{m.auth_password()}</label>
 			<input
 				class="field"
 				id="password"
@@ -87,7 +89,7 @@
 				required
 				aria-describedby="pw-help"
 			/>
-			<p id="pw-help" class="mt-1.5 text-xs text-muted">10 characters or more.</p>
+			<p id="pw-help" class="mt-1.5 text-xs text-muted">{m.signup_password_help()}</p>
 		</div>
 		<label class="flex items-start gap-2.5 text-sm text-muted">
 			<input
@@ -97,8 +99,10 @@
 				class="mt-0.5 size-4 rounded border-line accent-accent-600"
 			/>
 			<span>
-				I accept the <a class="text-fg underline" href="/legal/terms">terms</a> and the
-				<a class="text-fg underline" href="/legal/privacy">privacy policy</a>.
+				{m.signup_accept()}
+				<a class="text-fg underline" href={href('/legal/terms')}>{m.signup_terms()}</a>
+				{m.signup_and()}
+				<a class="text-fg underline" href={href('/legal/privacy')}>{m.signup_privacy()}</a>.
 			</span>
 		</label>
 		<Captcha enabled={data.captcha} />
@@ -109,15 +113,13 @@
 				{lost || form?.error}
 			</p>{/if}
 		<button class="btn-primary w-full" disabled={busy}>
-			{busy ? 'Creating your account' : 'Create account'}
+			{busy ? m.signup_busy() : m.signup_submit()}
 		</button>
 	</form>
 	<p class="mt-6 text-center text-sm text-muted">
-		Already have an account? <a
-			class="font-medium text-fg underline"
-			href="/login?next={encodeURIComponent(next)}"
-		>
-			Sign in
+		{m.signup_have_account()}
+		<a class="font-medium text-fg underline" href={href(`/login?next=${encodeURIComponent(next)}`)}>
+			{m.auth_sign_in()}
 		</a>
 	</p>
 </AuthShell>
