@@ -31,6 +31,16 @@ import {
 } from '#lib/server/db/auth.schema.ts';
 import { ipAddress } from '#lib/server/client-ip.ts';
 import { takePassword } from '#lib/server/pending-password.ts';
+import { client, inbox, wait } from '#lib/server/limit.ts';
+
+// Sign-in, reset and confirm mails to one inbox: at most 5 an hour per network and 30
+// in all. Better Auth limits per address (IPv6 per /64), which a host with many
+// addresses walks around to flood an inbox and spend the sender's reputation. A cap on
+// the inbox alone would let anyone silence a victim's own sign-in mail with 5 requests.
+const mailable = (email: string) => {
+	const key = `auth-mail:${inbox(email)}`;
+	return wait(`${key}:${client(getRequestEvent())}`, 5) === 0 && wait(key, 30) === 0;
+};
 
 // Passkeys are bound to the public host, so dev, kind and prod each get their own.
 const site = new URL(ORIGIN);
@@ -63,8 +73,10 @@ export const auth = betterAuth({
 		requireEmailVerification: true,
 		minPasswordLength: 10,
 		revokeSessionsOnPasswordReset: true,
+		// Not awaited: a known address must answer as fast as an unknown one.
 		sendResetPassword: async ({ user, url }) => {
-			await send({
+			if (!mailable(user.email)) return;
+			void send({
 				to: user.email,
 				subject: 'Reset your KubeLab password',
 				text: `Reset your password: ${url}\n\nIf you did not ask for this, ignore this mail.`,
@@ -73,7 +85,7 @@ export const auth = betterAuth({
 					'Click the button to choose a new password. The link expires in one hour. If you did not ask for this, ignore this mail.',
 					{ label: 'Reset password', url }
 				)
-			});
+			}).catch((e) => console.error('reset mail failed', e));
 		}
 	},
 	emailVerification: {
@@ -108,9 +120,11 @@ export const auth = betterAuth({
 			welcome(u);
 		},
 		// The link opens a page with a button: mail scanners that open links must not use it up.
+		// Not awaited: a slow or failed send must not tell that an unconfirmed account exists.
 		sendVerificationEmail: async ({ user, url: api }) => {
+			if (!mailable(user.email)) return;
 			const url = `${ORIGIN}/confirm-email${new URL(api).search}`;
-			await send({
+			void send({
 				to: user.email,
 				subject: 'Confirm your email for KubeLab',
 				text: `Confirm your email and start your first lab: ${url}`,
@@ -119,7 +133,7 @@ export const auth = betterAuth({
 					'One click and your first Kubernetes lab is ready.',
 					{ label: 'Confirm email', url }
 				)
-			});
+			}).catch((e) => console.error('confirm mail failed', e));
 		}
 	},
 	socialProviders: social,
@@ -281,11 +295,21 @@ export const auth = betterAuth({
 			}
 			// A passkey counts as both factors, so a stolen session alone must not add one:
 			// a current code, or without two-factor a recent sign-in (as for account delete).
-			if (ctx.path === '/passkey/verify-registration') {
+			// The sign-in age is checked before the options too: once the browser has created
+			// the credential, a refusal leaves a passkey in the learner's manager that we never stored.
+			if (
+				ctx.path === '/passkey/verify-registration' ||
+				ctx.path === '/passkey/generate-register-options'
+			) {
 				const s = await sessionOrThrow(ctx);
-				if ((s.user as Who).twoFactorEnabled)
-					await requireCode(ctx.headers, ctx.headers?.get(CODE_HEADER) ?? '', s.user.id);
-				else if (Date.now() - new Date(s.session.createdAt).getTime() > FRESH_SIGN_IN)
+				if ((s.user as Who).twoFactorEnabled) {
+					if (ctx.path === '/passkey/verify-registration')
+						await requireCode(
+							ctx.headers,
+							ctx.headers?.get(CODE_HEADER) ?? '',
+							s.user.id
+						);
+				} else if (Date.now() - new Date(s.session.createdAt).getTime() > FRESH_SIGN_IN)
 					throw new APIError('FORBIDDEN', {
 						// Better Auth's own code for this: the security page already explains it.
 						code: 'SESSION_NOT_FRESH',
@@ -313,7 +337,10 @@ export const auth = betterAuth({
 	plugins: [
 		magicLink({
 			disableSignUp: true,
+			// Better Auth mails any address; disableSignUp applies only to the click.
 			sendMagicLink: async ({ email, url }) => {
+				const { internalAdapter } = await auth.$context;
+				if (!(await internalAdapter.findUserByEmail(email)) || !mailable(email)) return;
 				void send({
 					to: email,
 					subject: 'Your KubeLab sign-in link',
@@ -335,7 +362,7 @@ export const auth = betterAuth({
 			rateLimit: { window: 60, max: 3 },
 			// Not awaited: a known address must answer as fast as an unknown one.
 			sendVerificationOTP: async ({ email, otp, type }) => {
-				if (type !== 'sign-in') return;
+				if (type !== 'sign-in' || !mailable(email)) return;
 				void send({
 					to: email,
 					subject: `${otp} is your KubeLab sign-in code`,
