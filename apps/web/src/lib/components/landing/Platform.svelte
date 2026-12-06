@@ -1,5 +1,6 @@
 <!-- Private courses for a customer's platform. The picture: an exercise folder in git, checked
-     against the CRDs of the tools in the lab. Decoration only; the tools light up in turn. -->
+     against the CRDs of the tools in the lab. Decoration only; the tools light up in turn.
+     Phones skip the YAML: its lines do not fit, and the text says the same. -->
 <script lang="ts">
 	import { ArrowRight, CircleCheck } from '@lucide/svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -37,7 +38,7 @@
 	</div>
 	<div class="relative lg:col-span-7" aria-hidden="true" lang="en">
 		<pre
-			class="overflow-hidden rounded-[20px] bg-term-bg p-5 font-mono text-xs leading-relaxed text-term-fg shadow-[0_30px_60px_-24px_rgb(13_14_13/0.45)] sm:p-6 sm:text-[13px]"><span
+			class="overflow-hidden rounded-[20px] bg-term-bg p-5 font-mono text-xs leading-relaxed text-term-fg shadow-[0_30px_60px_-24px_rgb(13_14_13/0.45)] max-sm:hidden sm:p-6 sm:text-[13px]"><span
 				class="text-term-muted">courses/our-platform/ship-with-argo-cd/task.yaml</span
 			>
 
@@ -53,7 +54,7 @@
 				>object.status.sync.status == 'Synced'</span
 			></pre>
 
-		<div class="mx-auto h-10 w-0.5 overflow-hidden">
+		<div class="mx-auto h-10 w-0.5 overflow-hidden max-sm:hidden">
 			<span class="flow block h-full w-full"></span>
 		</div>
 
