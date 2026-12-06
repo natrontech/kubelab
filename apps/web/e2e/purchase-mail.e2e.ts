@@ -9,21 +9,20 @@ const sign = (body: string, secret = process.env.STRIPE_WEBHOOK_SECRET ?? 'whsec
 	return `t=${t},v1=${createHmac('sha256', secret).update(`${t}.${body}`).digest('hex')}`;
 };
 
-/** Mails to `to`, with their text, newest first. */
+/** Mails to `to`, with their text and HTML, newest first. */
 async function mails(to: string, want: number) {
 	for (let i = 0; i < 30; i++) {
 		const r = await fetch(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:"${to}"`)}`);
 		const list = ((await r.json()).messages ?? []) as { ID: string; Subject: string }[];
 		if (list.length >= want)
 			return Promise.all(
-				list.map(async (x) => ({
-					subject: x.Subject,
-					text: (
-						(await (await fetch(`${MAILPIT}/api/v1/message/${x.ID}`)).json()) as {
-							Text: string;
-						}
-					).Text
-				}))
+				list.map(async (x) => {
+					const m = (await (await fetch(`${MAILPIT}/api/v1/message/${x.ID}`)).json()) as {
+						Text: string;
+						HTML: string;
+					};
+					return { subject: x.Subject, text: m.Text, html: m.HTML };
+				})
 			);
 		await new Promise((r) => setTimeout(r, 500));
 	}
@@ -88,6 +87,11 @@ test('a paid checkout gets one confirmation with the withdrawal terms, in the bu
 		expect(english.text).toContain('runs for 90 days');
 		expect(english.text).toContain('Withdraw from contract here');
 		expect(english.text).toContain('Model form');
+		// The HTML part renders the terms' Markdown instead of showing it.
+		expect(english.html).toMatch(/<h2[^>]*>The service<\/h2>/);
+		expect(english.html).toMatch(/<strong>Free:<\/strong>/);
+		expect(english.html).toMatch(/<a href="http[^"]*\/legal\/imprint">imprint<\/a>/);
+		expect(english.html).not.toMatch(/## |\*\*/);
 
 		await new Promise((r) => setTimeout(r, 1500));
 		expect(await mails(de, 1)).toHaveLength(1);

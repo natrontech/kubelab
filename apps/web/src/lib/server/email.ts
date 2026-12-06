@@ -1,3 +1,4 @@
+import { marked } from 'marked';
 import nodemailer from 'nodemailer';
 import { MAIL_FROM, RESEND_API_KEY, SMTP_URL } from '$app/env/private';
 import { sendResend } from '#lib/server/resend.ts';
@@ -35,15 +36,36 @@ export const isAddress = (s: string) =>
 	!s.endsWith('.') &&
 	/^[^\s@,;:<>"'()[\]\\]+@[^\s@,;:<>"'()[\]\\]+\.[^\s@,;:<>"'()[\]\\]+$/.test(s);
 
+// Mail clients drop style sheets, so each block carries its own.
+const STYLE: Record<string, string> = {
+	h1: 'font-size:18px;margin:28px 0 8px',
+	h2: 'font-size:16px;margin:20px 0 8px',
+	p: 'line-height:1.6;margin:0 0 12px',
+	ul: 'line-height:1.6;margin:0 0 12px;padding-left:20px',
+	ol: 'line-height:1.6;margin:0 0 12px;padding-left:20px'
+};
+
+/** Our own Markdown (the terms) as mail HTML. Trusted input only: it is not escaped. */
+export const mailMarkdown = (s: string) =>
+	(marked.parse(s, { async: false, gfm: true }) as string).replace(
+		/<(h1|h2|p|ul|ol)>/g,
+		(_, t: string) => `<${t} style="${STYLE[t]}">`
+	);
+
 /**
  * A plain, accessible HTML mail with one button. Blank lines in `body` start new paragraphs.
  * `locale` sets the lang attribute and the footer; the caller writes the rest in that language.
+ * `html` goes after the paragraphs as it is: pass only trusted HTML, such as `mailMarkdown`.
  */
 export function layout(
 	title: string,
 	body: string,
 	action?: { label: string; url: string },
-	{ unsubscribe, locale = 'en' }: { unsubscribe?: string; locale?: Locale } = {}
+	{
+		unsubscribe,
+		locale = 'en',
+		html = ''
+	}: { unsubscribe?: string; locale?: Locale; html?: string } = {}
 ) {
 	const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 	const button = action
@@ -57,7 +79,7 @@ export function layout(
 ${body
 	.split(/\n{2,}/)
 	.map((p) => `<p style="line-height:1.6;margin:0 0 12px;white-space:pre-line">${esc(p)}</p>`)
-	.join('')}${button}
+	.join('')}${html}${button}
 </div>
 <p style="font-size:12px;color:#64748b;margin-top:24px">${esc(m.mail_footer({}, { locale }))}${unsubscribe ? ` <a href="${esc(unsubscribe)}" style="color:#64748b">${esc(m.mail_unsubscribe({}, { locale }))}</a>` : ''}</p>
 </div></body></html>`;
