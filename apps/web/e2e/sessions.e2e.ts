@@ -37,6 +37,28 @@ test('a learner sees where they are signed in and signs out everywhere else', as
 	await other.close();
 });
 
+test('an account signed in on many browsers lists this device and the ten latest', async ({
+	page
+}) => {
+	const t = Date.now();
+	const email = `e2e-many-devices-${t}@example.test`;
+	await signUp(page, email, `${PASSWORD}-${t}`);
+	const sql = postgres(process.env.DATABASE_URL!);
+	const [u] = await sql`SELECT id FROM "user" WHERE email = ${email}`;
+	// Twelve other browsers, all more recent than this one.
+	for (let i = 0; i < 12; i++)
+		await sql`INSERT INTO session (id, token, user_id, expires_at, created_at, updated_at, user_agent)
+			VALUES (${`s-${t}-${i}`}, ${`tok-${t}-${i}`}, ${u.id}, now() + interval '7 days',
+				now(), now() + interval '1 minute', 'Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0')`;
+	await sql.end();
+
+	await open(page, '/app/settings/security');
+	const card = page.getByRole('region', { name: 'Signed-in devices' });
+	await expect(card.getByRole('listitem')).toHaveCount(10);
+	await expect(card.getByRole('listitem').first()).toContainText('This device');
+	await expect(card.getByText('3 more browsers are signed in.')).toBeVisible();
+});
+
 test('"Email me a link" says so when the link could not go out', async ({ page, request }) => {
 	test.setTimeout(120_000);
 	const t = Date.now();
