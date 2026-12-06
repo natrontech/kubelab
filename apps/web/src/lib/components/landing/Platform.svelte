@@ -2,7 +2,7 @@
      against the CRDs of the tools in the lab. Decoration only; the tools light up in turn.
      Phones skip the YAML: its lines do not fit, and the text says the same. -->
 <script lang="ts">
-	import { ArrowRight, CircleCheck } from '@lucide/svelte';
+	import { ArrowRight, CircleCheck, Server } from '@lucide/svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
 	const tools = [
@@ -28,6 +28,10 @@
 			{m.landing_platform_title()}
 		</h2>
 		<p class="mt-4 text-lg text-fg-2">{m.landing_platform_text()}</p>
+		<p class="mt-4 flex gap-3 text-fg-2">
+			<Server class="mt-0.5 size-5 flex-none text-accent-600" aria-hidden="true" />
+			{m.landing_platform_compute()}
+		</p>
 		<a
 			href="mailto:hello@kubelab.ch?subject={encodeURIComponent(m.landing_platform_subject())}"
 			class="mt-8 btn-primary btn-lg"
