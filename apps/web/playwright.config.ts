@@ -9,7 +9,16 @@ export default defineConfig({
 	testDir: 'e2e',
 	testMatch: '**/*.e2e.ts',
 	timeout: 120_000,
-	use: { baseURL: `http://localhost:${port}`, trace: 'retain-on-failure' },
+	use: {
+		baseURL: `http://localhost:${port}`,
+		trace: 'retain-on-failure',
+		// Better Auth limits sign-ins per client address, and every worker connects from
+		// 127.0.0.1. The app takes the address from loopback's X-Forwarded-For
+		// (client-ip.ts), so each worker gets its own.
+		extraHTTPHeaders: {
+			'x-forwarded-for': `10.250.0.${Number(process.env.TEST_WORKER_INDEX ?? 0) + 1}`
+		}
+	},
 	webServer: {
 		// A second server next to `make dev` needs Vite's lock bypassed.
 		command: `pnpm exec vite dev --host 127.0.0.1 --port ${port} --strictPort${process.env.E2E_PORT ? ' --bypass-lock' : ''}`,

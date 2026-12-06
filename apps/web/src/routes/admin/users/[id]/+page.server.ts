@@ -6,7 +6,7 @@ import { member, organization, setting, user } from '#lib/server/db/schema.ts';
 import { auth } from '#lib/server/auth.ts';
 import { activeEnv, bonusKey, bonusPrefix, lastEnv, quota, stopEnv } from '#lib/server/lab.ts';
 import { requireAdmin } from '#lib/server/admin.ts';
-import { track } from '#lib/server/events.ts';
+import { audit } from '#lib/server/events.ts';
 import { dropAssignments } from '#lib/server/workshop.ts';
 
 const MAX_HOURS = 20;
@@ -37,7 +37,7 @@ export const load = async ({ locals, params }) => {
 		db.execute<{ last: number | null }>(sql`select (extract(epoch from greatest(
 			(select max(c.created_at) from check_run c where c.user_id = ${u.id}),
 			(select max(e.requested_at) from environment e where e.user_id = ${u.id}),
-			(select max(s.updated_at) from session s where s.user_id = ${u.id})
+			(select max(s.updated_at) from session s where s.user_id = ${u.id} and s.impersonated_by is null)
 		)) * 1000)::float8 as last`)
 	]);
 	return {
@@ -76,6 +76,7 @@ export const actions = {
 		const { me, u } = await target(locals, params);
 		if (u.emailVerified) return fail(400, { error: 'This email is already confirmed.' });
 		if (u.banned) return fail(400, { error: 'This account is suspended.' });
+		await audit('admin_resend_verification', me.id, { user: u.id });
 		try {
 			// No session headers: Better Auth sends to the address on file only.
 			await auth.api.sendVerificationEmail({ body: { email: u.email, callbackURL: '/app' } });
@@ -83,8 +84,8 @@ export const actions = {
 			if (e instanceof APIError) return fail(400, { error: e.body?.message ?? e.message });
 			throw e;
 		}
-		await track('admin_resend_verification', me.id, { user: u.id });
-		return { done: `Confirmation mail sent to ${u.email}.` };
+		// The mail goes out unless the hourly limit (5 per address) is reached.
+		return { done: `Confirmation mail requested for ${u.email}. At most 5 go out an hour.` };
 	},
 
 	stop: async ({ locals, params }) => {
@@ -92,8 +93,8 @@ export const actions = {
 		const env = await activeEnv(u.id);
 		if (!env) return fail(400, { error: 'No lab is running for this account.' });
 		if (env.state === 'stopping') return fail(400, { error: 'The lab is stopping already.' });
+		await audit('admin_stop_lab', me.id, { user: u.id });
 		await stopEnv(u.id);
-		await track('admin_stop_lab', me.id, { user: u.id });
 		return { done: 'The lab stops now. Its work is saved like at a normal stop.' };
 	},
 
@@ -109,6 +110,7 @@ export const actions = {
 			});
 		const key = bonusKey(u.id);
 		const minutes = String(hours * 60);
+		await audit('admin_add_hours', me.id, { user: u.id, hours });
 		await db.transaction(async (tx) => {
 			// Earlier months no longer count; drop them.
 			await tx.execute(
@@ -126,7 +128,6 @@ export const actions = {
 					}
 				});
 		});
-		await track('admin_add_hours', me.id, { user: u.id, hours });
 		return { done: `Added ${hours} h for this month.` };
 	},
 
@@ -135,6 +136,7 @@ export const actions = {
 		const { me, u } = await target(locals, params);
 		const on = Boolean((await request.formData()).get('on'));
 		if (u.role === 'admin') return fail(400, { error: 'Admins run every workshop already.' });
+		await audit(on ? 'admin_make_trainer' : 'admin_remove_trainer', me.id, { user: u.id });
 		await db.transaction(async (tx) => {
 			await tx
 				.update(user)
@@ -142,7 +144,6 @@ export const actions = {
 				.where(and(eq(user.id, u.id), sql`coalesce(${user.role}, 'user') <> 'admin'`));
 			if (!on) await dropAssignments(u.id, tx);
 		});
-		await track(on ? 'admin_make_trainer' : 'admin_remove_trainer', me.id, { user: u.id });
 		return {
 			done: on ? 'This account is a trainer now.' : 'This account is no longer a trainer.'
 		};
@@ -154,13 +155,13 @@ export const actions = {
 		if (u.role === 'admin')
 			return fail(403, { error: 'Admins cannot sign in as another admin.' });
 		if (u.banned) return fail(400, { error: 'Unsuspend the account first.' });
+		await audit('admin_impersonate', me.id, { user: u.id });
 		try {
 			await auth.api.impersonateUser({ body: { userId: u.id }, headers: request.headers });
 		} catch (e) {
 			if (e instanceof APIError) return fail(400, { error: e.body?.message ?? e.message });
 			throw e;
 		}
-		await track('admin_impersonate', me.id, { user: u.id });
 		redirect(303, '/app');
 	}
 };

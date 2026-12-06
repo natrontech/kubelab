@@ -13,8 +13,14 @@ import { DAY, INACTIVE_DAYS, NOTICE_DAYS, retention } from '#lib/server/retentio
 
 /** Deletes the user and their data. Billing must be settled first (cancelForDeletion). */
 export async function purgeAccount(userId: string) {
-	// Events have no foreign key: keep the counts, drop the link to the person.
+	// Events have no foreign key: keep the counts, drop the link to the person, also
+	// where an admin action names them (props.user).
+	// ponytail: scans the event table per deletion; add an index on (props->>'user') once it is big.
 	await db.update(event).set({ userId: null }).where(eq(event.userId, userId));
+	await db
+		.update(event)
+		.set({ props: sql`${event.props} - 'user'` })
+		.where(sql`${event.props}->>'user' = ${userId}`);
 	await db.delete(supportMessage).where(eq(supportMessage.userId, userId));
 	// A team only this user owns could never be managed or paid for again. A live team
 	// plan blocked the deletion (cancelForDeletion); members, invites and old rows cascade.

@@ -2,7 +2,7 @@ import { fail } from '@sveltejs/kit';
 import { LAB_HOUR_PRICE } from '$app/env/private';
 import { db } from '#lib/server/db/index.ts';
 import { setting } from '#lib/server/db/schema.ts';
-import { track } from '#lib/server/events.ts';
+import { audit } from '#lib/server/events.ts';
 import {
 	RANGES,
 	daily,
@@ -64,7 +64,7 @@ export const actions = {
 			.insert(setting)
 			.values({ key: 'labs_paused', ...value })
 			.onConflictDoUpdate({ target: setting.key, set: value });
-		await track(pause ? 'labs_paused' : 'labs_resumed', u.id);
+		await audit(pause ? 'admin_labs_paused' : 'admin_labs_resumed', u.id);
 		return { paused: pause };
 	}
 };

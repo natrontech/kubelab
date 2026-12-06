@@ -20,11 +20,13 @@
 		workshop: 'workshop'
 	};
 
-	/** Asks first when there is a question, then marks the action busy while it runs. */
+	/** Asks first when there is a question (a red `ok` button for what ends something). */
 	const act =
-		(name: string, question?: () => string): SubmitFunction =>
+		(name: string, question?: () => string | undefined, ok?: string): SubmitFunction =>
 		async ({ cancel }) => {
-			if (question && !(await ask({ title: question() }))) return cancel();
+			// A getter: enhance keeps the first function, and the question can change with the user.
+			const title = question?.();
+			if (title && !(await ask({ title, ok, danger: !!ok }))) return cancel();
 			busy = name;
 			return async ({ result, update }) => {
 				await update({ reset: false });
@@ -184,7 +186,8 @@
 				action="?/stop"
 				use:enhance={act(
 					'stop',
-					() => `Stop the lab of ${u.email}? Their terminal closes and their session ends.`
+					() => `Stop the lab of ${u.email}? Their terminal closes and their session ends.`,
+					'Stop lab'
 				)}
 			>
 				<button class="btn-danger" disabled={busy === 'stop'} aria-busy={busy === 'stop'}>
@@ -255,10 +258,11 @@
 				action="?/trainer"
 				use:enhance={act(
 					'trainer',
-					on
-						? () =>
-								`Remove the trainer role from ${u.email}? Their workshop assignments end, also in running workshops. Making them a trainer again does not bring them back.`
-						: undefined
+					() =>
+						on
+							? `Remove the trainer role from ${u.email}? Their workshop assignments end, also in running workshops. Making them a trainer again does not bring them back.`
+							: undefined,
+					'Remove trainer role'
 				)}
 			>
 				<input type="hidden" name="on" value={on ? '' : '1'} />
@@ -290,7 +294,7 @@
 				use:enhance={act(
 					'impersonate',
 					() =>
-						`Impersonate ${u.email}? What you do counts as their action until you stop impersonating.`
+						`Impersonate ${u.email}? You see the app as they do, for up to an hour. You can look but not change anything, and the visit is on record.`
 				)}
 			>
 				<button

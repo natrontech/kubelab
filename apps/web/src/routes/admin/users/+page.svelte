@@ -20,11 +20,11 @@
 	// SvelteKit goes to the action URL without its /name after a success: keep the search.
 	const at = (name: string) => `?/${name}&q=${encodeURIComponent(data.q)}`;
 
-	/** Asks first, then marks the row busy while the action runs. */
+	/** Asks first (a red `ok` button for what takes rights away), then marks the row busy. */
 	const act =
-		(id: string, question?: string): SubmitFunction =>
+		(id: string, question?: string, ok?: string): SubmitFunction =>
 		async ({ cancel }) => {
-			if (question && !(await ask({ title: question }))) return cancel();
+			if (question && !(await ask({ title: question, ok, danger: !!ok }))) return cancel();
 			busy = id;
 			return async ({ update }) => {
 				await update();
@@ -73,7 +73,14 @@
 </p>
 
 <div aria-live="polite">
-	{#if form?.done}<p class="mt-4 text-sm text-success-600">{form.done}</p>{/if}
+	<!-- Focus lands here after a row action: the row's buttons change or go. -->
+	{#if form?.done}<p
+			class="mt-4 text-sm text-success-600 outline-none"
+			tabindex="-1"
+			{@attach (el) => el.focus()}
+		>
+			{form.done}
+		</p>{/if}
 </div>
 {#if form?.error}
 	<p
@@ -142,31 +149,36 @@
 									{#if u.id === data.self}
 										<span class="text-muted">You</span>
 									{:else}
-										<form
-											method="POST"
-											action={at('role')}
-											use:enhance={act(
-												u.id,
-												u.role === 'admin'
-													? `Remove admin rights from ${u.email}? They become a plain user. They stop teaching workshops they were assigned to and lose the admin workshops they created.`
-													: `Make ${u.email} an admin? Admins see every user and can stop all labs.`
-											)}
-										>
-											<input type="hidden" name="id" value={u.id} />
-											<input
-												type="hidden"
-												name="role"
-												value={u.role === 'admin' ? 'user' : 'admin'}
-											/>
-											<button class="btn-ghost btn-sm whitespace-nowrap" disabled={busy === u.id}>
-												{u.role === 'admin' ? 'Remove admin' : 'Make admin'}
-											</button>
-										</form>
+										<!-- enhance keeps its first function: a new form when the role changes asks the right question. -->
+										{#key u.role}
+											<form
+												method="POST"
+												action={at('role')}
+												use:enhance={act(
+													u.id,
+													u.role === 'admin'
+														? `Remove admin rights from ${u.email}? They become a plain user. They stop teaching workshops they were assigned to and lose the admin workshops they created.`
+														: `Make ${u.email} an admin? Admins see every user and can stop all labs.`,
+													u.role === 'admin' ? 'Remove admin' : undefined
+												)}
+											>
+												<input type="hidden" name="id" value={u.id} />
+												<input
+													type="hidden"
+													name="role"
+													value={u.role === 'admin' ? 'user' : 'admin'}
+												/>
+												<button class="btn-ghost btn-sm whitespace-nowrap" disabled={busy === u.id}>
+													{u.role === 'admin' ? 'Remove admin' : 'Make admin'}
+													<span class="sr-only">{u.email}</span>
+												</button>
+											</form>
+										{/key}
 										{#if u.banned}
 											<form method="POST" action={at('unban')} use:enhance={act(u.id)}>
 												<input type="hidden" name="id" value={u.id} />
 												<button class="btn-secondary btn-sm" disabled={busy === u.id}>
-													Unsuspend
+													Unsuspend <span class="sr-only">{u.email}</span>
 												</button>
 											</form>
 										{:else if u.role !== 'admin'}
@@ -175,7 +187,8 @@
 												action={at('ban')}
 												use:enhance={act(
 													u.id,
-													`Suspend ${u.email}? They are signed out, their lab stops, and they cannot sign in until you unsuspend them. A subscription they pay for themselves stops renewing.`
+													`Suspend ${u.email}? They are signed out, their lab stops, and they cannot sign in until you unsuspend them. A subscription they pay for themselves stops renewing.`,
+													'Suspend'
 												)}
 											>
 												<input type="hidden" name="id" value={u.id} />
@@ -183,7 +196,7 @@
 													class="btn btn-sm border border-danger-200 bg-surface text-danger-700 hover:bg-danger-50"
 													disabled={busy === u.id}
 												>
-													Suspend
+													Suspend <span class="sr-only">{u.email}</span>
 												</button>
 											</form>
 										{/if}

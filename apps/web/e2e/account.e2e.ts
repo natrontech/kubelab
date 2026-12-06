@@ -107,6 +107,9 @@ test('inactive accounts get a warning, then are deleted after 30 days; unconfirm
 		(${id('active')}, 'sign_in', '{}', ${ago(10)}),
 		(${id('idle')}, 'mail_streak', '{}', ${ago(5)}),
 		(${id('warned')}, 'mail_inactive', '{}', ${ago(31)})`;
+	// An admin action names the account: the record stays, without the link to them.
+	await sql`INSERT INTO event (user_id, name, props)
+		VALUES (${id('admin')}, 'admin_ban', ${sql.json({ user: id('warned') })})`;
 	await sql`INSERT INTO subscription (id, user_id, stripe_customer_id, plan, status, seats, current_period_end)
 		VALUES (${'sub_' + id('paid')}, ${id('paid')}, 'cus_e2e', 'pro', 'canceled', 1, ${ago(-20)})`;
 	// Unconfirmed email sign-ups go after 7 days, unless they were ever used.
@@ -141,6 +144,9 @@ test('inactive accounts get a warning, then are deleted after 30 days; unconfirm
 			id('unconfirmed-used')
 		].sort()
 	);
+	expect(
+		await sql`SELECT user_id, props FROM event WHERE name = 'admin_ban' AND user_id = ${id('admin')}`
+	).toEqual([{ user_id: id('admin'), props: {} }]);
 	expect(
 		await fromMail(id('idle') + '@example.test', /(Sign in before .+ to keep your account)/)
 	).toBeTruthy();
