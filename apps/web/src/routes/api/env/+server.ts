@@ -16,7 +16,7 @@ import { event as eventTable } from '#lib/server/db/schema.ts';
 import { track } from '#lib/server/events.ts';
 
 /** Why the orchestrator stopped a lab on its own (expire): shown, not reported as a failure. */
-const STOPS = ['idle', 'session limit', 'account suspended'];
+const STOPS = ['idle', 'session limit', 'account suspended', 'vm lost'];
 
 // An impersonating admin gets no terminal: the shell outlives the socket (one dtach
 // session per VM), so it would be the learner's own live shell.

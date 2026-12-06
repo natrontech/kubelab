@@ -1511,7 +1511,9 @@
 												? 'Lab stopped after idle time'
 												: env.status?.stopReason === 'session limit'
 													? 'Session ended'
-													: 'Lab stopped'}
+													: env.status?.stopReason === 'vm lost'
+														? 'Your lab stopped responding'
+														: 'Lab stopped'}
 										</p>
 										<p class="mt-2 text-sm">
 											{env.status?.saved === false

@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"context"
 	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -121,27 +122,33 @@ func TestCreateBacksOff(t *testing.T) {
 
 // TestArchiveRetry: a busy gateway (429) waits its turn without starting the
 // clock; a real failure retries, then gives up and says the work was not saved.
-func TestArchiveRetry(t *testing.T) {
-	db := testDB(t)
+// stoppingEnv is a saved lab of user u that was stopped and waits for its archive.
+func stoppingEnv(t *testing.T, db *pgxpool.Pool, u string) (env string) {
 	ctx := context.Background()
-	const u = "archive-test"
 	if _, err := db.Exec(ctx, `INSERT INTO "user" (id, name, email, email_verified, created_at, updated_at)
 		VALUES ($1, 'Archive test', $1 || '@test.kubelab.ch', true, now(), now()) ON CONFLICT DO NOTHING`, u); err != nil {
 		t.Fatal(err)
 	}
-	defer db.Exec(ctx, `DELETE FROM "user" WHERE id = $1`, u)
-	defer db.Exec(ctx, `DELETE FROM environment WHERE user_id = $1`, u)
-	var vm, env string
+	t.Cleanup(func() { db.Exec(ctx, `DELETE FROM "user" WHERE id = $1`, u) })
+	var vm string
 	if err := db.QueryRow(ctx, `INSERT INTO vm (provider, size, state, boot_key_hash, paid_until)
 		VALUES ('docker', 'archive-test', 'ready', 'x', now() + interval '1 hour') RETURNING id::text`).Scan(&vm); err != nil {
 		t.Fatal(err)
 	}
-	defer db.Exec(ctx, `DELETE FROM vm WHERE id = $1::uuid`, vm)
+	t.Cleanup(func() { db.Exec(ctx, `DELETE FROM vm WHERE id = $1::uuid`, vm) })
 	if err := db.QueryRow(ctx, `INSERT INTO environment (user_id, size, persist, idle_minutes, state, vm_id, ready_at, stopped_at, expires_at, last_activity_at)
 		VALUES ($1, 'archive-test', true, 10, 'stopping', $2::uuid, now(), now(), now() + interval '1 hour', now()) RETURNING id::text`, u, vm).Scan(&env); err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { db.Exec(ctx, `DELETE FROM environment WHERE user_id = $1`, u) })
 	db.Exec(ctx, `UPDATE vm SET env_id = $2::uuid WHERE id = $1::uuid`, vm, env)
+	return env
+}
+
+func TestArchiveRetry(t *testing.T) {
+	db := testDB(t)
+	ctx := context.Background()
+	env := stoppingEnv(t, db, "archive-test")
 
 	var code atomic.Int32
 	gw := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(int(code.Load())) }))
@@ -175,5 +182,93 @@ func TestArchiveRetry(t *testing.T) {
 	archiveRetry = 0
 	if state, persist, clock := pass(); state != "stopped" || persist || clock {
 		t.Errorf("gave up: %s, persist %v, clock %v; want stopped, not saved, clock cleared", state, persist, clock)
+	}
+}
+
+// TestArchiveWithoutStorage: without object storage (dev) nothing can be saved, so the
+// stop does not wait out the retries: the lab is free again at once, marked unsaved.
+func TestArchiveWithoutStorage(t *testing.T) {
+	db := testDB(t)
+	ctx := context.Background()
+	env := stoppingEnv(t, db, "archive-501-test")
+	gw := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNotImplemented)
+	}))
+	defer gw.Close()
+	o := New(Config{DB: db, GatewayAPI: gw.URL, Paused: func() bool { return true }})
+	if err := o.release(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var state string
+	var persist bool
+	for range 50 {
+		db.QueryRow(ctx, `SELECT state, persist FROM environment WHERE id = $1::uuid`, env).Scan(&state, &persist)
+		if state == "stopped" {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if state != "stopped" || persist {
+		t.Errorf("state %s, persist %v; want stopped, not saved", state, persist)
+	}
+}
+
+// TestGatewayRetry: a gateway rollout or an agent reconnect (no answer, 503) is
+// waited out; a call that ran and failed (502) is not repeated.
+func TestGatewayRetry(t *testing.T) {
+	defer func(d time.Duration) { retryWait = d }(retryWait)
+	retryWait = time.Millisecond
+	var calls, fail atomic.Int32
+	var status atomic.Int32
+	gw := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if calls.Add(1) <= fail.Load() {
+			w.WriteHeader(int(status.Load()))
+		}
+	}))
+	defer gw.Close()
+	o := New(Config{GatewayAPI: gw.URL})
+	for _, c := range []struct {
+		status, fail, calls int32
+		ok                  bool
+	}{
+		{http.StatusServiceUnavailable, 2, 3, true},
+		{http.StatusServiceUnavailable, 99, 6, false}, // gives up after about a minute
+		{http.StatusBadGateway, 99, 1, false},
+	} {
+		calls.Store(0)
+		fail.Store(c.fail)
+		status.Store(c.status)
+		_, err := o.gatewayRetry(context.Background(), "/internal/restore", nil, false)
+		if (err == nil) != c.ok || calls.Load() != c.calls {
+			t.Errorf("%d x%d: %d calls, err %v; want %d calls, ok %v", c.status, c.fail, calls.Load(), err, c.calls, c.ok)
+		}
+	}
+
+	// A connection cut after the request went out (gateway rollout): the script may
+	// run on in the VM. Only a rerun-safe call goes again.
+	cut := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		c, _, _ := w.(http.Hijacker).Hijack()
+		c.Close()
+	}))
+	defer cut.Close()
+	o = New(Config{GatewayAPI: cut.URL})
+	for _, rerun := range []bool{false, true} {
+		calls.Store(0)
+		o.gatewayRetry(context.Background(), "/internal/restore", nil, rerun)
+		if want := map[bool]int32{false: 1, true: 6}[rerun]; calls.Load() != want {
+			t.Errorf("cut, rerun %v: %d calls, want %d", rerun, calls.Load(), want)
+		}
+	}
+
+	// No gateway to reach: nothing ran, so even a restore goes again.
+	var dials atomic.Int32
+	o.http = &http.Client{Transport: &http.Transport{DialContext: func(context.Context, string, string) (net.Conn, error) {
+		dials.Add(1)
+		return nil, &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connection refused")}
+	}}}
+	o.gatewayRetry(context.Background(), "/internal/restore", nil, false)
+	if dials.Load() != 6 {
+		t.Errorf("unreachable: %d dials, want 6", dials.Load())
 	}
 }
