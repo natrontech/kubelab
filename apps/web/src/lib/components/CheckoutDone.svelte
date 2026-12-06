@@ -5,7 +5,9 @@
 	import { planIcon } from '#lib/plan-icons.ts';
 	import { hourPack } from '#lib/plans.ts';
 
-	let { plan }: { plan: string | null } = $props();
+	// arrived: the page shows the purchase. Until then it reloads its data, for up to 30 s.
+	let { plan, arrived = false }: { plan: string | null; arrived?: boolean } = $props();
+	let late = $state(false);
 
 	const title: Record<string, string> = {
 		pro: 'Welcome to Pro',
@@ -14,8 +16,16 @@
 		hours: `${hourPack.hours} lab hours added`
 	};
 	$effect(() => {
-		const t = setTimeout(refreshAll, 3000);
-		return () => clearTimeout(t);
+		if (arrived) return;
+		let tries = 0;
+		const t = setInterval(() => {
+			if (++tries > 10) {
+				late = true;
+				return clearInterval(t);
+			}
+			refreshAll();
+		}, 3000);
+		return () => clearInterval(t);
 	});
 	const Icon = $derived(planIcon[plan as keyof typeof planIcon] ?? planIcon.pro);
 </script>
@@ -31,7 +41,11 @@
 	</span>
 	<div class="min-w-0 flex-1">
 		<p class="font-semibold">{title[plan ?? ''] ?? 'Thanks for your purchase'}</p>
-		<p class="text-sm text-white/85">Payment received. It shows here within a few seconds.</p>
+		<p class="text-sm text-white/85">
+			{late
+				? 'Payment received. It takes longer than usual to show here: reload in a minute.'
+				: 'Payment received. It shows here within a few seconds.'}
+		</p>
 	</div>
 	<a class="btn bg-white text-accent-700 hover:bg-accent-50" href="/app">Start a lab</a>
 </div>

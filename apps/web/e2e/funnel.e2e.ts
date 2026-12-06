@@ -63,6 +63,65 @@ test('a new paid plan counts one upgrade, its later updates none', async ({ requ
 	}
 });
 
+test('events from the same second leave the latest stage of the plan', async ({ request }) => {
+	test.skip(
+		!process.env.STRIPE_SECRET_KEY || !process.env.STRIPE_WEBHOOK_SECRET,
+		'needs the Stripe env of make e2e'
+	);
+	const sql = postgres(process.env.DATABASE_URL!);
+	const sub = `sub_e2e_tie_${Date.now()}`;
+	const [u] =
+		await sql`INSERT INTO "user" (id, name, email, email_verified, created_at, updated_at)
+		VALUES (${sub}, 'E2E Buyer', ${`${sub}@example.test`}, true, now(), now()) RETURNING id`;
+	// Stripe stamps whole seconds; delivery order is not guaranteed.
+	const created = Math.floor(Date.now() / 1000);
+	const send = (type: string, status: string) => {
+		const body = JSON.stringify({
+			id: `evt_${sub}_${type}_${status}`,
+			object: 'event',
+			type,
+			created,
+			data: {
+				object: {
+					id: sub,
+					object: 'subscription',
+					customer: 'cus_e2e',
+					status,
+					metadata: { user_id: u.id, plan: 'pro' },
+					items: {
+						data: [
+							{
+								quantity: 1,
+								current_period_end: 2e9,
+								price: { lookup_key: 'pro_monthly' }
+							}
+						]
+					}
+				}
+			}
+		});
+		return request.post('/api/stripe/webhook', {
+			headers: { 'stripe-signature': sign(body), 'content-type': 'application/json' },
+			data: body
+		});
+	};
+	try {
+		expect((await send('customer.subscription.updated', 'active')).status()).toBe(200);
+		expect((await send('customer.subscription.created', 'incomplete')).status()).toBe(200);
+		const status = async () =>
+			(await sql`SELECT status FROM subscription WHERE id = ${sub}`)[0].status;
+		expect(await status()).toBe('active');
+		// A cancel next to a renewal update of the same second: the cancel holds.
+		expect((await send('customer.subscription.deleted', 'canceled')).status()).toBe(200);
+		expect((await send('customer.subscription.updated', 'past_due')).status()).toBe(200);
+		expect(await status()).toBe('canceled');
+	} finally {
+		await sql`DELETE FROM "user" WHERE id = ${u.id}`;
+		await sql`DELETE FROM event WHERE user_id = ${u.id}`;
+		await sql.end();
+	}
+});
+
 test('a paid hour pack is added once and ends when its payment is refunded', async ({
 	request
 }) => {

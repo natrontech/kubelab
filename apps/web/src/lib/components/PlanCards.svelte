@@ -102,12 +102,11 @@
 	<div class="mb-10 flex justify-center">
 		<div
 			class="inline-flex rounded-full bg-subtle p-1 text-sm font-medium"
-			role="radiogroup"
+			role="group"
 			aria-label={m.plan_period()}
 		>
 			<button
-				role="radio"
-				aria-checked={!yearly}
+				aria-pressed={!yearly}
 				class="rounded-full px-4 py-1.5 transition-colors {!yearly
 					? 'bg-surface text-fg shadow-xs'
 					: 'text-muted hover:text-fg'}"
@@ -116,8 +115,7 @@
 				{m.plan_monthly()}
 			</button>
 			<button
-				role="radio"
-				aria-checked={yearly}
+				aria-pressed={yearly}
 				class="rounded-full px-4 py-1.5 transition-colors {yearly
 					? 'bg-surface text-fg shadow-xs'
 					: 'text-muted hover:text-fg'}"

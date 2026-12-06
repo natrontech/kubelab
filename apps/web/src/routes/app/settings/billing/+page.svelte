@@ -32,6 +32,10 @@
 	const checkout = $derived(page.url.searchParams.get('checkout'));
 	// Read once: the layout drops plan= from the URL after counting the goal.
 	const bought = page.url.searchParams.get('plan');
+	// Back from Stripe before the webhook: no second pass or Pro until the first one shows.
+	const arrived = $derived(
+		checkout !== 'done' || !bought || bought === 'hours' || data.plan.id === bought
+	);
 	const usedH = $derived(hours(data.usedMinutes));
 	const totalH = $derived(data.plan.hours + data.extraHours);
 	const packH = $derived(hours(data.packs.reduce((s, p) => s + p.minutes, 0)));
@@ -91,22 +95,26 @@
 
 <div class="space-y-6">
 	{#if checkout === 'done'}
-		<CheckoutDone plan={bought} />
+		<CheckoutDone plan={bought} {arrived} />
 	{:else if checkout === 'canceled'}
 		<p class="rounded-md border border-line bg-subtle p-3 text-sm text-fg-2" role="status">
 			Checkout was cancelled. We charged nothing.
 		</p>
 	{/if}
-	{#if withdrawn}
-		<p
-			class="rounded-md border border-line bg-success-50 p-3 text-sm text-success-600"
-			role="status"
-		>
-			Withdrawal received. {withdrawn.refund
-				? `${money(withdrawn.refund, withdrawn.currency)} goes back to the payment method you used, usually within 5 to 10 days.`
-				: ''} We emailed you a confirmation.
-		</p>
-	{/if}
+	<!-- In the page from the start, so screen readers announce what appears in it. -->
+	<div role="status">
+		{#if withdrawn}
+			<p
+				class="rounded-md border border-line bg-success-50 p-3 text-sm text-success-600"
+				tabindex="-1"
+				{@attach (el) => el.focus()}
+			>
+				Withdrawal received. {withdrawn.refund
+					? `${money(withdrawn.refund, withdrawn.currency)} goes back to the payment method you used, usually within 5 to 10 days.`
+					: ''} We emailed you a confirmation.
+			</p>
+		{/if}
+	</div>
 	{#if error}
 		<p
 			class="flex items-start gap-2 rounded-md border border-danger-200 bg-danger-50 p-3 text-sm text-danger-700"
@@ -200,6 +208,7 @@
 									</span>
 								</p>
 								<button
+									id="wd-btn-{w.id}"
 									class="btn btn-sm bg-surface text-fg hover:bg-accent-100"
 									disabled={!!busy}
 									aria-expanded={asking === w.id}
@@ -241,7 +250,10 @@
 										<button
 											class="btn-ghost btn-sm"
 											disabled={!!busy}
-											onclick={() => (asking = '')}
+											onclick={() => {
+												asking = '';
+												document.getElementById(`wd-btn-${w.id}`)?.focus();
+											}}
 										>
 											Keep it
 										</button>
@@ -263,7 +275,7 @@
 		</p>
 	{/await}
 
-	{#if data.plan.id === 'free'}
+	{#if data.plan.id === 'free' && arrived}
 		<section aria-labelledby="up-h">
 			<h2 id="up-h" class="mb-4 font-semibold">Get more lab time</h2>
 			<PlanCards pricing={data.prices} current="free" signedIn show={['pro', 'pass']} />

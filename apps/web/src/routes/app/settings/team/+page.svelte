@@ -43,7 +43,7 @@
 <svelte:window onpageshow={(e) => e.persisted && (busy = '')} />
 
 <div class="space-y-6">
-	{#if checkout === 'done'}<CheckoutDone plan="team" />{/if}
+	{#if checkout === 'done'}<CheckoutDone plan="team" arrived={!!data.sub} />{/if}
 	{#if error}
 		<p
 			class="flex items-start gap-2 rounded-md border border-danger-200 bg-danger-50 p-3 text-sm text-danger-700"

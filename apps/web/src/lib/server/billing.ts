@@ -11,12 +11,14 @@ import {
 	inArray,
 	isNotNull,
 	isNull,
+	lt,
 	lte,
 	max,
 	ne,
 	notLike,
 	or,
-	sql
+	sql,
+	type SQLWrapper
 } from 'drizzle-orm';
 import {
 	ORIGIN,
@@ -295,7 +297,7 @@ export async function checkout(u: Buyer, plan: Paid, interval: Interval = 'year'
 	const already =
 		plan === 'team'
 			? 'Your team already has a plan. Change seats under Team.'
-			: 'You already have Pro. Change it under Manage billing.';
+			: `You already have Pro. To switch between monthly and yearly, write to ${SUPPORT_ADDRESS}.`;
 	if (plan === 'pro' && (await liveSub('pro', u.id))) throw new BillingError(already);
 
 	const back = `${ORIGIN}/app/settings/${plan === 'team' ? 'team' : 'billing'}`;
@@ -332,9 +334,9 @@ export async function checkout(u: Buyer, plan: Paid, interval: Interval = 'year'
 			customer,
 			client_reference_id: u.id,
 			line_items: [{ price: await priceId(key), quantity }],
-			// Codes are created in the Stripe dashboard (workshops, launch offers), for
-			// subscriptions only: a 100% code made for another product must not buy a free pass.
-			allow_promotion_codes: plan !== 'pass',
+			// Codes are created in the Stripe dashboard (workshops, launch offers), for Pro
+			// only: a 100% code made for Pro must not buy a free pass or up to 1000 Team seats.
+			allow_promotion_codes: plan === 'pro',
 			metadata,
 			saved_payment_method_options: reuseCards,
 			...(plan === 'pass'
@@ -434,7 +436,7 @@ export async function stripeAccount(userId: string, subscriptionId?: string) {
 	};
 }
 
-/** The subscription row shown on the billing page: the user's own, newest first. */
+/** The subscription row shown on the billing page: the user's own, Pro or Team before a pass. */
 export async function currentSub(userId: string) {
 	const [s] = await db
 		.select()
@@ -446,7 +448,8 @@ export async function currentSub(userId: string) {
 				gt(subscription.currentPeriodEnd, new Date())
 			)
 		)
-		.orderBy(desc(subscription.currentPeriodEnd))
+		// A pass bought before Pro keeps running after it: Pro grants the plan and renews.
+		.orderBy(sql`${subscription.plan} = 'pass'`, desc(subscription.currentPeriodEnd))
 		.limit(1);
 	return s ?? null;
 }
@@ -744,7 +747,16 @@ async function apply(tx: Tx, c: Change) {
 				updatedAt: row.updatedAt
 			},
 			setWhere: and(
-				lte(subscription.updatedAt, row.updatedAt),
+				or(
+					lt(subscription.updatedAt, row.updatedAt),
+					// Stripe stamps whole seconds, and events of one second arrive in any order
+					// (created and updated at checkout, a cancel next to a renewal). Within one
+					// second, the later stage of a subscription's life wins.
+					and(
+						eq(subscription.updatedAt, row.updatedAt),
+						sql`${stage(subscription.status)} <= ${stage(row.status)}`
+					)
+				),
 				ne(subscription.status, 'refunded')
 			)
 		})
@@ -759,6 +771,11 @@ async function apply(tx: Tx, c: Change) {
 			props: { plan: row.plan, seats: row.seats }
 		});
 }
+
+/** Order of a subscription's life: incomplete, then live, unpaid, ended. */
+const stage = (s: SQLWrapper | string) =>
+	sql`case ${s}::text when 'incomplete' then 0 when 'unpaid' then 2
+		when 'canceled' then 3 when 'incomplete_expired' then 3 else 1 end`;
 
 /** Verifies the signature, records the event once, applies it. One transaction: a failure is retried by Stripe. */
 export async function handleWebhook(body: string, signature: string | null) {
