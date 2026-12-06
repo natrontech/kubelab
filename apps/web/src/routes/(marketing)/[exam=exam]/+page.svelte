@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { CircleCheck, CircleDashed, GraduationCap, Timer } from '@lucide/svelte';
+	import ExamMock from '#lib/components/landing/ExamMock.svelte';
 	import Seo from '#lib/components/Seo.svelte';
 	import { money } from '#lib/money.ts';
 	import { ogImage } from '#lib/og.ts';
@@ -53,23 +54,29 @@
 	ld={[faqPage(faq), breadcrumbs(data.origin, [[`${x.short} practice`, `/${x.id}`]])]}
 />
 
-<section class="mx-auto max-w-page px-4 pt-12 md:px-8 md:pt-20">
-	<p class="eyebrow">{x.short} preparation</p>
-	<h1 class="mt-3 max-w-3xl text-4xl font-semibold text-balance md:text-5xl">
-		Practise for the {x.short} on a real cluster
-	</h1>
-	<p class="mt-4 max-w-2xl text-lg text-fg-2">
-		Hands-on exercises for the {x.name} curriculum {x.version}. Each one runs on a VM of your own
-		with a k3s cluster, and checks tell you when the task is done.
-	</p>
-	<p class="mt-6 text-lg">
-		<span class="font-semibold">Exercises for {x.covered} of {x.total} competencies</span>
-		<span class="text-muted">in the {x.short} curriculum</span>
-	</p>
-	<div class="mt-8 flex flex-wrap gap-3">
-		<a href={start} class="btn-primary btn-lg">{data.user ? 'Open course' : 'Start free'}</a>
-		<a href="#curriculum" class="btn-secondary btn-lg">See the curriculum</a>
+<section
+	class="mx-auto grid max-w-page grid-cols-1 items-center gap-12 px-4 pt-12 md:px-8 md:pt-20 lg:grid-cols-12"
+>
+	<div class="lg:col-span-6">
+		<p class="eyebrow">{x.short} preparation</p>
+		<h1 class="mt-3 max-w-3xl text-4xl font-semibold text-balance md:text-5xl">
+			Practise for the {x.short} on a real cluster
+		</h1>
+		<p class="mt-4 max-w-2xl text-lg text-fg-2">
+			Hands-on exercises for the {x.name} curriculum {x.version}. Each one runs on a VM of your own
+			with a k3s cluster, and checks tell you when the task is done.
+		</p>
+		<p class="mt-6 text-lg">
+			<span class="font-semibold">Exercises for {x.covered} of {x.total} competencies</span>
+			<span class="text-muted">in the {x.short} curriculum</span>
+		</p>
+		<div class="mt-8 flex flex-wrap gap-3">
+			<a href={start} class="btn-primary btn-lg">{data.user ? 'Open course' : 'Start free'}</a>
+			<a href="#curriculum" class="btn-secondary btn-lg">See the curriculum</a>
+		</div>
 	</div>
+	<!-- The timed practice exam that comes with Pro and the Exam Pass. -->
+	<div class="lg:col-span-6"><ExamMock /></div>
 </section>
 
 <section class="mx-auto max-w-page px-4 pt-16 md:px-8" aria-labelledby="courses">
