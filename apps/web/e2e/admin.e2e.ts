@@ -50,6 +50,16 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 		).toHaveCount(7);
 	});
 
+	await test.step('the overview fits a phone', async () => {
+		// The fleet table once stretched the grid column to 447 px.
+		const vp = page.viewportSize()!;
+		await page.setViewportSize({ width: 390, height: 800 });
+		await expect
+			.poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+			.toBe(390);
+		await page.setViewportSize(vp);
+	});
+
 	await test.step('workshops list live ones before upcoming ones', async () => {
 		const sql = postgres(process.env.DATABASE_URL!);
 		const t = Date.now();
