@@ -1,0 +1,144 @@
+version: 1
+title: Confine a pod with an AppArmor profile
+difficulty: advanced
+minutes: 15
+xp: 70
+topology: k3s
+# AppArmor needs the VM's kernel: the docker driver's container has none (ADR 0016).
+vm: true
+objectives:
+  - Load an AppArmor profile in enforce mode with apparmor_parser
+  - Run a pod under a Localhost profile with securityContext.appArmorProfile
+  - Verify a container's AppArmor label and what the profile blocks
+concepts:
+  - linux.apparmor
+params:
+  app: { pick: [ledger, invoices, reports] }
+namespaces: ['apparmor-{{app}}']
+setup:
+  manifests: |
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: {{app}}
+      namespace: apparmor-{{app}}
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+      - name: {{app}}
+        image: busybox:1.37
+        command: [sh, -c, 'echo "serving {{app}} read-only"; sleep 1d']
+        resources:
+          requests: { cpu: 5m, memory: 8Mi }
+          limits: { memory: 32Mi }
+  script: |
+    # Undo an earlier run: unload and delete this task's profiles. Other profiles stay.
+    for a in ledger invoices reports; do
+      p=k8s-$a-readonly
+      if grep -q "^$p (" /sys/kernel/security/apparmor/profiles 2>/dev/null; then
+        printf '%s' "$p" > /sys/kernel/security/apparmor/.remove 2>/dev/null || apparmor_parser -R "/etc/apparmor.d/$p" 2>/dev/null || true
+      fi
+      rm -f "/etc/apparmor.d/$p"
+    done
+    cat > /etc/apparmor.d/k8s-{{app}}-readonly <<'PROFILE'
+    #include <tunables/global>
+
+    # For containers that only read: every file write is denied.
+    profile k8s-{{app}}-readonly flags=(attach_disconnected) {
+      #include <abstractions/base>
+
+      file,
+
+      deny /** w,
+    }
+    PROFILE
+    kubectl -n apparmor-{{app}} wait --for=condition=Ready pod/{{app}} --timeout=120s >/dev/null
+checks:
+  - id: profile-loaded
+    title: The profile k8s-{{app}}-readonly is loaded in enforce mode
+    command:
+      run: |
+        f=/sys/kernel/security/apparmor/profiles
+        [ -r $f ] || { echo "AppArmor is not enabled on this node."; exit 1; }
+        line=$(grep '^k8s-{{app}}-readonly (' $f)
+        [ -n "$line" ] || { echo "The kernel has no profile k8s-{{app}}-readonly loaded."; exit 1; }
+        [ "$line" = 'k8s-{{app}}-readonly (enforce)' ] || { echo "The profile is loaded as: $line. Expected enforce mode."; exit 1; }
+    fail: '{{stdout}}'
+  - id: pod-asks
+    title: The pod {{app}} asks for the profile in its security context
+    k8s: { kind: pod, name: '{{app}}', namespace: 'apparmor-{{app}}' }
+    expect: >-
+      exists && object.spec.containers.all(c,
+        c.?securityContext.?appArmorProfile.orValue(object.spec.?securityContext.?appArmorProfile.orValue({})).?type.orValue('') == 'Localhost' &&
+        c.?securityContext.?appArmorProfile.orValue(object.spec.?securityContext.?appArmorProfile.orValue({})).?localhostProfile.orValue('') == 'k8s-' + params.app + '-readonly')
+    fail: 'The pod {{app}} should set appArmorProfile with type Localhost and localhostProfile k8s-{{app}}-readonly, for the pod or for its container. The pod sets {{object.spec.securityContext.appArmorProfile}}, the container {{object.spec.containers.0.securityContext.appArmorProfile}}.'
+  - id: pod-confined
+    title: The container of {{app}} runs under the profile
+    command:
+      run: |
+        ns=apparmor-{{app}}
+        kubectl -n $ns get pod {{app}} >/dev/null 2>&1 || { echo "There is no pod {{app}} in $ns."; exit 1; }
+        label=$(kubectl -n $ns exec {{app}} -- sh -c 'cat /proc/1/attr/apparmor/current || cat /proc/1/attr/current || echo none' 2>/dev/null) || {
+          echo "The pod {{app}} does not run: $(kubectl -n $ns get pod {{app}} -o jsonpath='{.status.phase} {.status.reason} {.status.message} {.status.containerStatuses[0].state.waiting.reason} {.status.containerStatuses[0].state.waiting.message}' 2>/dev/null | head -c 300)"; exit 1; }
+        [ "$label" = 'k8s-{{app}}-readonly (enforce)' ] || { echo "The container runs under the AppArmor label $label. Expected k8s-{{app}}-readonly (enforce)."; exit 1; }
+    fail: '{{stdout}}'
+    within: 60s
+  - id: write-denied
+    title: A file write in {{app}} fails while the pod keeps running
+    command:
+      run: |
+        ns=apparmor-{{app}}
+        # One exec per check: each exec costs seconds on a busy node. No /dev/null
+        # inside the pod: the profile's deny /** w covers it too.
+        out=$(kubectl -n $ns exec {{app}} -- sh -c '[ -n "$(cat /etc/hostname)" ] || { echo no-read; exit 0; }; if echo probe > /tmp/kubelab-probe; then rm -f /tmp/kubelab-probe; echo written; else echo denied; fi' 2>/dev/null)
+        case "$out" in
+          denied) ;;
+          written) echo "The pod {{app}} can still write /tmp/kubelab-probe."; exit 1 ;;
+          no-read) echo "The pod {{app}} cannot even read /etc/hostname. The profile should deny writes and nothing else."; exit 1 ;;
+          *) echo "No command runs in the pod {{app}}: it is not running."; exit 1 ;;
+        esac
+    fail: '{{stdout}}'
+    within: 60s
+hints:
+  - 'A profile in `/etc/apparmor.d/` does nothing until `apparmor_parser` loads it into the kernel. `aa-status` lists the loaded profiles and their mode. Then the pod has to ask for the profile by name.'
+  - 'A pod asks for a profile with the field `securityContext.appArmorProfile`: `type: Localhost` and `localhostProfile: <profile name>`, for the whole pod or for one container. The security context of a running pod cannot change, so delete the pod and create it again.'
+  - |
+    Load the profile, then create the pod again with the field:
+
+    ```bash
+    apparmor_parser -r /etc/apparmor.d/k8s-{{app}}-readonly
+    aa-status | grep k8s-{{app}}-readonly
+    kubectl -n apparmor-{{app}} get pod {{app}} -o yaml > {{app}}.yaml
+    # add under spec.containers[0]:
+    #   securityContext:
+    #     appArmorProfile:
+    #       type: Localhost
+    #       localhostProfile: k8s-{{app}}-readonly
+    kubectl replace --force -f {{app}}.yaml
+    kubectl -n apparmor-{{app}} exec {{app}} -- cat /proc/1/attr/current
+    ```
+solution:
+  run: |
+    apparmor_parser -r /etc/apparmor.d/k8s-{{app}}-readonly
+    kubectl -n apparmor-{{app}} delete pod {{app}} --ignore-not-found --wait=true >/dev/null
+    kubectl apply -f - <<'YAML'
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: {{app}}
+      namespace: apparmor-{{app}}
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+      - name: {{app}}
+        image: busybox:1.37
+        command: [sh, -c, 'echo "serving {{app}} read-only"; sleep 1d']
+        resources:
+          requests: { cpu: 5m, memory: 8Mi }
+          limits: { memory: 32Mi }
+        securityContext:
+          appArmorProfile:
+            type: Localhost
+            localhostProfile: k8s-{{app}}-readonly
+    YAML
+    kubectl -n apparmor-{{app}} wait --for=condition=Ready pod/{{app}} --timeout=120s

@@ -1,0 +1,104 @@
+version: 1
+title: Keep ServiceAccount tokens out of pods
+difficulty: intermediate
+minutes: 10
+xp: 40
+topology: k3s
+objectives:
+  - Stop the default ServiceAccount of a namespace from mounting its token
+  - Run a Deployment as its own ServiceAccount without a token
+  - Check inside a pod that no token is mounted
+concepts:
+  - k8s.serviceaccount.token
+params:
+  app: { pick: [storefront, wiki, status-page] }
+  replicas: { int: [2, 3] }
+namespaces: ['tokens-{{app}}']
+setup:
+  manifests: |
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: {{app}}
+      namespace: tokens-{{app}}
+    spec:
+      replicas: {{replicas}}
+      selector:
+        matchLabels:
+          app: {{app}}
+      template:
+        metadata:
+          labels:
+            app: {{app}}
+        spec:
+          terminationGracePeriodSeconds: 1
+          containers:
+          - name: {{app}}
+            image: nginx:1.29-alpine
+            ports:
+            - containerPort: 80
+checks:
+  - id: default-no-automount
+    title: The default ServiceAccount in tokens-{{app}} does not mount its token
+    k8s: { kind: serviceaccount, name: default, namespace: 'tokens-{{app}}' }
+    expect: exists && object.?automountServiceAccountToken.orValue(true) == false
+    fail: 'The default ServiceAccount has automountServiceAccountToken {{object.automountServiceAccountToken}}. Every pod that names no ServiceAccount still gets its token.'
+  - id: own-serviceaccount
+    title: The Deployment {{app}} runs as the ServiceAccount {{app}}
+    k8s: { kind: deployment, name: '{{app}}', namespace: 'tokens-{{app}}' }
+    expect: exists && object.spec.template.spec.?serviceAccountName.orValue('default') == params.app
+    fail: 'The pods of {{app}} run as the ServiceAccount {{object.spec.template.spec.serviceAccountName}}. Expected {{app}}.'
+  - id: no-token
+    title: No pod of {{app}} has a ServiceAccount token
+    command:
+      run: |
+        ns=tokens-{{app}}
+        json=$(kubectl get pods -n $ns -l app={{app}} -o json)
+        live=$(printf '%s' "$json" | jq -r '.items[] | select(.metadata.deletionTimestamp == null) | .metadata.name')
+        [ -n "$live" ] || { echo "No pod of {{app}} is running."; exit 1; }
+        with=$(printf '%s' "$json" | jq -r '.items[] | select(.metadata.deletionTimestamp == null) | select(any(.spec.volumes[]?; any(.projected.sources[]?; has("serviceAccountToken")))) | .metadata.name')
+        for p in $live; do
+          r=$(kubectl exec -n $ns $p -- sh -c 'if [ -e /var/run/secrets/kubernetes.io/serviceaccount/token ]; then echo mounted; else echo none; fi' 2>/dev/null)
+          case "$r" in
+            none) ;;
+            mounted) with="$with $p" ;;
+            *) echo "The pod $p does not run yet."; exit 1 ;;
+          esac
+        done
+        with=$(printf '%s\n' $with | sort -u | tr '\n' ' ')
+        [ -z "${with// /}" ] || { echo "These pods still have a ServiceAccount token: ${with% }."; exit 1; }
+    fail: '{{stdout}}'
+    within: 90s
+  - id: ready
+    title: All {{replicas}} pods of {{app}} are ready
+    k8s: { kind: deployment, name: '{{app}}', namespace: 'tokens-{{app}}' }
+    expect: >-
+      exists && object.spec.replicas == params.replicas &&
+      object.status.?updatedReplicas.orValue(0) == params.replicas &&
+      object.status.?readyReplicas.orValue(0) == params.replicas
+    fail: '{{object.status.readyReplicas}} of {{replicas}} pods of {{app}} are ready, {{object.status.updatedReplicas}} run the current pod template.'
+    within: 90s
+hints:
+  - 'Look into a pod first: `kubectl exec -n tokens-{{app}} deploy/{{app}} -- ls /var/run/secrets/kubernetes.io/serviceaccount` shows the token. The field `automountServiceAccountToken` decides whether a pod gets one. It exists on the ServiceAccount and in the pod spec, and the pod spec wins.'
+  - 'Patch the `default` ServiceAccount with `automountServiceAccountToken: false`. Create the ServiceAccount `{{app}}` with the same field and set `serviceAccountName` in the pod template of the Deployment. Pods that already run keep their token: only the new pods of the rollout come without one.'
+  - |
+    ```bash
+    kubectl -n tokens-{{app}} patch serviceaccount default -p '{"automountServiceAccountToken": false}'
+    kubectl -n tokens-{{app}} create serviceaccount {{app}}
+    kubectl -n tokens-{{app}} patch serviceaccount {{app}} -p '{"automountServiceAccountToken": false}'
+    kubectl -n tokens-{{app}} set serviceaccount deployment {{app}} {{app}}
+    kubectl -n tokens-{{app}} rollout status deployment {{app}}
+    ```
+solution:
+  run: |
+    kubectl -n tokens-{{app}} patch serviceaccount default -p '{"automountServiceAccountToken": false}'
+    kubectl apply -f - <<'YAML'
+    apiVersion: v1
+    kind: ServiceAccount
+    metadata:
+      name: {{app}}
+      namespace: tokens-{{app}}
+    automountServiceAccountToken: false
+    YAML
+    kubectl -n tokens-{{app}} set serviceaccount deployment {{app}} {{app}}
+    kubectl -n tokens-{{app}} rollout status deployment {{app}} --timeout=120s

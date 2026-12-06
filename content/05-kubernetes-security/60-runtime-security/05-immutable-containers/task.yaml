@@ -1,0 +1,159 @@
+version: 1
+title: Make a container immutable at runtime
+difficulty: intermediate
+minutes: 15
+xp: 50
+topology: k3s
+objectives:
+  - Run a container with a read-only root filesystem
+  - Give an application emptyDir volumes only where it must write
+  - Remove privileged mode and privilege escalation from a container
+concepts:
+  - k8s.immutable
+params:
+  app: { pick: [docs, portal, status] }
+namespaces: ['{{app}}-site']
+setup:
+  manifests: |
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: {{app}}
+      namespace: {{app}}-site
+      labels:
+        app: {{app}}
+    spec:
+      replicas: 2
+      selector:
+        matchLabels:
+          app: {{app}}
+      template:
+        metadata:
+          labels:
+            app: {{app}}
+        spec:
+          terminationGracePeriodSeconds: 1
+          containers:
+          - name: nginx
+            image: nginx:1.29-alpine
+            ports:
+            - containerPort: 80
+            securityContext:
+              privileged: true
+            resources:
+              requests: { cpu: 10m, memory: 16Mi }
+              limits: { memory: 64Mi }
+    ---
+    apiVersion: v1
+    kind: Service
+    metadata:
+      name: {{app}}
+      namespace: {{app}}-site
+    spec:
+      selector:
+        app: {{app}}
+      ports:
+      - port: 80
+        targetPort: 80
+checks:
+  - id: read-only
+    title: Every container of {{app}} has a read-only root filesystem and no hostPath volume
+    k8s: { kind: deployment, name: '{{app}}', namespace: '{{app}}-site' }
+    expect: >-
+      exists &&
+      object.spec.template.spec.containers.all(c, c.?securityContext.?readOnlyRootFilesystem.orValue(false) == true) &&
+      object.spec.template.spec.?initContainers.orValue([]).all(c, c.?securityContext.?readOnlyRootFilesystem.orValue(false) == true) &&
+      !object.spec.template.spec.?volumes.orValue([]).exists(v, has(v.hostPath))
+    fail: 'Each container of {{app}} needs securityContext.readOnlyRootFilesystem: true, and the pod no hostPath volume. The first container has {{object.spec.template.spec.containers.0.securityContext}}.'
+  - id: unprivileged
+    title: No container of {{app}} runs privileged or allows privilege escalation
+    k8s: { kind: deployment, name: '{{app}}', namespace: '{{app}}-site' }
+    expect: >-
+      exists &&
+      (object.spec.template.spec.containers + object.spec.template.spec.?initContainers.orValue([])).all(c,
+        !c.?securityContext.?privileged.orValue(false) &&
+        c.?securityContext.?allowPrivilegeEscalation.orValue(true) == false)
+    fail: 'Each container of {{app}} needs privileged off and allowPrivilegeEscalation: false. The first container has {{object.spec.template.spec.containers.0.securityContext}}.'
+  - id: rolled-out
+    title: All 2 pods of {{app}} run the new spec and are ready
+    k8s: { kind: deployment, name: '{{app}}', namespace: '{{app}}-site' }
+    expect: >-
+      exists && object.spec.replicas == 2 &&
+      object.status.?observedGeneration.orValue(0) == object.metadata.generation &&
+      object.status.?updatedReplicas.orValue(0) == 2 &&
+      object.status.?readyReplicas.orValue(0) == 2 &&
+      object.status.?replicas.orValue(0) == 2
+    fail: '{{object.status.readyReplicas}} of 2 pods are ready, {{object.status.updatedReplicas}} run the new spec. `kubectl logs` shows why nginx does not start.'
+    within: 90s
+  - id: no-writes
+    title: touch /test fails in every pod of {{app}}
+    command:
+      run: |
+        ns={{app}}-site
+        pods=$(kubectl -n $ns get pods -l app={{app}} -o json | jq -r '.items[] | select(.metadata.deletionTimestamp == null and .status.phase == "Running") | .metadata.name')
+        [ -n "$pods" ] || { echo "No pod of {{app}} is running."; exit 1; }
+        for p in $pods; do
+          for c in $(kubectl -n $ns get pod $p -o jsonpath='{.spec.containers[*].name}'); do
+            if kubectl -n $ns exec $p -c $c -- touch /test 2>/dev/null; then
+              kubectl -n $ns exec $p -c $c -- rm -f /test 2>/dev/null
+              echo "touch /test works in the container $c of the pod $p: its root filesystem is writable."
+              exit 1
+            fi
+          done
+        done
+    fail: '{{stdout}}'
+    within: 60s
+  - id: serves
+    title: The Service {{app}} still answers HTTP
+    http: { service: '{{app}}', namespace: '{{app}}-site', port: 80, path: / }
+    expect: status == 200
+    fail: 'The Service {{app}} answers with status {{status}}: {{body}}'
+    within: 60s
+hints:
+  - 'Start with `readOnlyRootFilesystem: true` in the container''s securityContext and watch what nginx says: `kubectl logs` of a new pod names the first path it cannot write.'
+  - 'nginx writes its temporary files below `/var/cache/nginx` and its PID file to `/var/run`. An emptyDir volume mounted at each path gives it a place to write that disappears with the pod. `privileged: true` must go: a privileged container can remount anything.'
+  - |
+    The container part of the Deployment:
+
+    ```yaml
+          containers:
+          - name: nginx
+            image: nginx:1.29-alpine
+            securityContext:
+              readOnlyRootFilesystem: true
+              allowPrivilegeEscalation: false
+            volumeMounts:
+            - name: cache
+              mountPath: /var/cache/nginx
+            - name: run
+              mountPath: /var/run
+          volumes:
+          - name: cache
+            emptyDir: {}
+          - name: run
+            emptyDir: {}
+    ```
+solution:
+  run: |
+    kubectl -n {{app}}-site patch deployment {{app}} --type=strategic -p '
+    spec:
+      template:
+        spec:
+          containers:
+          - name: nginx
+            securityContext:
+              privileged: false
+              readOnlyRootFilesystem: true
+              allowPrivilegeEscalation: false
+            volumeMounts:
+            - name: cache
+              mountPath: /var/cache/nginx
+            - name: run
+              mountPath: /var/run
+          volumes:
+          - name: cache
+            emptyDir: {}
+          - name: run
+            emptyDir: {}
+    '
+    kubectl -n {{app}}-site rollout status deployment {{app}} --timeout=120s

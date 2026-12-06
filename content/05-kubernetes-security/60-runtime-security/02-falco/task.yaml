@@ -1,0 +1,153 @@
+version: 1
+title: Find a misbehaving pod with Falco
+difficulty: advanced
+minutes: 15
+xp: 70
+topology: k3s
+objectives:
+  - Start Falco and read its alerts
+  - Map a Falco alert to a pod and its Deployment
+  - Stop a workload and keep the evidence
+concepts:
+  - runtime.detection.falco
+params:
+  team: { pick: [orders, market, retail] }
+  bad: { pick: [catalog, checkout, reviews] }
+namespaces: ['runtime-{{team}}']
+setup:
+  script: |
+    # Undo an earlier run: the answer file and a Falco left running (it costs
+    # CPU in every later task). The namespace comes back fresh.
+    rm -f /root/falco-alert.txt
+    systemctl stop falco 2>/dev/null || true
+    pkill -x falco 2>/dev/null || true
+    ns=runtime-{{team}}
+    kubectl apply -f - >/dev/null <<'YAML'
+    apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: worker-script
+      namespace: runtime-{{team}}
+    data:
+      run.sh: |
+        #!/bin/sh
+        # Worker loop shared by the shop services. Each service sets its
+        # environment in its own ConfigMap <service>-env.
+        state=/tmp/worker
+        mkdir -p "$state"
+        echo "$(date) worker $HOSTNAME up, interval ${INTERVAL:-5}s, warmup ${WARMUP:-lazy}"
+        while true; do
+          date +%s > "$state/heartbeat"
+          if [ "${WARMUP:-lazy}" = full ]; then
+            # Keep the config files in the page cache.
+            md5sum /etc/* > "$state/warm" 2>/dev/null
+          fi
+          sleep "${INTERVAL:-5}"
+        done
+    YAML
+    for app in catalog checkout reviews; do
+      case $app in
+        catalog) interval=5; extra='CACHE_MB: "64"' ;;
+        checkout) interval=4; extra='RETRIES: "2"' ;;
+        reviews) interval=6; extra='PAGE_SIZE: "20"' ;;
+      esac
+      warmup=lazy
+      [ "$app" = "{{bad}}" ] && warmup=full
+      kubectl apply -f - >/dev/null <<YAML
+    apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: $app-env
+      namespace: $ns
+    data:
+      INTERVAL: "$interval"
+      WARMUP: $warmup
+      $extra
+    ---
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: $app
+      namespace: $ns
+      labels:
+        app: $app
+    spec:
+      replicas: 1
+      selector:
+        matchLabels:
+          app: $app
+      template:
+        metadata:
+          labels:
+            app: $app
+        spec:
+          terminationGracePeriodSeconds: 1
+          containers:
+          - name: worker
+            image: busybox:1.37
+            command: [sh, /opt/worker/run.sh]
+            envFrom:
+            - configMapRef:
+                name: $app-env
+            resources:
+              requests: { cpu: 5m, memory: 8Mi }
+              limits: { memory: 32Mi }
+            volumeMounts:
+            - name: worker
+              mountPath: /opt/worker
+          volumes:
+          - name: worker
+            configMap:
+              name: worker-script
+    YAML
+    done
+checks:
+  - id: offender-stopped
+    title: The Deployment that Falco reports is scaled to 0 and still exists
+    k8s: { kind: deployment, name: '{{bad}}', namespace: 'runtime-{{team}}' }
+    expect: exists && object.spec.replicas == 0 && object.status.?replicas.orValue(0) == 0
+    fail: 'The Deployment that Falco reports should still exist with 0 replicas. It asks for {{object.spec.replicas}} and runs {{object.status.replicas}}.'
+    within: 60s
+  - id: others-running
+    title: The other two Deployments in runtime-{{team}} run one ready replica each
+    k8s: { kind: deployment, namespace: 'runtime-{{team}}' }
+    expect: >-
+      objects.filter(d, d.metadata.name != params.bad).size() == 2 &&
+      objects.filter(d, d.metadata.name != params.bad).all(d,
+        d.spec.replicas == 1 && d.status.?readyReplicas.orValue(0) == 1)
+    fail: 'Leave the Deployments that Falco does not report alone: each of them should run 1 ready replica.'
+    within: 60s
+  - id: alert-saved
+    title: /root/falco-alert.txt holds a Falco alert that names the pod
+    command:
+      run: |
+        f=/root/falco-alert.txt
+        [ -s $f ] || { echo "$f is missing or empty."; exit 1; }
+        p='(Emergency|Alert|Critical|Error|Warning|Notice|Informational|Debug)'
+        grep -Eq "$p" $f || { echo "$f holds no Falco alert. An alert has a time, a priority such as Warning and the message of its rule."; exit 1; }
+        grep -E "$p" $f | grep -Eq '{{bad}}-[a-z0-9]+-[a-z0-9]+' || { echo "The alert in $f does not name the pod that Falco reports."; exit 1; }
+    fail: '{{stdout}}'
+hints:
+  - 'Falco is installed as the systemd service `falco`, which does not start on its own. Once it runs, its alerts go to the journal of that service. Give it a few seconds: the pod misbehaves every few seconds.'
+  - 'Each alert ends with fields that Falco adds from the container runtime: `container_name`, `k8s_ns_name` and `k8s_pod_name`. A pod of a Deployment is called `<deployment>-<hash>-<suffix>`, so the pod name tells you which Deployment to stop.'
+  - |
+    Start Falco, wait for an alert from `runtime-{{team}}`, save it and stop the Deployment:
+
+    ```bash
+    systemctl start falco
+    journalctl -u falco -f | grep k8s_ns_name=runtime-{{team}}
+    journalctl -u falco | grep -m1 k8s_ns_name=runtime-{{team}} > /root/falco-alert.txt
+    kubectl -n runtime-{{team}} scale deployment <name> --replicas=0
+    systemctl stop falco
+    ```
+solution:
+  run: |
+    out=$(mktemp)
+    falco -o webserver.enabled=false -o file_output.enabled=true -o file_output.filename=$out >/dev/null 2>&1 &
+    pid=$!
+    for _ in $(seq 120); do grep -q 'k8s_ns_name=runtime-{{team}}' $out && break; sleep 1; done
+    kill $pid; wait $pid 2>/dev/null
+    grep -m1 'k8s_ns_name=runtime-{{team}}' $out > /root/falco-alert.txt
+    rm -f $out
+    pod=$(grep -o 'k8s_pod_name=[^ ]*' /root/falco-alert.txt | cut -d= -f2)
+    kubectl -n runtime-{{team}} scale deployment "${pod%-*-*}" --replicas=0

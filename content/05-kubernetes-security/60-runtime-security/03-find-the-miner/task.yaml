@@ -1,0 +1,154 @@
+version: 1
+title: Find the pod behind a busy process
+difficulty: intermediate
+minutes: 15
+xp: 50
+topology: k3s
+objectives:
+  - Find the process that uses the most CPU on a node
+  - Map a process ID to its container and pod with its cgroup and crictl
+  - Remove the workload and record which pod it was
+concepts:
+  - runtime.threat
+params:
+  team: { pick: [atlas, nova, orbit] }
+  env: { pick: [staging, prod] }
+  app: { pick: [web, api, queue] }
+namespaces: ['{{team}}-staging', '{{team}}-prod']
+setup:
+  script: |
+    # Undo an earlier run: the answer file. The namespaces come back fresh.
+    rm -f /root/miner.txt
+    for env in staging prod; do
+      ns={{team}}-$env
+      kubectl -n $ns apply -f - >/dev/null <<'YAML'
+    apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: agent
+    data:
+      kube-healthd: |
+        #!/bin/sh
+        # Runs the service's health batch, then sleeps.
+        echo "kube-healthd on $HOSTNAME: batch ${BATCH:-100}, interval ${INTERVAL:-10}s"
+        while true; do
+          i=0
+          while [ "$i" -lt "${BATCH:-100}" ]; do i=$((i + 1)); done
+          sleep "${INTERVAL:-10}"
+        done
+    YAML
+      for app in web api queue; do
+        case $app in
+          web) batch=300; interval=10; extra='PORT: "8080"' ;;
+          api) batch=500; interval=15; extra='TIMEOUT: "30"' ;;
+          queue) batch=200; interval=5; extra='PREFETCH: "10"' ;;
+        esac
+        [ "$env/$app" = "{{env}}/{{app}}" ] && batch=2000000000
+        kubectl -n $ns apply -f - >/dev/null <<YAML
+    apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: $app-env
+    data:
+      BATCH: "$batch"
+      INTERVAL: "$interval"
+      $extra
+    ---
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: $app
+      labels:
+        app: $app
+    spec:
+      replicas: 1
+      selector:
+        matchLabels:
+          app: $app
+      template:
+        metadata:
+          labels:
+            app: $app
+        spec:
+          terminationGracePeriodSeconds: 1
+          containers:
+          - name: app
+            image: busybox:1.37
+            command: [/opt/agent/kube-healthd]
+            envFrom:
+            - configMapRef:
+                name: $app-env
+            resources:
+              requests: { cpu: 5m, memory: 8Mi }
+              limits: { cpu: 200m, memory: 32Mi }
+            volumeMounts:
+            - name: agent
+              mountPath: /opt/agent
+          volumes:
+          - name: agent
+            configMap:
+              name: agent
+              defaultMode: 0755
+    YAML
+      done
+    done
+checks:
+  - id: miner-deleted
+    title: The Deployment that runs the busy process is deleted
+    k8s: { kind: deployment, name: '{{app}}', namespace: '{{team}}-{{env}}' }
+    expect: '!exists'
+    fail: 'The Deployment that runs the busy process still exists.'
+    within: 30s
+  - id: staging-running
+    title: The other Deployments in {{team}}-staging run one ready replica each
+    k8s: { kind: deployment, namespace: '{{team}}-staging' }
+    expect: >-
+      objects.filter(d, params.env != 'staging' || d.metadata.name != params.app).size() == (params.env == 'staging' ? 2 : 3) &&
+      objects.filter(d, params.env != 'staging' || d.metadata.name != params.app).all(d,
+        d.spec.replicas == 1 && d.status.?readyReplicas.orValue(0) == 1)
+    fail: 'Leave the other Deployments in {{team}}-staging alone: each of them should run 1 ready replica.'
+    within: 60s
+  - id: prod-running
+    title: The other Deployments in {{team}}-prod run one ready replica each
+    k8s: { kind: deployment, namespace: '{{team}}-prod' }
+    expect: >-
+      objects.filter(d, params.env != 'prod' || d.metadata.name != params.app).size() == (params.env == 'prod' ? 2 : 3) &&
+      objects.filter(d, params.env != 'prod' || d.metadata.name != params.app).all(d,
+        d.spec.replicas == 1 && d.status.?readyReplicas.orValue(0) == 1)
+    fail: 'Leave the other Deployments in {{team}}-prod alone: each of them should run 1 ready replica.'
+    within: 60s
+  - id: report
+    title: /root/miner.txt names the namespace and the pod
+    file: { path: /root/miner.txt }
+    expect: >-
+      exists && content.trim().matches('^' + params.team + '-' + params.env + '[/\\s]+' + params.app + '-[a-z0-9]+-[a-z0-9]+$')
+    fail: '/root/miner.txt should hold the namespace and the name of the pod with the busy process, as <namespace>/<pod>. It holds: {{content}}'
+hints:
+  - 'Sort the processes on the node by CPU. The busy one has a harmless name, and every pod in both namespaces runs a process with that name. Its process ID is what you need.'
+  - 'A container is a process in its own cgroup. `/proc/<pid>/cgroup` ends with the ID of the container. `crictl` lists the containers of the node with their pod and namespace, and `crictl inspect` shows the details of one.'
+  - |
+    Find the process, its container and its pod, then delete the Deployment:
+
+    ```bash
+    ps -eo pid,pcpu,comm --sort=-pcpu | head
+    cat /proc/<pid>/cgroup
+    crictl ps | grep <first characters of the container ID>
+    echo <namespace>/<pod> > /root/miner.txt
+    kubectl -n <namespace> delete deployment <deployment>
+    ```
+solution:
+  run: |
+    for env in staging prod; do
+      kubectl -n {{team}}-$env wait --for=condition=Available deployment --all --timeout=150s >/dev/null
+    done
+    for _ in $(seq 30); do
+      pid=$(ps -eo pid,pcpu,comm --sort=-pcpu | awk '$3 == "kube-healthd" && $2 >= 5 { print $1; exit }')
+      [ -n "$pid" ] && break
+      sleep 1
+    done
+    cid=$(grep -o '[0-9a-f]\{64\}' /proc/$pid/cgroup | tail -n 1)
+    ns=$(crictl inspect $cid | jq -r '.status.labels["io.kubernetes.pod.namespace"]')
+    pod=$(crictl inspect $cid | jq -r '.status.labels["io.kubernetes.pod.name"]')
+    echo "$ns/$pod" > /root/miner.txt
+    rs=$(kubectl -n $ns get pod $pod -o jsonpath='{.metadata.ownerReferences[0].name}')
+    kubectl -n $ns delete deployment ${rs%-*}

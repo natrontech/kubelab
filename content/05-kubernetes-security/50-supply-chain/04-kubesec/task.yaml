@@ -1,0 +1,146 @@
+version: 1
+title: Harden a manifest with kubesec
+difficulty: intermediate
+minutes: 15
+xp: 50
+topology: k3s
+objectives:
+  - Scan a Kubernetes manifest with kubesec and read its findings
+  - Remove privileged settings and add a security context, requests and limits
+concepts:
+  - supply-chain.static-analysis
+params:
+  app: { pick: [price-feed, ticket-relay, quote-poller] }
+  score: { int: [8, 10] }
+namespaces: ['scan-{{app}}']
+setup:
+  script: |
+    cat > /root/{{app}}.yaml <<'YAML'
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: {{app}}
+      namespace: scan-{{app}}
+    spec:
+      replicas: 1
+      selector:
+        matchLabels:
+          app: {{app}}
+      template:
+        metadata:
+          labels:
+            app: {{app}}
+        spec:
+          hostPID: true
+          hostNetwork: true
+          containers:
+          - name: {{app}}
+            image: busybox:1.37
+            command: ["sh", "-c", "while true; do echo \"$(date) {{app}} tick\"; sleep 30; done"]
+            securityContext:
+              privileged: true
+              allowPrivilegeEscalation: true
+              runAsUser: 0
+    YAML
+checks:
+  - id: no-critical
+    title: kubesec finds no critical issue in the Deployment {{app}}
+    command:
+      run: |
+        tmp=$(mktemp); trap 'rm -f "$tmp"' EXIT
+        kubectl -n scan-{{app}} get deployment {{app}} -o yaml > "$tmp" 2>/dev/null || { echo "There is no Deployment {{app}} in scan-{{app}}."; exit 1; }
+        r=$(kubesec scan "$tmp" 2>/dev/null | jq -c '.[0]')
+        [ "$(echo "$r" | jq -r .valid)" = true ] || { echo "kubesec could not scan the Deployment: $(echo "$r" | jq -r .message)"; exit 1; }
+        crit=$(echo "$r" | jq -r '[.scoring.critical[]?.id] | join(", ")')
+        [ -z "$crit" ] || { echo "kubesec finds critical issues in the Deployment {{app}}: $crit."; exit 1; }
+    fail: '{{stdout}}'
+    within: 30s
+  - id: score
+    title: kubesec scores the Deployment {{app}} at {{score}} or more
+    command:
+      run: |
+        tmp=$(mktemp); trap 'rm -f "$tmp"' EXIT
+        kubectl -n scan-{{app}} get deployment {{app}} -o yaml > "$tmp" 2>/dev/null || { echo "There is no Deployment {{app}} in scan-{{app}}."; exit 1; }
+        r=$(kubesec scan "$tmp" 2>/dev/null | jq -c '.[0]')
+        [ "$(echo "$r" | jq -r .valid)" = true ] || { echo "kubesec could not scan the Deployment: $(echo "$r" | jq -r .message)"; exit 1; }
+        score=$(echo "$r" | jq .score)
+        [ "$score" -ge {{score}} ] || { echo "kubesec scores the Deployment {{app}} at $score. It needs {{score}} or more."; exit 1; }
+    fail: '{{stdout}}'
+    within: 30s
+  - id: ready
+    title: The pod of {{app}} is ready
+    k8s: { kind: deployment, name: '{{app}}', namespace: 'scan-{{app}}' }
+    expect: object.status.?readyReplicas.orValue(0) >= 1 && object.status.?updatedReplicas.orValue(0) == object.spec.replicas && object.status.?unavailableReplicas.orValue(0) == 0
+    fail: 'The pod of {{app}} is not ready, or there is no Deployment {{app}} in scan-{{app}} yet. Describe the pod that does not start: its events say why.'
+    within: 90s
+hints:
+  - '`kubesec scan FILE` prints JSON. `scoring.critical` lists what costs points and must go, `scoring.advise` lists what adds points. The app only prints a line every 30 seconds: it needs no host namespaces, no privileges and no root.'
+  - 'Delete `hostPID`, `hostNetwork` and `privileged`, and set `allowPrivilegeEscalation: false`. Points come from `runAsNonRoot`, a `runAsUser` above 10000, `readOnlyRootFilesystem`, `capabilities.drop: ["ALL"]`, CPU and memory requests and limits, and a `serviceAccountName`. Scan the Deployment as it runs: `kubectl get deployment {{app}} -n scan-{{app}} -o yaml | kubesec scan /dev/stdin`.'
+  - |
+    The pod spec in `/root/{{app}}.yaml`:
+
+    ```yaml
+        spec:
+          serviceAccountName: default
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+          - name: {{app}}
+            image: busybox:1.37
+            command: ["sh", "-c", "while true; do echo \"$(date) {{app}} tick\"; sleep 30; done"]
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop: ["ALL"]
+            resources:
+              requests: { cpu: 10m, memory: 16Mi }
+              limits: { cpu: 100m, memory: 32Mi }
+    ```
+solution:
+  run: |
+    cat > /root/{{app}}.yaml <<'YAML'
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: {{app}}
+      namespace: scan-{{app}}
+    spec:
+      replicas: 1
+      selector:
+        matchLabels:
+          app: {{app}}
+      template:
+        metadata:
+          labels:
+            app: {{app}}
+        spec:
+          serviceAccountName: default
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+          - name: {{app}}
+            image: busybox:1.37
+            command: ["sh", "-c", "while true; do echo \"$(date) {{app}} tick\"; sleep 30; done"]
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop: ["ALL"]
+            resources:
+              requests: { cpu: 10m, memory: 16Mi }
+              limits: { cpu: 100m, memory: 32Mi }
+    YAML
+    kubesec scan /root/{{app}}.yaml | jq '.[0] | {score, critical: [.scoring.critical[]?.id]}'
+    kubectl apply -f /root/{{app}}.yaml
+    kubectl -n scan-{{app}} rollout status deployment {{app}} --timeout=90s

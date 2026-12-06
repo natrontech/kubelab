@@ -1,0 +1,138 @@
+version: 1
+title: Enforce the restricted Pod Security Standard
+difficulty: intermediate
+minutes: 15
+xp: 50
+topology: k3s
+objectives:
+  - Enforce a Pod Security Standard on a namespace with a label
+  - Find out why Pod Security Admission rejects a pod
+  - Give a Deployment the securityContext that the restricted standard asks for
+concepts:
+  - k8s.pod-security.admission
+params:
+  app: { pick: [checkout, search, profile] }
+  replicas: { int: [2, 3] }
+namespaces: ['psa-{{app}}']
+setup:
+  manifests: |
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: {{app}}
+      namespace: psa-{{app}}
+    spec:
+      replicas: {{replicas}}
+      selector:
+        matchLabels:
+          app: {{app}}
+      template:
+        metadata:
+          labels:
+            app: {{app}}
+        spec:
+          terminationGracePeriodSeconds: 1
+          containers:
+          - name: {{app}}
+            image: nginxinc/nginx-unprivileged:1.29-alpine
+            ports:
+            - containerPort: 8080
+checks:
+  - id: enforce-restricted
+    title: The namespace psa-{{app}} enforces the restricted standard
+    k8s: { kind: namespace, name: 'psa-{{app}}' }
+    expect: >-
+      exists && 'pod-security.kubernetes.io/enforce' in object.metadata.?labels.orValue({}) &&
+      object.metadata.labels['pod-security.kubernetes.io/enforce'] == 'restricted'
+    fail: 'The namespace psa-{{app}} does not enforce restricted. Its labels: {{object.metadata.labels}}.'
+  - id: template-admitted
+    title: The pods of {{app}} pass the restricted standard
+    command:
+      run: |
+        ns=psa-{{app}}
+        level=$(kubectl get namespace $ns -o jsonpath='{.metadata.labels.pod-security\.kubernetes\.io/enforce}')
+        [ "$level" = restricted ] || { echo "The namespace $ns does not enforce restricted yet, so nothing tests the pods of {{app}}."; exit 1; }
+        out=$(kubectl -n $ns get deployment {{app}} -o json \
+          | jq --arg ns $ns '{apiVersion: "v1", kind: "Pod", metadata: {name: "kubelab-psa-probe", namespace: $ns}, spec: .spec.template.spec}' \
+          | kubectl create --dry-run=server -f - 2>&1 >/dev/null) || { echo "The API server rejects the pods of {{app}}: $(printf '%s' "$out" | sed 's/.*is forbidden: //')"; exit 1; }
+    fail: '{{stdout}}'
+  - id: deployment-ready
+    title: All {{replicas}} pods of {{app}} run the current pod template and are ready
+    k8s: { kind: deployment, name: '{{app}}', namespace: 'psa-{{app}}' }
+    expect: >-
+      exists && object.spec.replicas == params.replicas &&
+      object.status.?observedGeneration.orValue(0) == object.metadata.generation &&
+      object.status.?updatedReplicas.orValue(0) == params.replicas &&
+      object.status.?readyReplicas.orValue(0) == params.replicas &&
+      object.status.?replicas.orValue(0) == params.replicas
+    fail: '{{object.status.readyReplicas}} of {{replicas}} pods of {{app}} are ready and {{object.status.updatedReplicas}} run the current pod template. `kubectl describe replicaset -n psa-{{app}}` shows pods that the API server rejected.'
+    within: 90s
+  - id: privileged-rejected
+    title: The API server rejects a privileged pod in psa-{{app}}
+    command:
+      run: |
+        ns=psa-{{app}}
+        if kubectl run kubelab-psa-probe -n $ns --image=busybox:1.37 --privileged --dry-run=server -o name >/dev/null 2>&1; then
+          echo "The API server still admits a privileged pod in $ns."; exit 1
+        fi
+        if kubectl run kubelab-psa-probe -n $ns --image=busybox:1.37 --dry-run=server -o name >/dev/null 2>&1; then
+          echo "The API server still admits a pod that runs as root with every default capability. The restricted standard rejects it."; exit 1
+        fi
+    fail: '{{stdout}}'
+hints:
+  - 'Pod Security Admission reads a label on the namespace: `pod-security.kubernetes.io/<mode>=<level>`. The mode `enforce` rejects pods that break the level. When you set the label, kubectl prints a warning for every running pod that would not pass, with the reason.'
+  - 'Pods that already run are not evicted. New pods of the Deployment are rejected, and `kubectl describe replicaset -n psa-{{app}}` shows why. The restricted standard asks for `runAsNonRoot: true`, `allowPrivilegeEscalation: false`, `capabilities.drop: ["ALL"]` and a `seccompProfile` of type `RuntimeDefault`.'
+  - |
+    ```bash
+    kubectl label namespace psa-{{app}} pod-security.kubernetes.io/enforce=restricted
+    kubectl -n psa-{{app}} edit deployment {{app}}
+    ```
+
+    ```yaml
+        spec:
+          securityContext:
+            runAsNonRoot: true
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+          - name: {{app}}
+            securityContext:
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop: ["ALL"]
+    ```
+solution:
+  run: |
+    kubectl label namespace psa-{{app}} pod-security.kubernetes.io/enforce=restricted --overwrite
+    kubectl apply -f - <<'YAML'
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: {{app}}
+      namespace: psa-{{app}}
+    spec:
+      replicas: {{replicas}}
+      selector:
+        matchLabels:
+          app: {{app}}
+      template:
+        metadata:
+          labels:
+            app: {{app}}
+        spec:
+          terminationGracePeriodSeconds: 1
+          securityContext:
+            runAsNonRoot: true
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+          - name: {{app}}
+            image: nginxinc/nginx-unprivileged:1.29-alpine
+            ports:
+            - containerPort: 8080
+            securityContext:
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop: ["ALL"]
+    YAML
+    kubectl -n psa-{{app}} rollout status deployment {{app}} --timeout=120s

@@ -1,0 +1,145 @@
+version: 1
+title: Restrict system calls with seccomp
+difficulty: intermediate
+minutes: 15
+xp: 50
+topology: k3s
+objectives:
+  - Install a seccomp profile in the kubelet's seccomp directory
+  - Run one container with a Localhost profile and the others with RuntimeDefault
+  - Verify the seccomp mode of a container and what its profile blocks
+concepts:
+  - linux.seccomp
+params:
+  app: { pick: [checkout, catalog, payments] }
+  profile: { pick: [no-chmod, deny-chmod, block-chmod] }
+namespaces: ['seccomp-{{app}}']
+setup:
+  script: |
+    # Undo an earlier run: this task's profiles and manifests. Other profiles in the kubelet's directory stay.
+    for p in no-chmod deny-chmod block-chmod; do
+      rm -f "/var/lib/kubelet/seccomp/profiles/$p.json" "/root/seccomp/$p.json"
+    done
+    for a in checkout catalog payments; do rm -f "/root/seccomp/$a.yaml"; done
+    mkdir -p /root/seccomp
+    cat > /root/seccomp/{{profile}}.json <<'JSON'
+    {
+      "defaultAction": "SCMP_ACT_ALLOW",
+      "syscalls": [
+        {
+          "names": ["chmod", "fchmod", "fchmodat", "fchmodat2"],
+          "action": "SCMP_ACT_ERRNO"
+        }
+      ]
+    }
+    JSON
+    cat > /root/seccomp/{{app}}.yaml <<'YAML'
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: {{app}}
+      namespace: seccomp-{{app}}
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+      - name: app
+        image: busybox:1.37
+        command: [sleep, 1d]
+        resources:
+          requests: { cpu: 5m, memory: 8Mi }
+          limits: { memory: 32Mi }
+      - name: log-shipper
+        image: busybox:1.37
+        command: [sleep, 1d]
+        resources:
+          requests: { cpu: 5m, memory: 8Mi }
+          limits: { memory: 32Mi }
+    YAML
+checks:
+  - id: profile-installed
+    title: The profile {{profile}}.json is in the kubelet's seccomp directory
+    file: { path: '/var/lib/kubelet/seccomp/profiles/{{profile}}.json' }
+    fail: 'There is no file /var/lib/kubelet/seccomp/profiles/{{profile}}.json.'
+  - id: pod-spec
+    title: The pod {{app}} asks for the profile for app and for RuntimeDefault for every other container
+    k8s: { kind: pod, name: '{{app}}', namespace: 'seccomp-{{app}}' }
+    expect: >-
+      exists &&
+      object.spec.containers.exists(c, c.name == 'app') &&
+      object.spec.containers.exists(c, c.name == 'log-shipper') &&
+      object.spec.containers.all(c,
+        c.?securityContext.?seccompProfile.orValue(object.spec.?securityContext.?seccompProfile.orValue({})).?type.orValue('') ==
+          (c.name == 'app' ? 'Localhost' : 'RuntimeDefault')) &&
+      object.spec.containers.all(c, c.name != 'app' ||
+        c.?securityContext.?seccompProfile.orValue(object.spec.?securityContext.?seccompProfile.orValue({})).?localhostProfile.orValue('') ==
+          'profiles/' + params.profile + '.json')
+    fail: 'The pod {{app}} should run the container app with the Localhost profile profiles/{{profile}}.json and every other container with RuntimeDefault. The pod sets {{object.spec.securityContext.seccompProfile}}, its first container {{object.spec.containers.0.securityContext.seccompProfile}}, its second {{object.spec.containers.1.securityContext.seccompProfile}}.'
+  - id: app-confined
+    title: The container app runs with a seccomp filter that blocks chmod and nothing else
+    command:
+      run: |
+        ns=seccomp-{{app}}
+        # One exec per check: each exec costs seconds on a busy node.
+        out=$(kubectl -n $ns exec {{app}} -c app -- sh -c 'grep Seccomp: /proc/1/status; touch /tmp/kubelab-probe && echo touch-ok; chmod 600 /tmp/kubelab-probe 2>&1 && echo chmod-ok' 2>/dev/null)
+        mode=$(printf '%s\n' "$out" | awk '/^Seccomp:/ {print $2}')
+        if [ -z "$mode" ]; then
+          kubectl -n $ns get pod {{app}} >/dev/null 2>&1 || { echo "There is no pod {{app}} in $ns."; exit 1; }
+          echo "The container app of {{app}} does not run: $(kubectl -n $ns get pod {{app}} -o jsonpath="{.status.containerStatuses[?(@.name=='app')].state}" 2>/dev/null | head -c 300)"; exit 1
+        fi
+        [ "$mode" = 2 ] || { echo "The container app runs in seccomp mode $mode. A filter is mode 2."; exit 1; }
+        printf '%s\n' "$out" | grep -qx touch-ok || { echo "The container app cannot even create a file. The profile should block chmod and nothing else."; exit 1; }
+        ! printf '%s\n' "$out" | grep -qx chmod-ok || { echo "chmod still works in the container app."; exit 1; }
+        printf '%s\n' "$out" | grep -q 'Operation not permitted' || { echo "chmod fails in the container app, but not because of seccomp: $(printf '%s\n' "$out" | tail -n 1)"; exit 1; }
+    fail: '{{stdout}}'
+    within: 60s
+  - id: others-default
+    title: The container log-shipper runs with a seccomp filter that allows chmod
+    command:
+      run: |
+        ns=seccomp-{{app}}
+        out=$(kubectl -n $ns exec {{app}} -c log-shipper -- sh -c 'grep Seccomp: /proc/1/status; touch /tmp/kubelab-probe && chmod 600 /tmp/kubelab-probe && echo chmod-ok' 2>/dev/null)
+        mode=$(printf '%s\n' "$out" | awk '/^Seccomp:/ {print $2}')
+        if [ -z "$mode" ]; then
+          kubectl -n $ns get pod {{app}} >/dev/null 2>&1 || { echo "There is no pod {{app}} in $ns."; exit 1; }
+          echo "The container log-shipper of {{app}} does not run: $(kubectl -n $ns get pod {{app}} -o jsonpath="{.status.containerStatuses[?(@.name=='log-shipper')].state}" 2>/dev/null | head -c 300)"; exit 1
+        fi
+        [ "$mode" = 2 ] || { echo "The container log-shipper runs in seccomp mode $mode. RuntimeDefault is a filter, mode 2."; exit 1; }
+        printf '%s\n' "$out" | grep -qx chmod-ok || { echo "chmod fails in the container log-shipper. It should run with RuntimeDefault, not with the profile of app."; exit 1; }
+    fail: '{{stdout}}'
+    within: 60s
+hints:
+  - 'A pod or one of its containers picks a seccomp profile with `securityContext.seccompProfile`. A container''s own setting wins over the pod''s. `kubectl explain pod.spec.securityContext.seccompProfile` describes the fields.'
+  - 'For `type: Localhost`, `localhostProfile` is a path relative to the kubelet''s directory `/var/lib/kubelet/seccomp/`. Set `RuntimeDefault` for the pod and `Localhost` for the container `app` only. The security context of a pod cannot change once it exists.'
+  - |
+    Install the profile, edit the manifest, then start the pod:
+
+    ```bash
+    mkdir -p /var/lib/kubelet/seccomp/profiles
+    cp /root/seccomp/{{profile}}.json /var/lib/kubelet/seccomp/profiles/
+    ```
+
+    ```yaml
+    spec:
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: app
+        securityContext:
+          seccompProfile:
+            type: Localhost
+            localhostProfile: profiles/{{profile}}.json
+    ```
+
+    ```bash
+    kubectl apply -f /root/seccomp/{{app}}.yaml
+    kubectl -n seccomp-{{app}} exec {{app}} -c app -- grep Seccomp /proc/1/status
+    ```
+solution:
+  run: |
+    mkdir -p /var/lib/kubelet/seccomp/profiles
+    cp /root/seccomp/{{profile}}.json /var/lib/kubelet/seccomp/profiles/
+    yq -i '.spec.securityContext.seccompProfile.type = "RuntimeDefault" | (.spec.containers[] | select(.name == "app") | .securityContext.seccompProfile) = {"type": "Localhost", "localhostProfile": "profiles/{{profile}}.json"}' /root/seccomp/{{app}}.yaml
+    kubectl delete -f /root/seccomp/{{app}}.yaml --ignore-not-found --wait=true >/dev/null
+    kubectl apply -f /root/seccomp/{{app}}.yaml
+    kubectl -n seccomp-{{app}} wait --for=condition=Ready pod/{{app}} --timeout=120s

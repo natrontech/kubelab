@@ -1,0 +1,133 @@
+version: 1
+title: Turn on audit logging
+difficulty: advanced
+minutes: 20
+xp: 80
+topology: k3s
+objectives:
+  - Write an audit policy that logs each kind of request at the right level
+  - Start the API server with an audit policy, a log path and log retention
+concepts:
+  - k8s.audit.policy
+params:
+  team: { pick: [payments, billing, ledger] }
+  cm: { pick: [feature-flags, app-settings, rollout-config] }
+  secret: { pick: [db-credentials, api-token, smtp-login] }
+  maxage: { int: [5, 30] }
+  maxbackup: { int: [2, 5] }
+namespaces: ['audit-{{team}}']
+setup:
+  script: |
+    # Undo an earlier run: no audit flags in the k3s config, no audit log.
+    changed=0
+    for f in /etc/rancher/k3s/config.yaml /etc/rancher/k3s/config.yaml.d/*.yaml; do
+      [ -f "$f" ] || continue
+      if yq -e '."kube-apiserver-arg"[] | select(test("^(--)?audit-"))' "$f" >/dev/null 2>&1; then
+        yq -i 'del(."kube-apiserver-arg"[] | select(test("^(--)?audit-")))' "$f"
+        changed=1
+      fi
+    done
+    if [ "$changed" = 1 ]; then kubelab-k3s restart >/dev/null && kubelab-k3s wait >/dev/null; fi
+    rm -rf /var/log/kubernetes/audit
+    mkdir -p /etc/kubernetes/audit /var/log/kubernetes/audit
+    cat > /etc/kubernetes/audit/policy.yaml <<'YAML'
+    apiVersion: audit.k8s.io/v1
+    kind: Policy
+    rules:
+    # The first rule that matches a request sets its level. Add your rules above this one.
+    - level: None
+    YAML
+    kubectl -n audit-{{team}} create configmap {{cm}} --from-literal=mode=live >/dev/null
+    kubectl -n audit-{{team}} create secret generic {{secret}} --from-literal=password=change-me >/dev/null
+checks:
+  - id: secrets-metadata
+    title: Reading a Secret is logged at level Metadata
+    command:
+      run: |
+        log=/var/log/kubernetes/audit/audit.log
+        [ -s $log ] || { echo "There is no audit log at $log yet."; exit 1; }
+        kubectl -n audit-{{team}} get secret {{secret}} >/dev/null
+        e=$(tail -n 5000 $log | jq -c 'select(.objectRef.resource == "secrets" and .objectRef.namespace == "audit-{{team}}" and .objectRef.name == "{{secret}}" and .verb == "get")' 2>/dev/null | tail -n 1)
+        [ -n "$e" ] || { echo "Reading the Secret {{secret}} left no event in $log."; exit 1; }
+        level=$(printf '%s' "$e" | jq -r .level)
+        [ "$level" = Metadata ] || { echo "Reading the Secret {{secret}} is logged at level $level. Expected Metadata."; exit 1; }
+    fail: '{{stdout}}'
+    within: 30s
+  - id: configmaps-requestresponse
+    title: Changes to ConfigMaps in audit-{{team}} are logged at level RequestResponse
+    command:
+      run: |
+        log=/var/log/kubernetes/audit/audit.log
+        [ -s $log ] || { echo "There is no audit log at $log yet."; exit 1; }
+        kubectl -n audit-{{team}} patch configmap {{cm}} --type merge -p "{\"data\":{\"probe\":\"$RANDOM\"}}" >/dev/null
+        e=$(tail -n 5000 $log | jq -c 'select(.objectRef.resource == "configmaps" and .objectRef.namespace == "audit-{{team}}" and .objectRef.name == "{{cm}}" and .verb == "patch")' 2>/dev/null | tail -n 1)
+        [ -n "$e" ] || { echo "Changing the ConfigMap {{cm}} left no event in $log."; exit 1; }
+        level=$(printf '%s' "$e" | jq -r .level)
+        [ "$level" = RequestResponse ] || { echo "Changing the ConfigMap {{cm}} is logged at level $level. Expected RequestResponse."; exit 1; }
+    fail: '{{stdout}}'
+    within: 30s
+  - id: others-none
+    title: Other requests are not logged
+    command:
+      run: |
+        log=/var/log/kubernetes/audit/audit.log
+        [ -s $log ] || { echo "There is no audit log at $log yet."; exit 1; }
+        m=probe$RANDOM$RANDOM
+        kubectl -n audit-{{team}} get pods -l kubelab-audit=$m >/dev/null
+        kubectl get configmaps -A -l kubelab-audit=$m >/dev/null
+        ! grep -q "$m" $log || { echo "Listing Pods in audit-{{team}} or ConfigMaps across the cluster was logged. Everything except Secrets and the ConfigMaps in audit-{{team}} should be level None."; exit 1; }
+    fail: '{{stdout}}'
+  - id: retention
+    title: The API server keeps {{maxbackup}} old log files for at most {{maxage}} days
+    command:
+      run: |
+        args=$(cat /etc/rancher/k3s/config.yaml /etc/rancher/k3s/config.yaml.d/*.yaml 2>/dev/null)
+        printf '%s\n' "$args" | grep -Eq "audit-log-maxage=0*{{maxage}}([]\"' ,]|$)" || { echo "No audit-log-maxage={{maxage}} in the k3s config."; exit 1; }
+        printf '%s\n' "$args" | grep -Eq "audit-log-maxbackup=0*{{maxbackup}}([]\"' ,]|$)" || { echo "No audit-log-maxbackup={{maxbackup}} in the k3s config."; exit 1; }
+    fail: '{{stdout}}'
+hints:
+  - 'The API server writes audit events only when it starts with `--audit-policy-file` and `--audit-log-path`. On this cluster, API server flags go into `/etc/rancher/k3s/config.yaml` as a list under `kube-apiserver-arg`, without the leading dashes. `systemctl restart k3s` applies them.'
+  - 'The first rule in the policy that matches a request decides its level. Put the Secrets rule and the ConfigMaps rule above `- level: None`. A rule narrows by `resources` (group `""` holds Secrets and ConfigMaps) and by `namespaces`.'
+  - |
+    The policy rules and the k3s config:
+
+    ```yaml
+    - level: Metadata
+      resources:
+      - group: ""
+        resources: ["secrets"]
+    - level: RequestResponse
+      namespaces: ["audit-{{team}}"]
+      resources:
+      - group: ""
+        resources: ["configmaps"]
+    - level: None
+    ```
+
+    ```yaml
+    kube-apiserver-arg:
+    - audit-policy-file=/etc/kubernetes/audit/policy.yaml
+    - audit-log-path=/var/log/kubernetes/audit/audit.log
+    - audit-log-maxage={{maxage}}
+    - audit-log-maxbackup={{maxbackup}}
+    ```
+solution:
+  run: |
+    cat > /etc/kubernetes/audit/policy.yaml <<'YAML'
+    apiVersion: audit.k8s.io/v1
+    kind: Policy
+    omitStages: [RequestReceived]
+    rules:
+    - level: Metadata
+      resources:
+      - group: ""
+        resources: ["secrets"]
+    - level: RequestResponse
+      namespaces: ["audit-{{team}}"]
+      resources:
+      - group: ""
+        resources: ["configmaps"]
+    - level: None
+    YAML
+    yq -i '."kube-apiserver-arg" += ["audit-policy-file=/etc/kubernetes/audit/policy.yaml", "audit-log-path=/var/log/kubernetes/audit/audit.log", "audit-log-maxage={{maxage}}", "audit-log-maxbackup={{maxbackup}}"]' /etc/rancher/k3s/config.yaml
+    kubelab-k3s restart && kubelab-k3s wait

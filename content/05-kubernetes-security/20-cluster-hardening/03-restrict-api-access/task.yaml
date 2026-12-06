@@ -1,0 +1,93 @@
+version: 1
+title: Shut out anonymous requests to the API server
+difficulty: advanced
+minutes: 15
+xp: 70
+topology: k3s
+objectives:
+  - Find out why the API server answers requests without credentials
+  - Remove a ClusterRoleBinding that grants permissions to anonymous users
+  - Turn off anonymous authentication with an API server flag
+concepts:
+  - k8s.api-access
+params:
+  team: { pick: [atlas, nimbus, quasar] }
+  crb: { pick: [anonymous-read, public-dashboard, guest-viewer] }
+namespaces: ['api-{{team}}']
+setup:
+  manifests: |
+    apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: internal-endpoints
+      namespace: api-{{team}}
+    data:
+      billing: http://billing.api-{{team}}.svc:8080
+      admin-panel: http://10.42.0.50:9000/admin
+  script: |
+    # Undo an earlier run: exactly one anonymous-auth=true flag, in config.yaml.
+    # Restart k3s only when the config changed or the API server rejects anonymous requests.
+    before=$({ cat /etc/rancher/k3s/config.yaml /etc/rancher/k3s/config.yaml.d/*.yaml 2>/dev/null || true; } | md5sum)
+    for f in /etc/rancher/k3s/config.yaml /etc/rancher/k3s/config.yaml.d/*.yaml; do
+      [ -f "$f" ] || continue
+      if yq -e '."kube-apiserver-arg"[]? | select(test("^(--)?anonymous-auth"))' "$f" >/dev/null 2>&1; then
+        yq -i 'del(."kube-apiserver-arg"[] | select(test("^(--)?anonymous-auth")))' "$f"
+      fi
+    done
+    yq -i '."kube-apiserver-arg" += ["anonymous-auth=true"]' /etc/rancher/k3s/config.yaml
+    after=$({ cat /etc/rancher/k3s/config.yaml /etc/rancher/k3s/config.yaml.d/*.yaml 2>/dev/null || true; } | md5sum)
+    code=$(curl -sk -o /dev/null -w '%{http_code}' https://127.0.0.1:6443/api/v1/namespaces || true)
+    if [ "$before" != "$after" ] || [ "$code" = 401 ]; then
+      kubelab-k3s restart >/dev/null && kubelab-k3s wait >/dev/null
+    fi
+    kubectl delete clusterrolebinding anonymous-read public-dashboard guest-viewer --ignore-not-found >/dev/null
+    kubectl create clusterrolebinding {{crb}} --clusterrole=view --user=system:anonymous >/dev/null
+checks:
+  - id: anonymous-rejected
+    title: The API server rejects anonymous requests with 401 Unauthorized
+    command:
+      run: |
+        code=$(curl -sk -o /dev/null -w '%{http_code}' https://127.0.0.1:6443/api/v1/namespaces)
+        case "$code" in
+          401) ;;
+          200) echo "A request without credentials still lists the namespaces (HTTP 200)."; exit 1 ;;
+          403) echo "The API server still accepts requests without credentials as system:anonymous. RBAC denies this one (HTTP 403), but authentication should reject it with 401."; exit 1 ;;
+          *) echo "The API server on 127.0.0.1:6443 answered with HTTP $code."; exit 1 ;;
+        esac
+    fail: '{{stdout}}'
+    within: 60s
+  - id: no-anonymous-binding
+    title: No ClusterRoleBinding grants anything to anonymous users
+    k8s: { kind: clusterrolebinding }
+    expect: >-
+      !objects.exists(b, b.?subjects.orValue([]).exists(s,
+        s.name == 'system:anonymous' ||
+        (s.name == 'system:unauthenticated' && b.roleRef.name != 'system:public-info-viewer')))
+    fail: 'A ClusterRoleBinding still grants a ClusterRole to system:anonymous or system:unauthenticated. If anonymous authentication is ever turned on again, it applies at once.'
+  - id: admin-works
+    title: kubectl still works with your admin credentials
+    command:
+      run: |
+        kubectl get --raw /readyz >/dev/null 2>&1 || { echo "The API server is not ready. Check the k3s log."; exit 1; }
+        kubectl -n api-{{team}} get configmap internal-endpoints >/dev/null || { echo "kubectl cannot read the ConfigMap internal-endpoints in api-{{team}}."; exit 1; }
+    fail: '{{stdout}}'
+    within: 60s
+hints:
+  - 'Two layers let the request in. Authentication accepts a request without credentials as the user `system:anonymous`, and RBAC decides what that user may do. `kubectl get clusterrolebindings -o wide | grep anonymous` shows the second layer. The first is an API server flag in `/etc/rancher/k3s/config.yaml`.'
+  - 'Delete the ClusterRoleBinding first. Then replace `anonymous-auth=true` under `kube-apiserver-arg` with `anonymous-auth=false` and run `systemctl restart k3s`. With anonymous authentication off, a request without credentials never reaches RBAC: the answer is 401 instead of 403.'
+  - |
+    ```bash
+    kubectl delete clusterrolebinding {{crb}}
+    sed -i 's/anonymous-auth=true/anonymous-auth=false/' /etc/rancher/k3s/config.yaml
+    systemctl restart k3s
+    curl -sk https://127.0.0.1:6443/api/v1/namespaces
+    ```
+solution:
+  run: |
+    kubectl delete clusterrolebinding {{crb}}
+    for f in /etc/rancher/k3s/config.yaml /etc/rancher/k3s/config.yaml.d/*.yaml; do
+      [ -f "$f" ] || continue
+      yq -i 'del(."kube-apiserver-arg"[]? | select(test("^(--)?anonymous-auth")))' "$f"
+    done
+    yq -i '."kube-apiserver-arg" += ["anonymous-auth=false"]' /etc/rancher/k3s/config.yaml
+    kubelab-k3s restart && kubelab-k3s wait

@@ -1,0 +1,108 @@
+version: 1
+title: Shrink a base image and drop root
+difficulty: intermediate
+minutes: 10
+xp: 40
+topology: k3s
+objectives:
+  - Replace a large base image with a small one pinned to a version
+  - Run the app in an image as a user other than root
+concepts:
+  - container.image.minimal
+  - container.image.user
+params:
+  app: { pick: [invoice-sender, report-mailer, pdf-stamper] }
+  tag: { pick: ['2.0', '2.1', '3.0'] }
+setup:
+  script: |
+    podman rmi -f -i localhost/{{app}}:{{tag}} >/dev/null
+    rm -rf /root/{{app}}
+    mkdir -p /root/{{app}}
+    cat > /root/{{app}}/app.sh <<'SH'
+    #!/bin/sh
+    echo "{{app}} is ready, running as uid $(id -u)"
+    SH
+    chmod 755 /root/{{app}}/app.sh
+    cat > /root/{{app}}/Dockerfile <<'DOCKERFILE'
+    FROM debian:latest
+    COPY app.sh /app/app.sh
+    CMD ["/app/app.sh"]
+    DOCKERFILE
+checks:
+  - id: small
+    title: localhost/{{app}}:{{tag}} is smaller than 20 MB
+    command:
+      run: |
+        img=localhost/{{app}}:{{tag}}
+        podman image exists $img || { echo "There is no image $img. Build it with this name and tag."; exit 1; }
+        size=$(podman image inspect $img | jq '.[0].Size')
+        [ "$size" -lt 20000000 ] || { echo "$img is $((size / 1000000)) MB. It must be smaller than 20 MB."; exit 1; }
+    fail: '{{stdout}}'
+  - id: pinned
+    title: The Dockerfile pins its base image to a version
+    command:
+      run: |
+        f=/root/{{app}}/Dockerfile
+        [ -f $f ] || { echo "There is no $f."; exit 1; }
+        # Every FROM names scratch, an earlier stage, a digest or a tag other than latest.
+        bad=$(awk 'toupper($1) == "FROM" {
+          i = 2; while ($i ~ /^--/) i++
+          img = $i; ok = 0
+          if (tolower(img) == "scratch" || (img in stage) || img ~ /@sha256:[0-9a-f]+$/) ok = 1
+          else if (img !~ /\$/) {
+            n = split(img, part, "/"); last = part[n]
+            if (last ~ /:/ && substr(last, index(last, ":") + 1) != "latest") ok = 1
+          }
+          if (!ok) print img
+          if (toupper($(i + 1)) == "AS") stage[$(i + 2)] = 1
+        }' $f)
+        [ -n "$(grep -iE '^[[:space:]]*FROM[[:space:]]' $f)" ] || { echo "$f has no FROM line."; exit 1; }
+        [ -z "$bad" ] || { echo "$f uses $(echo $bad) as a base image. Give it a fixed version tag, not latest and not none."; exit 1; }
+    fail: '{{stdout}}'
+  - id: non-root
+    title: The image runs as a user other than root
+    command:
+      run: |
+        img=localhost/{{app}}:{{tag}}
+        podman image exists $img || { echo "There is no image $img."; exit 1; }
+        user=$(podman image inspect $img | jq -r '.[0].Config.User // ""')
+        case "${user%%:*}" in
+          "" | root | 0) echo "$img runs as ${user:-root}. Set a user other than root in the Dockerfile."; exit 1 ;;
+        esac
+    fail: '{{stdout}}'
+  - id: runs
+    title: podman run --rm {{app}}:{{tag}} prints that {{app}} is ready
+    command:
+      run: |
+        img=localhost/{{app}}:{{tag}}
+        podman image exists $img || { echo "There is no image $img."; exit 1; }
+        out=$(timeout 15 podman run --rm --pull=never $img 2>&1) || { echo "podman run --rm $img fails: $(echo "$out" | tail -n 2)"; exit 1; }
+        echo "$out" | grep -q '{{app}} is ready' || { echo "$img prints \"$(echo "$out" | tail -n 1)\", not \"{{app}} is ready\"."; exit 1; }
+        ! echo "$out" | grep -qw 'uid 0' || { echo "The app in $img still runs as uid 0, which is root."; exit 1; }
+    fail: '{{stdout}}'
+hints:
+  - 'Two lines of the Dockerfile are the problem: `FROM` picks a full Debian, and nothing sets a user, so the app runs as root. The app only needs `/bin/sh` and `id`. `podman images` shows how big each image is.'
+  - '`busybox:1.37` and `alpine:3.22` hold a shell in a few megabytes. A tag like `1.37` pins the version; no tag means `latest`, which changes with every release. The `USER` instruction takes a name or a number: both images know the user `nobody` with uid 65534. Build in `/root/{{app}}` with `podman build -t NAME:TAG .`.'
+  - |
+    `/root/{{app}}/Dockerfile`:
+
+    ```dockerfile
+    FROM busybox:1.37
+    COPY app.sh /app/app.sh
+    USER 65534
+    CMD ["/app/app.sh"]
+    ```
+
+    Then run `podman build -t {{app}}:{{tag}} .` in `/root/{{app}}`.
+solution:
+  run: |
+    cd /root/{{app}}
+    cat > Dockerfile <<'EOF'
+    FROM busybox:1.37
+    COPY app.sh /app/app.sh
+    USER 65534
+    CMD ["/app/app.sh"]
+    EOF
+    podman build -t {{app}}:{{tag}} .
+    podman images localhost/{{app}}
+    podman run --rm {{app}}:{{tag}}
