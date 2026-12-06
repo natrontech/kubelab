@@ -10,7 +10,7 @@ Paid hours reset on the 1st of each month. Free hours do not reset. **Settings �
 
 ## More hours
 
-On {{pro.name}}, {{pass.name}} and {{team.name}} you can add {{pack.hours}} lab hours under **Settings → Billing**. You pay once through Stripe and get an invoice. The hours count right away and stay valid for {{pack.days}} days from the purchase. Your lab uses the hours of your plan first and the pack after them, the pack that expires first before a newer one. **Settings → Billing** shows what is left in each pack and until when. You can buy up to {{pack.perMonth}} packs a calendar month.
+On every plan except workshops you can add {{pack.hours}} lab hours under **Settings → Billing**. You pay once through Stripe and get an invoice. The hours count right away and stay valid for {{pack.days}} days from the purchase. Your lab uses the hours of your plan first and the pack after them, the pack that expires first before a newer one. **Settings → Billing** shows what is left in each pack and until when. You can buy up to {{pack.perMonth}} packs a calendar month, one on {{free.name}}. A pack adds hours only: on {{free.name}} the courses, certificates and exams stay as they are.
 
 Packs stay valid when your plan changes or ends.
 

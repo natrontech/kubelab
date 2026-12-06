@@ -45,6 +45,9 @@
 {#snippet cta(extra: string)}
 	{#if data.locked}
 		<a href="/pricing" class="btn-primary w-full {extra}">Unlock with Pro</a>
+		{#if data.taster}<a href="/app/learn/{data.taster}" class="mt-2 btn-secondary w-full">
+				Try the first exercise free
+			</a>{/if}
 	{:else if c.next}
 		<!-- A finished course hands the primary button to the next course on the path. -->
 		<a
@@ -114,16 +117,17 @@
 				</h2>
 				<ol id="module-{mi}" class="mt-3 card-list" hidden={!open}>
 					{#each m.exercises as e (e.id)}
+						{@const shut = data.locked && e.id !== data.taster}
 						{@const upNext = !data.locked && !finished && e.id === c.next}
 						<li>
 							<a
-								href={data.locked ? '/pricing' : `/app/learn/${e.id}`}
+								href={shut ? '/pricing' : `/app/learn/${e.id}`}
 								class="flex items-center gap-3 px-4 py-3 text-sm transition-colors {upNext
 									? 'bg-accent-50 hover:bg-accent-100'
 									: 'hover:bg-accent-50'}"
 								aria-current={upNext ? 'step' : undefined}
 							>
-								{#if data.locked}<Lock class="size-4 shrink-0 text-muted" aria-hidden="true" />
+								{#if shut}<Lock class="size-4 shrink-0 text-muted" aria-hidden="true" />
 								{:else if e.status === 'done'}<Check
 										class="size-4 shrink-0 text-success-600"
 										aria-hidden="true"
@@ -133,12 +137,16 @@
 										aria-hidden="true"
 									/>
 								{:else}<CircleDashed class="size-4 shrink-0 text-muted" aria-hidden="true" />{/if}
-								<span class="sr-only">{data.locked ? 'Locked' : STATUS[e.status]}:</span>
+								<span class="sr-only">{shut ? 'Locked' : STATUS[e.status]}:</span>
 								<span class="min-w-0 flex-1 truncate {e.status === 'done' ? 'text-muted' : ''}">
 									{e.title}
 								</span>
 								{#if upNext}<span class="font-mono text-2xs font-medium text-accent-700 uppercase">
 										Up next
+									</span>{:else if data.locked && !shut}<span
+										class="font-mono text-2xs font-medium text-accent-700 uppercase"
+									>
+										Free to try
 									</span>{/if}
 								{#if e.difficulty !== c.level}<span
 										class="hidden text-xs text-muted capitalize sm:inline"
@@ -243,12 +251,10 @@
 					<p class="mt-3 flex gap-2 text-muted">
 						<Lock class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
 						<span>
-							Certificates come with Pro and the Exam Pass. <a
-								class="font-medium text-accent-600"
-								href="/pricing"
-							>
-								See plans
-							</a>
+							{finished
+								? 'You solved every exercise. Upgrade and this certificate is issued at once.'
+								: 'Certificates come with Pro and the Exam Pass. Exercises you solve now count toward it.'}
+							<a class="font-medium text-accent-600" href="/pricing"> See plans </a>
 						</span>
 					</p>
 				{:else}

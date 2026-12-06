@@ -15,6 +15,7 @@ import { playerWorkshop } from '#lib/server/workshop.ts';
 import { renderExercise } from '#lib/server/content.ts';
 import { runningAttempt } from '#lib/server/exam.ts';
 import { planFor } from '#lib/server/lab.ts';
+import { opens } from '#lib/plans.ts';
 
 export const load = async ({ params, locals }) => {
 	const ex = exerciseById(params.id);
@@ -26,7 +27,7 @@ export const load = async ({ params, locals }) => {
 	const course = courseById(ex.courseId)!;
 	// A link can lead here from the public pages: the course page offers Pro instead of
 	// a lab that boots and then cannot set up (workable() in progress.ts).
-	if (course.level !== 'beginner' && !(await planFor(locals.user!.id)).plan.allCourses)
+	if (!opens((await planFor(locals.user!.id)).plan, course, ex.id))
 		redirect(303, `/app/courses/${course.id}`);
 	const mod = course.modules.find((m) => m.id === ex.moduleId);
 	// One query for the whole module: the outline and this exercise's own progress.

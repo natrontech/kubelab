@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { inviteGrant, packBalance, passLoss } from './plans.ts';
+import {
+	hourPack,
+	inviteGrant,
+	opens,
+	packBalance,
+	packsPerMonth,
+	passLoss,
+	plans
+} from './plans.ts';
 
 const d = (s: string) => new Date(`${s}T00:00:00Z`);
 const pack = (bought: string, expires: string, minutes = 1200) => ({
@@ -59,4 +67,20 @@ it('passLoss: a refunded pass gives back its rest, a queued one exactly its days
 	expect(passLoss(day(90), day(30))).toBe(60 * 86_400_000); // running pass
 	expect(passLoss(day(180), day(30))).toBe(90 * 86_400_000); // queued behind it
 	expect(passLoss(day(90), day(100))).toBe(0); // already over
+});
+
+describe('Free as a first purchase', () => {
+	const course = { level: 'intermediate', exercises: [{ id: 'a' }, { id: 'b' }] };
+	it('opens the first exercise of a locked course, not the second', () => {
+		expect(opens(plans.free, course, 'a')).toBe(true);
+		expect(opens(plans.free, course, 'b')).toBe(false);
+		expect(opens(plans.free, { ...course, level: 'beginner' }, 'b')).toBe(true);
+		expect(opens(plans.pro, course, 'b')).toBe(true);
+	});
+	it('sells Free one pack a month, paid plans more', () => {
+		expect(hourPack.plans).toContain('free');
+		expect(hourPack.plans).not.toContain('workshop');
+		expect(packsPerMonth('free')).toBe(1);
+		expect(packsPerMonth('pro')).toBeGreaterThan(1);
+	});
 });

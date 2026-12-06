@@ -26,6 +26,8 @@ export const load = async ({ params, locals }) => {
 	return {
 		course: summarize(c, s.progress),
 		locked: !plan.allCourses && c.level !== 'beginner',
+		// A locked course still opens its first exercise (opens() in plans.ts).
+		taster: !plan.allCourses && c.level !== 'beginner' ? (c.exercises[0]?.id ?? null) : null,
 		// What comes after this course: the next courses on the path and its track's exam.
 		following: next,
 		practice: exam ? { id: exam.id, title: exam.title } : null,

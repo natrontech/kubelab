@@ -280,7 +280,7 @@ export async function startEnv(userId: string, size: Size = 'small', fresh = fal
 	if (left < 1)
 		throw new LabError(
 			plan.once
-				? 'You used your free lab hours. Upgrade to keep going, or invite a friend under Settings → Billing.'
+				? `You used your free lab hours. Upgrade to Pro, or add ${hourPack.hours} hours or invite a friend under Settings → Billing.`
 				: `You used your ${planTotal / 60} lab hours this month.${hourPack.plans.includes(plan.id) ? ` Add ${hourPack.hours} hours under Billing, or wait for the 1st.` : ''}`
 		);
 	const minutes = Math.min(plan.sessionMinutes, left);

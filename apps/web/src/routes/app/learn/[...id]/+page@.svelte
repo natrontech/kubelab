@@ -42,7 +42,7 @@
 	import { net, request } from '#lib/net.svelte.ts';
 	import { ask } from '#lib/confirm.svelte.ts';
 	import type { RequestKind } from '#lib/workshop.ts';
-	import { badgeLabel, hourPack, xpForLevel, level } from '#lib/plans.ts';
+	import { badgeLabel, hourPack, plans, xpForLevel, level } from '#lib/plans.ts';
 	import { earnedXp } from '#lib/streak-xp.ts';
 
 	let { data } = $props();
@@ -1504,7 +1504,7 @@
 										<p class="text-lg font-semibold text-term-fg">You used all your lab hours</p>
 										<p class="mt-2 text-sm">
 											{env.status?.plan.once
-												? 'Your progress stays. Upgrade to keep going.'
+												? `Your progress stays. Pro includes ${plans.pro.hours} hours a month and every course. Or add ${hourPack.hours} hours and keep going on the basics.`
 												: hourPack.plans.includes(env.status?.plan.id ?? 'free')
 													? `Your progress stays. Add ${hourPack.hours} hours, or wait for the 1st.`
 													: 'Your progress stays. Hours reset on the 1st.'}
@@ -1552,6 +1552,15 @@
 										>
 											<RotateCcw class="size-3.5" /> Start fresh
 										</button>
+									{:else if env.status?.plan.once}
+										<!-- Pro first, the pack as the small step. -->
+										<a class="mt-6 btn-primary" href="/pricing">See Pro</a>
+										<a
+											class="mt-3 text-sm underline underline-offset-4 hover:text-term-fg"
+											href="/app/settings/billing#hours-h"
+										>
+											Add {hourPack.hours} hours
+										</a>
 									{:else if hourPack.plans.includes(env.status?.plan.id ?? 'free')}
 										<a class="mt-6 btn-primary" href="/app/settings/billing#hours-h">Add hours</a>
 									{:else}
