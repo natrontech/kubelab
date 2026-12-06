@@ -103,3 +103,15 @@ test('the formats show each day on a clock, one format at a time', async ({ page
 	await expect(block('Services')).toContainText('12:00–13:00');
 	await expect(panel).toContainText('Afternoon free');
 });
+
+test('the German calendar names the topics as its text does', async ({ page }) => {
+	await open(page, '/de/workshops');
+	await page.getByRole('tab', { name: 'Zwei Tage' }).click();
+	const panel = page.locator('#format-panel');
+	await expect(
+		panel.getByRole('list', { name: 'Tag 1' }).getByRole('listitem').last()
+	).toHaveText(/Fehlersuche\s*15:00–17:00/);
+	const day2 = panel.getByRole('list', { name: 'Tag 2' }).getByRole('listitem');
+	await expect(day2.first()).toHaveText(/RBAC & Sicherheit\s*09:00–11:00/);
+	await expect(day2.last()).toHaveText(/Fehlersuche im Cluster\s*15:00–17:00/);
+});
