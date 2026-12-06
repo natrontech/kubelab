@@ -271,7 +271,8 @@
 			</form>
 		{/if}
 	</div>
-	<div>
+	<!-- lg:pt-8 is the card's padding: both headings start on one line. -->
+	<div class="lg:pt-8">
 		<h2 class="text-2xl font-semibold">{m.landing_faq_title()}</h2>
 		<dl class="mt-4 space-y-5">
 			{#each faq as [q, a] (q)}
