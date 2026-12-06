@@ -26,7 +26,7 @@
 </script>
 
 <Seo
-	title="{c.title} · KubeLab"
+	title={m.course_seo_title({ title: c.title })}
 	description={about}
 	image={ogImage(`course-${c.id}`)}
 	imageAlt={m.course_image_alt({ title: c.title })}
