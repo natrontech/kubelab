@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import postgres from 'postgres';
 import { login, open } from './helpers.ts';
 
 /** WCAG 2.2 A and AA rules that axe can decide on its own. */
@@ -71,6 +72,26 @@ test('the learner app has no axe violations', async ({ page }) => {
 	await audit(page, certificate!);
 });
 
+test('the exam result page has no axe violations', async ({ page }) => {
+	const sql = postgres(process.env.DATABASE_URL!);
+	// A finished attempt with a passed, a partial and an untouched task.
+	const [a] =
+		await sql`INSERT INTO exam_attempt (user_id, exam_id, seed, state, deadline_at, finished_at, score, passed)
+		SELECT id, 'kubernetes', 1, 'finished', now() - interval '1 minute', now() - interval '1 minute', 56, false
+		FROM "user" WHERE email = 'learner@example.test' RETURNING id`;
+	try {
+		await sql`INSERT INTO exam_task (attempt_id, position, exercise_id, checks_passed, checks_total) VALUES
+			(${a.id}, 1, 'kubernetes-basics/first-steps/run-pod', 3, 3),
+			(${a.id}, 2, 'kubernetes-basics/first-steps/edit-pod', 1, 3),
+			(${a.id}, 3, 'kubernetes-basics/deploy-and-scale/create-deploy', 0, 3)`;
+		await login(page, 'learner@example.test');
+		await audit(page, `/app/exams/kubernetes/${a.id}/result`);
+	} finally {
+		await sql`DELETE FROM exam_attempt WHERE id = ${a.id}`;
+		await sql.end();
+	}
+});
+
 test('the trainer pages have no axe violations', async ({ page }) => {
 	await login(page, 'teacher@example.test');
 	await audit(page, '/app/settings/team');
@@ -81,4 +102,5 @@ test('the trainer pages have no axe violations', async ({ page }) => {
 		.first()
 		.getAttribute('href');
 	await audit(page, console!);
+	await audit(page, '/app/teach/slides/kubernetes-basics');
 });
