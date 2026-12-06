@@ -77,3 +77,17 @@ test('a submit the server refused gets a new spam check', async ({ page }) => {
 	await footer.getByRole('button', { name: 'Subscribe' }).click();
 	await expect(footer.getByText('Check your inbox and confirm')).toBeVisible();
 });
+
+test('a page with its own newsletter form shows no second one in the footer', async ({ page }) => {
+	for (const [path, forms] of [
+		['/newsletter', 1],
+		['/', 1],
+		['/de', 1],
+		['/pricing', 1]
+	] as const) {
+		await open(page, path);
+		await expect(page.getByRole('button', { name: /^(Subscribe|Abonnieren)$/ })).toHaveCount(
+			forms
+		);
+	}
+});
