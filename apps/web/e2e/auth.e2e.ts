@@ -475,6 +475,8 @@ test('a password reset before confirming is the password that stays', async ({ p
 	await open(page, '/forgot-password');
 	await page.getByLabel('Email').fill(email);
 	await page.getByRole('button', { name: 'Send reset link' }).click();
+	// The form goes away: the answer takes the focus, so a screen reader reads it.
+	await expect(page.getByText(/the link is on its way/)).toBeFocused();
 	await open(page, await fromMail(email, /(https?:\/\/\S+reset-password\S+)/, since));
 	await page.getByLabel('New password').fill(`${PASSWORD}-new-${t}`);
 	await page.getByRole('button', { name: 'Save password' }).click();
@@ -534,6 +536,10 @@ test('a resent confirmation keeps where the sign-up was going', async ({ page })
 
 	const since = Date.now();
 	await page.getByRole('button', { name: 'Send it again' }).click();
+	// The button turns disabled, so it loses focus: a live region reads the new label.
+	await expect(
+		page.locator('[aria-live]').getByRole('button', { name: 'Sent again' })
+	).toBeVisible();
 	const link = await fromMail(email, /(https?:\/\/\S+confirm-email\S+)/, since);
 	expect(new URL(link).searchParams.get('callbackURL')).toBe(
 		'/pricing?checkout=pass&welcome=email'

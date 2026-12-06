@@ -28,7 +28,8 @@
 
 <AuthShell title={m.forgot_title()} subtitle={m.forgot_subtitle()}>
 	{#if done}
-		<p class="card p-5 text-sm leading-6">
+		<!-- The form and its focused button disappear: keep keyboard focus here, so it is read out. -->
+		<p class="card p-5 text-sm leading-6" tabindex="-1" {@attach (el) => el.focus()}>
 			{m.forgot_sent_before()} <strong>{email}</strong>{m.forgot_sent_after()}
 		</p>
 	{:else}
