@@ -25,5 +25,9 @@ test('the course page continues where the dashboard does', async ({ page }) => {
 		'href',
 		href!
 	);
-	await expect(page.getByText(`Up next: ${title}`)).toBeVisible();
+	await expect(page.getByText(`Up next: ${title}`).filter({ visible: true })).toBeVisible();
+	// On a phone the hero says it too: the progress card comes after every module there.
+	await page.setViewportSize({ width: 375, height: 800 });
+	const hero = page.locator('header').filter({ has: page.getByRole('heading', { level: 1 }) });
+	await expect(hero.getByText(`Up next: ${title}`)).toBeVisible();
 });

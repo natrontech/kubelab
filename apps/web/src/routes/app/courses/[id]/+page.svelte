@@ -52,14 +52,20 @@
 				</a>{/if}
 		</div>
 	{:else if c.next}
-		<!-- A finished course hands the primary button to the next course on the path. -->
-		<a
-			href="/app/learn/{c.next}"
-			class="w-full {finished && data.following.length ? 'btn-secondary' : 'btn-primary'} {extra}"
-		>
-			{finished ? 'Review from the start' : c.completed ? 'Continue' : 'Start course'}
-			<ArrowRight class="size-4" />
-		</a>
+		<!-- With the button, so on a phone the hero says where it leads too. -->
+		<div class="w-full {extra}">
+			<!-- A finished course hands the primary button to the next course on the path. -->
+			<a
+				href="/app/learn/{c.next}"
+				class="w-full {finished && data.following.length ? 'btn-secondary' : 'btn-primary'}"
+			>
+				{finished ? 'Review from the start' : c.completed ? 'Continue' : 'Start course'}
+				<ArrowRight class="size-4" />
+			</a>
+			{#if nextTitle && !finished}<p class="mt-2 truncate text-xs text-fg-2">
+					Up next: {nextTitle}
+				</p>{/if}
+		</div>
 	{/if}
 {/snippet}
 
@@ -178,11 +184,6 @@
 				{c.modules === 1 ? 'module' : 'modules'} · {duration(c.minutes)}
 			</p>
 			{@render cta('mt-5')}
-			{#if !data.locked && c.next && nextTitle && !finished}<p
-					class="mt-2 truncate text-xs text-muted"
-				>
-					Up next: {nextTitle}
-				</p>{/if}
 		</div>
 		{#if finished && (data.following.length || data.practice)}
 			<section class="mt-4 card p-5 text-sm" aria-labelledby="path-h">

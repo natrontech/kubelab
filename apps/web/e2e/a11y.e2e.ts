@@ -39,6 +39,11 @@ test.describe('on a phone', () => {
 	test.use({ viewport: { width: 375, height: 800 }, isMobile: true, hasTouch: true });
 	for (const path of ['/', '/pricing', '/workshops', '/de/pricing'])
 		test(`${path} has no axe violations`, ({ page }) => audit(page, path));
+	// Its hero shows the Continue button and "Up next" on a tinted background only here.
+	test('a course page has no axe violations', async ({ page }) => {
+		await login(page, 'learner@example.test');
+		await audit(page, '/app/courses/kubernetes-basics');
+	});
 });
 
 test('the learner app has no axe violations', async ({ page }) => {
