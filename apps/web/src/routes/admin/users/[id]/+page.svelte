@@ -95,7 +95,9 @@
 		<dd class="text-sm text-muted">{sources[data.plan.source] ?? data.plan.source}</dd>
 	</div>
 	<div class="card p-5">
-		<dt class="text-sm text-muted">Lab time this month</dt>
+		<dt class="text-sm text-muted">
+			{data.plan.once ? 'Lab time since sign-up' : 'Lab time this month'}
+		</dt>
 		<dd class="mt-1 text-xl font-semibold tabular-nums">
 			{duration(data.lab.used)} of {duration(data.lab.total)}
 		</dd>

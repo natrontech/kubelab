@@ -20,7 +20,12 @@ export const load = async ({ locals }) => {
 			help: sql<number>`(select count(*) from help_request h where h.workshop_id = "workshop"."id" and h.status = 'open')::int`
 		})
 		.from(workshop)
-		.orderBy(desc(workshop.startsAt))
+		// Live first, then upcoming from the soonest, then ended from the latest.
+		.orderBy(
+			sql`case when ${workshop.endedAt} is not null or ${workshop.endsAt} <= now() then 2 when ${workshop.startsAt} <= now() then 0 else 1 end`,
+			sql`case when ${workshop.endedAt} is null and ${workshop.startsAt} > now() then ${workshop.startsAt} end`,
+			desc(workshop.startsAt)
+		)
 		.limit(200);
 	return {
 		workshops: rows.map((w) => ({

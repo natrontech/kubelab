@@ -53,7 +53,7 @@ export const load = async ({ locals, params }) => {
 			createdAt: ms(u.createdAt)!,
 			lastActive: seen?.last ?? null
 		},
-		plan: { name: q.plan.name, source: q.source },
+		plan: { name: q.plan.name, source: q.source, once: Boolean(q.plan.once) },
 		lab: { used: q.used, total: q.total, bonus: q.bonus, packs: q.packs },
 		env: env && { state: env.state, size: env.size, requestedAt: ms(env.requestedAt)! },
 		// Same rule as FAILED_START: never ready, ended with an error, not a suspension.

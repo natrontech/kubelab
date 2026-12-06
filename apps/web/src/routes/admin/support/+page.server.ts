@@ -15,7 +15,7 @@ async function feedback() {
 	if (!FEEDBACK_DIR) return null;
 	const names = await readdir(FEEDBACK_DIR).catch(() => [] as string[]);
 	const latest = names
-		.filter((n) => n.endsWith('.md'))
+		.filter((n) => n.endsWith('.md') && n !== 'README.md')
 		.sort()
 		.reverse()
 		.slice(0, 50);

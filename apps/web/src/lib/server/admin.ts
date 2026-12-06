@@ -26,12 +26,12 @@ export type Range = keyof typeof RANGES;
 
 /** [from, to) of the range and of the period before it. */
 export function period(range: Range, now = new Date()) {
-	const day = 86_400_000;
-	const len = range === '30d' ? 30 * day : range === '7d' ? 7 * day : day;
-	const from =
-		range === 'today'
-			? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()))
-			: new Date(now.getTime() - len);
+	// Whole UTC days up to now, like the daily table: today, plus 6 or 29 days before it.
+	const days = range === '30d' ? 30 : range === '7d' ? 7 : 1;
+	const len = days * 86_400_000;
+	const from = new Date(
+		Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - days + 1)
+	);
 	return {
 		from,
 		to: now,

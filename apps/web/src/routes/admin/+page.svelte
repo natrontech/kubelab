@@ -7,7 +7,7 @@
 	let { data, form } = $props();
 
 	const ranges = [
-		['today', 'Today'],
+		['today', 'Today (UTC)'],
 		['7d', '7 days'],
 		['30d', '30 days']
 	] as const;
