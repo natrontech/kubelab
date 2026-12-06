@@ -525,6 +525,8 @@ test('a resent confirmation keeps where the sign-up was going', async ({ page })
 	expect(new URL(link).searchParams.get('callbackURL')).toBe(
 		'/pricing?checkout=pass&welcome=email'
 	);
+});
+
 test('a sign-in link survives a mail scanner and works once, on the button', async ({
 	page,
 	browser,
@@ -542,6 +544,18 @@ test('a sign-in link survives a mail scanner and works once, on the button', asy
 	const link = await fromMail(email, /(https?:\/\/\S+\/sign-in-link\?\S+)/, since);
 	// A scanner opens the page: the token stays unused.
 	expect((await request.get(link)).ok()).toBe(true);
+	// Better Auth's own URL, opened from another site or a mail client, leads to the page too.
+	const api = link.replace('/sign-in-link?', '/api/auth/magic-link/verify?');
+	for (const site of ['cross-site', 'none']) {
+		const r = await request.get(api, { headers: { 'sec-fetch-site': site }, maxRedirects: 0 });
+		expect(r.status()).toBe(303);
+		expect(r.headers().location).toBe(`/sign-in-link${new URL(link).search}`);
+	}
+	const confirm = await request.get('/api/auth/verify-email?token=x&callbackURL=%2Fapp', {
+		headers: { 'sec-fetch-site': 'cross-site' },
+		maxRedirects: 0
+	});
+	expect(confirm.headers().location).toBe('/confirm-email?token=x&callbackURL=%2Fapp');
 
 	const ctx = await browser.newContext();
 	const owner = await ctx.newPage();

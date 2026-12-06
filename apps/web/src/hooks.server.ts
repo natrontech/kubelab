@@ -18,6 +18,11 @@ const LINK_ERRORS = ['TOKEN_EXPIRED', 'INVALID_TOKEN', 'USER_NOT_FOUND', 'INVALI
 const AUTH_PAGE =
 	/^\/(login|signup|check-email|confirm-email|forgot-password|reset-password|two-factor|sign-in-link)$/;
 
+const LINK_PAGES: Record<string, string> = {
+	'/api/auth/verify-email': '/confirm-email',
+	'/api/auth/magic-link/verify': '/sign-in-link'
+};
+
 // Webhooks authenticate with signatures, not cookies.
 const WEBHOOKS = ['/api/stripe/webhook', '/api/inbound'];
 const IMPERSONATION_MS = 60 * 60_000;
@@ -85,6 +90,14 @@ const app: Handle = async ({ event, resolve }) => {
 		].includes(bare)
 	)
 		return new Response('Not Found', { status: 404 });
+
+	// The mails link to pages with a button (confirm-email, sign-in-link). A token request from
+	// elsewhere (another site, a mail client, a scanner) goes to that page instead: a link on
+	// another site signs nobody in (login CSRF), and a scanner leaves the token for the click.
+	// Browsers without Sec-Fetch-Site pass as before.
+	const button = LINK_PAGES[bare];
+	const site = event.request.headers.get('sec-fetch-site');
+	if (button && site && site !== 'same-origin') redirect(303, `${button}${event.url.search}`);
 
 	let session = await auth.api.getSession({ headers: event.request.headers });
 	// Impersonation lasts one hour, also when the session refresh would extend it.

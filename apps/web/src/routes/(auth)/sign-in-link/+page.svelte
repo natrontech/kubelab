@@ -19,7 +19,7 @@
 		</p>
 	{:else}
 		<form method="GET" action="/api/auth/magic-link/verify" data-sveltekit-reload>
-			{#each params as [name, value] (name)}<input type="hidden" {name} {value} />{/each}
+			{#each params as [name, value], i (i)}<input type="hidden" {name} {value} />{/each}
 			<button class="btn-primary w-full">{m.auth_sign_in()}</button>
 		</form>
 	{/if}
