@@ -189,12 +189,23 @@ const reuseCards: Stripe.Checkout.SessionCreateParams.SavedPaymentMethodOptions 
  * Managed Payments: Link (a Stripe company) sells as merchant of record and handles VAT.
  * Checkout then refuses custom text, so /app/checkout asks for the start at once.
  */
-const sold = (params: Stripe.Checkout.SessionCreateParams) =>
-	STRIPE_MANAGED_PAYMENTS ? { ...params, managed_payments: { enabled: true } } : params;
+function sold(params: Stripe.Checkout.SessionCreateParams) {
+	if (!STRIPE_MANAGED_PAYMENTS) return params;
+	// Stripe lists these as unavailable with Managed Payments: Link asks for saved cards,
+	// the business name, address and tax ID itself.
+	const p = { ...params, managed_payments: { enabled: true } };
+	delete p.saved_payment_method_options;
+	delete p.tax_id_collection;
+	delete p.customer_update;
+	return p;
+}
+
+/** Stripe's pages in the learner's app language, not the browser's. */
+const lang = (u: Pick<Buyer, 'locale'>) => (u.locale === 'de' ? ('de' as const) : ('en' as const));
 
 /** A required box for our terms (the account's terms URL), in the buyer's language. */
 const termsBox = (u: Buyer) => ({
-	locale: u.locale === 'de' ? ('de' as const) : ('en' as const),
+	locale: lang(u),
 	consent_collection: { terms_of_service: 'required' as const }
 });
 
@@ -405,10 +416,10 @@ export async function checkout(
 }
 
 /** Customer Portal URL. With `subscription`, it opens straight on "update plan" (seats). */
-export async function portal(userId: string, subscriptionId?: string) {
-	const customer = await customerOf(userId);
+export async function portal(u: Pick<Buyer, 'id' | 'locale'>, subscriptionId?: string) {
+	const customer = await customerOf(u.id);
 	if (!customer) throw new BillingError('You have no billing account yet.');
-	const params = { customer, return_url: `${ORIGIN}/app/settings/billing` };
+	const params = { customer, locale: lang(u), return_url: `${ORIGIN}/app/settings/billing` };
 	if (subscriptionId) {
 		try {
 			// Seat changes have their own portal configuration (stripe-setup.ts). The
