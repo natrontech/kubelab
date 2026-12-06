@@ -10,6 +10,7 @@ data:
   LAB_GATEWAY_PUBLIC: https://gateway.kubelab.example
   LAB_ORIGINS: kubelab.example
   LAB_TRUST_PROXY: 'true'
+  PUBLIC_PLAUSIBLE_DOMAIN: '' # the site in Plausible; production only
   LAB_DRIVER: hetzner
   LAB_MAX_VMS: '10'
   LAB_MIN_POOL: small=1

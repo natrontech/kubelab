@@ -151,6 +151,14 @@ write_files:
         namespace: kube-system
       spec:
         valuesContent: |-
+          # Plain HTTP only redirects: a password must not cross the network in clear.
+          # cert-manager's HTTP-01 challenges still answer on port 80.
+          ports:
+            web:
+              allowACMEByPass: true
+              http:
+                redirections:
+                  entryPoint: { to: websecure, scheme: https, permanent: true }
           service:
             spec:
               type: LoadBalancer

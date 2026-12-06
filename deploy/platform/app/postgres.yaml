@@ -7,6 +7,9 @@ metadata:
   name: kubelab-db
 spec:
   instances: 1
+  # A request keeps Postgres from being the first pod evicted under memory pressure.
+  resources:
+    requests: { cpu: 250m, memory: 1Gi }
   storage:
     size: 20Gi
   bootstrap:
@@ -42,6 +45,7 @@ metadata:
   name: kubelab-db-daily
 spec:
   schedule: '0 0 3 * * *' # 03:00 UTC, six fields with seconds
+  immediate: true # a base backup right after the first deploy, not at the next 03:00
   backupOwnerReference: self
   cluster:
     name: kubelab-db

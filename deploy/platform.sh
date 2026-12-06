@@ -55,8 +55,8 @@ addresses() {
 	eval "$(r cat /root/kubelab-addresses | grep -E '^(IPV4|GATEWAY6|EGRESS6)=[0-9a-f.:]+$')"
 	: "${IPV4:?} ${GATEWAY6:?} ${EGRESS6:?}"
 	case $env in
-	dev) host=$(echo "$IPV4" | tr . -).sslip.io ;;
-	prod) host=kubelab.ch ;;
+	dev) host=$(echo "$IPV4" | tr . -).sslip.io plausible= ;;
+	prod) host=kubelab.ch plausible=$host ;;
 	esac
 }
 
@@ -129,6 +129,9 @@ deploy() {
 		[[ $VERSION =~ ^[0-9]{2}\.([1-9]|1[0-2])\.[0-9]+$ ]] || { echo "VERSION must be a release like 26.12.1" >&2; exit 2; }
 		image=$HCLOUD_IMAGE
 		tag=$VERSION
+		# The agent in the snapshot must match the release: checks and file ops change with it.
+		built=$(lab image describe "$image" -o json | jq -r '.labels["kubelab/version"] // empty')
+		[ "$built" = "$VERSION" ] || { echo "snapshot $image is for '$built', not $VERSION: make snapshot VERSION=$VERSION" >&2; exit 1; }
 	fi
 	[ -n "$image" ] || { echo "no learner snapshot in context $lab_ctx: make snapshot" >&2; exit 1; }
 
@@ -142,7 +145,7 @@ deploy() {
 	trap 'rm -f "$out" "$out.log"' EXIT
 	kustomize build "deploy/$( [ "$env" = dev ] && echo dev || echo platform )" |
 		sed -e "s/@HOST@/$host/g" -e "s/@IPV4@/$IPV4/g" -e "s/@GATEWAY6@/$GATEWAY6/g" -e "s/@EGRESS6@/$EGRESS6/g" \
-			-e "s/@HCLOUD_IMAGE@/$image/g" -e "s/@HCLOUD_FIREWALL@/$fw/g" -e "s/TAG-PLACEHOLDER/$tag/g" -e "s/@MIN_POOL@/$pool/g" -e "s/@MAX_VMS@/$max/g" >"$out"
+			-e "s/@HCLOUD_IMAGE@/$image/g" -e "s/@HCLOUD_FIREWALL@/$fw/g" -e "s/TAG-PLACEHOLDER/$tag/g" -e "s/@MIN_POOL@/$pool/g" -e "s/@MAX_VMS@/$max/g" -e "s/@PLAUSIBLE@/$plausible/g" >"$out"
 	if grep -nE '@[A-Z0-9_]+@|TAG-PLACEHOLDER' "$out"; then echo "unfilled placeholders" >&2; exit 1; fi
 
 	if [ "$env" = dev ]; then
@@ -209,6 +212,9 @@ EOF
 		# Pods that started before their Secrets existed pick them up on restart.
 		k -n kubelab rollout restart deploy/kubelab-web deploy/kubelab-gateway deploy/kubelab-orchestrator >/dev/null
 	fi
+	# Without it Postgres runs, and archives nothing.
+	[ "$env" = dev ] || quiet k -n kubelab get secret kubelab-backup-s3 ||
+		{ echo "Secret kubelab-backup-s3 missing: apply it from sops first (docs/runbooks/platform.md)" >&2; exit 1; }
 
 	echo "== wait"
 	local ok=1
@@ -239,6 +245,7 @@ smoke() {
 	for _ in $(seq 18); do quiet curl -fsS "https://$host/healthz" && break; sleep 10; done
 	check "web over IPv4 with a valid certificate" 200 "$(curl -s -o /dev/null -w '%{http_code}' "https://$host/healthz")"
 	check "web pages are compressed" gzip "$(curl -s -o /dev/null -D - -H 'accept-encoding: gzip' "https://$host/" | tr -d '\r' | sed -n 's/^content-encoding: //Ip')"
+	check "plain HTTP redirects to HTTPS" "https://$host/" "$(curl -s -o /dev/null -w '%{redirect_url}' "http://$host/")"
 	check "gateway health" 200 "$(curl -s -o /dev/null -w '%{http_code}' "https://gateway.$host/healthz")"
 	check "gateway /internal stays inside" 404 "$(curl -s -o /dev/null -w '%{http_code}' "https://gateway.$host/internal/agents")"
 	check "gateway /metrics stays inside" 404 "$(curl -s -o /dev/null -w '%{http_code}' "https://gateway.$host/metrics")"
@@ -256,6 +263,15 @@ smoke() {
 	check "proxy cannot reach a cluster pod over IPv4" blocked "$($e nc -z -w 3 "$(k -n kubelab get pod kubelab-db-1 -o jsonpath='{.status.podIP}')" 5432 >/dev/null 2>&1 && echo open || echo blocked)"
 	# k3s does not enforce the pod's IPv6 rules, so nginx must not resolve AAAA.
 	check "proxy resolves upstreams over IPv4 only" 2 "$($e grep -c 'ipv6=off' /run/egress/nginx.conf)"
+	if [ "$env" = prod ]; then
+		# A wrong or rotated storage key fails archiving while Postgres stays Ready.
+		check "Postgres archives WAL" True \
+			"$(k -n kubelab get cluster kubelab-db -o json | jq -r '.status.conditions[]? | select(.type == "ContinuousArchiving") | .status')"
+		backed() { k -n kubelab get backup -o json | jq -r '[.items[] | select(.status.phase == "completed"
+			and (.status.stoppedAt | fromdateiso8601) > now - 26 * 3600)] | length > 0'; }
+		for _ in $(seq 30); do [ "$(backed)" = true ] && break; sleep 20; done
+		check "a base backup completed in the last 26 hours" true "$(backed)"
+	fi
 	return $fail
 }
 
@@ -326,9 +342,10 @@ down() {
 	local ids
 	# A subshell: addresses exits when cloud-init never wrote them, and down must go on.
 	if quiet hc server describe "$name" && quiet r true; then (addresses && save_certs) || true; fi
+	# The node first: its orchestrator could create a learner VM after the list.
+	quiet hc server describe "$name" && hc server delete "$name" >/dev/null
 	ids=$(lab server list -l "kubelab/managed-by=$owner" -o noheader -o columns=id)
 	[ -z "$ids" ] || lab server delete $ids >/dev/null
-	quiet hc server describe "$name" && hc server delete "$name" >/dev/null
 	quiet hc firewall describe "$name" && hc firewall delete "$name" >/dev/null
 	quiet lab firewall describe "$name-labs" && lab firewall delete "$name-labs" >/dev/null
 	quiet hc ssh-key describe "$name" && hc ssh-key delete "$name" >/dev/null
