@@ -14,13 +14,23 @@ case "${1:-}" in
     pkill -f containerd-shim 2>/dev/null; true ;;
   wait)
     export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
-    for _ in $(seq 170); do
-      if kubectl get --raw /readyz >/dev/null 2>&1 \
-        && kubectl get nodes 2>/dev/null | grep -q ' Ready' \
-        && kubectl -n default get serviceaccount default >/dev/null 2>&1; then exit 0; fi
+    k() { kubectl --request-timeout=5s "$@"; }
+    # Seconds, not rounds: the agent stops the script at 180 s. A round of three
+    # kubectl calls can take 15 s, so the last one starts by 150 s.
+    end=$(($(date +%s) + 150))
+    until k get --raw /readyz >/dev/null 2>&1 \
+      && k get nodes 2>/dev/null | grep -q ' Ready' \
+      && k -n default get serviceaccount default >/dev/null 2>&1; do
+      [ "$(date +%s)" -lt "$end" ] || { echo "k3s not ready after 150s" >&2; exit 1; }
       sleep 1
     done
-    echo "k3s not ready after 170s" >&2; exit 1 ;;
+    # CoreDNS too: without it no Pod resolves a name. Capped at 60 s: a saved lab keeps a
+    # CoreDNS the learner broke (the cluster DNS exercise), and must still start.
+    dns=$(($(date +%s) + 60)); [ "$dns" -lt "$end" ] || dns=$end
+    until k -n kube-system get deploy coredns -o jsonpath='{.status.availableReplicas}' 2>/dev/null | grep -q '^[1-9]'; do
+      [ "$(date +%s)" -lt "$dns" ] || { echo "CoreDNS not available after 60s: starting without it" >&2; exit 0; }
+      sleep 1
+    done ;;
   net)
     # Learner VMs have IPv6 only, so k3s would build an IPv6-only cluster. Most
     # images listen on IPv4 only, and learners expect IPv4 Services. A host-local
