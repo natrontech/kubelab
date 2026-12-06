@@ -298,7 +298,8 @@
 
 		{#if supported}
 			<form class="mt-4 flex flex-wrap items-end gap-2" onsubmit={addKey}>
-				<div class="flex-1">
+				<!-- At least 14rem: on a phone the button wraps below instead of squeezing the name. -->
+				<div class="min-w-56 flex-1">
 					<label class="label" for="pk-name">Name for the new passkey (optional)</label>
 					<input
 						class="field"
