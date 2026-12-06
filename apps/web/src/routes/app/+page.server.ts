@@ -36,6 +36,7 @@ export const load = async ({ locals }) => {
 		usable.find((c) => c.track === 'ckad')?.next ??
 		usable[0]?.next;
 	const next = nextId ? exerciseById(nextId) : undefined;
+	const nextCourse_ = courses.find((c) => c.id === next?.courseId);
 	return {
 		courses,
 		path: path?.id ?? null,
@@ -44,7 +45,9 @@ export const load = async ({ locals }) => {
 					id: next.id,
 					title: next.title,
 					minutes: next.minutes,
-					course: courses.find((c) => c.id === next.courseId)?.title ?? '',
+					course: nextCourse_?.title ?? '',
+					done: nextCourse_?.completed ?? 0,
+					total: nextCourse_?.total ?? 0,
 					started: Boolean(open)
 				}
 			: null,
