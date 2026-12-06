@@ -143,7 +143,7 @@
 			</p>
 			<p class="mt-5 flex flex-wrap items-baseline gap-x-1.5">
 				{#if p.id === 'free'}
-					<span class="text-4xl font-semibold tabular-nums">
+					<span class="text-3xl font-semibold tabular-nums lg:text-4xl">
 						{money(0, pricing.pro?.currency ?? 'CHF')}
 					</span>
 				{:else if p.id === 'pro' && (price?.monthly || price?.yearly)}
@@ -152,13 +152,15 @@
 							? Math.round((price.yearly / 12) * 100) / 100
 							: price.monthly}
 					{#key perMonth}
-						<span class="text-4xl font-semibold tabular-nums motion-safe:animate-fade-up">
+						<span
+							class="text-3xl font-semibold tabular-nums motion-safe:animate-fade-up lg:text-4xl"
+						>
 							{money(perMonth ?? 0, price.currency)}
 						</span>
 					{/key}
 					<span class="text-sm text-white/85">{m.plan_a_month()}</span>
 				{:else if price?.once}
-					<span class="text-4xl font-semibold tabular-nums">
+					<span class="text-3xl font-semibold tabular-nums lg:text-4xl">
 						{money(price.once, price.currency)}
 					</span><span class="text-sm text-muted">{m.plan_once()}</span>
 				{:else}
@@ -177,32 +179,35 @@
 					{m.plan_no_card()}
 				{/if}
 			</div>
-			{#if current === p.id}
-				<button
-					class="mt-5 btn w-full {featured ? 'bg-white/15 text-white' : 'bg-subtle text-fg'}"
-					disabled
-				>
-					{m.plan_current()}
-				</button>
-			{:else if p.id === 'free'}
-				<a
-					class="plausible-event-name=Choose+plan plausible-event-plan=free mt-5 btn-secondary w-full"
-					href={signedIn ? '/app' : href('/signup')}
-				>
-					{signedIn ? m.nav_open() : m.cta_start_free()}
-				</a>
-			{:else}
-				<!-- Plausible tagged event: the class carries the plan as a custom property. -->
-				<button
-					class="mt-5 w-full {featured
-						? 'btn bg-white text-accent-700 hover:bg-accent-50'
-						: 'btn-secondary'} plausible-event-name=Choose+plan plausible-event-plan={p.id}"
-					disabled={!price}
-					onclick={() => buy(p.id as 'pro' | 'pass')}
-				>
-					{p.id === 'pro' ? m.plan_get_pro() : m.plan_buy_pass()}
-				</button>
-			{/if}
+			<!-- On the landing (compact) the button ends the card, so the three line up. -->
+			<div class={compact ? 'mt-auto pt-5' : 'pt-5'}>
+				{#if current === p.id}
+					<button
+						class="btn w-full {featured ? 'bg-white/15 text-white' : 'bg-subtle text-fg'}"
+						disabled
+					>
+						{m.plan_current()}
+					</button>
+				{:else if p.id === 'free'}
+					<a
+						class="plausible-event-name=Choose+plan plausible-event-plan=free btn-secondary w-full"
+						href={signedIn ? '/app' : href('/signup')}
+					>
+						{signedIn ? m.nav_open() : m.cta_start_free()}
+					</a>
+				{:else}
+					<!-- Plausible tagged event: the class carries the plan as a custom property. -->
+					<button
+						class="w-full {featured
+							? 'btn bg-white text-accent-700 hover:bg-accent-50'
+							: 'btn-secondary'} plausible-event-name=Choose+plan plausible-event-plan={p.id}"
+						disabled={!price}
+						onclick={() => buy(p.id as 'pro' | 'pass')}
+					>
+						{p.id === 'pro' ? m.plan_get_pro() : m.plan_buy_pass()}
+					</button>
+				{/if}
+			</div>
 			{#if !compact}
 				<ul class="mt-6 space-y-2.5 text-sm {featured ? 'text-white' : 'text-fg-2'}">
 					{#each features[p.id] ?? [] as f (f)}<li class="flex gap-2">

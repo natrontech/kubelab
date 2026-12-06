@@ -245,3 +245,31 @@ test('the landing course cards end on one line, track badge or not', async ({ pa
 	expect(new Set(tops).size, tops.join(', ')).toBe(1);
 	await expect(path.getByText('CKAD', { exact: true })).toBeVisible();
 });
+
+for (const path of ['/', '/pricing', '/de', '/de/pricing'])
+	test(`${path} keeps each plan's price inside its card on a tablet`, async ({ page }) => {
+		// Three cards in a row at 768 px: a long price once ran past the Pro card.
+		await page.setViewportSize({ width: 768, height: 1000 });
+		await open(page, path);
+		const cards = page.locator('div.rounded-xl:has(> div > h3)');
+		await expect(cards).toHaveCount(3);
+		const out = await cards.evaluateAll((cs) =>
+			cs.flatMap((c) => {
+				const r = c.getBoundingClientRect();
+				return [...c.querySelectorAll('span, p, a, button')]
+					.filter((e) => e.getBoundingClientRect().right > r.right - 1)
+					.map((e) => e.textContent!.trim());
+			})
+		);
+		expect(out).toEqual([]);
+	});
+
+test('the landing plan buttons line up', async ({ page }) => {
+	await page.setViewportSize({ width: 1024, height: 900 });
+	await open(page, '/');
+	const cards = page.locator('div.rounded-xl:has(> div > h3)');
+	const bottoms = await cards.evaluateAll((cs) =>
+		cs.map((c) => Math.round(c.querySelector('a, button')!.getBoundingClientRect().bottom))
+	);
+	expect(Math.max(...bottoms) - Math.min(...bottoms), bottoms.join(', ')).toBeLessThanOrEqual(2);
+});
