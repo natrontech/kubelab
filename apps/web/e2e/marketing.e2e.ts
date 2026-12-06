@@ -32,3 +32,13 @@ test.describe('the mobile menu', () => {
 		await expect(menu).toBeHidden();
 	});
 });
+
+test('the exercise marquee shows a focused link and resets when focus leaves', async ({ page }) => {
+	await open(page, '/');
+	// The far end of a row, thousands of pixels out. The inert loop copy is not a link here.
+	const link = page.locator('.marquee ul:not([inert]) a').last();
+	await link.focus();
+	await expect(link).toBeInViewport();
+	await page.getByRole('link', { name: 'See all exercises' }).focus();
+	expect(await link.evaluate((a) => a.closest('.overflow-hidden')!.scrollLeft)).toBe(0);
+});
