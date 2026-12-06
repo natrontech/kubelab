@@ -573,3 +573,34 @@ test('a sign-in link survives a mail scanner and works once, on the button', asy
 	await other.context().close();
 	await ctx.close();
 });
+
+test('keyboard focus follows the login steps, and fields point at the error', async ({ page }) => {
+	await open(page, '/login');
+	// A mode button leaves the page when pressed: focus goes to the next step, not to <body>.
+	await page.getByRole('button', { name: 'Email me a code' }).click();
+	await expect(page.getByLabel('Email')).toBeFocused();
+	await page.getByLabel('Email').fill(unique('focus'));
+	await page.getByRole('button', { name: 'Use my password' }).click();
+	await expect(page.getByLabel('Password')).toBeFocused();
+	await page.getByRole('button', { name: 'Email me a code' }).click();
+	await expect(page.locator('#login-submit')).toBeFocused();
+	await page.locator('#login-submit').click();
+	await expect(page.locator('#otp')).toBeFocused();
+	await page.getByRole('button', { name: 'Send a new code' }).click();
+	await expect(page.locator('#login-submit')).toBeFocused();
+
+	await page.getByRole('button', { name: 'Use my password' }).click();
+	await page.getByLabel('Password').fill('wrong-password-123');
+	await page.locator('#login-submit').click();
+	await expect(page.getByRole('alert')).toBeVisible();
+	await expect(page.getByLabel('Password')).toHaveAttribute('aria-describedby', 'login-error');
+});
+
+test('check-email tells someone with an account why no mail comes', async ({ page }) => {
+	await open(page, '/check-email');
+	await expect(page.getByText('Already have an account with this address?')).toBeVisible();
+	await expect(page.getByRole('link', { name: 'reset your password' })).toHaveAttribute(
+		'href',
+		'/forgot-password'
+	);
+});

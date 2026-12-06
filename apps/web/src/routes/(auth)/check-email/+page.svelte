@@ -66,6 +66,13 @@
 			</button>
 		{/if}
 	</div>
+	<!-- The same line for every address: a confirmed one gets no mail, and the page must not tell. -->
+	{#if !isLink}<p class="mt-6 text-sm text-muted">
+			{m.check_email_known()}
+			<a class="underline" href={href(withNext('/login', next))}>{m.check_email_sign_in()}</a>
+			{m.check_email_or()}
+			<a class="underline" href={href('/forgot-password')}>{m.check_email_reset()}</a>.
+		</p>{/if}
 	{#if error}<p class="mt-4 rounded-lg bg-danger-50 px-3 py-2 text-sm text-danger-600" role="alert">
 			{error}
 		</p>{/if}

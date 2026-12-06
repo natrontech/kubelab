@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { safeNext, withNext } from '#lib/next.ts';
 	import { mark } from '#lib/goals.ts';
 	import { codeOf, signInError } from '#lib/mfa.ts';
@@ -65,11 +65,19 @@
 					: m.login_err_passkey());
 	}
 
+	// The clicked button leaves the page: focus goes where the next step is, not to <body>.
+	async function focusNext() {
+		await tick();
+		const id = !email ? 'email' : mode === 'password' ? 'password' : 'login-submit';
+		document.getElementById(id)?.focus();
+	}
+
 	function switchTo(m: typeof mode) {
 		mode = m;
 		error = '';
 		codeSent = false;
 		otp = '';
+		focusNext();
 	}
 
 	async function submit(e: SubmitEvent) {
@@ -187,6 +195,7 @@
 				autocomplete="username webauthn"
 				required
 				readonly={codeSent}
+				aria-describedby={error ? 'login-error' : undefined}
 				bind:value={email}
 			/>
 		</div>
@@ -204,6 +213,7 @@
 					type="password"
 					autocomplete="current-password"
 					required
+					aria-describedby={error ? 'login-error' : undefined}
 					bind:value={password}
 				/>
 			</div>
@@ -218,12 +228,17 @@
 					pattern={'[0-9]{6}'}
 					maxlength="6"
 					required
-					aria-describedby="otp-help"
+					aria-describedby={error ? 'otp-help login-error' : 'otp-help'}
 					bind:value={otp}
+					{@attach (el) => el.focus()}
 				/>
 				<p id="otp-help" class="mt-1.5 text-sm text-muted">
 					{m.login_code_help({ email })}
-					<button type="button" class="underline" onclick={() => ((codeSent = false), (otp = ''))}>
+					<button
+						type="button"
+						class="underline"
+						onclick={() => ((codeSent = false), (otp = ''), focusNext())}
+					>
 						{m.login_code_new()}
 					</button>
 				</p>
@@ -235,14 +250,20 @@
 			</p>
 		{/if}
 		{#if error}
-			<div class="rounded-lg bg-danger-50 px-3 py-2 text-sm text-danger-600" role="alert">
+			<div
+				id="login-error"
+				class="rounded-lg bg-danger-50 px-3 py-2 text-sm text-danger-600"
+				role="alert"
+			>
 				{error}
 				{#if unverified}<button type="button" class="ml-1 font-medium underline" onclick={resend}>
 						{m.auth_resend()}
 					</button>{/if}
 			</div>
 		{/if}
-		<button class="btn-primary w-full" disabled={busy} aria-busy={busy}>{label}</button>
+		<button id="login-submit" class="btn-primary w-full" disabled={busy} aria-busy={busy}>
+			{label}
+		</button>
 		<div class="grid grid-cols-2 gap-2">
 			{#each Object.entries(others).filter(([m]) => m !== mode) as [m, text] (m)}
 				<button type="button" class="btn-ghost w-full" onclick={() => switchTo(m as typeof mode)}>
