@@ -2,7 +2,7 @@
 
 | Subprocessor          | Purpose                                                                | Location   |
 | --------------------- | ---------------------------------------------------------------------- | ---------- |
-| Hetzner Online GmbH   | Servers for the application, database, backups, saved labs and lab VMs | Germany    |
+| Hetzner Online GmbH   | Servers for the application, database, backups, saved labs and lab VMs | EU         |
 | Stripe                | Payments and invoices                                                  | EU and USA |
 | Resend                | Email we send, and mail to support                                     | EU and USA |
 | Plausible Insights OÜ | Cookie-free page analytics                                             | EU         |
