@@ -81,9 +81,11 @@ export class Env {
 		clearTimeout(this.#timer);
 		const s = await this.refresh();
 		if (gen !== this.#gen) return; // a newer poll owns the loop
-		this.#fails = this.lost ? this.#fails + 1 : 0;
+		// Any failed call backs off and retries: a 502 during a deploy or a 429 must not
+		// leave the boot screen counting forever.
+		this.#fails = s ? 0 : this.#fails + 1;
 		const st = s?.env?.state;
-		const wait = this.lost
+		const wait = !s
 			? Math.min(15_000, 1000 * 2 ** this.#fails)
 			: st === 'ready'
 				? 30_000
