@@ -226,6 +226,7 @@
 	"workshops_two": "Two days",
 	"workshops_two_time": "About 14 hours",
 	"workshops_two_text": "Day one as above. Day two: security and RBAC, Helm, Kustomize, autoscaling and cluster troubleshooting.",
+	"workshops_day": "Day {n}",
 	"workshops_unsure": "Not sure yet",
 	"workshops_gets": "What your team gets",
 	"workshops_gets_trainer": "A trainer from Natron Tech, remote or on site",

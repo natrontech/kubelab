@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { CircleCheck, Presentation } from '@lucide/svelte';
+	import { CalendarCheck, CircleCheck, KeyRound, Presentation, Send } from '@lucide/svelte';
+	import Agenda from '#lib/components/landing/Agenda.svelte';
 	import BoardMock from '#lib/components/landing/BoardMock.svelte';
+	import Included from '#lib/components/landing/Included.svelte';
 	import Captcha from '#lib/components/Captcha.svelte';
 	import Seo from '#lib/components/Seo.svelte';
 	import { money } from '#lib/money.ts';
@@ -17,11 +19,6 @@
 	let lost = $state('');
 	const from = $derived(data.price && money(data.price.amount, data.price.currency));
 
-	const lengths = [
-		{ name: m.workshops_half(), time: m.workshops_half_time(), text: m.workshops_half_text() },
-		{ name: m.workshops_one(), time: m.workshops_one_time(), text: m.workshops_one_text() },
-		{ name: m.workshops_two(), time: m.workshops_two_time(), text: m.workshops_two_text() }
-	];
 	const faq: [string, string][] = (['need', 'topics', 'after'] as const).map((k) => [
 		m[`workshops_faq_${k}`](),
 		m[`workshops_faq_${k}_a`]()
@@ -38,14 +35,11 @@
 		[places[0]]: m.workshops_remote(),
 		[places[1]]: m.workshops_on_site()
 	};
-	const included = $derived([
-		m.workshops_gets_trainer(),
-		m.workshops_gets_vm(),
-		m.workshops_gets_board(),
-		m.workshops_gets_plan({ hours: data.hours }),
-		m.workshops_gets_stay(),
-		m.workshops_gets_checks()
-	]);
+	const steps = [
+		{ Icon: Send, text: m.workshops_step_1() },
+		{ Icon: CalendarCheck, text: m.workshops_step_2() },
+		{ Icon: KeyRound, text: m.workshops_step_3() }
+	];
 	const chip =
 		'cursor-pointer rounded-md border border-line px-3 py-2 text-sm font-medium text-fg-2 has-checked:border-accent-600 has-checked:bg-accent-50 has-checked:text-accent-700 has-focus-visible:outline-2 has-focus-visible:outline-accent-600';
 </script>
@@ -101,32 +95,36 @@
 
 <section class="mx-auto max-w-page px-4 py-16 md:px-8" aria-labelledby="formats">
 	<h2 id="formats" class="text-2xl font-semibold">{m.workshops_formats()}</h2>
-	<div class="mt-6 grid gap-5 md:grid-cols-3">
-		{#each lengths as p (p.name)}
-			<div class="card p-6">
-				<h3 class="font-semibold">{p.name}</h3>
-				<p class="text-sm text-muted">{p.time}</p>
-				<p class="mt-3 text-fg-2">{p.text}</p>
-			</div>
-		{/each}
-	</div>
+	<div class="mt-6"><Agenda /></div>
 </section>
 
 <section class="mx-auto max-w-page px-4 md:px-8" aria-labelledby="included">
 	<h2 id="included" class="text-2xl font-semibold">{m.workshops_gets()}</h2>
-	<ul class="mt-6 grid gap-3 text-fg-2 md:grid-cols-2">
-		{#each included as item (item)}
-			<li class="flex gap-2.5">
-				<CircleCheck class="mt-0.5 size-5 shrink-0 text-accent-600" aria-hidden="true" />{item}
-			</li>
-		{/each}
-	</ul>
+	<div class="mt-6"><Included hours={data.hours} /></div>
 	<h2 class="mt-16 text-2xl font-semibold">{m.workshops_booking()}</h2>
-	<ol class="mt-6 grid gap-5 md:grid-cols-3">
-		{#each [m.workshops_step_1(), m.workshops_step_2(), m.workshops_step_3()] as step, i (step)}
-			<li class="card p-6">
-				<span class="text-sm font-semibold text-accent-600">{m.workshops_step({ n: i + 1 })}</span>
-				<p class="mt-2 text-fg-2">{step}</p>
+	<!-- One line runs through the three steps on wide screens. -->
+	<ol class="relative mt-8 grid gap-8 md:grid-cols-3 md:gap-5">
+		<span
+			class="absolute top-6 right-[16%] left-[16%] hidden border-t-2 border-dashed border-line-strong md:block"
+			aria-hidden="true"
+		></span>
+		{#each steps as { Icon, text }, i (text)}
+			<li class="relative flex gap-4 md:flex-col md:items-center md:text-center">
+				<span
+					class="grid size-12 shrink-0 place-items-center rounded-full bg-accent-600 text-white ring-8 ring-canvas"
+				>
+					<Icon class="size-5" aria-hidden="true" />
+				</span>
+				<div>
+					<p class="text-sm font-semibold text-accent-600">{m.workshops_step({ n: i + 1 })}</p>
+					<p class="mt-1 text-fg-2">{text}</p>
+					{#if i === 2}<p
+							class="mt-3 inline-block rounded-lg bg-subtle px-3 py-1.5 font-mono text-sm font-semibold tracking-widest"
+							aria-hidden="true"
+						>
+							7QXF-M4KD
+						</p>{/if}
+				</div>
 			</li>
 		{/each}
 	</ol>
@@ -273,7 +271,7 @@
 		{/if}
 	</div>
 	<div>
-		<h2 class="text-lg font-semibold">{m.landing_faq_title()}</h2>
+		<h2 class="text-2xl font-semibold">{m.landing_faq_title()}</h2>
 		<dl class="mt-4 space-y-5">
 			{#each faq as [q, a] (q)}
 				<div>
