@@ -15,6 +15,8 @@ export type ExamDef = {
 	passMark: number;
 	/** Exercises left out of the pool. Every pair left in must not collide (see the ADR). */
 	exclude: string[];
+	/** Footprint keys (exams.test.ts) a reviewer found safe to share in this pool. */
+	shared?: string[];
 };
 
 export const exams: ExamDef[] = [
@@ -35,6 +37,20 @@ export const exams: ExamDef[] = [
 			// Counts every CRD in the cluster, so any task that adds one would break it.
 			'kubernetes-basics/optional/list-crds'
 		]
+	},
+	{
+		id: 'kubernetes-security',
+		title: 'Kubernetes security practice exam',
+		summary: 'Ten tasks from Kubernetes security on your own cluster, against the clock.',
+		track: 'cks',
+		source: 'Kubernetes security',
+		tasks: 10,
+		minutes: 90,
+		passMark: 67,
+		exclude: [],
+		// Each task names its own ClusterRoleBindings from its params and only binds
+		// built-in ClusterRoles (view, edit, cluster-admin).
+		shared: ['cluster-wide clusterrole', 'cluster-wide clusterrolebinding']
 	}
 ];
 

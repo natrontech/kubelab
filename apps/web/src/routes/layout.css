@@ -266,6 +266,8 @@
 	--color-course-violet-soft: #f3edfd;
 	--color-course-slate: #4a5468;
 	--color-course-slate-soft: #eef0f4;
+	--color-course-plum: #9c2f7a;
+	--color-course-plum-soft: #f9ecf5;
 }
 
 /* XP count-up without JS: animate an integer custom property, print it with counter(). */

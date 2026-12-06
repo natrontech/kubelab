@@ -37,10 +37,11 @@
 			'source'
 		] as const
 	).map((k) => [m[`landing_faq_${k}`](), m[`landing_faq_${k}_a`]()]);
-	// Trusted messages from messages/*.json, with links in place of {ckad} and {cka}.
+	// Trusted messages from messages/*.json, with links in place of {ckad}, {cka} and {cks}.
 	const curricula = m.landing_courses_curricula({
 		ckad: '<a class="underline" href="/ckad">CKAD</a>',
-		cka: '<a class="underline" href="/cka">CKA</a>'
+		cka: '<a class="underline" href="/cka">CKA</a>',
+		cks: '<a class="underline" href="/cks">CKS</a>'
 	});
 </script>
 

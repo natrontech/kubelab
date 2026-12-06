@@ -7,10 +7,11 @@ import { plans } from '#lib/plans.ts';
 
 const NAMES: Record<string, string> = {
 	ckad: 'Certified Kubernetes Application Developer',
-	cka: 'Certified Kubernetes Administrator'
+	cka: 'Certified Kubernetes Administrator',
+	cks: 'Certified Kubernetes Security Specialist'
 };
 
-// /ckad and /cka: what the exam's curriculum asks and which exercises practice it.
+// /ckad, /cka and /cks: what the exam's curriculum asks and which exercises practice it.
 // Coverage comes from content/curriculum, so the page cannot claim more than the courses hold.
 export const load = ({ params }) => {
 	const c = coverage(params.exam);
