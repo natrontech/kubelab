@@ -34,7 +34,8 @@
 		<a class="btn-primary" href={page.url.pathname.startsWith('/app') ? '/app' : href('/')}>
 			{m.error_home()}
 		</a>
-		{#if !notFound}<button class="btn-secondary" onclick={() => location.reload()}>
+		<!-- A reload only helps when the server failed: a 4xx comes back the same. -->
+		{#if page.status >= 500}<button class="btn-secondary" onclick={() => location.reload()}>
 				{m.error_retry()}
 			</button>{/if}
 	</div>

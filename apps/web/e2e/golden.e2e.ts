@@ -82,6 +82,18 @@ test('a learner cannot open the admin pages', async ({ page }) => {
 	await page.waitForURL('**/app');
 });
 
+test('an error a reload cannot fix offers no Try again', async ({ page }) => {
+	await login(page, 'learner@example.test');
+	for (const [path, text] of [
+		['/app/teach', 'Workshops are for site admins'],
+		['/app/exams/nope', 'This exam does not exist']
+	]) {
+		await page.goto(path);
+		await expect(page.getByText(text)).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Try again' }), path).toHaveCount(0);
+	}
+});
+
 test('a free learner who opens an advanced exercise lands on its course page', async ({ page }) => {
 	await login(page, 'new@example.test');
 	await page.goto('/app/learn/kubernetes-advanced/autoscaling/fix-hpa-unknown');

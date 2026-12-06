@@ -16,7 +16,12 @@
 					: 'Try again in a moment. A running exam keeps its time on our server.'}
 			</p>
 			<div class="mt-4 flex gap-2">
-				<button class="btn-secondary btn-sm" onclick={() => location.reload()}>Try again</button>
+				{#if page.status >= 500}<button
+						class="btn-secondary btn-sm"
+						onclick={() => location.reload()}
+					>
+						Try again
+					</button>{/if}
 				<a class="btn-ghost btn-sm" href="/app/exams">All exams</a>
 			</div>
 		</div>

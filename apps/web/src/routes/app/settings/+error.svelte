@@ -13,9 +13,12 @@
 					? page.error.message
 					: 'Try again in a moment. If it keeps happening, write to support@kubelab.ch.'}
 			</p>
-			<button class="mt-4 btn-secondary btn-sm" onclick={() => location.reload()}>
-				Try again
-			</button>
+			{#if page.status >= 500}<button
+					class="mt-4 btn-secondary btn-sm"
+					onclick={() => location.reload()}
+				>
+					Try again
+				</button>{/if}
 		</div>
 	</div>
 </div>
