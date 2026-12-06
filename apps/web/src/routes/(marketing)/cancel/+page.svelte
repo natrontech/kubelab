@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import Captcha from '#lib/components/Captcha.svelte';
 	import Seo from '#lib/components/Seo.svelte';
 	import { planName } from '#lib/contract.ts';
 	import { noAnswer } from '#lib/net.svelte.ts';
@@ -31,7 +32,9 @@
 			<h1 class="text-3xl font-semibold">{m.cancel_done_title()}</h1>
 			<p class="mt-3 text-fg-2">
 				{m.cancel_done_at({ at: fmt(form.receipt.at, true) })}
-				{m.cancel_done_mail({ email: form.email })}
+				{form.mailed
+					? m.cancel_done_mail({ email: form.email })
+					: m.cancel_done_mail_later({ email: form.email })}
 			</p>
 			<dl
 				class="mt-6 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 rounded-lg border border-line p-5 text-sm"
@@ -211,6 +214,7 @@
 				</div>
 			</fieldset>
 
+			<Captcha enabled={data.captcha} />
 			{#if lost || form?.error}<p
 					class="rounded-lg bg-danger-50 px-3 py-2 text-sm text-danger-600"
 					role="alert"

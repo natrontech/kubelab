@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import postgres from 'postgres';
-import { PASSWORD, fromMail, open, signUp } from './helpers.ts';
+import { PASSWORD, captchaSolved, fromMail, open, signUp } from './helpers.ts';
 
 test('anyone can cancel from the footer without signing in, and gets a confirmation', async ({
 	page
@@ -21,6 +21,7 @@ test('anyone can cancel from the footer without signing in, and gets a confirmat
 		await page.getByLabel('Your name').fill('Erika Muster');
 		await page.getByLabel('Email for the confirmation').fill(email);
 		await page.getByLabel('Which contract?').fill('Pro yearly');
+		await captchaSolved(page);
 		await page.getByRole('button', { name: 'Cancel now' }).click();
 		await expect(page.getByRole('heading', { name: 'Cancellation received' })).toBeVisible();
 		await expect(page.getByText('We match it to your contract')).toBeVisible();
@@ -29,6 +30,8 @@ test('anyone can cancel from the footer without signing in, and gets a confirmat
 			await sql`SELECT subject, text FROM support_message WHERE from_address = ${email}`;
 		expect(rows.map((r) => r.subject)).toEqual(['Cancellation: not matched']);
 		expect(rows[0].text).toContain('Contract: Pro yearly');
+		// Anyone can type any address here: support must not act on it unchecked.
+		expect(rows[0].text).toContain('Sent signed out: nobody proved they own the address.');
 		expect(
 			await fromMail(email, /(We received your cancellation on .+\(Swiss time\)\.)/, t)
 		).toBeTruthy();

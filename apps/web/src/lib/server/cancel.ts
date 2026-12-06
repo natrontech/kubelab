@@ -155,7 +155,8 @@ export type Receipt = {
 export async function cancel(
 	u: { id: string } | null,
 	r: Request,
-	locale: Locale
+	locale: Locale,
+	mail = true
 ): Promise<Receipt> {
 	const at = new Date();
 	const loc = { locale };
@@ -225,13 +226,20 @@ export async function cancel(
 			subject: `Cancellation: ${own ? planName(own.kind, 'en') : 'not matched'}`,
 			text: [
 				`Received ${at.toISOString()} through ${ORIGIN}/cancel.`,
+				...(u
+					? []
+					: [
+							'Sent signed out: nobody proved they own the address. Confirm with its owner before ending anything.'
+						]),
 				own
 					? `Contract ${own.id}${end ? `, ends ${end.toISOString()}` : ''}.`
 					: 'No contract matched: find it by the address.',
 				...(failed ? ['Stripe failed: cancel it by hand.'] : []),
 				...(months ? [`Refund ${months}/12 of the latest yearly invoice.`] : []),
 				`\n${text}\n`,
-				`Confirmation sent: ${outcome}`
+				mail
+					? `Confirmation sent: ${outcome}`
+					: `Confirmation NOT sent (hourly cap): reply with it by hand.\n${outcome}`
 			].join('\n'),
 			userId: u?.id ?? null
 		});
@@ -257,6 +265,7 @@ ${outcome}
 ${m.cancel_sent_with({ url: `${ORIGIN}/cancel` }, loc)}
 
 ${m.mail_withdraw_questions({}, loc)}`;
+	if (!mail) return { at, lines, outcome };
 	// ponytail: one try. The page shows the same receipt, and support sees a failed send in the log.
 	await send({
 		to: r.email,

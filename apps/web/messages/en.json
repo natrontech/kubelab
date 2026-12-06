@@ -522,6 +522,7 @@
 	"cancel_done_title": "Cancellation received",
 	"cancel_done_at": "We received your cancellation on {at} (Swiss time).",
 	"cancel_done_mail": "The confirmation is on its way to {email}.",
+	"cancel_done_mail_later": "Support mails the confirmation to {email} within 2 working days.",
 	"cancel_print": "Print or save this page",
 	"cancel_sent_with": "Sent with the button “Cancel now” on {url}.",
 	"cancel_l_name": "Name",
