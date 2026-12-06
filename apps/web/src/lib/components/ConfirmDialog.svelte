@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { afterNavigate } from '$app/navigation';
 	import { pending } from '#lib/confirm.svelte.ts';
 
 	let dlg: HTMLDialogElement | undefined = $state();
@@ -7,6 +8,12 @@
 		if (!pending.ask || !dlg || dlg.open) return;
 		dlg.returnValue = '';
 		dlg.showModal();
+	});
+
+	// A question belongs to the page that asked it: a page change answers it with no.
+	// The exam's automatic finish goes to the result page while "Finish the exam?" is open.
+	afterNavigate(() => {
+		if (dlg?.open) dlg.close();
 	});
 
 	function closed() {

@@ -17,11 +17,16 @@
 
 	let { data, children } = $props();
 	let menu = $state(false);
+	let trigger = $state<HTMLButtonElement>();
 	let palette = $state<SearchPalette>();
 
 	// Ctrl K or ⌘K anywhere, "/" when the learner is not typing.
 	function onkeydown(e: KeyboardEvent) {
-		if (e.key === 'Escape') menu = false;
+		// The menu is a disclosure of links: Escape closes it and returns to its button.
+		if (e.key === 'Escape' && menu) {
+			menu = false;
+			trigger?.focus();
+		}
 		const t = e.target as HTMLElement;
 		const typing = t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName);
 		if (((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') || (e.key === '/' && !typing)) {
@@ -110,9 +115,10 @@
 			<div class="relative">
 				<button
 					class="flex size-9 items-center justify-center rounded-full border border-line bg-canvas font-semibold"
+					bind:this={trigger}
 					onclick={() => (menu = !menu)}
 					aria-expanded={menu}
-					aria-haspopup="menu"
+					aria-controls="account-menu"
 					aria-label="Account menu"
 				>
 					{#if data.me.image}<img
@@ -122,14 +128,17 @@
 						/>{:else}{initials}{/if}
 				</button>
 				{#if menu}
+					<!-- A click outside closes the menu. Keyboards use Escape, so it stays out of the tab order. -->
 					<button
 						class="fixed inset-0 z-10 cursor-default"
-						aria-label="Close menu"
+						tabindex="-1"
+						aria-hidden="true"
 						onclick={() => (menu = false)}
 					></button>
 					<div
+						id="account-menu"
 						class="absolute right-0 z-20 mt-2 w-60 animate-fade-up card p-1.5 shadow-md"
-						role="menu"
+						{@attach (el) => el.querySelector('a')?.focus()}
 					>
 						<div class="px-3 py-2">
 							<p class="truncate text-sm font-medium">{data.me.name}</p>
@@ -140,7 +149,6 @@
 						<a
 							href="/app/settings"
 							class="flex items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-subtle"
-							role="menuitem"
 							onclick={() => (menu = false)}
 						>
 							<Settings class="size-4" /> Settings and billing
@@ -148,7 +156,6 @@
 						<a
 							href="/app/team"
 							class="flex items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-subtle"
-							role="menuitem"
 							onclick={() => (menu = false)}
 						>
 							<Users class="size-4" /> Team
@@ -156,7 +163,6 @@
 						<a
 							href="/help"
 							class="flex items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-subtle"
-							role="menuitem"
 							onclick={() => (menu = false)}
 						>
 							<CircleQuestionMark class="size-4" /> Help
@@ -164,14 +170,12 @@
 						{#if data.me.role === 'admin'}<a
 								href="/admin"
 								class="flex items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-subtle"
-								role="menuitem"
 								onclick={() => (menu = false)}
 							>
 								<Shield class="size-4" /> Admin
 							</a>{/if}
 						<button
 							class="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-subtle"
-							role="menuitem"
 							onclick={signOut}
 						>
 							<LogOut class="size-4" /> Sign out

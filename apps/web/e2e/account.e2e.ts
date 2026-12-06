@@ -135,7 +135,7 @@ test('a team plan covers as many members as it has seats, earliest first', async
 		await open(page, '/app');
 		await page.getByRole('button', { name: 'Account menu' }).click();
 		return page
-			.getByRole('menu')
+			.locator('#account-menu')
 			.getByText(/ plan$/)
 			.textContent();
 	};

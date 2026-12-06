@@ -128,8 +128,8 @@
 				out.
 			</li>
 			<li>
-				The checks run when you finish or when the time runs out. Then you see which ones passed,
-				with links to the exercises for review.
+				The checks run when you leave a task or the page, when you finish and when the time runs
+				out. Then you see which ones passed, with links to the exercises for review.
 			</li>
 			<li>Each task's setup resets the namespace it uses in your lab.</li>
 			<li>A practice result is for you only. It does not issue a certificate.</li>

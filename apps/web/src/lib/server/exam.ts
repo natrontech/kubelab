@@ -1,13 +1,14 @@
 // Practice exams on the server (ADR 0012). The server owns the clock: every action
 // checks the deadline, and an attempt past its grace period is settled on the next read.
 // Exams never touch exercise progress, so they give no XP, badges or certificates.
-import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { examAttempt, examTask } from '#lib/server/db/schema.ts';
 import { catalog, exerciseById } from '#lib/server/catalog.ts';
 import { activeEnv, exec, LabError, planFor, quota } from '#lib/server/lab.ts';
 import { execChecks } from '#lib/server/progress.ts';
 import { renderExercise } from '#lib/server/content.ts';
+import { forgetSetUp } from '#lib/server/task.ts';
 import { track } from '#lib/server/events.ts';
 import { draw, examById, examPool, newSeed, phase, score, type Phase } from '#lib/exams.ts';
 
@@ -22,29 +23,37 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * a read settled the attempt, and the learner's finish then counts it.
  */
 async function settle(a: Attempt, state: 'finished' | 'expired') {
-	const tasks = await db
-		.select({ checksPassed: examTask.checksPassed, checksTotal: examTask.checksTotal })
-		.from(examTask)
-		.where(eq(examTask.attemptId, a.id));
-	const pct = score(tasks);
 	const now = new Date();
-	const [row] = await db
-		.update(examAttempt)
-		.set({
-			state,
-			finishedAt: state === 'finished' ? now : a.deadlineAt,
-			score: pct,
-			passed: pct >= (examById(a.examId)?.passMark ?? 100)
-		})
-		.where(
-			and(
-				eq(examAttempt.id, a.id),
-				state === 'finished'
-					? eq(examAttempt.state, 'active')
-					: inArray(examAttempt.state, ['active', 'expired'])
+	let pct = 0;
+	const row = await db.transaction(async (tx) => {
+		// A check saving now waits for this lock and then sees the new state (checkTask).
+		await tx.execute(
+			sql`select 1 from ${examAttempt} where ${examAttempt.id} = ${a.id} for update`
+		);
+		const tasks = await tx
+			.select({ checksPassed: examTask.checksPassed, checksTotal: examTask.checksTotal })
+			.from(examTask)
+			.where(eq(examTask.attemptId, a.id));
+		pct = score(tasks);
+		const [r] = await tx
+			.update(examAttempt)
+			.set({
+				state,
+				finishedAt: state === 'finished' ? now : a.deadlineAt,
+				score: pct,
+				passed: pct >= (examById(a.examId)?.passMark ?? 100)
+			})
+			.where(
+				and(
+					eq(examAttempt.id, a.id),
+					state === 'finished'
+						? eq(examAttempt.state, 'active')
+						: inArray(examAttempt.state, ['active', 'expired'])
+				)
 			)
-		)
-		.returning();
+			.returning();
+		return r;
+	});
 	if (row && a.state === 'active')
 		await track('exam_finish', a.userId, { exam: a.examId, state, score: pct });
 	return row ?? (await db.select().from(examAttempt).where(eq(examAttempt.id, a.id)))[0];
@@ -206,7 +215,8 @@ export async function prepareTask(
 			// The attempt is the seed: a fresh exam gets fresh names and values.
 			const { setup } = renderExercise(ex, t.attemptId);
 			if (setup) {
-				const r = await exec(env.id, setup, 180, 'setup');
+				// The task may reuse an exercise's namespaces: that exercise needs its setup again.
+				const r = await exec(env.id, forgetSetUp + setup, 180, 'setup');
 				if (r.exit_code !== 0)
 					throw new LabError('This task could not be prepared. Try again.');
 			}
@@ -225,7 +235,9 @@ export async function checkTask(userId: string, attemptId: string, position: num
 	if (!t.preparedAt || !ex) return; // never set up: the task scores 0
 	const env = await readyEnv(userId);
 	const results = await execChecks(env.id, ex, t.attemptId);
-	await db
+	// The checks take up to a minute: a finish from another tab may have scored meanwhile.
+	// A finished attempt keeps its score; an expired one is scored again with this task.
+	const saved = await db
 		.update(examTask)
 		.set({
 			results,
@@ -233,7 +245,17 @@ export async function checkTask(userId: string, attemptId: string, position: num
 			checksTotal: results.length,
 			checkedAt: new Date()
 		})
-		.where(where(t));
+		.where(
+			and(
+				where(t),
+				sql`exists (select 1 from ${examAttempt} where ${examAttempt.id} = ${t.attemptId}
+					and ${examAttempt.state} <> 'finished' for share)`
+			)
+		)
+		.returning({ position: examTask.position });
+	if (!saved.length) return;
+	const a = await own(userId, attemptId);
+	if (a?.state === 'expired') await settle(a, 'expired');
 }
 
 /** Ends the attempt now. In time it counts as finished; after the deadline as expired. */

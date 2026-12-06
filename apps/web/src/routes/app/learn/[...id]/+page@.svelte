@@ -59,6 +59,7 @@
 
 	const env = new Env();
 	let prepared = $state<string | null>(null); // "<env>:<exercise>" set up last
+	let moved = $state(false); // another tab set up a different exercise
 	let preparing = $state(false);
 	let prepError = $state('');
 	let checking = $state(false);
@@ -77,6 +78,8 @@
 	let checksEl = $state<HTMLElement>();
 	let hintsEl = $state<HTMLElement>();
 	let solutionBtn = $state<HTMLButtonElement>();
+	let solutionToggle = $state<HTMLButtonElement>();
+	let solutionEl = $state<HTMLDivElement>();
 	let checkBtn = $state<HTMLButtonElement | null>(null);
 	let completed = $state(false);
 	let termState = $state<'connecting' | 'open' | 'closed' | 'failing'>('connecting');
@@ -294,7 +297,9 @@
 			return;
 		preparing = true;
 		prepError = '';
-		const r = await post('start');
+		moved = false;
+		// Reset and Try again set up anew; otherwise a restored lab keeps its work.
+		const r = await post('start', force ? { fresh: true } : {});
 		preparing = false;
 		if (!r.ok) {
 			prepFor = k;
@@ -303,6 +308,19 @@
 		localStorage.setItem(setupKey(envId), id);
 		prepared = k;
 		results = null;
+	}
+
+	// Another tab set up a different exercise in this lab: its setup deleted this one's
+	// namespaces. Say so instead of setting up again, or two tabs would undo each other.
+	function displaced(e: StorageEvent) {
+		const envId = env.status?.env?.id;
+		if (!envId || !prepared || e.key !== setupKey(envId)) return;
+		if (!e.newValue || e.newValue === ex.id) return;
+		prepared = null;
+		prepFor = want ?? '';
+		moved = true;
+		prepError =
+			'Another tab set up a different exercise in this lab. Set this one up again to work on it here.';
 	}
 
 	// An error belongs to the lab and exercise it came from: a new lab sets up again.
@@ -375,10 +393,10 @@
 		hints = [...hints, r.html];
 		tab = 'task';
 		await tick();
-		hintsEl?.lastElementChild?.scrollIntoView({
-			block: 'nearest',
-			behavior: reduceMotion() ? 'auto' : 'smooth'
-		});
+		// The hint button may be gone now (last hint): focus moves to the hint, which reads it out.
+		const shown = hintsEl?.lastElementChild as HTMLElement | null;
+		shown?.scrollIntoView({ block: 'nearest', behavior: reduceMotion() ? 'auto' : 'smooth' });
+		shown?.focus({ preventScroll: true });
 	}
 
 	// Before the exercise is done, the solution costs all XP: ask in place, not in a dialog.
@@ -398,6 +416,8 @@
 		askSolution = false;
 		solutionFresh = true;
 		solution = r.html;
+		await tick();
+		solutionEl?.focus();
 	}
 
 	// Paid plans pick a bigger machine; the choice sticks on this browser.
@@ -471,11 +491,13 @@
 		// Back online or back in the tab: ask for the lab state now instead of after the backoff.
 		const wake = () => document.visibilityState === 'visible' && env.poll();
 		addEventListener('online', wake);
+		addEventListener('storage', displaced);
 		document.addEventListener('visibilitychange', wake);
 		const clock = setInterval(() => (now = Date.now()), 1000);
 		return () => {
 			removeEventListener('keydown', onKey, true);
 			removeEventListener('online', wake);
+			removeEventListener('storage', displaced);
 			document.removeEventListener('visibilitychange', wake);
 			clearInterval(clock);
 			env.dispose();
@@ -705,11 +727,12 @@
 			<span
 				class="inline-flex h-7 items-center gap-2 rounded-full border border-line bg-canvas px-2.5 font-mono text-xs whitespace-nowrap text-fg-2 tabular-nums"
 				role="status"
+				title={pill.text}
 			>
-				<span class="size-2 rounded-full {pill.dot}"></span>{pill.text}{#if pill.detail}<span
-						class="max-sm:hidden"
-						aria-hidden="true"
-					>
+				<!-- Under 380 px the dot says it: the text would push Stop off the screen. -->
+				<span class="size-2 rounded-full {pill.dot}"></span><span class="max-[380px]:sr-only">
+					{pill.text}
+				</span>{#if pill.detail}<span class="max-sm:hidden" aria-hidden="true">
 						&nbsp;·&nbsp;{pill.detail}
 					</span>{/if}
 			</span>
@@ -796,13 +819,12 @@
 
 	<div
 		class="flex shrink-0 border-b border-line bg-surface p-1 lg:hidden"
-		role="tablist"
+		role="group"
 		aria-label="View"
 	>
 		{#each [['task', 'Task'], ['terminal', 'Terminal'], ['files', 'Files']] as [id, label] (id)}
 			<button
-				role="tab"
-				aria-selected={tab === id}
+				aria-pressed={tab === id}
 				class="flex-1 rounded-md py-1.5 text-sm font-medium {tab === id
 					? 'bg-subtle text-fg'
 					: 'text-muted'}"
@@ -992,7 +1014,8 @@
 					<div bind:this={hintsEl}>
 						{#each hints as h, i (i)}
 							<div
-								class="mt-2 flex scroll-mb-4 gap-3 rounded-lg border border-warning-200 bg-warning-50 px-4 py-3 text-sm {i ===
+								tabindex="-1"
+								class="mt-2 flex scroll-mb-4 gap-3 rounded-lg border border-warning-200 bg-warning-50 px-4 py-3 text-sm focus:outline-none {i ===
 								newHint
 									? 'animate-reveal'
 									: ''}"
@@ -1027,7 +1050,11 @@
 
 				<div class="mt-8 flex items-baseline justify-between">
 					<h2 class="eyebrow">Solution</h2>
-					{#if !solution && !askSolution}<button class="btn-ghost btn-sm" onclick={showSolution}>
+					{#if !solution && !askSolution}<button
+							bind:this={solutionToggle}
+							class="btn-ghost btn-sm"
+							onclick={showSolution}
+						>
 							<Eye class="size-4" /> Show solution
 						</button>{/if}
 				</div>
@@ -1052,7 +1079,11 @@
 									<Lightbulb class="size-4" /> Try hint {hints.length + 1} first
 								</button>{:else}<button
 									class="btn-ghost btn-sm"
-									onclick={() => (askSolution = false)}
+									onclick={async () => {
+										askSolution = false;
+										await tick();
+										solutionToggle?.focus();
+									}}
 								>
 									Keep trying
 								</button>{/if}
@@ -1064,7 +1095,9 @@
 					</p>{/if}
 				{#if solution}
 					<div
-						class="prose prose-sm mt-2 max-w-none prose-kubelab {solutionFresh
+						bind:this={solutionEl}
+						tabindex="-1"
+						class="prose prose-sm mt-2 max-w-none prose-kubelab focus:outline-none {solutionFresh
 							? 'animate-reveal'
 							: ''}"
 					>
@@ -1364,7 +1397,7 @@
 								{:else}<CircleX class="size-4 text-term-danger" />
 									{prepError}
 									<button class="ml-auto text-term-fg underline" onclick={() => prepare(true)}>
-										Try again
+										{moved ? 'Set up again' : 'Try again'}
 									</button>{/if}
 							</div>
 						{:else if termState === 'failing'}
