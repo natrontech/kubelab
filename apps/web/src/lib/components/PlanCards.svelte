@@ -70,7 +70,9 @@
 	});
 
 	async function buy(plan: 'pro' | 'pass') {
-		const interval = plan === 'pro' ? (yearly ? 'year' : 'month') : undefined;
+		// The card shows the monthly price when no yearly one is set: buy what it shows.
+		const interval =
+			plan === 'pro' ? ((yearly || !pro?.monthly) && pro?.yearly ? 'year' : 'month') : undefined;
 		if (!signedIn) return (location.href = `/signup?plan=${plan}${interval ? `-${interval}` : ''}`);
 		busy = plan;
 		error = '';
@@ -90,6 +92,9 @@
 		busy = '';
 	}
 </script>
+
+<!-- Back from Stripe, the browser may restore this page as it was: buttons still busy. -->
+<svelte:window onpageshow={(e) => e.persisted && (busy = '')} />
 
 {#if pro?.monthly && pro?.yearly && !compact && show.includes('pro')}
 	<div class="mb-10 flex justify-center">

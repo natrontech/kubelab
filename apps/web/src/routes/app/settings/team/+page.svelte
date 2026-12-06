@@ -38,6 +38,8 @@
 </script>
 
 <svelte:head><title>Team · Settings · KubeLab</title></svelte:head>
+<!-- Back from Stripe, the browser may restore this page as it was: buttons still busy. -->
+<svelte:window onpageshow={(e) => e.persisted && (busy = '')} />
 
 <div class="space-y-6">
 	{#if checkout === 'done'}<CheckoutDone plan="team" />{/if}

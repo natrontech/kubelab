@@ -125,3 +125,24 @@ test('hour packs count after the plan, expire after a year and show what is left
 	await expect(page.getByText(/valid until/)).toHaveCount(1);
 	await sql.end();
 });
+
+test('a Pro subscriber cannot buy Exam Pass on top', async ({ page }) => {
+	const email = `e2e-pro-pass-${Date.now()}@example.test`;
+	const sql = postgres(process.env.DATABASE_URL!);
+	try {
+		await signUp(page, email, `${PASSWORD}-${Date.now()}`);
+		const [u] = await sql`SELECT id FROM "user" WHERE email = ${email}`;
+		await sql`INSERT INTO subscription (id, user_id, stripe_customer_id, plan, status, seats, current_period_end)
+			VALUES (${'sub_' + u.id}, ${u.id}, 'cus_e2e', 'pro', 'active', 1, ${new Date(Date.now() + 20 * 86400_000)})`;
+		// The pass starts at once, so its days would run out under Pro.
+		const r = await page.request.post('/api/billing/checkout', {
+			data: { plan: 'pass' },
+			headers: { origin: new URL(page.url()).origin }
+		});
+		expect(r.status()).toBe(409);
+		expect((await r.json()).message).toBe('Pro already includes everything in Exam Pass.');
+	} finally {
+		await sql`DELETE FROM "user" WHERE email = ${email}`;
+		await sql.end();
+	}
+});

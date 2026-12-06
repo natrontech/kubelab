@@ -241,41 +241,79 @@ export async function checkout(u: Buyer, plan: Paid, interval: Interval = 'year'
 			note =
 				'Team includes Pro for you. Your Pro subscription stops renewing and runs until its paid period ends.';
 		}
-	} else if ((await planFor(u.id)).source === 'team')
-		throw new BillingError(`Your team plan already includes everything in ${p.name}.`);
-	if (plan === 'pro' && (await liveSub('pro', u.id)))
-		throw new BillingError('You already have Pro. Change it under Manage billing.');
+	} else {
+		const now = await planFor(u.id);
+		if (now.source === 'team')
+			throw new BillingError(`Your team plan already includes everything in ${p.name}.`);
+		// The pass starts at once: its days would run out under Pro.
+		if (plan === 'pass' && (await liveSub('pro', u.id)))
+			throw new BillingError('Pro already includes everything in Exam Pass.');
+		if (plan === 'pro' && now.plan.id === 'pass')
+			note =
+				'Pro starts now. Your Exam Pass keeps running until its end date and is not refunded.';
+	}
+	const already =
+		plan === 'team'
+			? 'Your team already has a plan. Change seats under Team.'
+			: 'You already have Pro. Change it under Manage billing.';
+	if (plan === 'pro' && (await liveSub('pro', u.id))) throw new BillingError(already);
 
 	const back = `${ORIGIN}/app/settings/${plan === 'team' ? 'team' : 'billing'}`;
 	const customer = await customerFor(u);
 	const box = termsBox(plan === 'team');
-	const session = await stripe().checkout.sessions.create({
-		mode: plan === 'pass' ? 'payment' : 'subscription',
-		customer,
-		client_reference_id: u.id,
-		line_items: [{ price: await priceId(key), quantity }],
-		// Codes are created in the Stripe dashboard (workshops, launch offers), for
-		// subscriptions only: a 100% code made for another product must not buy a free pass.
-		allow_promotion_codes: plan !== 'pass',
-		metadata,
-		saved_payment_method_options: reuseCards,
-		...(plan === 'pass'
-			? { invoice_creation: { enabled: true } }
-			: { subscription_data: { metadata } }),
-		// Companies need their name, address and VAT number on the invoice.
-		...(plan === 'team' && {
-			billing_address_collection: 'required' as const,
-			tax_id_collection: { enabled: true },
-			customer_update: { name: 'auto' as const, address: 'auto' as const }
-		}),
-		consent_collection: box.consent_collection,
-		custom_text: {
-			terms_of_service_acceptance: { message: box.terms },
-			...(note && { submit: { message: note } })
-		},
-		// plan= lets the page count the upgrade in Plausible (goals.ts); it holds no personal data.
-		success_url: `${back}?checkout=done&plan=${plan}`,
-		cancel_url: `${back}?checkout=canceled`
+	// The lock keeps two tabs from both passing the checks below.
+	const session = await db.transaction(async (tx) => {
+		await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`checkout:${u.id}`}))`);
+		if (plan !== 'pass') {
+			// The webhook may not have arrived yet: Stripe knows a subscription paid a minute ago.
+			const subs = await stripe().subscriptions.list({ customer, status: 'all', limit: 100 });
+			if (
+				subs.data.some(
+					(s) =>
+						LIVE.includes(s.status) &&
+						s.metadata?.plan === plan &&
+						(plan !== 'team' ||
+							s.metadata?.organization_id === metadata.organization_id)
+				)
+			)
+				throw new BillingError(already);
+			// A checkout left open in another tab would make a second subscription.
+			const open = await stripe().checkout.sessions.list({
+				customer,
+				status: 'open',
+				limit: 20
+			});
+			for (const o of open.data)
+				if (o.metadata?.plan === plan) await stripe().checkout.sessions.expire(o.id);
+		}
+		return stripe().checkout.sessions.create({
+			mode: plan === 'pass' ? 'payment' : 'subscription',
+			customer,
+			client_reference_id: u.id,
+			line_items: [{ price: await priceId(key), quantity }],
+			// Codes are created in the Stripe dashboard (workshops, launch offers), for
+			// subscriptions only: a 100% code made for another product must not buy a free pass.
+			allow_promotion_codes: plan !== 'pass',
+			metadata,
+			saved_payment_method_options: reuseCards,
+			...(plan === 'pass'
+				? { invoice_creation: { enabled: true } }
+				: { subscription_data: { metadata } }),
+			// Companies need their name, address and VAT number on the invoice.
+			...(plan === 'team' && {
+				billing_address_collection: 'required' as const,
+				tax_id_collection: { enabled: true },
+				customer_update: { name: 'auto' as const, address: 'auto' as const }
+			}),
+			consent_collection: box.consent_collection,
+			custom_text: {
+				terms_of_service_acceptance: { message: box.terms },
+				...(note && { submit: { message: note } })
+			},
+			// plan= lets the page count the upgrade in Plausible (goals.ts); it holds no personal data.
+			success_url: `${back}?checkout=done&plan=${plan}`,
+			cancel_url: `${back}?checkout=canceled`
+		});
 	});
 	if (!session.url) throw new BillingError('Checkout did not open.');
 	return session.url;
