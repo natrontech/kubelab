@@ -390,3 +390,15 @@ test('the console counts the exercises done in the workshop', async ({ page }) =
 	expect(hers).toBeGreaterThan(0);
 	expect(Number(await total.textContent())).toBeGreaterThanOrEqual(hers);
 });
+
+test('on a phone, the trainer list keeps each workshop title readable', async ({ page }) => {
+	await page.setViewportSize({ width: 375, height: 800 });
+	await login(page, 'teacher@example.test');
+	await open(page, '/app/teach');
+	const title = page
+		.getByRole('listitem')
+		.filter({ hasText: 'DEMO-2026' })
+		.getByText('Kubernetes basics, half day', { exact: true });
+	// Before, code, seats and status kept the line and squeezed the title to about 60 px.
+	expect((await title.boundingBox())!.width).toBeGreaterThan(150);
+});
