@@ -20,25 +20,38 @@ func (d *recorder) Rebuild(context.Context, string, driver.Boot) (string, error)
 }
 func (d *recorder) Delete(context.Context, string) error { d.deleted++; return nil }
 
-// TestRecycleSeesTheNextPaidHour: the pool paid the VM's next hour while the
-// archive ran. The VM goes back to the pool instead of being deleted.
+// TestRecycleSeesTheNextPaidHour: recycle decides on the paid hour as it is
+// after the archive, not as release read it before.
 func TestRecycleSeesTheNextPaidHour(t *testing.T) {
 	db := testDB(t)
 	ctx := context.Background()
-	env := stoppingEnv(t, db, "recycle-test")
-	var vm string
-	if err := db.QueryRow(ctx, `SELECT vm_id::text FROM environment WHERE id = $1::uuid`, env).Scan(&vm); err != nil {
-		t.Fatal(err)
-	}
-	d := &recorder{}
-	o := New(Config{DB: db, Driver: d})
-	// Read before the archive: the old hour, ended by now.
-	e := envVM{env: env, user: "recycle-test", size: "archive-test", vm: vm, vmState: "ready", providerID: "p1",
-		paid: time.Now().Add(-time.Minute)}
-	if err := o.recycle(ctx, e); err != nil {
-		t.Fatal(err)
-	}
-	if d.rebuilt != 1 || d.deleted != 0 {
-		t.Fatalf("rebuilt %d, deleted %d: want the VM with 59 paid minutes rebuilt, not deleted", d.rebuilt, d.deleted)
+	for _, c := range []struct {
+		name, paid string
+		rebuilt    int
+	}{
+		// The pool paid the next hour while the archive ran: 50 paid minutes left, keep it.
+		{"next hour started", "50 minutes", 1},
+		// Extended a minute before the boundary: that hour has not started, so it costs nothing yet.
+		{"next hour not started", "61 minutes", 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			env := stoppingEnv(t, db, "recycle-test")
+			var vm string
+			if err := db.QueryRow(ctx, `UPDATE vm SET paid_until = now() + $2::interval
+				WHERE id = (SELECT vm_id FROM environment WHERE id = $1::uuid) RETURNING id::text`, env, c.paid).Scan(&vm); err != nil {
+				t.Fatal(err)
+			}
+			d := &recorder{}
+			o := New(Config{DB: db, Driver: d})
+			// What release read before the archive: the old hour, ended by now.
+			e := envVM{env: env, user: "recycle-test", size: "archive-test", vm: vm, vmState: "ready", providerID: "p1",
+				paid: time.Now().Add(-time.Minute)}
+			if err := o.recycle(ctx, e); err != nil {
+				t.Fatal(err)
+			}
+			if d.rebuilt != c.rebuilt || d.rebuilt+d.deleted != 1 {
+				t.Fatalf("rebuilt %d, deleted %d: want rebuilt %d", d.rebuilt, d.deleted, c.rebuilt)
+			}
+		})
 	}
 }
