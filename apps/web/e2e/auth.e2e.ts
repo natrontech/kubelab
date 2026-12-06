@@ -9,7 +9,10 @@ import {
 	login,
 	open,
 	signUp,
-	totp
+	signUpForm,
+	totp,
+	confirmEmail,
+	verifyLink
 } from './helpers.ts';
 
 const unique = (tag: string) => `e2e-${tag}-${Date.now()}@example.test`;
@@ -310,4 +313,46 @@ test('a passkey signs in on its own', async ({ page }) => {
 	await page.getByRole('button', { name: 'Remove', exact: true }).click();
 	await page.getByRole('button', { name: 'Remove Work laptop' }).click();
 	await expect(page.getByText('No passkeys yet.')).toBeVisible();
+});
+
+test('a sign-up password joins only from the browser that confirms the address', async ({
+	page,
+	browser
+}) => {
+	const t = Date.now();
+	const email = `e2e-squat-${t}@example.test`;
+	const sql = postgres(process.env.DATABASE_URL!);
+	const passwords = () => sql`SELECT 1 FROM account a JOIN "user" u ON u.id = a.user_id
+		WHERE u.email = ${email} AND a.provider_id = 'credential'`;
+	const squatter = await browser.newContext({ baseURL: test.info().project.use.baseURL });
+	try {
+		// Someone else signs up with the owner's address. No password exists yet.
+		await signUpForm(await squatter.newPage(), email, `squatter-${t}`);
+		expect(await passwords()).toHaveLength(0);
+		// A mail scanner opening the link confirms nothing: the page needs a button press.
+		const link = await verifyLink(email);
+		expect((await squatter.request.get(link)).ok()).toBe(true);
+		const [u] = await sql`SELECT email_verified FROM "user" WHERE email = ${email}`;
+		expect(u.email_verified).toBe(false);
+		// The owner opens the link in their own browser: signed in, without that password.
+		await confirmEmail(page, email);
+		await page.waitForURL('**/app**');
+		expect(await passwords()).toHaveLength(0);
+		// A session alone cannot add a password: the link to choose one goes to the mailbox.
+		await open(page, '/app/settings/account');
+		const since = Date.now();
+		await page.getByRole('button', { name: 'Email me a link' }).click();
+		await expect(page.getByText(`We sent a link to ${email}.`)).toBeVisible();
+		// open waits for hydration: a click before it would post the form natively.
+		await open(page, await fromMail(email, /(https?:\/\/\S+reset-password\S+)/, since));
+		await page.getByLabel('New password').fill(`${PASSWORD}-${t}`);
+		await page.getByRole('button', { name: 'Save password' }).click();
+		await page.waitForURL('**/login');
+		expect(await passwords()).toHaveLength(1);
+		await login(page, email, `${PASSWORD}-${t}`, '**/app**');
+	} finally {
+		await squatter.close();
+		await sql`DELETE FROM "user" WHERE email = ${email}`;
+		await sql.end();
+	}
 });

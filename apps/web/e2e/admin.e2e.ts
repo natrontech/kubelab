@@ -91,7 +91,9 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 		const since = Date.now() - 1_000;
 		await page.getByRole('button', { name: 'Resend confirmation mail' }).click();
 		await expect(page.getByText(`Confirmation mail sent to ${email}.`)).toBeVisible();
-		expect(await fromMail(email, /(https?:\/\/\S+verify-email\S+)/, since)).toContain('token=');
+		expect(await fromMail(email, /(https?:\/\/\S+confirm-email\S+)/, since)).toContain(
+			'token='
+		);
 	});
 
 	await test.step('add lab hours', async () => {

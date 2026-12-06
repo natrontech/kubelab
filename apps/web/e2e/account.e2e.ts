@@ -4,7 +4,8 @@ import { PASSWORD, fromMail, open, signUp } from './helpers.ts';
 
 test('a learner deletes their account in Settings', async ({ page }) => {
 	const email = `e2e-delete-${Date.now()}@example.test`;
-	await signUp(page, email, `${PASSWORD}-${Date.now()}`);
+	const password = `${PASSWORD}-${Date.now()}`;
+	await signUp(page, email, password);
 	const sql = postgres(process.env.DATABASE_URL!);
 	const [u] = await sql`SELECT id FROM "user" WHERE email = ${email}`;
 	// The sign-in after verification counts as activity for the retention job.
@@ -14,6 +15,11 @@ test('a learner deletes their account in Settings', async ({ page }) => {
 
 	await open(page, '/app/settings/account');
 	await page.getByLabel(/to confirm/).fill(email);
+	// A session alone is not enough: a wrong password stops it.
+	await page.getByLabel('Your password').fill('not-the-password');
+	await page.getByRole('button', { name: 'Delete my account' }).click();
+	await expect(page.getByRole('alert')).toHaveText('Your password is not correct.');
+	await page.getByLabel('Your password').fill(password);
 	await page.getByRole('button', { name: 'Delete my account' }).click();
 	await page.waitForURL((url) => url.pathname === '/');
 	expect(await sql`SELECT 1 FROM "user" WHERE id = ${u.id}`).toHaveLength(0);

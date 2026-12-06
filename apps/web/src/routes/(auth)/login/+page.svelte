@@ -74,6 +74,7 @@
 			busy = false;
 			const lost = noAnswerError(err);
 			if (lost) return (error = lost);
+			if (err?.status === 429) return (error = 'Too many requests. Wait a minute, then try again.');
 			sessionStorage.setItem('kl_check', email);
 			return goto('/check-email?link=1');
 		}
@@ -123,7 +124,7 @@
 					? 'Confirm your email first. We can send the link again.'
 					: err.status === 429
 						? 'Too many attempts. Try again in 10 seconds.'
-						: 'That email and password do not match.');
+						: 'That email and password do not match. Just signed up? Open the link in your email first.');
 	}
 
 	async function resend() {
