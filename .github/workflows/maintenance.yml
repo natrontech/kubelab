@@ -37,14 +37,18 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       # Each detector exits non-zero when it finds something. Its output
       # becomes a section of the report; an empty report means all clear.
-      - name: Dependencies and pins
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Dependencies
         run: |
           mkdir -p maintenance
           add() { { printf '## %s\n\n~~~\n' "$1"; head -c 20000 out; printf '\n~~~\n\n'; } >>maintenance/report.md; }
           (cd services/lab && go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...) >out 2>&1 || add 'Go vulnerabilities (govulncheck)'
           pnpm audit --prod --audit-level high >out 2>&1 || add 'npm advisories, high and critical (pnpm audit --prod)'
+      # A step of its own: only pins.sh sees the token, not the tools the step above downloads.
+      - name: Pins
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          add() { { printf '## %s\n\n~~~\n' "$1"; head -c 20000 out; printf '\n~~~\n\n'; } >>maintenance/report.md; }
           scripts/pins.sh >out 2>&1 || add 'Pins Dependabot does not see (scripts/pins.sh)'
       - name: Hetzner server types and snapshot
         env:
