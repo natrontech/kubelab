@@ -313,10 +313,18 @@ export async function discardLab(userId: string) {
 		);
 }
 
+export async function keepAlive(userId: string) {
+	await db
+		.update(environment)
+		.set({ lastActivityAt: new Date() })
+		.where(and(eq(environment.userId, userId), eq(environment.state, 'ready')));
+}
+
 export async function stopEnv(userId: string) {
 	await db
 		.update(environment)
-		.set({ state: 'stopping', updatedAt: new Date() })
+		// Billing ends here, not after the archive (orchestrator release keeps this time).
+		.set({ state: 'stopping', stoppedAt: new Date(), updatedAt: new Date() })
 		.where(
 			and(
 				eq(environment.userId, userId),

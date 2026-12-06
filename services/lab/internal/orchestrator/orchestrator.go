@@ -134,18 +134,32 @@ func (o *O) Tick(ctx context.Context) {
 }
 
 // expire stops environments past their hard limit or idle timeout, and fails
-// requests nobody could serve.
+// requests nobody could serve. error says why, for the learner's stopped screen.
+// stopped_at is set here: billing ends at the stop, not after the archive.
 func (o *O) expire(ctx context.Context) error {
 	_, err := o.cfg.DB.Exec(ctx, `
-		UPDATE environment SET state = 'stopping', updated_at = now()
-		WHERE (state IN ('provisioning','ready') AND expires_at < now())
-		   OR (state = 'ready' AND last_activity_at < now() - make_interval(mins => idle_minutes))`)
+		UPDATE environment SET state = 'stopping', error = 'session limit', stopped_at = now(), updated_at = now()
+		WHERE state = 'ready' AND expires_at < now()`)
+	if err != nil {
+		return err
+	}
+	// Provisioning has its own deadline: a few minutes left must not end every start.
+	// updated_at is the claim; restore and cluster wait take at most 8 minutes.
+	_, err = o.cfg.DB.Exec(ctx, `
+		UPDATE environment SET state = 'stopping', error = 'did not start in time', stopped_at = now(), updated_at = now()
+		WHERE state = 'provisioning' AND updated_at < now() - interval '20 minutes'`)
+	if err != nil {
+		return err
+	}
+	_, err = o.cfg.DB.Exec(ctx, `
+		UPDATE environment SET state = 'stopping', error = 'idle', stopped_at = now(), updated_at = now()
+		WHERE state = 'ready' AND last_activity_at < now() - make_interval(mins => idle_minutes)`)
 	if err != nil {
 		return err
 	}
 	// Suspended accounts lose their lab, also when the web app's stop failed.
 	_, err = o.cfg.DB.Exec(ctx, `
-		UPDATE environment SET state = 'stopping', error = 'account suspended', updated_at = now()
+		UPDATE environment SET state = 'stopping', error = 'account suspended', stopped_at = now(), updated_at = now()
 		WHERE state IN ('requested','provisioning','ready') AND user_id IN (SELECT id FROM "user" WHERE banned)`)
 	if err != nil {
 		return err
@@ -368,7 +382,9 @@ func (o *O) activate(ctx context.Context) error {
 				return
 			}
 			var waited float64
-			if o.cfg.DB.QueryRow(ctx, `UPDATE environment SET state = 'ready', ready_at = now(), last_activity_at = now(), updated_at = now()
+			// The session runs from ready: queue and boot time do not shorten it.
+			if o.cfg.DB.QueryRow(ctx, `UPDATE environment SET state = 'ready', ready_at = now(), last_activity_at = now(),
+				expires_at = now() + (expires_at - requested_at), updated_at = now()
 				WHERE id = $1::uuid AND state = 'provisioning' RETURNING extract(epoch FROM now() - requested_at)::float8`, e.env).Scan(&waited) == nil {
 				o.m.ready.Observe(waited)
 			}
@@ -405,7 +421,7 @@ func (o *O) release(ctx context.Context) error {
 					return
 				}
 			}
-			o.cfg.DB.Exec(ctx, `UPDATE environment SET state = 'stopped', stopped_at = now(), updated_at = now() WHERE id = $1::uuid`, e.env)
+			o.cfg.DB.Exec(ctx, `UPDATE environment SET state = 'stopped', stopped_at = coalesce(stopped_at, now()), updated_at = now() WHERE id = $1::uuid`, e.env)
 			o.cfg.DB.Exec(ctx, `UPDATE vm_assignment SET ended_at = now() WHERE environment_id = $1::uuid AND ended_at IS NULL`, e.env)
 			slog.Info("environment stopped", "env", e.env)
 		})
@@ -646,7 +662,8 @@ func (o *O) reap(ctx context.Context) error {
 // nobody would ever notice them otherwise.
 func (o *O) Sweep(ctx context.Context) int {
 	// Assignments: close rows a crash left open, keep 90 days (ADR 0004).
-	o.cfg.DB.Exec(ctx, `UPDATE vm_assignment a SET ended_at = coalesce(e.stopped_at, now()) FROM environment e
+	// now(), not stopped_at: the learner's pods run on the IP until the archive and recycle end.
+	o.cfg.DB.Exec(ctx, `UPDATE vm_assignment a SET ended_at = now() FROM environment e
 		WHERE a.environment_id = e.id AND a.ended_at IS NULL AND e.state IN ('stopped', 'failed')`)
 	o.cfg.DB.Exec(ctx, `UPDATE vm_assignment a SET ended_at = now() WHERE a.ended_at IS NULL
 		AND NOT EXISTS (SELECT 1 FROM environment e WHERE e.id = a.environment_id)`)

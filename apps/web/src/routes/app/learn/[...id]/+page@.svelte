@@ -11,6 +11,7 @@
 		ChevronRight,
 		Circle,
 		CircleCheck,
+		Clock,
 		CircleDashed,
 		CircleDot,
 		CircleX,
@@ -27,7 +28,8 @@
 		Play,
 		FileCode,
 		GripVertical,
-		LayoutPanelTop
+		LayoutPanelTop,
+		TriangleAlert
 	} from '@lucide/svelte';
 	import Terminal from '#lib/components/Terminal.svelte';
 	import SearchPalette from '#lib/components/SearchPalette.svelte';
@@ -207,6 +209,32 @@
 			? Math.max(0, Math.round((new Date(env.status.env.expiresAt).getTime() - now) / 60000))
 			: 0
 	);
+	// Seconds to the idle stop, from the last activity the server saw (terminal input, Keep running).
+	const idleLeft = $derived(
+		env.state === 'ready' && env.status?.env
+			? Math.round(
+					(new Date(env.status.env.lastActivityAt).getTime() +
+						env.status.env.idleMinutes * 60_000 -
+						now) /
+						1000
+				)
+			: Infinity
+	);
+	const idleMin = $derived(Math.max(1, Math.ceil(idleLeft / 60)));
+	const warning = $derived(
+		env.state !== 'ready' ? '' : idleLeft <= 180 ? 'idle' : sessionLeft <= 5 ? 'session' : ''
+	);
+	// Screen readers hear a warning once, not every tick of its countdown.
+	let warned = '';
+	$effect(() => {
+		if (warning && warning !== warned)
+			announce =
+				warning === 'idle'
+					? `No activity for a while. Your lab stops in ${idleMin} minutes unless you keep it running.`
+					: `This session ends in ${sessionLeft} minutes.`;
+		warned = warning;
+	});
+	const unsaved = $derived(!!env.status?.env?.unsaved);
 	const hoursLeft = $derived(
 		env.minutesLeft >= 60
 			? `${Math.floor(env.minutesLeft / 60)} h ${env.minutesLeft % 60} min left`
@@ -465,7 +493,8 @@
 			return { dot: 'bg-warning-500 animate-pulse', text: 'Setting up' };
 		if (starting)
 			return { dot: 'bg-warning-500 animate-pulse', text: 'Booting', detail: `${elapsed} s` };
-		if (env.state === 'stopping') return { dot: 'bg-warning-500 animate-pulse', text: 'Saving' };
+		if (env.state === 'stopping')
+			return { dot: 'bg-warning-500 animate-pulse', text: unsaved ? 'Stopping' : 'Saving' };
 		return { dot: 'bg-faint', text: 'Stopped' };
 	});
 	const steps = $derived([
@@ -697,7 +726,7 @@
 					class="btn-ghost btn-sm"
 					onclick={stopLab}
 					disabled={env.busy}
-					title="Stop the lab and save your work"
+					title={unsaved ? 'Stop the lab' : 'Stop the lab and save your work'}
 				>
 					<Square class="size-3.5" /> <span class="max-sm:sr-only">Stop</span>
 				</button>
@@ -726,6 +755,41 @@
 			<span class="min-w-0 break-words">
 				<span class="font-medium">Trainer:</span>
 				{ws.broadcast}
+			</span>
+		</p>
+	{/if}
+
+	{#if warning}
+		<div
+			class="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-warning-200 bg-warning-50 px-4 py-2 text-sm text-warning-700"
+		>
+			<Clock class="size-4 shrink-0" aria-hidden="true" />
+			{#if warning === 'idle'}
+				<span class="min-w-0 flex-1">
+					No activity for a while. Your lab stops in {idleMin} min to save your hours.
+				</span>
+				<button class="btn-secondary btn-sm" onclick={() => env.keep()} disabled={env.busy}>
+					Keep running
+				</button>
+			{:else}
+				<span class="min-w-0 flex-1">
+					This session ends in {sessionLeft} min.{unsaved
+						? ''
+						: ' Your work is saved when it stops.'}
+					Start the lab again to keep going.
+				</span>
+			{/if}
+		</div>
+	{/if}
+	{#if unsaved && env.state === 'ready'}
+		<p
+			class="flex shrink-0 items-start gap-2 border-b border-warning-200 bg-warning-50 px-4 py-2 text-sm text-warning-700"
+			role="status"
+		>
+			<TriangleAlert class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+			<span class="min-w-0">
+				We could not restore your saved lab, so this one started empty. Work in this lab is not
+				saved.
 			</span>
 		</p>
 	{/if}
@@ -1370,9 +1434,12 @@
 										</button>
 									{/if}
 								{:else if env.state === 'stopping'}
-									<p class="text-lg font-semibold text-term-fg">Saving your lab</p>
+									<p class="text-lg font-semibold text-term-fg">
+										{unsaved ? 'Stopping your lab' : 'Saving your lab'}
+									</p>
 									<p class="mt-2 text-sm">
-										Your work is archived. You can start again in a moment.
+										{unsaved ? 'This lab is not saved.' : 'Your work is archived.'} You can start again
+										in a moment.
 									</p>
 								{:else}
 									{#if env.status?.lastError}
@@ -1391,9 +1458,18 @@
 													: 'Your progress stays. Hours reset on the 1st.'}
 										</p>
 									{:else}
-										<p class="text-lg font-semibold text-term-fg">Lab stopped</p>
+										<p class="text-lg font-semibold text-term-fg">
+											{env.status?.stopReason === 'idle'
+												? 'Lab stopped after idle time'
+												: env.status?.stopReason === 'session limit'
+													? 'Session ended'
+													: 'Lab stopped'}
+										</p>
 										<p class="mt-2 text-sm">
-											Your work is saved. {hoursLeft}{env.status?.plan.once ? '' : ' this month'}.
+											{env.status?.saved === false
+												? 'This lab was not saved.'
+												: 'Your work is saved.'}
+											{hoursLeft}{env.status?.plan.once ? '' : ' this month'}.
 										</p>
 									{/if}
 									{#if env.minutesLeft > 0}
