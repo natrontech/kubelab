@@ -231,6 +231,18 @@ export const auth = betterAuth({
 						if (needsTwoFactorSetup(u as Who))
 							await ctx.context.internalAdapter.deleteUserSessions(u.id);
 					}
+					// A sign-in code or link to an unconfirmed account confirms it too, without
+					// beforeEmailVerification. Its only update there sets emailVerified.
+					// ponytail: timed bans (cleared at sign-in) would update here too; then check
+					// that this update set emailVerified.
+					if (
+						u.emailVerified &&
+						(ctx?.path === '/sign-in/email-otp' || ctx?.path === '/magic-link/verify')
+					) {
+						const { cookies } = getRequestEvent();
+						await recordReferral(u.id, cookies.get(REF_COOKIE));
+						cookies.delete(REF_COOKIE, { path: '/' });
+					}
 				}
 			}
 		},

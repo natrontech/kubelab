@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import postgres from 'postgres';
-import { confirmEmail, PASSWORD, signUp, signUpForm } from './helpers.ts';
+import { confirmEmail, emailCode, PASSWORD, signUp, signUpForm } from './helpers.ts';
 
 test('an invite gives both accounts lab hours after the first exercise, up to the cap', async ({
 	page,
@@ -102,6 +102,31 @@ test("a stranger's sign-up with someone else's address binds no invite", async (
 		const invited = await sql`SELECT 1 FROM referral r JOIN "user" u ON u.id = r.user_id
 			WHERE u.email = ${owner} AND r.referred_by IS NOT NULL`;
 		expect(invited).toHaveLength(0);
+	} finally {
+		await sql.end();
+	}
+});
+
+test('an invited learner who signs in with a code instead of the confirm link keeps the invite', async ({
+	page,
+	browser
+}) => {
+	const t = Date.now();
+	await signUp(page, `inviter-code-${t}@example.test`, `${PASSWORD}-${t}`);
+	await page.goto('/app/settings/billing');
+	const link = await page.getByLabel('Your invite link').inputValue();
+	const invited = `invited-code-${t}@example.test`;
+	const friend = await (await browser.newContext()).newPage();
+	await friend.goto(link);
+	await signUpForm(friend, invited, `${PASSWORD}-${t}`);
+	// The code proves the inbox, like the confirm link.
+	await emailCode(friend, invited);
+	await friend.waitForURL('**/app**');
+	const sql = postgres(process.env.DATABASE_URL!);
+	try {
+		const rows = await sql`SELECT 1 FROM referral r JOIN "user" u ON u.id = r.user_id
+			WHERE u.email = ${invited} AND u.email_verified AND r.referred_by IS NOT NULL`;
+		expect(rows).toHaveLength(1);
 	} finally {
 		await sql.end();
 	}
