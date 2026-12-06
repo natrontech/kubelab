@@ -177,3 +177,26 @@ test('German pages describe their preview in German', async ({ page }) => {
 		billingDuration: 'P1Y'
 	});
 });
+
+// Search results cut titles past about 60 characters and descriptions past about 160.
+test('every page in the sitemap has a title and a description that fit a search result', async ({
+	request
+}) => {
+	const text = (s = '') =>
+		s.replace(
+			/&(amp|quot|#39|lt|gt);/g,
+			(_, e) => ({ amp: '&', quot: '"', '#39': "'", lt: '<', gt: '>' })[e as 'amp']
+		);
+	const xml = await (await request.get('/sitemap.xml')).text();
+	const paths = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => new URL(m[1]).pathname);
+	expect(paths.length).toBeGreaterThan(100);
+	const long: string[] = [];
+	for (const p of paths) {
+		const html = await (await request.get(p)).text();
+		const title = text(html.match(/<title>([^<]*)<\/title>/)?.[1]);
+		const description = text(html.match(/<meta name="description" content="([^"]*)"/)?.[1]);
+		if (!title || title.length > 60 || !description || description.length > 160)
+			long.push(`${p}: title ${title.length}, description ${description.length}`);
+	}
+	expect(long).toEqual([]);
+});

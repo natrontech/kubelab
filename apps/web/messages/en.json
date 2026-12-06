@@ -1,6 +1,6 @@
 {
 	"$schema": "https://inlang.com/schema/inlang-message-format",
-	"courses_seo_title": "Kubernetes, container and Linux courses with hands-on labs · KubeLab",
+	"courses_seo_title": "Kubernetes, container and Linux courses · KubeLab",
 	"courses_seo_description": "{courses} hands-on courses with {exercises} exercises, from shell basics and containers to cluster troubleshooting. Every exercise runs on a VM of your own.",
 	"courses_title": "Courses",
 	"courses_intro": "{exercises} hands-on exercises in {courses} courses. Every exercise runs on a VM of your own and has automatic checks.",
@@ -210,7 +210,7 @@
 	"pricing_pack_price": "Need more hours? Paid plans add {hours} lab hours for {price} under Settings → Billing.",
 	"pricing_pack_valid": "A pack stays valid for {days} days and counts after the plan's monthly hours.",
 	"workshops_seo_title": "Kubernetes workshops for teams · KubeLab",
-	"workshops_seo_description": "Hands-on Kubernetes and Linux workshops with a trainer, remote or on site in Switzerland. Half a day, one day or two days. Every participant gets a cluster of their own.",
+	"workshops_seo_description": "Kubernetes and Linux workshops with a trainer, remote or on site in Switzerland. Half a day to two days. Every participant gets a cluster of their own.",
 	"workshops_title": "Hands-on Kubernetes training for your team",
 	"workshops_intro": "A Natron trainer teaches your team, remote or on site in Switzerland. Every participant works on a cluster of their own. The trainer sees who is stuck and helps right away. After the workshop, everyone keeps their account and progress.",
 	"workshops_from": "From {price}",
