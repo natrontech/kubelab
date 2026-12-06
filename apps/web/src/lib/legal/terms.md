@@ -21,10 +21,10 @@ We delete an account that nobody used for 24 months. We email you 30 days before
 ## How you buy
 
 1. Choose a plan or an hour pack in Settings or on the pricing page.
-2. Stripe's checkout page shows what you buy, the price and the billing period. For an hour pack it shows the date the hours expire. You can correct your entries there, or go back without paying.
-3. You accept these terms with a checkbox. For Pro, the Exam Pass and hour packs, the same checkbox asks us to start at once, within the withdrawal period below.
+2. Our review page shows what you buy, the price and the billing period. For an hour pack it shows the date the hours expire. For Pro, the Exam Pass and hour packs, you ask us there with a checkbox to start at once, within the withdrawal period below.
+3. Stripe's checkout page shows the price again. You accept these terms there with a checkbox. You can correct your entries on both pages, or go back without paying.
 4. The contract is made when you confirm the payment.
-5. Stripe emails you a receipt, and Settings, Billing shows your plan. For Pro, the Exam Pass and hour packs we also email you a confirmation with these terms and how to withdraw.
+5. You get a receipt by email, and Settings, Billing shows your plan. For Pro, the Exam Pass and hour packs we also email you a confirmation with these terms and how to withdraw.
 
 ## Acceptable use
 
@@ -38,7 +38,9 @@ Pro and Team renew automatically for the same period (a month or a year) until y
 
 When someone you invited finishes their first exercise, you and they each get 2 extra lab hours, at most 10 hours per account. Hours from invites work like extra hours, stay valid for 365 days and have no cash value. We remove them if accounts were created only to collect them.
 
-We do not refund payments, also not for unused time or unused hours. This does not limit rights that mandatory law gives you, for example when we cannot provide a service you paid for, or the right of withdrawal below.
+Link, LLC, a Stripe company, sells our plans and hour packs to you as reseller (merchant of record). Link takes the payment, charges VAT where it applies and issues the receipt. Link's terms for buyers, linked on the checkout page, apply to the payment. We provide the service under these terms.
+
+We do not refund payments, also not for unused time or unused hours. Link may still grant a refund under its own terms. This does not limit rights that mandatory law gives you, for example when we cannot provide a service you paid for, or the right of withdrawal below.
 
 ## Withdrawal for consumers in the EU
 

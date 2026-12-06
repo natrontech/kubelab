@@ -269,11 +269,24 @@ test('Pro and hour pack checkouts open through Stripe', async ({ page }) => {
 	const sql = postgres(process.env.DATABASE_URL!);
 	try {
 		await signUp(page, email, `${PASSWORD}-${Date.now()}`);
-		const buy = (plan: string) =>
+		// The review page asks for the start at once before Stripe opens.
+		await page.goto('/app/checkout?plan=pro&interval=month');
+		await expect(page.getByRole('heading', { name: 'Check your purchase' })).toBeVisible();
+		const go = page.getByRole('button', { name: 'Continue to payment' });
+		await expect(go).toBeDisabled();
+		await page.getByRole('checkbox', { name: /I ask KubeLab to start at once/ }).check();
+		await expect(go).toBeEnabled();
+
+		const buy = (plan: string, startNow = true) =>
 			page.request.post('/api/billing/checkout', {
-				data: { plan, interval: 'month' },
+				data: { plan, interval: 'month', startNow },
 				headers: { origin: new URL(page.url()).origin }
 			});
+		const unticked = await buy('pro', false);
+		expect(unticked.status()).toBe(409);
+		expect((await unticked.json()).message).toBe(
+			'Tick the box to start at once, then continue.'
+		);
 		// stripe-mock answers every list with one open session: both checkouts expire it first.
 		const pro = await buy('pro');
 		expect(pro.status(), await pro.text()).toBe(200);

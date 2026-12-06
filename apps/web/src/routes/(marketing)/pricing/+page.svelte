@@ -1,7 +1,4 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
-	import { page } from '$app/state';
-	import { goto } from '$app/navigation';
 	import { Check, Minus } from '@lucide/svelte';
 	import { planIcon } from '#lib/plan-icons.ts';
 	import PlanCards from '#lib/components/PlanCards.svelte';
@@ -14,8 +11,6 @@
 	import { m } from '#lib/paraglide/messages.js';
 
 	let { data } = $props();
-	let teamBusy = $state(false);
-	let error = $state('');
 	const team = $derived(data.pricing.team);
 	const TeamIcon = planIcon.team;
 	const WorkshopIcon = planIcon.workshop;
@@ -27,42 +22,10 @@
 		m.pricing_team_f_workshops()
 	];
 
-	async function checkout(body: object) {
-		error = '';
-		try {
-			const r = await fetch('/api/billing/checkout', {
-				method: 'POST',
-				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify(body)
-			});
-			const j = await r.json().catch(() => ({}));
-			if (r.ok && j.url) location.href = j.url;
-			// The server explains refusals, for example a team that already has a plan.
-			else error = j.message || m.plan_checkout_failed();
-		} catch {
-			error = m.plan_checkout_failed();
-		}
-	}
-
-	async function buyTeam() {
-		if (!data.user) return (location.href = href('/signup?plan=team'));
-		teamBusy = true;
-		await checkout({ plan: 'team', interval: 'year', seats: plans.team.minSeats });
-		teamBusy = false;
-	}
-
-	// After sign-up with ?plan=…, the verification link lands here and opens checkout.
-	onMount(async () => {
-		const want = page.url.searchParams.get('checkout');
-		if (!want || !data.user) return;
-		// Once: a reload or Back must not open checkout again.
-		const url = new URL(page.url.href);
-		url.searchParams.delete('checkout');
-		await goto(url, { shallow: true, replace: true });
-		const [plan, interval] = want.split('-');
-		if (plan === 'team') buyTeam();
-		else if (plan === 'pro' || plan === 'pass') checkout({ plan, interval });
-	});
+	const buyTeam = () =>
+		(location.href = data.user
+			? `/app/checkout?plan=team&seats=${plans.team.minSeats}`
+			: href('/signup?plan=team'));
 
 	type Row = [string, (p: (typeof plans)[keyof typeof plans]) => string | boolean];
 	const groups: [string, Row[]][] = [
@@ -140,9 +103,6 @@
 	);
 </script>
 
-<!-- Back from Stripe, the browser may restore this page as it was: the button still busy. -->
-<svelte:window onpageshow={(e) => e.persisted && (teamBusy = false)} />
-
 <Seo
 	title={m.pricing_seo_title()}
 	description={m.pricing_seo_description({ hours: plans.free.hours })}
@@ -203,14 +163,9 @@
 						<button
 							class="plausible-event-name=Choose+plan plausible-event-plan=team btn bg-white text-fg hover:bg-accent-50"
 							onclick={buyTeam}
-							disabled={teamBusy || !team || data.current === 'team'}
-							aria-busy={teamBusy}
+							disabled={!team || data.current === 'team'}
 						>
-							{data.current === 'team'
-								? m.plan_current()
-								: teamBusy
-									? m.plan_opening_checkout()
-									: m.pricing_team_start()}
+							{data.current === 'team' ? m.plan_current() : m.pricing_team_start()}
 						</button>
 						<a
 							class="btn bg-white/10 text-white hover:bg-white/15"
@@ -245,7 +200,6 @@
 			</a>
 		</div>
 	</div>
-	{#if error}<p class="mt-4 text-center text-sm text-danger-600" role="alert">{error}</p>{/if}
 </section>
 
 <section class="mx-auto max-w-page px-4 py-16 md:px-8 md:py-24">

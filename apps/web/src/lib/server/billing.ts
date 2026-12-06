@@ -23,6 +23,7 @@ import {
 import {
 	ORIGIN,
 	STRIPE_API_BASE,
+	STRIPE_MANAGED_PAYMENTS,
 	STRIPE_SECRET_KEY,
 	STRIPE_WEBHOOK_SECRET,
 	SUPPORT_ADDRESS
@@ -162,7 +163,7 @@ async function teamOrgFor(u: Buyer) {
 }
 
 /** A live subscription for the same plan (not passes), to avoid paying twice. */
-async function liveSub(plan: 'pro' | 'team', userId: string, orgId?: string) {
+export async function liveSub(plan: 'pro' | 'team', userId: string, orgId?: string) {
 	const [s] = await db
 		.select({ id: subscription.id })
 		.from(subscription)
@@ -185,25 +186,27 @@ const reuseCards: Stripe.Checkout.SessionCreateParams.SavedPaymentMethodOptions 
 };
 
 /**
- * A required box in Checkout; Stripe keeps the consent on the session. Learners also ask us
- * to start at once, so a withdrawal within 14 days refunds only what they did not use
- * (withdrawal.ts). Teams buy as businesses and have no withdrawal right.
+ * Managed Payments: Link (a Stripe company) sells as merchant of record and handles VAT.
+ * Checkout then refuses custom text, so /app/checkout asks for the start at once.
  */
-function termsBox(team: boolean, u: Buyer) {
-	const de = u.locale === 'de';
-	const terms = de
-		? `Ich akzeptiere die [Nutzungsbedingungen](${ORIGIN}/de/legal/terms)`
-		: `I agree to the [terms](${ORIGIN}/legal/terms)`;
-	return {
-		// Stripe's own labels in the same language as the consent text.
-		locale: de ? ('de' as const) : ('en' as const),
-		consent_collection: { terms_of_service: 'required' as const },
-		terms: team
-			? `${terms}.`
-			: de
-				? `${terms} und verlange, dass KubeLab sofort beginnt. Widerrufe ich innert 14 Tagen, bezahle ich, was ich bis dahin genutzt habe.`
-				: `${terms} and ask KubeLab to start at once. If I withdraw within 14 days, I pay for what I used until then.`
-	};
+const sold = (params: Stripe.Checkout.SessionCreateParams) =>
+	STRIPE_MANAGED_PAYMENTS ? { ...params, managed_payments: { enabled: true } } : params;
+
+/** A required box for our terms (the account's terms URL), in the buyer's language. */
+const termsBox = (u: Buyer) => ({
+	locale: u.locale === 'de' ? ('de' as const) : ('en' as const),
+	consent_collection: { terms_of_service: 'required' as const }
+});
+
+/**
+ * Pro, the pass and hour packs need the learner's request to start at once, ticked on
+ * /app/checkout: a withdrawal within 14 days then refunds only what they did not use
+ * (withdrawal.ts). The time goes on the session and the purchase as evidence.
+ * Teams buy as businesses and have no withdrawal right.
+ */
+function startedAt(startNow: boolean) {
+	if (!startNow) throw new BillingError('Tick the box to start at once, then continue.');
+	return new Date().toISOString();
 }
 
 // ponytail: in-process like limit(), one web replica; a database lock if the app scales out.
@@ -255,16 +258,15 @@ async function packsInFlight(customer: string, userId: string) {
 }
 
 /** An hour pack, valid for hourPack.days, only on a plan that has one. */
-async function hoursCheckout(u: Buyer) {
+async function hoursCheckout(u: Buyer, startNow: boolean) {
 	const { plan } = await planFor(u.id);
 	if (!hourPack.plans.includes(plan.id))
 		throw new BillingError('Hour packs are not sold on this plan.');
 	const most = packsPerMonth(plan.id);
 	const now = new Date();
-	const until = new Date(now.getTime() + hourPack.days * 86_400_000);
+	const start_now = startedAt(startNow);
 	const customer = await customerFor(u);
 	const back = `${ORIGIN}/app/settings/billing`;
-	const box = termsBox(false, u);
 	// Parallel requests must not all pass the cap before any checkout exists.
 	const session = await oneCheckout(u.id, async () => {
 		// Stripe first: a pack recorded between the two reads then counts twice, never zero times.
@@ -277,45 +279,41 @@ async function hoursCheckout(u: Buyer) {
 			);
 		// The cap above holds even with several tabs.
 		await expireOpen(customer);
-		return stripe().checkout.sessions.create({
-			mode: 'payment',
-			customer,
-			client_reference_id: u.id,
-			line_items: [{ price: await priceId(hourPack.stripe), quantity: 1 }],
-			// No promotion codes: a workshop or launch code must not make packs cheaper.
-			metadata: { user_id: u.id, plan: 'hours' },
-			invoice_creation: { enabled: true },
-			saved_payment_method_options: reuseCards,
-			// Stripe's shortest expiry is 30 minutes after creation; 31 covers the calls before it.
-			// A session paid much later could land on another plan.
-			expires_at: Math.floor(now.getTime() / 1000) + 31 * 60,
-			locale: box.locale,
-			consent_collection: box.consent_collection,
-			custom_text: {
-				terms_of_service_acceptance: { message: box.terms },
-				submit: {
-					message:
-						box.locale === 'de'
-							? `Die ${hourPack.hours} Lab-Stunden gelten bis ${until.toLocaleDateString('de-CH', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}. ${plan.once ? 'Zuerst werden die Stunden des Free-Plans gebraucht.' : 'Zuerst werden die Monatsstunden deines Plans gebraucht.'}`
-							: `The ${hourPack.hours} lab hours are valid until ${until.toLocaleDateString('en-CH', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}. ${plan.once ? 'Your free hours are used first.' : "Your plan's monthly hours are used first."}`
-				}
-			},
-			// The page waits for a pack bought since. No session id: the URL reaches Plausible.
-			success_url: `${back}?checkout=done&plan=hours&since=${Math.floor(now.getTime() / 1000)}`,
-			cancel_url: `${back}?checkout=canceled`
-		});
+		return stripe().checkout.sessions.create(
+			sold({
+				mode: 'payment',
+				customer,
+				client_reference_id: u.id,
+				line_items: [{ price: await priceId(hourPack.stripe), quantity: 1 }],
+				// No promotion codes: a workshop or launch code must not make packs cheaper.
+				metadata: { user_id: u.id, plan: 'hours', start_now },
+				invoice_creation: { enabled: true },
+				saved_payment_method_options: reuseCards,
+				// Stripe's shortest expiry is 30 minutes after creation; 31 covers the calls before it.
+				// A session paid much later could land on another plan.
+				expires_at: Math.floor(now.getTime() / 1000) + 31 * 60,
+				...termsBox(u),
+				// The page waits for a pack bought since. No session id: the URL reaches Plausible.
+				success_url: `${back}?checkout=done&plan=hours&since=${Math.floor(now.getTime() / 1000)}`,
+				cancel_url: `${back}?checkout=canceled`
+			})
+		);
 	});
 	if (!session.url) throw new BillingError('Checkout did not open.');
 	return session.url;
 }
 
 const passUnderPro = 'Pro already includes everything in Exam Pass. Buy the pass once Pro ends.';
-const teamNote =
-	'Team includes Pro for you. Your Pro subscription stops renewing and runs until its paid period ends.';
 
 /** Stripe Checkout URL. Prices are looked up by key; the amount never comes from the client. */
-export async function checkout(u: Buyer, plan: Paid, interval: Interval = 'year', seats = 0) {
-	if (plan === 'hours') return hoursCheckout(u);
+export async function checkout(
+	u: Buyer,
+	plan: Paid,
+	interval: Interval = 'year',
+	seats = 0,
+	startNow = false
+) {
+	if (plan === 'hours') return hoursCheckout(u, startNow);
 	const p = plans[plan];
 	const key =
 		plan === 'pass'
@@ -327,7 +325,6 @@ export async function checkout(u: Buyer, plan: Paid, interval: Interval = 'year'
 
 	const metadata: Record<string, string> = { user_id: u.id, plan };
 	let quantity = 1;
-	let note: string | undefined;
 	if (plan === 'team') {
 		quantity = Math.min(1000, Math.max(p.minSeats ?? 1, Math.floor(seats) || 0));
 		metadata.organization_id = await teamOrgFor(u);
@@ -335,10 +332,7 @@ export async function checkout(u: Buyer, plan: Paid, interval: Interval = 'year'
 			throw new BillingError('Your team already has a plan. Change seats under Team.');
 		// Team includes Pro for the buyer: their own Pro stops renewing once Team is paid.
 		const pro = await liveSub('pro', u.id);
-		if (pro) {
-			metadata.replaces = pro.id;
-			note = teamNote;
-		}
+		if (pro) metadata.replaces = pro.id;
 	} else {
 		const now = await planFor(u.id);
 		if (now.source === 'team')
@@ -346,19 +340,16 @@ export async function checkout(u: Buyer, plan: Paid, interval: Interval = 'year'
 		// The pass starts at once: its days would run out under Pro.
 		if (plan === 'pass' && now.plan.id === 'pro' && now.source === 'subscription')
 			throw new BillingError(passUnderPro);
-		if (plan === 'pro' && now.plan.id === 'pass')
-			note =
-				'Pro starts now. Your Exam Pass keeps running until its end date and is not refunded.';
 	}
 	const already =
 		plan === 'team'
 			? 'Your team already has a plan. Change seats under Team.'
 			: `You already have Pro. To switch between monthly and yearly, write to ${SUPPORT_ADDRESS}.`;
 	if (plan === 'pro' && (await liveSub('pro', u.id))) throw new BillingError(already);
+	if (plan !== 'team') metadata.start_now = startedAt(startNow);
 
 	const back = `${ORIGIN}/app/settings/${plan === 'team' ? 'team' : 'billing'}`;
 	const customer = await customerFor(u);
-	const box = termsBox(plan === 'team', u);
 	const session = await oneCheckout(u.id, async () => {
 		// The webhook may lag: Stripe knows a subscription paid a minute ago.
 		const subs = await stripe().subscriptions.list({ customer, status: 'all', limit: 100 });
@@ -378,42 +369,36 @@ export async function checkout(u: Buyer, plan: Paid, interval: Interval = 'year'
 		)
 			throw new BillingError('Your team plan already includes everything in Pro.');
 		const pro = plan === 'team' && !metadata.replaces && live('pro');
-		if (pro) {
-			metadata.replaces = pro.id;
-			note = teamNote;
-		}
+		if (pro) metadata.replaces = pro.id;
 		await expireOpen(customer);
-		return stripe().checkout.sessions.create({
-			mode: plan === 'pass' ? 'payment' : 'subscription',
-			// An open checkout paid much later could overlap a plan bought meanwhile.
-			expires_at: Math.floor(Date.now() / 1000) + 31 * 60,
-			customer,
-			client_reference_id: u.id,
-			line_items: [{ price: await priceId(key), quantity }],
-			// Codes are created in the Stripe dashboard (workshops, launch offers), for Pro
-			// only: a 100% code made for Pro must not buy a free pass or up to 1000 Team seats.
-			allow_promotion_codes: plan === 'pro',
-			metadata,
-			saved_payment_method_options: reuseCards,
-			...(plan === 'pass'
-				? { invoice_creation: { enabled: true } }
-				: { subscription_data: { metadata } }),
-			// Companies need their name, address and VAT number on the invoice.
-			...(plan === 'team' && {
-				billing_address_collection: 'required' as const,
-				tax_id_collection: { enabled: true },
-				customer_update: { name: 'auto' as const, address: 'auto' as const }
-			}),
-			locale: box.locale,
-			consent_collection: box.consent_collection,
-			custom_text: {
-				terms_of_service_acceptance: { message: box.terms },
-				...(note && { submit: { message: note } })
-			},
-			// plan= lets the page count the upgrade in Plausible (goals.ts); it holds no personal data.
-			success_url: `${back}?checkout=done&plan=${plan}`,
-			cancel_url: `${back}?checkout=canceled`
-		});
+		return stripe().checkout.sessions.create(
+			sold({
+				mode: plan === 'pass' ? 'payment' : 'subscription',
+				// An open checkout paid much later could overlap a plan bought meanwhile.
+				expires_at: Math.floor(Date.now() / 1000) + 31 * 60,
+				customer,
+				client_reference_id: u.id,
+				line_items: [{ price: await priceId(key), quantity }],
+				// Codes are created in the Stripe dashboard (workshops, launch offers), for Pro
+				// only: a 100% code made for Pro must not buy a free pass or up to 1000 Team seats.
+				allow_promotion_codes: plan === 'pro',
+				metadata,
+				saved_payment_method_options: reuseCards,
+				...(plan === 'pass'
+					? { invoice_creation: { enabled: true } }
+					: { subscription_data: { metadata } }),
+				// Companies need their name, address and VAT number on the invoice.
+				...(plan === 'team' && {
+					billing_address_collection: 'required' as const,
+					tax_id_collection: { enabled: true },
+					customer_update: { name: 'auto' as const, address: 'auto' as const }
+				}),
+				...termsBox(u),
+				// plan= lets the page count the upgrade in Plausible (goals.ts); it holds no personal data.
+				success_url: `${back}?checkout=done&plan=${plan}`,
+				cancel_url: `${back}?checkout=canceled`
+			})
+		);
 	});
 	if (!session.url) throw new BillingError('Checkout did not open.');
 	return session.url;

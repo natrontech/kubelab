@@ -55,8 +55,6 @@
 	} = $props();
 
 	let yearly = $state(true);
-	let busy = $state('');
-	let error = $state('');
 	const pro = $derived(pricing.pro);
 	const save = $derived(
 		pro?.monthly && pro?.yearly ? Math.round((1 - pro.yearly / (pro.monthly * 12)) * 100) : 0
@@ -70,33 +68,17 @@
 		return months * 30 <= (plans.pass.passDays ?? 0) ? months : 0;
 	});
 
-	async function buy(plan: 'pro' | 'pass') {
+	/** Signed in: the review page asks for the start at once, then opens Stripe. */
+	function buy(plan: 'pro' | 'pass') {
 		// The card shows the monthly price when no yearly one is set: buy what it shows.
 		const interval =
 			plan === 'pro' ? ((yearly || !pro?.monthly) && pro?.yearly ? 'year' : 'month') : undefined;
-		if (!signedIn)
-			return (location.href = href(`/signup?plan=${plan}${interval ? `-${interval}` : ''}`));
-		busy = plan;
-		error = '';
-		try {
-			const r = await fetch('/api/billing/checkout', {
-				method: 'POST',
-				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ plan, interval })
-			});
-			const j = await r.json().catch(() => ({}));
-			if (r.ok && j.url) return (location.href = j.url);
-			// The server explains refusals, for example a team plan that already includes Pro.
-			error = j.message || m.plan_checkout_failed();
-		} catch {
-			error = m.plan_checkout_failed();
-		}
-		busy = '';
+		const q = `plan=${plan}${interval ? `-${interval}` : ''}`;
+		location.href = signedIn
+			? `/app/checkout?${q.replace('-', '&interval=')}`
+			: href(`/signup?${q}`);
 	}
 </script>
-
-<!-- Back from Stripe, the browser may restore this page as it was: buttons still busy. -->
-<svelte:window onpageshow={(e) => e.persisted && (busy = '')} />
 
 {#if pro?.monthly && pro?.yearly && !compact && show.includes('pro')}
 	<div class="mb-10 flex justify-center">
@@ -215,15 +197,10 @@
 					class="mt-5 w-full {featured
 						? 'btn bg-white text-accent-700 hover:bg-accent-50'
 						: 'btn-secondary'} plausible-event-name=Choose+plan plausible-event-plan={p.id}"
-					disabled={busy !== '' || !price}
-					aria-busy={busy === p.id}
+					disabled={!price}
 					onclick={() => buy(p.id as 'pro' | 'pass')}
 				>
-					{busy === p.id
-						? m.plan_opening_checkout()
-						: p.id === 'pro'
-							? m.plan_get_pro()
-							: m.plan_buy_pass()}
+					{p.id === 'pro' ? m.plan_get_pro() : m.plan_buy_pass()}
 				</button>
 			{/if}
 			{#if !compact}
@@ -239,7 +216,6 @@
 		</div>
 	{/each}
 </div>
-{#if error}<p class="mt-4 text-center text-sm text-danger-600" role="alert">{error}</p>{/if}
 {#if !compact}
 	<!-- One per row on a phone: a wrapped line in a centered row looks misaligned. -->
 	<ul class="mt-8 grid gap-2 text-sm text-muted sm:flex sm:flex-wrap sm:justify-center sm:gap-x-6">
