@@ -22,10 +22,13 @@ jobs:
   detect:
     name: Detect
     runs-on: ubuntu-latest
+    # The tools here are downloaded code: no write rights. A runner's steps share one user,
+    # so a token in a later step of this job would be in reach too.
     permissions:
       contents: read
-      issues: write
     timeout-minutes: 20
+    outputs:
+      report: ${{ steps.report.outputs.report }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -37,15 +40,12 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       # Each detector exits non-zero when it finds something. Its output
       # becomes a section of the report; an empty report means all clear.
-      - name: Dependencies and pins
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Dependencies
         run: |
           mkdir -p maintenance
           add() { { printf '## %s\n\n~~~\n' "$1"; head -c 20000 out; printf '\n~~~\n\n'; } >>maintenance/report.md; }
           (cd services/lab && go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...) >out 2>&1 || add 'Go vulnerabilities (govulncheck)'
           pnpm audit --prod --audit-level high >out 2>&1 || add 'npm advisories, high and critical (pnpm audit --prod)'
-          scripts/pins.sh >out 2>&1 || add 'Pins Dependabot does not see (scripts/pins.sh)'
       - name: Hetzner server types and snapshot
         env:
           # Read-only token of the lab project. Without it the check is skipped.
@@ -59,14 +59,35 @@ jobs:
         name: Report
         run: |
           touch maintenance/report.md && cat maintenance/report.md
-          if [ -s maintenance/report.md ]; then echo found=true; else echo found=false; fi >>"$GITHUB_OUTPUT"
+          # base64 keeps it on one line: report text cannot end the output early.
+          echo "report=$(head -c 60000 maintenance/report.md | base64 -w0)" >>"$GITHUB_OUTPUT"
+
+  file:
+    name: File
+    needs: detect
+    runs-on: ubuntu-latest
+    # The only job with a write right. It runs this repository's pins.sh and gh, nothing downloaded.
+    permissions:
+      contents: read
+      issues: write
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # A Claude Code session picks the report up from the issue (ADR 0014).
-      - if: steps.report.outputs.found == 'true'
-        name: File the report
+      - name: Pins and the report
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          REPORT: ${{ needs.detect.outputs.report }}
         run: |
+          mkdir -p maintenance
+          printf %s "$REPORT" | base64 -d >maintenance/report.md
+          scripts/pins.sh >out 2>&1 ||
+            { printf '## %s\n\n~~~\n' 'Pins Dependabot does not see (scripts/pins.sh)'; head -c 20000 out; printf '\n~~~\n\n'; } >>maintenance/report.md
+          cat maintenance/report.md
+          [ -s maintenance/report.md ] || exit 0
           body=$(head -c 60000 maintenance/report.md)
           n=$(gh issue list --label maintenance --state open --search 'Maintenance report in:title' --json number --jq '.[0].number // empty')
           if [ -n "$n" ]; then gh issue comment "$n" --body "$body"

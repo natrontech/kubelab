@@ -14,7 +14,17 @@ cleanup() {
 }
 trap cleanup EXIT
 
-kind get clusters | grep -qx "$name" || kind create cluster --name "$name" --config deploy/kind/kind.yaml
+# Lab VMs dial host.docker.internal:30081. Native Linux Docker maps that name to the
+# bridge gateway, not loopback: there the gateway port listens on that address too.
+dup=''
+if [ "$(uname -s)" = Linux ]; then
+  gw=$(docker network inspect bridge -f '{{(index .IPAM.Config 0).Gateway}}')
+  dup="s/^\(.*containerPort: 30081.*listenAddress: \)127\.0\.0\.1 }\$/&\n\1$gw }/"
+fi
+[ -z "$dup" ] || sed "$dup" deploy/kind/kind.yaml | grep -q "listenAddress: $gw }" ||
+  { echo "deploy/kind/kind.yaml: no 30081 mapping on 127.0.0.1 to copy for $gw" >&2; exit 1; }
+kind get clusters | grep -qx "$name" ||
+  kind create cluster --name "$name" --config <(sed "$dup" deploy/kind/kind.yaml)
 docker build -q -f apps/web/Dockerfile -t kubelab-web:kind . >/dev/null
 docker build -q -f services/lab/Dockerfile -t kubelab-lab:kind . >/dev/null
 docker build -q -f services/lab/Dockerfile --target docker-driver -t kubelab-lab-docker:kind . >/dev/null

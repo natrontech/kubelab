@@ -8,5 +8,7 @@ nodes:
       - { hostPath: /var/run/docker.sock, containerPath: /var/run/docker.sock }
     extraPortMappings:
       - { containerPort: 30080, hostPort: 30080, listenAddress: 127.0.0.1 } # web
-      - { containerPort: 30081, hostPort: 30081 } # gateway, reached by lab VMs
+      # gateway, reached by lab VMs through host.docker.internal. Loopback only: the kind
+      # tokens are in this repo. On Linux, kind-test.sh adds the docker0 address.
+      - { containerPort: 30081, hostPort: 30081, listenAddress: 127.0.0.1 }
       - { containerPort: 30432, hostPort: 30432, listenAddress: 127.0.0.1 } # postgres, for the test
