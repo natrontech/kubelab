@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import postgres from 'postgres';
-import { PASSWORD, emailCode, fromMail, open, signUp } from './helpers.ts';
+import { PASSWORD, emailCode, fromMail, login, open, signUp } from './helpers.ts';
 
 test('a learner deletes their account in Settings', async ({ page }) => {
 	const email = `e2e-delete-${Date.now()}@example.test`;
@@ -268,4 +268,14 @@ test('Pro and hour pack checkouts open through Stripe', async ({ page }) => {
 		await sql`DELETE FROM "user" WHERE email = ${email}`;
 		await sql.end();
 	}
+});
+
+test('back from checkout, the plan cards wait until the purchase shows', async ({ page }) => {
+	// Alan has no plan. Stripe sent him back, but the webhook has not landed.
+	await login(page, 'new@example.test');
+	await open(page, '/app/settings/billing?checkout=done&plan=pass');
+	await expect(page.getByText('Your Exam Pass is ready')).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Get more lab time' })).toBeHidden();
+	await open(page, '/app/settings/billing');
+	await expect(page.getByRole('heading', { name: 'Get more lab time' })).toBeVisible();
 });

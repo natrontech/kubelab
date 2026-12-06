@@ -27,15 +27,19 @@
 
 	async function checkout(body: object) {
 		error = '';
-		const r = await fetch('/api/billing/checkout', {
-			method: 'POST',
-			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify(body)
-		});
-		const j = await r.json().catch(() => ({}));
-		if (r.ok && j.url) location.href = j.url;
-		// The server explains refusals, for example a team that already has a plan.
-		else error = j.message || m.plan_checkout_failed();
+		try {
+			const r = await fetch('/api/billing/checkout', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify(body)
+			});
+			const j = await r.json().catch(() => ({}));
+			if (r.ok && j.url) location.href = j.url;
+			// The server explains refusals, for example a team that already has a plan.
+			else error = j.message || m.plan_checkout_failed();
+		} catch {
+			error = m.plan_checkout_failed();
+		}
 	}
 
 	async function buyTeam() {
