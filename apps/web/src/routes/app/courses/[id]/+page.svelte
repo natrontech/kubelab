@@ -125,7 +125,7 @@
 						<li>
 							<a
 								href={shut ? '/pricing' : `/app/learn/${e.id}`}
-								class="flex items-center gap-3 px-4 py-3 text-sm transition-colors {upNext
+								class="flex flex-wrap items-center gap-x-3 gap-y-0.5 px-4 py-3 text-sm transition-colors {upNext
 									? 'bg-accent-50 hover:bg-accent-100'
 									: 'hover:bg-accent-50'}"
 								aria-current={upNext ? 'step' : undefined}
@@ -144,10 +144,12 @@
 								<span class="min-w-0 flex-1 text-pretty {e.status === 'done' ? 'text-muted' : ''}">
 									{e.title}
 								</span>
-								{#if upNext}<span class="font-mono text-2xs font-medium text-accent-700 uppercase">
+								{#if upNext}<span
+										class="font-mono text-2xs font-medium text-accent-700 uppercase max-sm:order-last max-sm:w-full max-sm:pl-7"
+									>
 										Up next
 									</span>{:else if data.locked && !shut}<span
-										class="font-mono text-2xs font-medium text-accent-700 uppercase"
+										class="font-mono text-2xs font-medium text-accent-700 uppercase max-sm:order-last max-sm:w-full max-sm:pl-7"
 									>
 										Free to try
 									</span>{/if}
