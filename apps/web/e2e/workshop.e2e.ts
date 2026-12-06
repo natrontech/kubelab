@@ -330,3 +330,13 @@ test('the console lists live workshops first, then the next ones, then ended one
 		await sql.end();
 	}
 });
+
+test('the trainer opening the join link gets the console, not a seat', async ({ page }) => {
+	await login(page, 'teacher@example.test');
+	await open(page, '/join/DEMO-2026');
+	await expect(page.getByText('You run this workshop.')).toBeVisible();
+	await expect(page.getByText('You are in.')).toHaveCount(0);
+	await page.getByRole('link', { name: 'Open the console' }).click();
+	await expect(page.getByRole('heading', { name: 'Kubernetes basics, half day' })).toBeVisible();
+	await expect(page).toHaveURL(/\/app\/teach\/[0-9a-f-]{36}$/);
+});

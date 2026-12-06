@@ -81,7 +81,12 @@
 				</p>
 			{/if}
 
-			{#if data.state === 'ended'}
+			{#if data.state === 'trainer' && w.console}
+				<p class="text-sm text-fg-2" role="status">
+					You run this workshop. Participants join on this page with the code.
+				</p>
+				<a class="mt-4 btn-primary w-full" href={w.console}>Open the console</a>
+			{:else if data.state === 'ended'}
 				<p class="rounded-md border border-line bg-subtle p-3 text-sm text-fg-2" role="status">
 					{data.member
 						? 'This workshop has ended. Your progress stays in your account.'

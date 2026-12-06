@@ -20,26 +20,31 @@ export const load = async ({ params, locals }) => {
 		me ? isMember(w.id, me.id) : false,
 		// The instructors: the creator under Teach, or the trainers an admin assigned.
 		db
-			.select({ name: user.name })
+			.select({ id: user.id, name: user.name })
 			.from(workshopMember)
 			.innerJoin(user, eq(user.id, workshopMember.userId))
 			.where(and(eq(workshopMember.workshopId, w.id), eq(workshopMember.role, 'instructor')))
 			.orderBy(asc(workshopMember.joinedAt))
 	]);
 	const course = courseById(w.courseId);
-	const state = hasEnded(w)
-		? ('ended' as const)
-		: member
-			? ('member' as const)
-			: taken >= w.seats
-				? ('full' as const)
-				: ('open' as const);
+	// Trainers are members too, but their place is the console, not the waiting room.
+	const trainer = !!me && trainers.some((t) => t.id === me.id);
+	const state = trainer
+		? ('trainer' as const)
+		: hasEnded(w)
+			? ('ended' as const)
+			: member
+				? ('member' as const)
+				: taken >= w.seats
+					? ('full' as const)
+					: ('open' as const);
 	return {
 		code,
 		state,
 		member,
 		me: me && { name: me.name, verified: me.emailVerified },
 		workshop: {
+			console: trainer ? `/app/teach/${w.id}` : null,
 			title: w.title,
 			trainer: trainers.map((t) => t.name).join(', '),
 			course: course?.title ?? '',
