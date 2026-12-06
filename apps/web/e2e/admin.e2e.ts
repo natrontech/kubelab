@@ -56,6 +56,13 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 		await dlg.getByRole('button', { name: 'Stop all new labs' }).click();
 		await expect(page.getByText('New labs are paused.')).toBeVisible();
 		await expect(page.getByRole('button', { name: 'Resume labs' })).toBeFocused();
+		// A start is refused at once: it would only wait out the queue.
+		const start = await page.request.post('/api/env', {
+			headers: { origin: new URL(page.url()).origin },
+			data: {}
+		});
+		expect(start.status()).toBe(409);
+		expect((await start.json()).message).toBe('New labs are paused. Try again later.');
 		await page.getByRole('button', { name: 'Resume labs' }).click();
 		await expect(page.getByRole('button', { name: 'Stop all new labs' })).toBeFocused();
 		const sql = postgres(process.env.DATABASE_URL!);
