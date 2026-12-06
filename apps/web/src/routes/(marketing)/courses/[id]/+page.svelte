@@ -96,7 +96,7 @@
 								class="flex items-center gap-3 px-4 py-3 text-sm transition-colors hover:bg-accent-50"
 							>
 								<Circle class="size-4 shrink-0 text-faint" />
-								<span class="min-w-0 flex-1 truncate" lang="en">{e.title}</span>
+								<span class="min-w-0 flex-1 text-pretty" lang="en">{e.title}</span>
 								<span class="hidden text-xs text-muted capitalize sm:inline" lang="en">
 									{e.difficulty}
 								</span>

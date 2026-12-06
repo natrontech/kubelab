@@ -54,6 +54,18 @@ test('a learner with progress sees streak, level and the next exercise', async (
 	await expect(page.getByText('Finished Linux basics')).toBeVisible();
 });
 
+test('a course page shows every exercise title in full on a phone', async ({ page }) => {
+	await page.setViewportSize({ width: 375, height: 800 });
+	await login(page, 'learner@example.test');
+	await open(page, '/app/courses/kubernetes-basics');
+	const titles = page.getByRole('main').locator('ol a > span.flex-1');
+	await expect(titles.last()).toBeVisible();
+	const cut = await titles.evaluateAll((spans) =>
+		spans.filter((s) => s.scrollWidth > s.clientWidth).map((s) => s.textContent!.trim())
+	);
+	expect(cut).toEqual([]);
+});
+
 test('after a course, Up next follows the learning path', async ({ page }) => {
 	const email = `path-${Date.now()}@example.test`;
 	await signUp(page, email, PASSWORD);
