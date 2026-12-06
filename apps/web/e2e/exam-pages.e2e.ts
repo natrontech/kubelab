@@ -30,6 +30,9 @@ test('/ckad maps the curriculum to exercises and links them', async ({ page }) =
 test('/cka names what the courses do not cover', async ({ page, request }) => {
 	await open(page, '/cka');
 	await expect(page.getByText('Not in the courses yet').first()).toBeVisible();
+	// The row label stays short, so the competency keeps its width on a phone.
+	const row = page.locator('p', { hasText: 'Install and upgrade clusters with kubeadm' }).first();
+	await expect(row).toContainText('No exercise yet');
 	await expect(page.getByText(/Install and upgrade clusters with kubeadm/).first()).toBeVisible();
 	await expect(page.getByText('Kubernetes advanced needs Pro, Exam Pass or Team.')).toBeVisible();
 	const xml = await (await request.get('/sitemap.xml')).text();

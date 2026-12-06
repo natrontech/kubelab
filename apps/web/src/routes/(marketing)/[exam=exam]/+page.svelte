@@ -178,7 +178,7 @@
 								<p class="flex gap-2">
 									<CircleDashed class="mt-0.5 size-4 shrink-0 text-faint" aria-hidden="true" />
 									<span class="flex-1">{c.name}</span>
-									<span class="text-muted">Not in the courses yet</span>
+									<span class="text-muted">No exercise yet</span>
 								</p>
 							{/if}
 						</li>
