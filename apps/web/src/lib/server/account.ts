@@ -10,6 +10,7 @@ import { layout, send } from '#lib/server/email.ts';
 import { track } from '#lib/server/events.ts';
 import { ACTIVE, bonusPrefix } from '#lib/server/lab.ts';
 import { DAY, INACTIVE_DAYS, NOTICE_DAYS, retention } from '#lib/server/retention.ts';
+import { m } from '#lib/paraglide/messages.js';
 
 /** Deletes the user and their data. Billing must be settled first (cancelForDeletion). */
 export async function purgeAccount(userId: string) {
@@ -45,6 +46,7 @@ const LIVE_LAB = sql.raw(`(${ACTIVE.map((s) => `'${s}'`).join(', ')})`); // cons
 type Idle = {
 	id: string;
 	email: string;
+	locale: string | null;
 	last_active: string | Date;
 	warned_at: string | Date | null;
 };
@@ -61,7 +63,7 @@ async function idleAccounts(now: Date, only?: string) {
 	const idleEnd = new Date(now.getTime() - INACTIVE_DAYS * DAY).toISOString();
 	return (await db.execute(sql`
 		SELECT * FROM (
-			SELECT u.id, u.email,
+			SELECT u.id, u.email, u.locale,
 				greatest(u.created_at,
 					(SELECT max(s.updated_at) FROM session s WHERE s.user_id = u.id AND s.impersonated_by IS NULL),
 					(SELECT max(e.created_at) FROM event e WHERE e.user_id = u.id AND e.name NOT LIKE 'mail\\_%')
@@ -125,19 +127,25 @@ async function warn(r: Idle, now: Date) {
 			new Date(r.last_active).getTime() + INACTIVE_DAYS * DAY
 		)
 	);
-	const date = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' }).format(
-		on
-	);
-	const body = `You have not used your KubeLab account for almost two years. We delete inactive accounts after two years. Sign in before ${date} to keep your account, your progress and your certificates.`;
+	// In the language the learner signed up in (user.locale, ADR 0013).
+	const locale = r.locale === 'de' ? 'de' : 'en';
+	const date = new Intl.DateTimeFormat(locale === 'de' ? 'de-CH' : 'en-GB', {
+		dateStyle: 'long',
+		timeZone: 'UTC'
+	}).format(on);
+	const body = m.mail_inactive_body({ date }, { locale });
+	const button = m.mail_inactive_button({}, { locale });
 	// A service mail: it cannot be turned off in Settings, Notifications.
 	await send({
 		to: r.email,
-		subject: `Your KubeLab account will be deleted on ${date}`,
-		text: `${body}\n\nSign in: ${ORIGIN}/login`,
-		html: layout('Keep your KubeLab account', body, {
-			label: 'Sign in',
-			url: `${ORIGIN}/login`
-		})
+		subject: m.mail_inactive_subject({ date }, { locale }),
+		text: `${body}\n\n${button}: ${ORIGIN}/login`,
+		html: layout(
+			m.mail_inactive_title({}, { locale }),
+			body,
+			{ label: button, url: `${ORIGIN}/login` },
+			{ locale }
+		)
 	});
 	await track('mail_inactive', r.id);
 }

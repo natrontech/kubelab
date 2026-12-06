@@ -13,6 +13,7 @@ import { BillingError, pullLaterPasses, stripe } from '#lib/server/billing.ts';
 import { takeBackCertificates } from '#lib/server/progress.ts';
 import { layout, mailError, send } from '#lib/server/email.ts';
 import { track } from '#lib/server/events.ts';
+import { m } from '#lib/paraglide/messages.js';
 
 const DAY = 86_400_000;
 
@@ -220,8 +221,8 @@ export async function withdrawable(userId: string, now = new Date()) {
 	return items.filter((w): w is Withdrawable => !!w);
 }
 
-const swiss = (d: Date, time = false) =>
-	d.toLocaleString('en-CH', {
+const swiss = (d: Date, time = false, locale = 'en') =>
+	d.toLocaleString(locale === 'de' ? 'de-CH' : 'en-CH', {
 		day: 'numeric',
 		month: 'long',
 		year: 'numeric',
@@ -233,7 +234,9 @@ const swiss = (d: Date, time = false) =>
  * Refunds the unused part, ends the purchase and confirms by email. Safe to repeat: the
  * refund is found again by its metadata, and only the first completion writes and mails.
  */
-export async function withdraw(u: { id: string; name: string; email: string }, id: string) {
+type Learner = { id: string; name: string; email: string; locale?: unknown };
+
+export async function withdraw(u: Learner, id: string) {
 	const now = new Date();
 	const w = (await withdrawable(u.id, now)).find((x) => x.id === id);
 	if (!w)
@@ -354,30 +357,34 @@ export type Receipt = {
 	at: Date;
 };
 
-/** The acknowledgement on a durable medium (Art. 11a). Logged once sent, so it goes out once. */
-export async function withdrawalMail(u: { id: string; name: string; email: string }, r: Receipt) {
+/**
+ * The acknowledgement on a durable medium (Art. 11a), in the language the learner signed
+ * up in (user.locale, ADR 0013). Logged once sent, so it goes out once.
+ */
+export async function withdrawalMail(u: Learner, r: Receipt) {
+	const locale = u.locale === 'de' ? 'de' : 'en';
 	const amount = money(r.refund / 100, r.currency.toUpperCase());
-	const ended =
-		r.kind === 'pro'
-			? 'Pro ended at once and does not renew.'
-			: r.kind === 'pass'
-				? 'The Exam Pass ended at once.'
-				: 'The hour pack ended at once.';
-	const text = `Hello ${u.name || 'there'},
+	const ended = {
+		pro: m.mail_withdraw_ended_pro,
+		pass: m.mail_withdraw_ended_pass,
+		hours: m.mail_withdraw_ended_hours
+	}[r.kind]({}, { locale });
+	const subject = m.mail_withdraw_subject({}, { locale });
+	const text = `${u.name ? m.mail_withdraw_hello({ name: u.name }, { locale }) : m.mail_withdraw_hello_anon({}, { locale })}
 
-We received your withdrawal on ${swiss(r.at, true)} (Swiss time).
+${m.mail_withdraw_received({ at: swiss(r.at, true, locale) }, { locale })}
 
-Contract: ${r.contract}, bought on ${swiss(new Date(r.bought))}.
-Refund: ${r.refund ? `${amount} to the payment method you used. Banks usually show it within 5 to 10 days.` : 'nothing, because nothing was paid or nothing is left unused.'}
+${m.mail_withdraw_contract({ contract: r.contract, bought: swiss(new Date(r.bought), false, locale) }, { locale })}
+${r.refund ? m.mail_withdraw_refund({ amount }, { locale }) : m.mail_withdraw_refund_none({}, { locale })}
 ${ended}
 
-Questions? Reply to this email.`;
+${m.mail_withdraw_questions({}, { locale })}`;
 	await send({
 		to: u.email,
 		replyTo: SUPPORT_ADDRESS,
-		subject: 'We received your withdrawal',
+		subject,
 		text,
-		html: layout('We received your withdrawal', text)
+		html: layout(subject, text, undefined, { locale })
 	});
 	await track('mail_withdraw', u.id, { purchase: r.purchase });
 }

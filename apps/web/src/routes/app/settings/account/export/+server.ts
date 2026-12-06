@@ -1,9 +1,17 @@
 import { error } from '@sveltejs/kit';
-import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
 import { requireUser } from '#lib/server/api.ts';
 import { db } from '#lib/server/db/index.ts';
-import { account, member, passkey, session, user } from '#lib/server/db/auth.schema.ts';
+import {
+	account,
+	invitation,
+	member,
+	organization,
+	passkey,
+	session,
+	user
+} from '#lib/server/db/auth.schema.ts';
 import * as t from '#lib/server/db/schema.ts';
 import { bonusPrefix } from '#lib/server/lab.ts';
 
@@ -54,11 +62,28 @@ export const GET = async (ev) => {
 		organizations: await db
 			.select({
 				organizationId: member.organizationId,
+				name: organization.name,
 				role: member.role,
 				since: member.createdAt
 			})
 			.from(member)
+			.innerJoin(organization, eq(organization.id, member.organizationId))
 			.where(eq(member.userId, id)),
+		// Invites to your address, and the ones you sent (the address you typed).
+		teamInvites: await db
+			.select({
+				team: organization.name,
+				email: invitation.email,
+				status: invitation.status,
+				sentByYou: sql<boolean>`${invitation.inviterId} = ${id}`,
+				createdAt: invitation.createdAt,
+				expiresAt: invitation.expiresAt
+			})
+			.from(invitation)
+			.innerJoin(organization, eq(organization.id, invitation.organizationId))
+			.where(
+				or(eq(invitation.inviterId, id), sql`lower(${invitation.email}) = lower(${email})`)
+			),
 		preferences: await own(t.userPref),
 		progress: await own(t.exerciseProgress),
 		checkRuns: await own(t.checkRun),

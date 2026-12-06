@@ -98,10 +98,10 @@ test('inactive accounts get a warning, then are deleted after 30 days; unconfirm
 	const id = (k: string) => `e2e-ret-${k}-${t}`;
 	const sql = postgres(process.env.DATABASE_URL!);
 	const old = new Date(t - 800 * 86400_000);
-	for (const k of ['idle', 'warned', 'active', 'paid', 'admin', 'banned'])
-		await sql`INSERT INTO "user" (id, name, email, email_verified, created_at, updated_at, role, banned)
+	for (const k of ['idle', 'idle-de', 'warned', 'active', 'paid', 'admin', 'banned'])
+		await sql`INSERT INTO "user" (id, name, email, email_verified, created_at, updated_at, role, banned, locale)
 			VALUES (${id(k)}, 'E2E', ${id(k) + '@example.test'}, true, ${old}, ${old},
-				${k === 'admin' ? 'admin' : 'user'}, ${k === 'banned'})`;
+				${k === 'admin' ? 'admin' : 'user'}, ${k === 'banned'}, ${k === 'idle-de' ? 'de' : null})`;
 	const ago = (days: number) => new Date(t - days * 86400_000);
 	await sql`INSERT INTO event (user_id, name, props, created_at) VALUES
 		(${id('active')}, 'sign_in', '{}', ${ago(10)}),
@@ -138,6 +138,7 @@ test('inactive accounts get a warning, then are deleted after 30 days; unconfirm
 			id('admin'),
 			id('banned'),
 			id('idle'),
+			id('idle-de'),
 			id('paid'),
 			id('unconfirmed-new'),
 			id('unconfirmed-gh'),
@@ -149,6 +150,10 @@ test('inactive accounts get a warning, then are deleted after 30 days; unconfirm
 	).toEqual([{ user_id: id('admin'), props: {} }]);
 	expect(
 		await fromMail(id('idle') + '@example.test', /(Sign in before .+ to keep your account)/)
+	).toBeTruthy();
+	// In the language the learner signed up in.
+	expect(
+		await fromMail(id('idle-de') + '@example.test', /(Melde dich vor dem .+ an, dann bleiben)/)
 	).toBeTruthy();
 
 	// A second run sends nothing more and deletes nothing more.

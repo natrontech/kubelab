@@ -114,7 +114,7 @@ export async function streakReminders(now = new Date()) {
  */
 export async function withdrawalReceipts(now = new Date()) {
 	const rows = (await db.execute(sql`
-		SELECT e.props, e.created_at, u.id, u.name, u.email FROM event e
+		SELECT e.props, e.created_at, u.id, u.name, u.email, u.locale FROM event e
 		JOIN "user" u ON u.id = e.user_id
 		WHERE e.name = 'withdraw' AND e.props ? 'contract'
 		-- Younger ones may still be on their first send.
@@ -128,7 +128,12 @@ export async function withdrawalReceipts(now = new Date()) {
 	const { withdrawalMail } = await import('#lib/server/withdrawal.ts');
 	return each(rows, 'withdrawal', (r) =>
 		withdrawalMail(
-			{ id: String(r.id), name: String(r.name ?? ''), email: String(r.email) },
+			{
+				id: String(r.id),
+				name: String(r.name ?? ''),
+				email: String(r.email),
+				locale: r.locale
+			},
 			{ ...(r.props as Omit<Receipt, 'at'>), at: new Date(String(r.created_at)) }
 		)
 	);

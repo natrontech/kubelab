@@ -1,6 +1,6 @@
 import { fail } from '@sveltejs/kit';
 import { APIError } from 'better-auth/api';
-import { and, asc, eq, gt, inArray } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, sql } from 'drizzle-orm';
 import { ORIGIN, PRICING } from '$app/env/private';
 import { auth, leaveTeamWorkshops } from '#lib/server/auth.ts';
 import { db } from '#lib/server/db/index.ts';
@@ -8,6 +8,7 @@ import { invitation, member, organization, subscription, user } from '#lib/serve
 import { layout, mailError, send } from '#lib/server/email.ts';
 import { planFor } from '#lib/server/lab.ts';
 import { plans } from '#lib/plans.ts';
+import { m } from '#lib/paraglide/messages.js';
 
 /** The first team the user runs (owner or admin). */
 async function adminOrg(userId: string) {
@@ -127,15 +128,23 @@ export const actions = {
 		}
 		// ponytail: we send the mail here; auth.ts has no sendInvitationEmail hook.
 		const url = `${ORIGIN}/app/team/accept/${inv.id}`;
+		// In the invitee's language if they have an account (ADR 0013), else the inviter's.
+		const [known] = await db
+			.select({ locale: user.locale })
+			.from(user)
+			.where(sql`lower(${user.email}) = ${email}`);
+		const locale = (known ? known.locale : u.locale) === 'de' ? 'de' : 'en';
+		const names = { inviter: u.name, team: org.name };
 		try {
 			await send({
 				to: email,
-				subject: `${u.name} invited you to ${org.name} on KubeLab`,
-				text: `${u.name} invited you to join ${org.name} on KubeLab. Accept the invite: ${url}\n\nSign in or sign up with this email address. The invite expires in 48 hours.`,
+				subject: m.mail_invite_subject(names, { locale }),
+				text: m.mail_invite_text({ ...names, url }, { locale }),
 				html: layout(
-					`Join ${org.name} on KubeLab`,
-					`${u.name} invited you to their team. Sign in or sign up with this email address, then accept. The invite expires in 48 hours.`,
-					{ label: 'Accept invite', url }
+					m.mail_invite_title(names, { locale }),
+					m.mail_invite_body(names, { locale }),
+					{ label: m.mail_invite_button({}, { locale }), url },
+					{ locale }
 				)
 			});
 		} catch (e) {
