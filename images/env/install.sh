@@ -173,6 +173,8 @@ RC
 cat >> /etc/bash.bashrc <<'RC'
 export CONTAINERD_ADDRESS=/run/k3s/containerd/containerd.sock CONTAINERD_NAMESPACE=k8s.io
 export TRIVY_SKIP_VERSION_CHECK=true TRIVY_DISABLE_TELEMETRY=true
+# Trivy's default DB source, mirror.gcr.io, is not on the egress allowlist (ADR 0016).
+export TRIVY_DB_REPOSITORY=ghcr.io/aquasecurity/trivy-db:2 TRIVY_JAVA_DB_REPOSITORY=ghcr.io/aquasecurity/trivy-java-db:1
 RC
 cat > /etc/motd <<'MOTD'
 
