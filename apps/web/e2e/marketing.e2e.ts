@@ -53,14 +53,29 @@ test.describe('public pages on a phone', () => {
 	});
 });
 
-test('the exercise marquee shows a focused link and resets when focus leaves', async ({ page }) => {
+test('the exercise marquee keeps drifting after a click and shows whole chips', async ({
+	page
+}) => {
 	await open(page, '/');
-	// The far end of a row, thousands of pixels out. The inert loop copy is not a link here.
-	const link = page.locator('.marquee ul:not([inert]) a').last();
-	await link.focus();
-	await expect(link).toBeInViewport();
-	await page.getByRole('link', { name: 'See all exercises' }).focus();
-	expect(await link.evaluate((a) => a.closest('.overflow-hidden')!.scrollLeft)).toBe(0);
+	const chip = page.locator('.marquee a').first();
+	// A click focuses the link before it navigates: the row must not stop or jump back.
+	await chip.evaluate((a: HTMLElement) => a.focus());
+	expect(await chip.evaluate((a) => getComputedStyle(a.closest('.row')!).animationName)).not.toBe(
+		'none'
+	);
+	// The chip's 1px ring sits inside the row's clip, top and bottom.
+	const [clip, box] = await chip.evaluate((a) =>
+		[a.closest('.clip')!, a].map((e) => e.getBoundingClientRect().toJSON())
+	);
+	expect(clip.top).toBeLessThanOrEqual(box.top - 1);
+	expect(clip.bottom).toBeGreaterThanOrEqual(box.bottom + 1);
+	// Decoration for keyboards and screen readers: See all exercises carries the same links.
+	await expect(page.locator('.marquee')).toHaveAttribute('aria-hidden', 'true');
+	expect(await page.locator('.marquee a:not([tabindex="-1"])').count()).toBe(0);
+	// Without motion the rows scroll by hand.
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	const still = page.locator('.marquee .clip').first();
+	expect(await still.evaluate((c) => getComputedStyle(c).overflowX)).toBe('auto');
 });
 
 test('the audience tabs move with the arrow keys', async ({ page }) => {
