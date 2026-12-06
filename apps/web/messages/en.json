@@ -350,7 +350,7 @@
 	"check_email_resent": "Sent again",
 	"confirm_email_page_title": "Confirm your email · KubeLab",
 	"confirm_email_title": "Confirm your email",
-	"confirm_email_new_link": "Sign in to get a new one.",
+	"confirm_email_new_link": "Sign up again with the same address for a new one.",
 	"confirm_email_button": "Confirm email",
 	"forgot_page_title": "Reset your password · KubeLab",
 	"forgot_title": "Reset your password",
@@ -394,7 +394,7 @@
 	"mail_confirm_subject": "Confirm your email for KubeLab",
 	"mail_confirm_text": "Confirm your email and start your first lab: {url}",
 	"mail_confirm_title": "Confirm your email",
-	"mail_confirm_body": "One click and your first Kubernetes lab is ready.",
+	"mail_confirm_body": "One click and your first Kubernetes lab is ready. The link works for 24 hours.",
 	"mail_confirm_button": "Confirm email",
 	"mail_link_subject": "Your KubeLab sign-in link",
 	"mail_link_text": "Sign in to KubeLab: {url}\n\nThe link expires in 5 minutes.",
@@ -403,5 +403,10 @@
 	"mail_code_subject": "{otp} is your KubeLab sign-in code",
 	"mail_code_text": "Your KubeLab sign-in code: {otp}\n\nIt expires in 5 minutes. If you did not ask for it, ignore this mail.",
 	"mail_code_title": "Your sign-in code: {otp}",
-	"mail_code_body": "Type this code on the sign-in page. It expires in 5 minutes and works once. If you did not ask for it, ignore this mail."
+	"mail_code_body": "Type this code on the sign-in page. It expires in 5 minutes and works once. If you did not ask for it, ignore this mail.",
+	"auth_err_banned": "This account is suspended. Write to support@kubelab.ch if you think this is a mistake.",
+	"auth_link_expired": "This link has expired or was already used.",
+	"login_err_link_send": "We could not send the link. Check the address and try again.",
+	"two_factor_err_too_many": "Too many wrong codes. Sign in again.",
+	"login_password_saved": "Password saved. Sign in with your new password."
 }

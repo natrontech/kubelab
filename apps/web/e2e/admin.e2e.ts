@@ -45,6 +45,11 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 	});
 
 	await test.step('the kill switch pauses new labs, and focus follows', async () => {
+		// A run that failed half-way may have left labs paused.
+		const reset = postgres(process.env.DATABASE_URL!);
+		await reset`DELETE FROM setting WHERE key = 'labs_paused'`;
+		await reset.end();
+		await open(page, '/admin');
 		await page.getByRole('button', { name: 'Stop all new labs' }).click();
 		const dlg = page.getByRole('dialog');
 		await dlg.getByLabel('Confirmation').fill('stop labs');

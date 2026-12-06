@@ -23,6 +23,13 @@
 	let unverified = $state(false);
 	let passkeys = $state(false);
 
+	// A closed passkey prompt: simplewebauthn passes NotAllowedError through.
+	const CANCELLED = [
+		'AUTH_CANCELLED',
+		'ERROR_CEREMONY_ABORTED',
+		'ERROR_PASSTHROUGH_SEE_CAUSE_PROPERTY'
+	];
+
 	const others = {
 		password: m.login_use_password(),
 		link: m.login_email_link(),
@@ -50,9 +57,11 @@
 		if (!err) return done();
 		error =
 			noAnswerError(err) ??
-			(['AUTH_CANCELLED', 'ERROR_CEREMONY_ABORTED'].includes(codeOf(err))
-				? m.login_err_passkey_cancelled()
-				: m.login_err_passkey());
+			(codeOf(err) === 'BANNED_USER'
+				? m.auth_err_banned()
+				: CANCELLED.includes(codeOf(err))
+					? m.login_err_passkey_cancelled()
+					: m.login_err_passkey());
 	}
 
 	function switchTo(m: typeof mode) {
@@ -76,7 +85,8 @@
 			busy = false;
 			const lost = noAnswerError(err);
 			if (lost) return (error = lost);
-			if (err?.status === 429) return (error = m.auth_err_requests());
+			if (err)
+				return (error = err.status === 429 ? m.auth_err_requests() : m.login_err_link_send());
 			sessionStorage.setItem('kl_check', email);
 			return goto(href('/check-email?link=1'));
 		}
@@ -101,11 +111,13 @@
 				noAnswerError(err) ??
 				(codeOf(err) === 'TWO_FACTOR_REQUIRED'
 					? signInError('failed_to_create_session')
-					: err.status === 429
-						? m.login_err_attempts_minute()
-						: codeOf(err) === 'TOO_MANY_ATTEMPTS'
-							? m.login_err_wrong_codes()
-							: m.login_err_code());
+					: codeOf(err) === 'BANNED_USER'
+						? m.auth_err_banned()
+						: err.status === 429
+							? m.login_err_attempts_minute()
+							: codeOf(err) === 'TOO_MANY_ATTEMPTS'
+								? m.login_err_wrong_codes()
+								: m.login_err_code());
 			return;
 		}
 		// No callbackURL: Better Auth would add a full-page redirect that races goto.
@@ -115,16 +127,18 @@
 			return goto(href(`/two-factor?next=${encodeURIComponent(next)}`));
 		if (!err) return done();
 		const adminFirst = codeOf(err) === 'ADMIN_EMAIL_FIRST';
-		unverified = err.status === 403 && !adminFirst;
+		unverified = codeOf(err) === 'EMAIL_NOT_VERIFIED';
 		error =
 			noAnswerError(err) ??
 			(adminFirst
 				? m.login_err_admin_first()
-				: unverified
-					? m.login_err_unverified()
-					: err.status === 429
-						? m.login_err_attempts()
-						: m.login_err_mismatch());
+				: codeOf(err) === 'BANNED_USER'
+					? m.auth_err_banned()
+					: unverified
+						? m.login_err_unverified()
+						: err.status === 429
+							? m.login_err_attempts()
+							: m.login_err_mismatch());
 	}
 
 	async function resend() {
@@ -213,6 +227,11 @@
 					</button>
 				</p>
 			</div>
+		{/if}
+		{#if page.url.searchParams.has('reset') && !error}
+			<p class="rounded-lg bg-success-50 px-3 py-2 text-sm text-success-600" role="status">
+				{m.login_password_saved()}
+			</p>
 		{/if}
 		{#if error}
 			<div class="rounded-lg bg-danger-50 px-3 py-2 text-sm text-danger-600" role="alert">

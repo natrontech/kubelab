@@ -10,6 +10,13 @@ import { startMailJobs } from '#lib/server/mail-jobs.ts';
 import { startRetentionJob } from '#lib/server/account.ts';
 import { crossSiteForm } from '#lib/server/csrf.ts';
 import { track } from '#lib/server/events.ts';
+import { germanRoute, href } from '#lib/i18n.ts';
+
+// Better Auth's codes for a confirmation token that is expired, wrong or for a gone account.
+const LINK_ERRORS = ['TOKEN_EXPIRED', 'INVALID_TOKEN', 'USER_NOT_FOUND', 'INVALID_USER'];
+// Pages that read ?error= themselves (sign-in links, password resets).
+const AUTH_PAGE =
+	/^\/(login|signup|check-email|confirm-email|forgot-password|reset-password|two-factor)$/;
 
 // Webhooks authenticate with signatures, not cookies.
 const WEBHOOKS = ['/api/stripe/webhook', '/api/inbound'];
@@ -96,6 +103,16 @@ const app: Handle = async ({ event, resolve }) => {
 		event.locals.session = session.session;
 		event.locals.user = session.user;
 	}
+
+	// A confirmation link that failed comes back as ?error= on its callback URL (/app,
+	// /pricing). Signed out, that page would say nothing: the confirm page explains.
+	const linkError = event.url.searchParams.get('error') ?? '';
+	if (
+		!event.locals.user &&
+		LINK_ERRORS.includes(linkError) &&
+		!AUTH_PAGE.test(germanRoute(page) ?? page)
+	)
+		redirect(303, href(`/confirm-email?error=${linkError}`));
 
 	if ((page.startsWith('/app') || page.startsWith('/admin')) && !event.locals.user) {
 		redirect(303, `/login?next=${encodeURIComponent(page + event.url.search)}`);

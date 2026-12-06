@@ -6,6 +6,8 @@
 	import { href } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	const token = $derived(page.url.searchParams.get('token') ?? '');
+	// Better Auth sends an expired or used link back here with ?error=INVALID_TOKEN.
+	const failed = $derived(page.url.searchParams.has('error'));
 	let password = $state('');
 	let error = $state('');
 	let busy = $state(false);
@@ -15,15 +17,22 @@
 		busy = true;
 		const { error: err } = await authClient.resetPassword({ newPassword: password, token });
 		busy = false;
-		if (err) error = noAnswerError(err) ?? m.reset_err_expired();
-		else goto(href('/login'));
+		if (err)
+			error =
+				noAnswerError(err) ?? (err.status === 429 ? m.auth_err_requests() : m.reset_err_expired());
+		else goto(href('/login?reset=1'));
 	}
 </script>
 
 <svelte:head><title>{m.reset_page_title()}</title></svelte:head>
 
 <AuthShell title={m.reset_title()}>
-	{#if !token}
+	{#if failed}
+		<p class="text-sm" role="alert">
+			{m.auth_link_expired()}
+			<a class="underline" href={href('/forgot-password')}>{m.reset_request_new()}</a>
+		</p>
+	{:else if !token}
 		<p class="text-sm">
 			{m.auth_link_incomplete()}
 			<a class="underline" href={href('/forgot-password')}>{m.reset_request_new()}</a>
@@ -38,6 +47,7 @@
 					type="password"
 					autocomplete="new-password"
 					minlength="10"
+					maxlength="128"
 					required
 					bind:value={password}
 				/>
