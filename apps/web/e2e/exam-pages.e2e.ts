@@ -94,3 +94,18 @@ test('/cka draws each domain at its exam weight, filled by its coverage', async 
 	expect(bars.some(([, width]) => width !== '100%')).toBe(true);
 	expect(bars.every(([, width]) => /^\d+(\.\d+)?%$/.test(width as string))).toBe(true);
 });
+
+for (const [path, title, course, timed] of [
+	['/ckad', 'Kubernetes practice exam', 'Kubernetes basics', true],
+	['/cka', 'Kubernetes advanced', 'Kubernetes advanced', false],
+	['/cks', 'Kubernetes security practice exam', 'Kubernetes security', true]
+] as const) {
+	test(`the ${path} hero shows a mock from its own track`, async ({ page }) => {
+		await open(page, path);
+		const mock = page.locator('section').first().locator('[aria-hidden="true"]').first();
+		await expect(mock.locator('p.font-semibold').first()).toHaveText(title);
+		await expect(mock).toContainText(`${course} · completed`);
+		// Only a track with a practice exam shows the clock.
+		await expect(mock.getByText('Next task')).toHaveCount(timed ? 1 : 0);
+	});
+}

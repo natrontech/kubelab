@@ -8,6 +8,36 @@
 	import { breadcrumbs, faqPage } from '#lib/seo.ts';
 	let { data } = $props();
 	const x = $derived(data.exam);
+	// The hero mock: the track's practice exam, or one exercise where the track has none.
+	// Tasks are short versions of real exercises on the track.
+	const TASKS: Record<string, { label: string; task: string[] }> = {
+		cka: {
+			label: 'Cluster troubleshooting',
+			task: [
+				'All pods of the Deployment ',
+				'shop',
+				' stay ',
+				'Pending',
+				'. Find out why the node ',
+				'kubelab',
+				' refuses them and fix the node.'
+			]
+		},
+		cks: {
+			label: 'Task 5 of 10',
+			task: [
+				'Lock down the namespace ',
+				'netpol-shop',
+				': deny all traffic with ',
+				'default-deny',
+				', then let ',
+				'frontend',
+				' reach only ',
+				'backend',
+				'.'
+			]
+		}
+	};
 	// One hue per domain, shared by the weight bar and the domain cards.
 	const tint = (i: number) => hue(COLORS[i % COLORS.length]);
 	const share = (d: (typeof x.domains)[number]) =>
@@ -16,6 +46,12 @@
 		x.domains.flatMap((d) => d.competencies.filter((c) => !c.exercises.length).map((c) => c.name))
 	);
 	const first = $derived(data.courses.find((c) => c.free) ?? data.courses[0]);
+	const mock = $derived({
+		...TASKS[x.id],
+		title: data.practice[0]?.title ?? first?.title,
+		course: first?.title,
+		timed: data.practice.length > 0
+	});
 	const target = $derived(first ? `/app/courses/${first.id}` : '/app');
 	const start = $derived(data.user ? target : `/signup?next=${encodeURIComponent(target)}`);
 	const cost = $derived.by(() => {
@@ -82,8 +118,8 @@
 			<a href="#curriculum" class="btn-secondary btn-lg">See the curriculum</a>
 		</div>
 	</div>
-	<!-- The timed practice exam that comes with Pro and the Exam Pass. -->
-	<div class="lg:col-span-6"><ExamMock /></div>
+	<!-- The timed practice exam that comes with Pro and the Exam Pass, or an exercise. -->
+	<div class="lg:col-span-6"><ExamMock {...mock} /></div>
 </section>
 
 <section class="mx-auto max-w-page px-4 pt-16 md:px-8" aria-labelledby="courses">
