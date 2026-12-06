@@ -46,7 +46,7 @@ export const terminalToken = (env: string, user: string) =>
 export async function planFor(
 	userId: string,
 	q: Pick<typeof db, 'select'> = db
-): Promise<{ plan: Plan; source: string; purchase?: string }> {
+): Promise<{ plan: Plan; source: string; purchase?: string; workshop?: string }> {
 	const now = new Date();
 	let id: PlanId = 'free';
 	let source = 'free';
@@ -101,7 +101,7 @@ export async function planFor(
 		)
 		.limit(1);
 	if (ws && better('workshop', id) === 'workshop')
-		[id, source, purchase] = ['workshop', 'workshop', undefined];
+		return { plan: plans.workshop, source: 'workshop', workshop: ws.id };
 	return { plan: plans[id], source, purchase };
 }
 
@@ -211,7 +211,7 @@ export async function packsBoughtThisMonth(userId: string, q: Pick<typeof db, 's
  * (`planTotal`), then hour packs. `total - used` is what is left.
  */
 export async function quota(userId: string) {
-	const [{ plan, source }, bonus, packList] = await Promise.all([
+	const [{ plan, source, workshop }, bonus, packList] = await Promise.all([
 		planFor(userId),
 		bonusMinutes(userId),
 		packsOf(userId)
@@ -222,6 +222,7 @@ export async function quota(userId: string) {
 	return {
 		plan,
 		source,
+		workshop,
 		used,
 		bonus,
 		planTotal,
@@ -263,16 +264,11 @@ export async function queuePosition(requestedAt: Date) {
 export class LabError extends Error {}
 
 /** fresh deletes the saved lab first, once the plan allows the start. */
-export async function startEnv(
-	userId: string,
-	size: Size = 'small',
-	workshopId?: string,
-	fresh = false
-) {
+export async function startEnv(userId: string, size: Size = 'small', fresh = false) {
 	const existing = await activeEnv(userId);
 	if (existing) return existing;
 	await settleReferrals(userId);
-	const { plan, used, planTotal, packs } = await quota(userId);
+	const { plan, workshop, used, planTotal, packs } = await quota(userId);
 	if (!plan.sizes.includes(size)) throw new LabError(`The ${size} size needs a paid plan.`);
 	const planLeft = Math.max(0, planTotal - used);
 	const left = planLeft + packs;
@@ -293,7 +289,8 @@ export async function startEnv(
 				size,
 				persist: plan.persist,
 				idleMinutes: plan.idleMinutes,
-				workshopId,
+				// The workshop that grants the lab: its trainer may stop it (teach console).
+				workshopId: workshop,
 				expiresAt: new Date(now.getTime() + minutes * 60_000),
 				planLeft,
 				// Minutes after the month ends come from the next month's plan, not from packs.
@@ -337,7 +334,8 @@ export async function keepAlive(userId: string) {
 		.where(and(eq(environment.userId, userId), eq(environment.state, 'ready')));
 }
 
-export async function stopEnv(userId: string) {
+/** With `workshopId`, only a lab that workshop granted. */
+export async function stopEnv(userId: string, workshopId?: string) {
 	await db
 		.update(environment)
 		// Billing ends here, not after the archive (orchestrator release keeps this time).
@@ -345,7 +343,8 @@ export async function stopEnv(userId: string) {
 		.where(
 			and(
 				eq(environment.userId, userId),
-				inArray(environment.state, ['requested', 'provisioning', 'ready'])
+				inArray(environment.state, ['requested', 'provisioning', 'ready']),
+				workshopId ? eq(environment.workshopId, workshopId) : undefined
 			)
 		);
 }

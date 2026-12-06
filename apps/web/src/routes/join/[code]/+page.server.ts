@@ -1,4 +1,5 @@
 import { fail, redirect } from '@sveltejs/kit';
+import { limit } from '#lib/server/api.ts';
 import { and, asc, eq } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { user, workshopMember } from '#lib/server/db/schema.ts';
@@ -61,6 +62,7 @@ export const actions = {
 		if (u.banned) return fail(403, { error: 'This account is suspended.' });
 		if (!u.emailVerified)
 			return fail(403, { error: 'Confirm your email first. Check your inbox for the link.' });
+		limit(u.id, 'join', 10);
 		const w = await workshopByCode(code);
 		if (!w)
 			return fail(404, { error: 'No workshop with this code. Check it with your trainer.' });

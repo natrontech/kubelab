@@ -9,12 +9,13 @@ import { planFor, stopEnv } from '#lib/server/lab.ts';
 import { consoleData, hasEnded, managedWorkshop } from '#lib/server/workshop.ts';
 
 /**
- * The learner's lab runs on a workshop plan (planFor in lab.ts). A lab on their own plan is
- * theirs, and another running workshop may grant the same plan: ask before and after the change.
+ * Stops the labs this workshop granted (environment.workshop_id), unless another running
+ * workshop grants the plan now. A lab on the learner's own plan is theirs.
  */
-const onWorkshopPlan = async (userId: string) => (await planFor(userId)).source === 'workshop';
-const stopFreed = (ids: string[]) =>
-	Promise.all(ids.map(async (id) => (await onWorkshopPlan(id)) || stopEnv(id)));
+const stopGranted = (workshopId: string, ids: string[]) =>
+	Promise.all(
+		ids.map(async (id) => (await planFor(id)).source === 'workshop' || stopEnv(id, workshopId))
+	);
 
 export const load = async ({ params, locals }) => {
 	const w = await managedWorkshop(locals.user!, params.id);
@@ -61,7 +62,6 @@ export const actions = {
 		const w = await managedWorkshop(u, event.params.id);
 		if (hasEnded(w)) return fail(409, { error: 'This workshop has ended.' });
 		const id = String((await event.request.formData()).get('user') ?? '');
-		const before = await onWorkshopPlan(id);
 		const [gone] = await db
 			.delete(workshopMember)
 			.where(
@@ -82,7 +82,7 @@ export const actions = {
 					eq(helpRequest.status, 'open')
 				)
 			);
-		if (before) await stopFreed([id]);
+		await stopGranted(w.id, [id]);
 		await track('workshop_remove', u.id, { workshop: w.id });
 		return { sent: 'Participant removed. Their seat is free.' };
 	},
@@ -102,18 +102,12 @@ export const actions = {
 				.where(and(eq(workshop.id, w.id), isNull(workshop.endedAt)))
 				.returning({ id: workshop.id });
 			if (!row) return null;
-			const members = await tx
+			return tx
 				.select({ userId: workshopMember.userId })
 				.from(workshopMember)
 				.where(
 					and(eq(workshopMember.workshopId, w.id), eq(workshopMember.role, 'learner'))
 				);
-			// planFor reads outside this transaction: it still sees the workshop running.
-			const on = await Promise.all(members.map((m) => onWorkshopPlan(m.userId)));
-			return {
-				count: members.length,
-				on: members.filter((_, i) => on[i]).map((m) => m.userId)
-			};
 		});
 		if (!ended) return fail(409, { error: 'This workshop has already ended.' });
 		// Release the warm pool, then stop the labs this workshop paid for.
@@ -121,8 +115,11 @@ export const actions = {
 			.update(poolReservation)
 			.set({ endsAt: now })
 			.where(and(eq(poolReservation.workshopId, w.id), gt(poolReservation.endsAt, now)));
-		await stopFreed(ended.on);
-		await track('workshop_end', u.id, { workshop: w.id, participants: ended.count });
+		await stopGranted(
+			w.id,
+			ended.map((m) => m.userId)
+		);
+		await track('workshop_end', u.id, { workshop: w.id, participants: ended.length });
 		return { ended: true };
 	}
 };
