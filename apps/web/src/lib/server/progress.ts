@@ -63,6 +63,7 @@ export async function stats(userId: string) {
 		.select({
 			id: exerciseProgress.exerciseId,
 			completedAt: exerciseProgress.completedAt,
+			startedAt: exerciseProgress.startedAt,
 			checksPassed: exerciseProgress.checksPassed,
 			checksTotal: exerciseProgress.checksTotal
 		})

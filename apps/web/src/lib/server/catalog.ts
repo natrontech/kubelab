@@ -113,12 +113,22 @@ export function neighbours(e: Exercise) {
 	};
 }
 
-type Done = Map<string, { completedAt: Date | null }>;
+type Done = Map<string, { completedAt: Date | null; startedAt?: Date | null }>;
 
-/** A course card: counts and the next exercise to open. */
+/**
+ * A course card: counts and the next exercise to open. Next is the exercise the learner
+ * left open most recently, as on the dashboard's Continue card; else the first one not solved.
+ */
 export function summarize(c: Course, done: Done) {
 	const completed = c.exercises.filter((e) => done.get(e.id)?.completedAt).length;
-	const next = c.exercises.find((e) => !done.get(e.id)?.completedAt) ?? c.exercises[0];
+	const startedAt = (id: string) => {
+		const p = done.get(id);
+		return p && !p.completedAt ? (p.startedAt?.getTime() ?? 0) : 0;
+	};
+	const open = c.exercises
+		.filter((e) => startedAt(e.id))
+		.sort((a, b) => startedAt(b.id) - startedAt(a.id))[0];
+	const next = open ?? c.exercises.find((e) => !done.get(e.id)?.completedAt) ?? c.exercises[0];
 	return {
 		id: c.id,
 		title: c.title,
