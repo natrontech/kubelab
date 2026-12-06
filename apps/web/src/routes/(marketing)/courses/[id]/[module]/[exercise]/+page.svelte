@@ -65,27 +65,9 @@
 				{#each e.objectives as o (o)}<li>{o}</li>{/each}
 			</ul>
 		{/if}
-		{#if data.prev || data.next}
-			<nav class="mt-12 grid gap-3 border-t border-line pt-6 sm:grid-cols-2" aria-label="Exercises">
-				{#if data.prev}
-					<a href="/courses/{data.prev.id}" class="card p-4 text-sm hover:bg-subtle">
-						<span class="text-muted">Previous</span>
-						<span class="mt-1 block font-medium">{data.prev.title}</span>
-					</a>
-				{/if}
-				{#if data.next}
-					<a
-						href="/courses/{data.next.id}"
-						class="card p-4 text-sm hover:bg-subtle sm:col-start-2 sm:text-right"
-					>
-						<span class="text-muted">Next</span>
-						<span class="mt-1 block font-medium">{data.next.title}</span>
-					</a>
-				{/if}
-			</nav>
-		{/if}
 	</div>
-	<aside class="lg:sticky lg:top-20 lg:self-start">
+	<!-- Phones: task, then the lab, then the next exercise. -->
+	<aside class="lg:sticky lg:top-20 lg:row-span-2 lg:self-start">
 		<div class="card p-5">
 			<p class="font-semibold">Solve it on your own lab</p>
 			<p class="mt-1 text-sm text-fg-2">
@@ -113,4 +95,26 @@
 			</p>
 		{/if}
 	</aside>
+	{#if data.prev || data.next}
+		<nav
+			class="grid gap-3 border-t border-line pt-6 sm:grid-cols-2 lg:col-start-1"
+			aria-label="Exercises"
+		>
+			{#if data.prev}
+				<a href="/courses/{data.prev.id}" class="card p-4 text-sm hover:bg-subtle">
+					<span class="text-muted">Previous</span>
+					<span class="mt-1 block font-medium">{data.prev.title}</span>
+				</a>
+			{/if}
+			{#if data.next}
+				<a
+					href="/courses/{data.next.id}"
+					class="card p-4 text-sm hover:bg-subtle sm:col-start-2 sm:text-right"
+				>
+					<span class="text-muted">Next</span>
+					<span class="mt-1 block font-medium">{data.next.title}</span>
+				</a>
+			{/if}
+		</nav>
+	{/if}
 </section>
