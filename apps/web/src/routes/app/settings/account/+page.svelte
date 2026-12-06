@@ -144,10 +144,12 @@
 						{#if s.account}
 							<form method="POST" action="?/unlink" use:enhance={submit(s.id)}>
 								<input type="hidden" name="account" value={s.account} />
+								{#if data.signInMethods < 2}
+									<span class="mr-3 text-sm text-muted">Your only way to sign in</span>
+								{/if}
 								<button
 									class="btn-secondary btn-sm"
 									disabled={busy === s.id || data.signInMethods < 2}
-									title={data.signInMethods < 2 ? 'This is your only way to sign in.' : undefined}
 								>
 									Disconnect
 								</button>
@@ -206,7 +208,10 @@
 						<li>your lab environment (we stop it first)</li>
 						<li>your plan: a subscription is cancelled now, without a refund</li>
 					</ul>
-					<p class="mt-2 text-sm text-muted">We keep your invoices for our accounting.</p>
+					<p class="mt-2 text-sm text-muted">
+						We keep your invoices for our accounting. The newsletter needs no account: if you
+						subscribed, unsubscribe with the link in any issue.
+					</p>
 				</div>
 				<div>
 					<label class="label" for="confirm">

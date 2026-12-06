@@ -8,6 +8,7 @@ import { invitation, member, organization, subscription, user } from '#lib/serve
 import { layout, mailError, send } from '#lib/server/email.ts';
 import { DAY, wait as limited } from '#lib/server/limit.ts';
 import { plans } from '#lib/plans.ts';
+import { m } from '#lib/paraglide/messages.js';
 
 /** The first team the user runs (owner or admin). */
 async function adminOrg(userId: string) {
@@ -134,6 +135,17 @@ export const actions = {
 				}
 			});
 
+		// In the invitee's language if they have an account (ADR 0013), else the inviter's.
+		// Before the invite: a failed lookup must not leave an invite without a mail.
+		const [known] = await db
+			.select({ locale: user.locale })
+			.from(user)
+			.where(eq(user.email, email));
+		const locale = (known ? known.locale : u.locale) === 'de' ? 'de' : 'en';
+		// Names are free text: a line break would add a paragraph to a mail from our domain.
+		const flat = (s: string) => s.replace(/\s+/g, ' ').trim().slice(0, 80);
+		const names = { inviter: flat(u.name), team: flat(org.name) };
+
 		let inv;
 		try {
 			inv = await auth.api.createInvitation({
@@ -161,12 +173,13 @@ export const actions = {
 		try {
 			await send({
 				to: email,
-				subject: `${u.name} invited you to ${org.name} on KubeLab`,
-				text: `${u.name} invited you to join ${org.name} on KubeLab. Accept the invite: ${url}\n\nSign in or sign up with this email address. The invite expires in 48 hours.`,
+				subject: m.mail_invite_subject(names, { locale }),
+				text: m.mail_invite_text({ ...names, url }, { locale }),
 				html: layout(
-					`Join ${org.name} on KubeLab`,
-					`${u.name} invited you to their team. Sign in or sign up with this email address, then accept. The invite expires in 48 hours.`,
-					{ label: 'Accept invite', url }
+					m.mail_invite_title(names, { locale }),
+					m.mail_invite_body(names, { locale }),
+					{ label: m.mail_invite_button({}, { locale }), url },
+					{ locale }
 				)
 			});
 		} catch (e) {

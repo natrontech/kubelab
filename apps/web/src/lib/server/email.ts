@@ -17,6 +17,8 @@ export type Mail = {
 };
 
 export async function send(m: Mail) {
+	// A subject is one header line, whatever a name in it holds.
+	m = { ...m, subject: m.subject.replace(/[\r\n]+/g, ' ') };
 	if (transport) await transport.sendMail({ from: MAIL_FROM, ...m });
 	else await sendResend(RESEND_API_KEY!, { from: MAIL_FROM, ...m });
 }
