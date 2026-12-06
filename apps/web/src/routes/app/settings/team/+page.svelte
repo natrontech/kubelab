@@ -5,6 +5,7 @@
 	import CheckoutDone from '#lib/components/CheckoutDone.svelte';
 	import { money } from '#lib/money.ts';
 	import { toStripe } from '../stripe.ts';
+	import { ask } from '#lib/confirm.svelte.ts';
 
 	let { data, form } = $props();
 	let busy = $state('');
@@ -206,10 +207,27 @@
 								{m.role}
 							</span>
 							{#if m.role !== 'owner' && m.userId !== data.me}
-								<form method="POST" action="?/remove" use:enhance={submit(`rm-${m.id}`)}>
+								<form
+									method="POST"
+									action="?/remove"
+									use:enhance={async ({ cancel }) => {
+										const yes = await ask({
+											title: `Remove ${m.name}?`,
+											body: 'Their Pro from your team ends now, and they stop teaching your open workshops. To undo this, invite them again.',
+											ok: 'Remove',
+											danger: true
+										});
+										return yes ? submit(`rm-${m.id}`)() : cancel();
+									}}
+								>
 									<input type="hidden" name="id" value={m.id} />
-									<button class="btn-ghost btn-sm" disabled={!!busy} aria-label="Remove {m.name}">
-										Remove
+									<button
+										class="btn-ghost btn-sm"
+										disabled={!!busy}
+										aria-busy={busy === `rm-${m.id}`}
+										aria-label="Remove {m.name}"
+									>
+										{busy === `rm-${m.id}` ? 'Removing' : 'Remove'}
 									</button>
 								</form>
 							{/if}

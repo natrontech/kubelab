@@ -111,6 +111,8 @@
 		<p
 			class="flex items-start gap-2 rounded-md border border-danger-200 bg-danger-50 p-3 text-sm text-danger-700"
 			role="alert"
+			tabindex="-1"
+			{@attach (el) => el.focus()}
 		>
 			<CircleAlert class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
 			{error}

@@ -12,6 +12,8 @@ import { forgive, wait as limited } from '#lib/server/limit.ts';
 // Form actions call auth.api, which skips Better Auth's rate limit: a stolen session
 // could guess the password here without end. Every try counts up front, so parallel
 // guesses cannot slip past; a right one is forgiven.
+/** How recent a sign-in must be to delete an account that has no password. */
+const FRESH = 10 * 60_000;
 const tooMany = (userId: string) => limited(`password:${userId}`, 10);
 const wasRight = (userId: string) => forgive(`password:${userId}`);
 const tryLater = (w: number) => `Too many tries. Try again in ${w} minute${w === 1 ? '' : 's'}.`;
@@ -131,6 +133,11 @@ export const actions = {
 				return fail(400, { del: { error: 'Your password is not correct.' } });
 			}
 			wasRight(u.id);
+		} else if (Date.now() - locals.session!.createdAt.getTime() > FRESH) {
+			// No password to ask for: a recent sign-in stands in for it, so a stolen cookie is not enough.
+			return fail(403, {
+				del: { error: 'Sign out and sign in again, then delete within 10 minutes.' }
+			});
 		}
 
 		// The lab goes first. Deleting the user removes its environment row, and a VM

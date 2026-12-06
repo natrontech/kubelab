@@ -28,8 +28,9 @@
 		class="mt-5 space-y-4"
 		use:enhance={() => {
 			busy = true;
-			return async ({ update }) => {
-				await update({ reset: false });
+			// A send clears the form, the "test looks right" box too: the next issue needs its own test.
+			return async ({ action, update }) => {
+				await update({ reset: action.search === '?/send' });
 				busy = false;
 			};
 		}}

@@ -222,7 +222,11 @@
 						aria-invalid={form?.del?.error ? 'true' : undefined}
 					/>
 				</div>
-				{#if data.hasPassword}
+				{#if !data.hasPassword}
+					<p class="text-sm text-muted">
+						Without a password, deleting needs a sign-in from the last 10 minutes.
+					</p>
+				{:else}
 					<div>
 						<label class="label" for="del-password">Your password</label>
 						<input

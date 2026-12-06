@@ -126,6 +126,10 @@ test('a trainer frees a seat, and an owner who left the team loses the console',
 		await sql`INSERT INTO workshop_member (workshop_id, user_id, role) VALUES (${ws.id}, ${id}, 'instructor')`;
 		await open(page, '/app/settings/team');
 		await page.getByRole('button', { name: `Remove Trainer ${t}` }).click();
+		await page
+			.getByRole('dialog', { name: `Remove Trainer ${t}?` })
+			.getByRole('button', { name: 'Remove' })
+			.click();
 		await expect(page.getByText('Member removed. Their seat is free.')).toBeVisible();
 		expect(await sql`SELECT 1 FROM workshop_member WHERE user_id = ${id}`).toHaveLength(0);
 

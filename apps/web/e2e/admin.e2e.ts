@@ -152,6 +152,10 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 		// The same issue again resumes it: nobody gets it twice.
 		await page.getByLabel('Subject').fill(`E2E issue ${since}`);
 		await page.getByLabel('Text').fill('First paragraph.\n\nSecond paragraph.');
+		// A send cleared the box: the next send needs it ticked again.
+		const sure = page.getByRole('checkbox', { name: /The test looks right/ });
+		await expect(sure).not.toBeChecked();
+		await sure.check();
 		await page.getByRole('button', { name: 'Send to all' }).click();
 		await expect(page.getByText('Every subscriber has this issue already.')).toBeVisible();
 

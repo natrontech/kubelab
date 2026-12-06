@@ -1,7 +1,7 @@
 import { fail } from '@sveltejs/kit';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { desc, eq } from 'drizzle-orm';
+import { desc, eq, sql } from 'drizzle-orm';
 import { FEEDBACK_DIR } from '$app/env/private';
 import { db } from '#lib/server/db/index.ts';
 import { supportMessage } from '#lib/server/db/schema.ts';
@@ -29,7 +29,12 @@ async function feedback() {
 export const load = async ({ locals }) => {
 	requireAdmin(locals);
 	const [messages, notes] = await Promise.all([
-		db.select().from(supportMessage).orderBy(desc(supportMessage.createdAt)).limit(100),
+		// Open mail first: closed mail must not push an unanswered one out of the newest 100.
+		db
+			.select()
+			.from(supportMessage)
+			.orderBy(sql`${supportMessage.status} = 'closed'`, desc(supportMessage.createdAt))
+			.limit(100),
 		feedback()
 	]);
 	return {

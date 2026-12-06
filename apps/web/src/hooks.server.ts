@@ -50,12 +50,12 @@ const app: Handle = async ({ event, resolve }) => {
 	// Organizations change only through our form actions: they enforce seats.
 	if (path.startsWith('/api/auth/organization/'))
 		return new Response('Not Found', { status: 404 });
-	// Roles change only through set-role and two-factor only through its own endpoints;
-	// update-user writes any field and skips their checks.
+	// Two-factor changes only through its own endpoints.
 	const bare = path.replace(/\/+$/, ''); // a trailing slash must not slip past
-	if (bare === '/api/auth/admin/update-user') return new Response('Not Found', { status: 404 });
-	// remove-user skips the lab stop, the Stripe cancel and the cleanup of purgeAccount.
-	if (bare === '/api/auth/admin/remove-user') return new Response('Not Found', { status: 404 });
+	// Admin actions run in-process (auth.api) from /admin form actions, which add the lab stop,
+	// the audit event and the checks. Over HTTP, set-user-password would sign an admin in as a
+	// learner with write access, and remove-user would skip purgeAccount.
+	if (path.startsWith('/api/auth/admin/')) return new Response('Not Found', { status: 404 });
 	// With a session and the password, these hand out the TOTP secret or fresh backup codes,
 	// which would let a thief keep two-factor for good (ADR 0011). The rest are password
 	// checks our form actions do themselves, with a per-user limit.

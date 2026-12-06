@@ -1,5 +1,5 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { user } from '#lib/server/db/schema.ts';
 import { requireAdmin } from '#lib/server/admin.ts';
@@ -20,7 +20,7 @@ const trainers = () =>
 	db
 		.select({ id: user.id, name: user.name, email: user.email })
 		.from(user)
-		.where(eq(user.role, 'trainer'))
+		.where(and(eq(user.role, 'trainer'), sql`${user.banned} is not true`))
 		.orderBy(asc(user.name));
 
 export const load = async ({ locals }) => {
@@ -45,7 +45,13 @@ export const actions = {
 			? await db
 					.select({ id: user.id })
 					.from(user)
-					.where(and(inArray(user.id, ids), eq(user.role, 'trainer')))
+					.where(
+						and(
+							inArray(user.id, ids),
+							eq(user.role, 'trainer'),
+							sql`${user.banned} is not true`
+						)
+					)
 			: [];
 		if (!ids.length || found.length !== ids.length)
 			return fail(400, {

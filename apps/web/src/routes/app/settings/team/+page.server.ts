@@ -5,7 +5,7 @@ import { ORIGIN, PRICING } from '$app/env/private';
 import { auth } from '#lib/server/auth.ts';
 import { db } from '#lib/server/db/index.ts';
 import { invitation, member, organization, subscription, user } from '#lib/server/db/schema.ts';
-import { layout, send } from '#lib/server/email.ts';
+import { layout, mailError, send } from '#lib/server/email.ts';
 import { plans } from '#lib/plans.ts';
 
 /** The first team the user runs (owner or admin). */
@@ -113,16 +113,31 @@ export const actions = {
 		}
 		// ponytail: we send the mail here; auth.ts has no sendInvitationEmail hook.
 		const url = `${ORIGIN}/app/team/accept/${inv.id}`;
-		await send({
-			to: email,
-			subject: `${u.name} invited you to ${org.name} on KubeLab`,
-			text: `${u.name} invited you to join ${org.name} on KubeLab. Accept the invite: ${url}\n\nSign in or sign up with this email address. The invite expires in 48 hours.`,
-			html: layout(
-				`Join ${org.name} on KubeLab`,
-				`${u.name} invited you to their team. Sign in or sign up with this email address, then accept. The invite expires in 48 hours.`,
-				{ label: 'Accept invite', url }
-			)
-		});
+		try {
+			await send({
+				to: email,
+				subject: `${u.name} invited you to ${org.name} on KubeLab`,
+				text: `${u.name} invited you to join ${org.name} on KubeLab. Accept the invite: ${url}\n\nSign in or sign up with this email address. The invite expires in 48 hours.`,
+				html: layout(
+					`Join ${org.name} on KubeLab`,
+					`${u.name} invited you to their team. Sign in or sign up with this email address, then accept. The invite expires in 48 hours.`,
+					{ label: 'Accept invite', url }
+				)
+			});
+		} catch (e) {
+			// Without the mail the invite only holds a seat: take it back so a retry works.
+			console.error('team invite: mail failed', mailError(e));
+			await auth.api
+				.cancelInvitation({ body: { invitationId: inv.id }, headers: request.headers })
+				.catch(() => {});
+			return fail(502, {
+				invite: {
+					email,
+					error: 'The invite mail could not be sent. Try again in a minute.',
+					sent: ''
+				}
+			});
+		}
 		return { invite: { email: '', error: '', sent: email } };
 	},
 

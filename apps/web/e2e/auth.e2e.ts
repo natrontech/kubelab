@@ -112,7 +112,7 @@ test('an admin turns on two-factor, then needs a code to sign in', async ({ page
 		[password, totp(secret)]
 	);
 	expect(status).toBe(403);
-	// update-user is closed, and set-role knows only two roles.
+	// The admin API is closed over HTTP: /admin form actions call it in-process.
 	const post = (url: string, body: object) =>
 		page.evaluate(
 			async ([url, body]) =>
@@ -134,7 +134,11 @@ test('an admin turns on two-factor, then needs a code to sign in', async ({ page
 	expect(await post('/api/auth/admin/update-user/', { userId: 'x', data: {} })).toBe(404);
 	// remove-user skips the lab stop and the Stripe cancel of account deletion.
 	expect(await post('/api/auth/admin/remove-user', { userId: 'x' })).toBe(404);
-	expect(await post('/api/auth/admin/set-role', { userId: 'x', role: 'user,admin' })).toBe(400);
+	expect(await post('/api/auth/admin/set-role', { userId: 'x', role: 'user,admin' })).toBe(404);
+	// It would sign this admin in as the learner with write access, outside impersonation.
+	expect(await post('/api/auth/admin/set-user-password', { userId: 'x', newPassword: 'x' })).toBe(
+		404
+	);
 
 	// One-factor email sign-in no longer works for this account.
 	await page.context().clearCookies();
