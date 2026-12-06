@@ -239,7 +239,10 @@
 		<table class="w-full min-w-[40rem] text-sm">
 			<thead class="sticky top-0 bg-subtle text-left">
 				<tr>
-					<th class="px-4 py-3 font-medium text-muted" scope="col">
+					<th
+						class="sticky left-0 z-10 bg-subtle px-4 py-3 font-medium text-muted max-sm:border-r max-sm:border-line"
+						scope="col"
+					>
 						<span class="sr-only">{m.pricing_feature()}</span>
 					</th>
 					{#each cols as p (p.id)}
@@ -263,12 +266,18 @@
 							scope="colgroup"
 							class="border-t border-line px-4 pt-5 pb-2 text-left text-xs font-medium text-muted"
 						>
-							{title}
+							<span class="sticky left-4">{title}</span>
 						</th>
 					</tr>
 					{#each rows as [label, fn] (label)}
 						<tr class="border-t border-line">
-							<th scope="row" class="px-4 py-3 text-left font-normal text-fg-2">{label}</th>
+							<!-- Sticky on phones: the plans scroll sideways under their labels. -->
+							<th
+								scope="row"
+								class="sticky left-0 z-10 bg-surface px-4 py-3 text-left font-normal text-fg-2 max-sm:w-36 max-sm:border-r max-sm:border-line"
+							>
+								{label}
+							</th>
 							{#each cols as p (p.id)}
 								{@const v = fn(p)}
 								<td class="px-4 py-3 tabular-nums {p.id === 'pro' ? 'bg-accent-50/60' : ''}">
