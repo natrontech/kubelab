@@ -12,6 +12,8 @@
 	import { faqPage, org } from '#lib/seo.ts';
 	import { href } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { ogImage } from '#lib/og.ts';
 
 	let { data } = $props();
 	const trust: [typeof MapPin, string, string][] = [
@@ -48,6 +50,7 @@
 <Seo
 	title={m.landing_seo_title()}
 	description={m.landing_seo_description({ hours: f.freeHours })}
+	image={getLocale() === 'de' ? ogImage('de') : undefined}
 	ld={[
 		org(data.origin),
 		{

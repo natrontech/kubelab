@@ -51,6 +51,17 @@ export function cards(courses: Course[]): Record<string, Card> {
 			rows: ['Half day', 'One day', 'Two days']
 		},
 		// ponytail: German cards only for the German sales pages. Course content is English.
+		de: {
+			eyebrow: `${exercises} Übungen · CKAD, CKA und CKS`,
+			title: 'Ein Cluster nur für dich.',
+			sub: 'Jede Übung startet einen Cluster, den nur du nutzt. Im Browser, ohne Installation.',
+			rows: [
+				'Ein eigener Cluster pro Übung',
+				'Automatische Checks',
+				'Hinweise, wenn du feststeckst',
+				'Übungsprüfungen mit Zeitlimit'
+			]
+		},
 		'de-pricing': {
 			eyebrow: 'Preise',
 			title: 'Kostenlos starten. Bezahlen, wenn du mehr willst.',

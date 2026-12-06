@@ -169,6 +169,9 @@ test('German pages describe their preview in German', async ({ page }) => {
 	await expect(image).toHaveAttribute('content', /\/og\/de-workshops\.png$/);
 	await page.goto('/de/pricing');
 	await expect(image).toHaveAttribute('content', /\/og\/de-pricing\.png$/);
+	await page.goto('/de');
+	await expect(image).toHaveAttribute('content', /\/og\/de\.png$/);
+	expect((await page.request.get('/og/de.png')).ok()).toBe(true);
 
 	// Plans renew: each subscription price says its period. Offers need PRICING (ops repo).
 	await page.goto('/pricing');
