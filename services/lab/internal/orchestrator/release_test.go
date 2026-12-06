@@ -62,7 +62,7 @@ func TestReleaseLeavesAMovedVMAlone(t *testing.T) {
 	}
 
 	// No gateway and no driver: touching the VM would fail or panic.
-	if err := New(Config{DB: db}).release(ctx); err != nil {
+	if err := New(Config{DB: db, Driver: &recorder{}}).release(ctx); err != nil {
 		t.Fatal(err)
 	}
 	var state string
@@ -153,8 +153,8 @@ func TestArchiveRetry(t *testing.T) {
 	var code atomic.Int32
 	gw := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(int(code.Load())) }))
 	defer gw.Close()
-	// Paused: no rebuild, so the VM is deleted without a driver.
-	o := New(Config{DB: db, GatewayAPI: gw.URL, Paused: func() bool { return true }})
+	// Paused: no rebuild, so the VM is deleted.
+	o := New(Config{DB: db, Driver: &recorder{}, GatewayAPI: gw.URL, Paused: func() bool { return true }})
 	pass := func() (state string, persist, clock bool) {
 		if err := o.release(ctx); err != nil {
 			t.Fatal(err)
@@ -195,7 +195,7 @@ func TestArchiveWithoutStorage(t *testing.T) {
 		w.WriteHeader(http.StatusNotImplemented)
 	}))
 	defer gw.Close()
-	o := New(Config{DB: db, GatewayAPI: gw.URL, Paused: func() bool { return true }})
+	o := New(Config{DB: db, Driver: &recorder{}, GatewayAPI: gw.URL, Paused: func() bool { return true }})
 	if err := o.release(ctx); err != nil {
 		t.Fatal(err)
 	}

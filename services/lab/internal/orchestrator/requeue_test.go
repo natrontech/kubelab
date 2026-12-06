@@ -51,7 +51,7 @@ func TestReapLeavesAMovedEnvironment(t *testing.T) {
 	now := testVM(t, "booting", env, 0)
 	db.Exec(ctx, `UPDATE environment SET vm_id = $2::uuid WHERE id = $1::uuid`, env, now)
 
-	if err := New(Config{DB: db}).reap(ctx); err != nil {
+	if err := New(Config{DB: db, Driver: &recorder{}}).reap(ctx); err != nil {
 		t.Fatal(err)
 	}
 	var state, vm string
@@ -81,7 +81,7 @@ func TestRequeueKeepsTheRequestAlive(t *testing.T) {
 	vm := testVM(t, "booting", env, 16*time.Minute)
 	db.Exec(ctx, `UPDATE environment SET vm_id = $2::uuid WHERE id = $1::uuid`, env, vm)
 
-	o := New(Config{DB: db})
+	o := New(Config{DB: db, Driver: &recorder{}})
 	if err := o.reap(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +112,7 @@ func TestRequeueGivesUp(t *testing.T) {
 	}
 	vm := testVM(t, "booting", env, 16*time.Minute)
 	db.Exec(ctx, `UPDATE environment SET vm_id = $2::uuid WHERE id = $1::uuid`, env, vm)
-	if err := New(Config{DB: db}).reap(ctx); err != nil {
+	if err := New(Config{DB: db, Driver: &recorder{}}).reap(ctx); err != nil {
 		t.Fatal(err)
 	}
 	var state, reason string
