@@ -32,7 +32,7 @@ Dein Lab ist zum Lernen da. Nutze es nicht, um andere Systeme anzugreifen, Spam 
 
 ## Zahlungen
 
-Pro und Team verlängern sich automatisch um dieselbe Periode (einen Monat oder ein Jahr), bis du kündigst. Du kannst jederzeit unter Einstellungen kündigen. Der Plan bleibt dann bis zum Ende der bezahlten Periode aktiv und verlängert sich nicht mehr. Reduzierst du bei Team die Zahl der Plätze, gilt das ab der nächsten Verlängerung. Der Exam Pass endet nach 90 Tagen und verlängert sich nicht.
+Pro und Team verlängern sich automatisch um dieselbe Periode (einen Monat oder ein Jahr), bis du kündigst. Du kannst jederzeit unter Einstellungen kündigen oder mit «Verträge hier kündigen» unten auf jeder Seite, auch ohne Anmeldung. Der Plan bleibt dann bis zum Ende der bezahlten Periode aktiv und verlängert sich nicht mehr. Nach dem ersten Jahr kannst du einen jährlichen Pro-Plan auf das Ende jedes Monats kündigen. Die danach bezahlten vollen Monate erstatten wir dir. Das Ende wählst du auf der Seite «Verträge hier kündigen». Reduzierst du bei Team die Zahl der Plätze, gilt das ab der nächsten Verlängerung. Der Exam Pass endet nach 90 Tagen und verlängert sich nicht.
 
 **Zusätzliche Lab-Stunden aus einem Stundenpaket sind ab dem Kauf 365 Tage gültig. Stunden, die du innert dieser 365 Tage nicht nutzt, verfallen ohne Entschädigung.** Sie bleiben gültig, wenn sich dein Plan ändert oder endet. Dein Lab verbraucht zuerst die Monatsstunden deines Plans, danach das Paket, das als Erstes verfällt. Wird die Zahlung für ein Paket erstattet oder zurückgebucht (Chargeback), endet das Paket.
 

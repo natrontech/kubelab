@@ -32,7 +32,7 @@ Your lab is for learning. Do not use it to attack other systems, send spam, mine
 
 ## Payments
 
-Pro and Team renew automatically for the same period (a month or a year) until you cancel. You can cancel any time in Settings. The plan then stays active until the end of the paid period and does not renew. On Team, fewer seats take effect at the next renewal. The Exam Pass ends after 90 days and does not renew.
+Pro and Team renew automatically for the same period (a month or a year) until you cancel. You can cancel any time in Settings, or with "Cancel contracts here" at the bottom of every page, also without signing in. The plan then stays active until the end of the paid period and does not renew. After its first year, a yearly Pro plan can end at the end of any month, and we refund the full months paid after that. Choose the end on the "Cancel contracts here" page. On Team, fewer seats take effect at the next renewal. The Exam Pass ends after 90 days and does not renew.
 
 **Extra lab hours from an hour pack stay valid for 365 days from the purchase. Hours you do not use within these 365 days expire without compensation.** They stay valid when your plan changes or ends. Your lab uses the monthly hours of your plan first, then the pack that expires first. A refund or a chargeback of a pack's payment ends the pack.
 

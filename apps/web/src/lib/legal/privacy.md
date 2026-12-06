@@ -11,7 +11,7 @@ KubeLab is run by Natron Tech AG, Weissenbühlweg 40a, 3007 Bern, Switzerland ("
 - **Lab assignment log:** which lab VM and which IP address you used, from when to when. We need it to answer abuse reports about traffic from our lab VMs.
 - **Lab contents:** files and cluster state in your lab. When you stop a lab, we save an archive so you can continue later.
 - **Payments:** handled by Stripe. Link, LLC, a Stripe company, sells our plans to you as reseller. We store your Stripe customer ID, your plan, seats and hour packs, never your card number. For a Team plan, Stripe also collects the billing address and VAT number.
-- **Support and workshop requests:** emails you send to support, and what you enter in the workshop request form.
+- **Support and workshop requests:** emails you send to support, and what you enter in the workshop request form or on the cancel page.
 - **Invites:** your invite code, and which account invited you. A cookie (`kl_ref`) keeps the code from an invite link for 30 days, until you sign up.
 - **Newsletter:** if you subscribe, your email address, when you asked and when you confirmed, and which issues we sent you and when. We do not track opens or clicks.
 - **Analytics:** page views without cookies through Plausible, and product events (for example "check passed") in our own database.
@@ -26,7 +26,7 @@ Without a name and an email address we cannot create an account. Everything else
 
 - **To provide KubeLab** (contract, GDPR Art. 6(1)(b)): your account, labs, progress, certificates, payments and the emails you need to use your account. You can turn off streak reminders and workshop messages in Settings, Notifications.
 - **To keep KubeLab secure and prevent abuse** (legitimate interest, Art. 6(1)(f)): sessions, server logs, the lab assignment log, bot protection and plan limits. We need them to protect accounts and to answer abuse reports about traffic from our lab VMs.
-- **To answer support and workshop requests** (contract or legitimate interest). An AI assistant (Claude by Anthropic) drafts answers to support mail. It reads only the mail and the account data needed to answer it.
+- **To answer support and workshop requests and carry out cancellations** (contract, legal obligation or legitimate interest). An AI assistant (Claude by Anthropic) drafts answers to support mail. It reads only the mail and the account data needed to answer it.
 - **To improve KubeLab** (legitimate interest): page views through Plausible and product events, to learn which pages and exercises work.
 - **To keep accounting records** (legal obligation, Art. 6(1)(c)): Swiss law requires us to keep invoices and payment records.
 - **Newsletter and product updates** (consent, Art. 6(1)(a)): we send the newsletter only after you confirmed your address. Every newsletter has a link to unsubscribe. Product updates by email stay off until you turn them on in Settings, Notifications.

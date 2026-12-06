@@ -193,6 +193,12 @@
 		</div>
 		{#if data.hasCustomer || data.plan.id !== 'free'}
 			<div class="flex flex-wrap items-center justify-end gap-2 border-t border-line px-5 py-3">
+				<a
+					class="mr-auto btn-ghost btn-sm"
+					href={data.me.locale === 'de' ? '/de/cancel' : '/cancel'}
+				>
+					{m.footer_cancel({}, loc)}
+				</a>
 				<a class="btn-ghost btn-sm" href="/pricing">Change plan</a>
 				{#if data.hasCustomer}
 					<button
