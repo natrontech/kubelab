@@ -123,6 +123,15 @@
 							name: `${plans[id as keyof typeof plans].name}${id === 'team' ? ' seat' : ''} ${terms[k]}`.trim(),
 							price: p[k],
 							priceCurrency: p.currency,
+							// A subscription price, not a one-time one.
+							...(k !== 'once' && {
+								priceSpecification: {
+									'@type': 'UnitPriceSpecification',
+									price: p[k],
+									priceCurrency: p.currency,
+									billingDuration: k === 'monthly' ? 'P1M' : 'P1Y'
+								}
+							}),
 							url: `${data.origin}${href('/pricing')}`
 						}))
 				: []
@@ -143,7 +152,7 @@
 				{
 					'@type': 'Product',
 					name: 'KubeLab',
-					description: 'Hands-on Linux, container and Kubernetes labs in the browser.',
+					description: m.pricing_seo_description({ hours: plans.free.hours }),
 					brand: { '@type': 'Brand', name: 'KubeLab' },
 					offers
 				}

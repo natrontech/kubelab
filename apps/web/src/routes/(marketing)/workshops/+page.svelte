@@ -53,11 +53,12 @@
 	title={m.workshops_seo_title()}
 	description={m.workshops_seo_description()}
 	image={ogImage('workshops')}
+	imageAlt={m.workshops_ld_name()}
 	ld={[
 		{
 			'@type': 'Service',
-			name: 'KubeLab workshops',
-			serviceType: 'Kubernetes training',
+			name: m.workshops_ld_name(),
+			serviceType: m.workshops_service_type(),
 			provider: org(data.origin),
 			areaServed: { '@type': 'Country', name: 'Switzerland' },
 			...(data.price && {
