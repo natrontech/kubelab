@@ -463,7 +463,7 @@
 	"mail_purchase_terms": "Our terms as you accepted them, also at {url}:",
 	"mail_streak_subject": "Your KubeLab streak ends tonight",
 	"mail_streak_title": "Keep your streak",
-	"mail_streak_body": "You learned on each of the last days. One exercise before midnight keeps the streak going.",
+	"mail_streak_body": "You learned yesterday and the day before. One exercise before midnight keeps the streak going.",
 	"mail_streak_button": "Continue",
 	"mail_workshop_subject": "Reminder: {title} starts soon",
 	"mail_workshop_title": "{title} starts soon",

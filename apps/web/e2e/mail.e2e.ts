@@ -34,7 +34,7 @@ test('streak and workshop reminders go out once', async ({ page, request }) => {
 	const first = await run();
 	expect(first.streak).toBeGreaterThanOrEqual(1);
 	expect(first.workshop).toBeGreaterThanOrEqual(1);
-	expect(await fromMail(email, /(One exercise before midnight keeps)/)).toBeTruthy();
+	expect(await fromMail(email, /(You learned yesterday and the day before\.)/)).toBeTruthy();
 	expect(await fromMail(email, /(Your workshop starts on)/)).toBeTruthy();
 	const [{ n }] = await sql`SELECT count(*)::int AS n FROM event
 		WHERE user_id = ${u.id} AND name IN ('mail_streak', 'mail_workshop')`;
@@ -93,7 +93,7 @@ test('a learner who signed up in German gets the reminders in German', async ({
 	expect(
 		(await (await request.get(`/api/dev/mail-jobs?at=${at.toISOString()}`)).json()).error
 	).toBeUndefined();
-	expect(await fromMail(email, /(Eine Übung vor Mitternacht)/)).toBeTruthy();
+	expect(await fromMail(email, /(Du hast gestern und vorgestern gelernt\.)/)).toBeTruthy();
 	expect(await fromMail(email, /(Dein Workshop beginnt am)/)).toBeTruthy();
 	await sql`DELETE FROM workshop WHERE id = ${w.id}`;
 	await sql.end();
