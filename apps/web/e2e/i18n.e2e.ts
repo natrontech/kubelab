@@ -103,8 +103,11 @@ test('German pricing, workshops and course pages', async ({ page }) => {
 	await expect(page).toHaveURL(/\/de\/pricing$/);
 	await expect(page.locator('html')).toHaveAttribute('lang', 'de');
 	await expect(page.getByText('Klein, Mittel').first()).toBeAttached();
-	const ld = (await page.locator('script[type="application/ld+json"]').allTextContents()).join();
-	expect(ld).toMatch(/"url":"[^"]*\/de\/pricing"/);
+	// The head is rebuilt while the page hydrates: ask until the structured data is back.
+	const ld = page.locator('script[type="application/ld+json"]');
+	await expect
+		.poll(async () => (await ld.allTextContents()).join())
+		.toMatch(/"url":"[^"]*\/de\/pricing"/);
 	await expect(page.getByRole('link', { name: 'English' }).first()).toHaveAttribute(
 		'href',
 		'/pricing'
