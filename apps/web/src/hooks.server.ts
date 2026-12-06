@@ -38,10 +38,18 @@ const language: Handle = ({ event, resolve }) =>
 
 const app: Handle = async ({ event, resolve }) => {
 	const path = event.url.pathname;
+	// SvelteKit routes on the decoded path (/%61dmin reaches /admin), Better Auth on the
+	// raw one. Page and API guards use this; the /api/auth/ checks below keep `path`.
+	let page: string;
+	try {
+		page = decodeURI(path);
+	} catch {
+		return new Response('Bad Request', { status: 400 });
+	}
 
 	// JSON endpoints: browsers send text/plain cross-site without a preflight,
 	// so check the origin instead of trusting the content type.
-	if (path.startsWith('/api/') && event.request.method !== 'GET' && !WEBHOOKS.includes(path)) {
+	if (page.startsWith('/api/') && event.request.method !== 'GET' && !WEBHOOKS.includes(path)) {
 		if (event.request.headers.get('origin') !== new URL(ORIGIN).origin) {
 			return new Response('Forbidden', { status: 403 });
 		}
@@ -84,14 +92,14 @@ const app: Handle = async ({ event, resolve }) => {
 		event.locals.user = session.user;
 	}
 
-	if ((path.startsWith('/app') || path.startsWith('/admin')) && !event.locals.user) {
-		redirect(303, `/login?next=${encodeURIComponent(path + event.url.search)}`);
+	if ((page.startsWith('/app') || page.startsWith('/admin')) && !event.locals.user) {
+		redirect(303, `/login?next=${encodeURIComponent(page + event.url.search)}`);
 	}
-	if (path.startsWith('/admin') && event.locals.user?.role !== 'admin') {
+	if (page.startsWith('/admin') && event.locals.user?.role !== 'admin') {
 		redirect(303, '/app');
 	}
 	// Admins need two-factor on for the console.
-	if (path.startsWith('/admin') && event.locals.user && needsTwoFactorSetup(event.locals.user))
+	if (page.startsWith('/admin') && event.locals.user && needsTwoFactorSetup(event.locals.user))
 		redirect(303, '/app/settings/security?required=admin');
 
 	// An impersonating admin looks, nothing more: no writes and no auth API besides

@@ -1,3 +1,4 @@
+import { dev } from '$app/env';
 import { error, json } from '@sveltejs/kit';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -10,7 +11,8 @@ const clean = (s: unknown, n: number) =>
 		.slice(0, n);
 
 export const POST = async ({ request, locals }) => {
-	if (!FEEDBACK_DIR) error(404, 'Feedback is off.');
+	// Demo mode on a laptop only: notes carry the author's email.
+	if (!FEEDBACK_DIR || !dev) error(404, 'Feedback is off.');
 	const b = await request.json();
 	const note = clean(b.note, 5000).trim();
 	if (!note) error(400, 'Empty note.');
