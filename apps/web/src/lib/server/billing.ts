@@ -572,6 +572,10 @@ async function endDisputedSubscription(paymentIntent: string) {
 }
 
 /** A later pass started where this one ends: it moves back by the time this one loses. */
+/** Serialises everything that reads or moves a learner's pass queue until the transaction ends. */
+export const lockPasses = (tx: Pick<Tx, 'execute'>, userId: string) =>
+	tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'pass:' + userId}))`);
+
 export async function pullLaterPasses(tx: Pick<Tx, 'update'>, userId: string, end: Date, at: Date) {
 	const lost = passLoss(end, at);
 	if (lost > 0)
@@ -660,6 +664,7 @@ async function apply(tx: Tx, c: Change) {
 		}
 		if (!(await tx.select({ id: user.id }).from(user).where(eq(user.id, userId))).length)
 			return;
+		await lockPasses(tx, userId);
 		const [was] = await tx
 			.select({ status: subscription.status, end: subscription.currentPeriodEnd })
 			.from(subscription)
@@ -733,7 +738,7 @@ async function apply(tx: Tx, c: Change) {
 	if (row.plan === 'pass' && row.userId) {
 		// A second pass starts when the first one ends. The lock makes passes applied at
 		// the same moment see each other, so each one queues behind the last.
-		await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'pass:' + row.userId}))`);
+		await lockPasses(tx, row.userId);
 		const [p] = await tx
 			.select({ end: max(subscription.currentPeriodEnd) })
 			.from(subscription)

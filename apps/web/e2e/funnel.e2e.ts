@@ -274,7 +274,7 @@ test('fewer team seats shrink the open workshops of the team', async ({ request 
 	}
 });
 
-test('two Exam Passes paid at the same moment run one after the other', async ({ request }) => {
+test('Exam Passes paid at the same moment run one after the other', async ({ request }) => {
 	test.skip(
 		!process.env.STRIPE_SECRET_KEY || !process.env.STRIPE_WEBHOOK_SECRET,
 		'needs the Stripe env of make e2e'
