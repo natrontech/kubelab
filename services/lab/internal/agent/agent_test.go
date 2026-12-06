@@ -52,7 +52,7 @@ func TestRunExecTimeoutSendsExit(t *testing.T) {
 
 // execStream runs script through runExec, starts reading after wait and
 // returns the stdout bytes received, the exit frame and the time it took.
-func execStream(t *testing.T, script string, wait time.Duration) (int, proto.Ctrl, time.Duration) {
+func execStream(t *testing.T, script string, wait time.Duration, timeout ...int) (int, proto.Ctrl, time.Duration) {
 	t.Helper()
 	home = t.TempDir()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -60,7 +60,7 @@ func execStream(t *testing.T, script string, wait time.Duration) (int, proto.Ctr
 		if err != nil {
 			return
 		}
-		runExec(r.Context(), c, proto.Open{Kind: proto.KindExec, Script: script, Timeout: 60})
+		runExec(r.Context(), c, proto.Open{Kind: proto.KindExec, Script: script, Timeout: append(timeout, 60)[0]})
 	}))
 	defer srv.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -108,5 +108,14 @@ func TestRunExecIgnoresABackgroundStdout(t *testing.T) {
 	_, m, took := execStream(t, "sleep 20 & echo started", 0)
 	if m.Code != 0 || took > 10*time.Second {
 		t.Fatalf("exit %d after %s: want 0 within seconds", m.Code, took)
+	}
+}
+
+// A background process that never stops writing does not hold the exit frame
+// past the script's timeout, and a stream cut there is no success.
+func TestRunExecEndsAChattyBackgroundAtTheTimeout(t *testing.T) {
+	_, m, took := execStream(t, "(while :; do echo x; sleep 1; done) &", 0, 2)
+	if m.Code != 124 || took > 6*time.Second {
+		t.Fatalf("exit %d after %s: want 124 at the 2 s timeout", m.Code, took)
 	}
 }

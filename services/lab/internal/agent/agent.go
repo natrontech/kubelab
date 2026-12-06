@@ -247,8 +247,12 @@ func runExec(ctx context.Context, c *websocket.Conn, o proto.Open) error {
 	}
 	defer pr.Close()
 	cmd.Stdout, cmd.Stderr = pw, stderr
+	// last is when stdout last moved, as time since t0 (monotonic). It is set
+	// before writing goes false, so "not writing and silent" never sees a
+	// write that just ended.
+	t0 := time.Now()
 	var writing atomic.Bool
-	var last atomic.Int64 // when stdout last moved, in Unix nanoseconds
+	var last atomic.Int64
 	copied := make(chan struct{})
 	go func() {
 		defer close(copied)
@@ -256,10 +260,11 @@ func runExec(ctx context.Context, c *websocket.Conn, o proto.Open) error {
 		for {
 			n, err := pr.Read(buf)
 			if n > 0 {
+				last.Store(int64(time.Since(t0)))
 				writing.Store(true)
 				werr := c.Write(ctx, websocket.MessageBinary, buf[:n])
+				last.Store(int64(time.Since(t0)))
 				writing.Store(false)
-				last.Store(time.Now().UnixNano())
 				if werr != nil {
 					return
 				}
@@ -271,22 +276,22 @@ func runExec(ctx context.Context, c *websocket.Conn, o proto.Open) error {
 	}()
 
 	if o.Stdin {
-		pr, pw := io.Pipe()
-		cmd.Stdin = pr
-		defer pr.Close() // a script that stops reading early must not block the writer below forever
+		ir, iw := io.Pipe()
+		cmd.Stdin = ir
+		defer ir.Close() // a script that stops reading early must not block the writer below forever
 		go func() {
 			for {
 				typ, data, err := c.Read(ctx)
 				if err != nil {
-					pw.CloseWithError(err)
+					iw.CloseWithError(err)
 					return
 				}
 				if typ == websocket.MessageBinary {
-					if _, err := pw.Write(data); err != nil {
+					if _, err := iw.Write(data); err != nil {
 						return
 					}
 				} else {
-					pw.Close()
+					iw.Close()
 				}
 			}
 		}()
@@ -315,15 +320,24 @@ func runExec(ctx context.Context, c *websocket.Conn, o proto.Open) error {
 		}
 	}
 	// Send the rest of stdout. A process the script left in the background may
-	// hold it open forever: stop once it has been silent for 3 s. A socket
-	// write that waits for the reader is no silence.
-	last.Store(time.Now().UnixNano())
+	// hold it open: stop once it has been silent for 3 s. A socket write that
+	// waits for the reader is no silence. At the script's deadline, stop in
+	// any case, and never report a cut stream as a success.
+	last.Store(int64(time.Since(t0)))
 	for drained := false; !drained; {
 		select {
 		case <-copied:
 			drained = true
+		case <-run.Done():
+			pr.Close()
+			<-copied
+			drained = true
+			if code == 0 {
+				code = 124
+				stderr.Write([]byte("\nstdout still open at the timeout"))
+			}
 		case <-time.After(250 * time.Millisecond):
-			if !writing.Load() && time.Since(time.Unix(0, last.Load())) > 3*time.Second {
+			if !writing.Load() && time.Since(t0)-time.Duration(last.Load()) > 3*time.Second {
 				pr.Close()
 				<-copied
 				drained = true
