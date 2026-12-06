@@ -39,7 +39,8 @@ export const POST = async (event) => {
 	if (!ws.open.includes(kind)) {
 		await db
 			.insert(helpRequest)
-			.values({ workshopId: ws.id, userId: u.id, exerciseId: ex.id, kind, message });
+			.values({ workshopId: ws.id, userId: u.id, exerciseId: ex.id, kind, message })
+			.onConflictDoNothing();
 		await track('help_request', u.id, { workshop: ws.id, exercise: ex.id, kind });
 	} else if (message) {
 		await db

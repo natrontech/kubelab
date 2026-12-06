@@ -289,22 +289,31 @@ export const workshopMember = pgTable(
 	(t) => [primaryKey({ columns: [t.workshopId, t.userId] })]
 );
 
-export const helpRequest = pgTable('help_request', {
-	id: uuid('id').primaryKey().defaultRandom(),
-	workshopId: uuid('workshop_id')
-		.notNull()
-		.references(() => workshop.id, { onDelete: 'cascade' }),
-	userId: text('user_id')
-		.notNull()
-		.references(() => user.id, { onDelete: 'cascade' }),
-	exerciseId: text('exercise_id'),
-	kind: text('kind').notNull().default('help'), // help | question | problem
-	message: text('message').notNull(),
-	status: text('status').notNull().default('open'), // open | resolved
-	resolvedBy: text('resolved_by'),
-	createdAt: created(),
-	resolvedAt: ts('resolved_at')
-});
+export const helpRequest = pgTable(
+	'help_request',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		workshopId: uuid('workshop_id')
+			.notNull()
+			.references(() => workshop.id, { onDelete: 'cascade' }),
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		exerciseId: text('exercise_id'),
+		kind: text('kind').notNull().default('help'), // help | question | problem
+		message: text('message').notNull(),
+		status: text('status').notNull().default('open'), // open | resolved
+		resolvedBy: text('resolved_by'),
+		createdAt: created(),
+		resolvedAt: ts('resolved_at')
+	},
+	(t) => [
+		// One open request per learner, exercise and kind: a double click cannot add a second.
+		uniqueIndex('help_request_open')
+			.on(t.workshopId, t.userId, t.exerciseId, t.kind)
+			.where(sql`status = 'open'`)
+	]
+);
 
 // Billing. Entitlements are derived from Stripe webhooks only.
 

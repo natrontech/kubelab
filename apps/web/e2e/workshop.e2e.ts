@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import postgres from 'postgres';
 import { loadContent } from '../src/lib/server/content.ts';
-import { login, open } from './helpers.ts';
+import { login, open, PASSWORD, signUp } from './helpers.ts';
 
 // scripts/seed.ts: Grace (learner@) is in the teacher's running workshop on Kubernetes basics.
 const exercise = loadContent('../../content').find((c) => c.id === 'kubernetes-basics')!
@@ -180,6 +180,120 @@ test('an ended workshop no longer offers its join code', async ({ page }) => {
 		await expect(page.getByRole('button', { name: 'Show code' })).toHaveCount(0);
 	} finally {
 		await sql`DELETE FROM workshop WHERE code = ${`END${t}`}`;
+		await sql.end();
+	}
+});
+
+test('a trainer stops only the labs their workshop pays for', async ({ browser }) => {
+	const t = Date.now();
+	const email = `e2e-granted-${t}@example.test`;
+	const own = `e2e-own-lab-${t}`;
+	const sql = postgres(process.env.DATABASE_URL!);
+	const lab = async (who: string) =>
+		(
+			await sql`SELECT e.state, e.workshop_id FROM environment e JOIN "user" u ON u.id = e.user_id
+				WHERE u.id = ${who} OR u.email = ${who} ORDER BY e.requested_at DESC LIMIT 1`
+		)[0];
+	const member = (ws: string) => sql`INSERT INTO workshop_member (workshop_id, user_id, role)
+		SELECT ${ws}, id, 'learner' FROM "user" WHERE email = ${email}`;
+	try {
+		// Starts in two hours: its plan already counts, as the running DEMO-2026 does.
+		const [ws] = await sql`
+			INSERT INTO workshop (organization_id, owner_id, title, code, course_id, seats, starts_at, ends_at)
+			SELECT organization_id, owner_id, ${`Later today ${t}`}, ${`E2ED${t}`}, course_id, 4,
+				now() + interval '2 hours', now() + interval '6 hours'
+			FROM workshop WHERE code = 'DEMO-2026' RETURNING id`;
+		const [demo] = await sql`SELECT id FROM workshop WHERE code = 'DEMO-2026'`;
+
+		// A free learner starts a lab that the later workshop grants: the lab records it.
+		const learner = await browser.newPage();
+		await signUp(learner, email, `${PASSWORD}-${t}`);
+		await member(ws.id);
+		const start = await learner.request.post('/api/env', {
+			data: { size: 'small' },
+			headers: { origin: new URL(learner.url()).origin }
+		});
+		expect(start.ok(), await start.text()).toBe(true);
+		expect((await lab(email)).workshop_id).toBe(ws.id);
+		await sql`UPDATE environment SET state = 'ready' WHERE workshop_id = ${ws.id}`;
+
+		// The running workshop grants the plan too: removing them from the later one leaves the lab.
+		await member(demo.id);
+		const page = await browser.newPage();
+		await login(page, 'teacher@example.test');
+		await open(page, `/app/teach/${ws.id}`);
+		await page.getByRole('button', { name: 'Remove E2E Learner' }).click();
+		await page
+			.getByRole('dialog', { name: 'Remove E2E Learner?' })
+			.getByRole('button', { name: 'Remove' })
+			.click();
+		await expect(page.getByText('Participant removed. Their seat is free.')).toBeVisible();
+		expect((await lab(email)).state).toBe('ready');
+
+		// Back in the later workshop only, next to a learner on their own free lab.
+		await sql`DELETE FROM workshop_member WHERE workshop_id = ${demo.id}
+			AND user_id = (SELECT id FROM "user" WHERE email = ${email})`;
+		await member(ws.id);
+		await sql`INSERT INTO "user" (id, name, email, email_verified, created_at, updated_at)
+			VALUES (${own}, ${`Own Lab ${t}`}, ${`${own}@example.test`}, true, now(), now())`;
+		await sql`INSERT INTO workshop_member (workshop_id, user_id, role) VALUES (${ws.id}, ${own}, 'learner')`;
+		await sql`INSERT INTO environment (user_id, size, state, expires_at)
+			VALUES (${own}, 'small', 'ready', now() + interval '1 hour')`;
+
+		// Ending the workshop stops the lab it granted and leaves the learner's own.
+		await open(page, `/app/teach/${ws.id}`);
+		await page.getByRole('button', { name: 'End workshop' }).click();
+		await page
+			.getByRole('dialog', { name: 'End this workshop?' })
+			.getByRole('button', { name: 'End workshop' })
+			.click();
+		await expect(page.getByText('The workshop has ended.')).toBeVisible();
+		await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+		expect((await lab(email)).state).toBe('stopping');
+		expect((await lab(own)).state).toBe('ready');
+	} finally {
+		await sql`DELETE FROM workshop WHERE code = ${`E2ED${t}`}`;
+		await sql`DELETE FROM "user" WHERE id = ${own} OR email = ${email}`;
+		await sql.end();
+	}
+});
+
+test('a participant reaches no trainer endpoint, and asks only once per kind', async ({
+	page,
+	baseURL
+}) => {
+	const sql = postgres(process.env.DATABASE_URL!);
+	try {
+		const [ws] = await sql`SELECT id FROM workshop WHERE code = 'DEMO-2026'`;
+		await login(page, 'learner@example.test');
+		expect((await page.request.get(`/app/teach/${ws.id}/live`)).status()).toBe(404);
+		expect((await page.request.get(`/app/teach/${ws.id}/export`)).status()).toBe(404);
+		const end = await page.request.post(`/app/teach/${ws.id}?/end`, {
+			form: {},
+			headers: { origin: baseURL! }
+		});
+		expect(end.status()).toBe(404);
+		expect(
+			(await sql`SELECT ended_at FROM workshop WHERE id = ${ws.id}`)[0].ended_at
+		).toBeNull();
+
+		// Three clicks at once leave one open request.
+		const message = `Double click ${Date.now()}`;
+		const asks = await Promise.all(
+			[1, 2, 3].map(() =>
+				page.request.post('/api/workshop/help', {
+					data: { exerciseId: exercise.id, kind: 'problem', message },
+					headers: { origin: baseURL! }
+				})
+			)
+		);
+		for (const r of asks) expect(r.ok(), `${r.status()} ${await r.text()}`).toBe(true);
+		expect(
+			await sql`SELECT 1 FROM help_request WHERE workshop_id = ${ws.id} AND kind = 'problem'
+				AND status = 'open' AND message = ${message}`
+		).toHaveLength(1);
+	} finally {
+		await sql`DELETE FROM help_request WHERE kind = 'problem' AND message LIKE 'Double click %'`;
 		await sql.end();
 	}
 });

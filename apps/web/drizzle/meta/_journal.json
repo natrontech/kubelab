@@ -141,6 +141,13 @@
       "when": 1796536974709,
       "tag": "0019_slim_goliath",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796537989825,
+      "tag": "0020_serious_prodigy",
+      "breakpoints": true
     }
   ]
 }

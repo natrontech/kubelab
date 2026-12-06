@@ -83,7 +83,7 @@ export const POST = (event) =>
 		limit(u.id, 'env-change', 10);
 		const body = await event.request.json().catch(() => ({}));
 		const size = ['small', 'medium', 'large'].includes(body.size) ? body.size : 'small';
-		await startEnv(u.id, size, undefined, body.fresh === true);
+		await startEnv(u.id, size, body.fresh === true);
 		await track('env_start', u.id, { size });
 		// ponytail: counts this user's starts on every start; an index on (user_id, name) if it gets slow.
 		const [{ n }] = await db
