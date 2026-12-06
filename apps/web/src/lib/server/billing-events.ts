@@ -66,6 +66,32 @@ export const unrecordedPacks = (
 const idOf = (x: string | { id: string } | null | undefined) =>
 	typeof x === 'string' ? x : (x?.id ?? null);
 
+export type Purchase = { purchase: string; kind: 'pro' | 'pass' | 'hours'; userId: string };
+
+/**
+ * A learner's own paid checkout for Pro, an Exam Pass or an hour pack: the contract that
+ * purchase-mail.ts confirms. The id is the one withdrawal.ts uses. Team buyers are businesses.
+ */
+export function purchaseOf(e: Stripe.Event): Purchase | null {
+	if (
+		e.type !== 'checkout.session.completed' &&
+		e.type !== 'checkout.session.async_payment_succeeded'
+	)
+		return null;
+	const s = e.data.object;
+	const userId = s.metadata?.user_id || s.client_reference_id;
+	if (!settled(s) || !userId) return null;
+	const plan = s.metadata?.plan;
+	if (s.mode === 'subscription' && plan === 'pro') {
+		const sub = idOf(s.subscription);
+		return sub ? { purchase: sub, kind: 'pro', userId } : null;
+	}
+	if (s.mode !== 'payment') return null;
+	if (plan === 'pass') return { purchase: `pass_${s.id}`, kind: 'pass', userId };
+	if (plan === 'hours') return { purchase: s.id, kind: 'hours', userId };
+	return null;
+}
+
 export function changeFromEvent(e: Stripe.Event): Change {
 	const at = new Date(e.created * 1000);
 	switch (e.type) {

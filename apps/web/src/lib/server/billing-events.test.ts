@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import Stripe from 'stripe';
-import { changeFromEvent, planByLookupKey, unrecordedPacks } from './billing-events.ts';
+import { changeFromEvent, planByLookupKey, purchaseOf, unrecordedPacks } from './billing-events.ts';
 
 const stripe = new Stripe('sk_test_123');
 const secret = 'whsec_test';
@@ -294,5 +294,67 @@ describe('unrecordedPacks', () => {
 			unrecordedPacks(done, new Set(['cs_recorded', 'cs_lagging', 'cs_promo']), 'u1')
 		).toBe(0);
 		expect(unrecordedPacks([], new Set(), 'u1')).toBe(0);
+	});
+});
+
+describe('purchaseOf', () => {
+	const done = (object: object) => purchaseOf(signed('checkout.session.completed', object));
+	const paid = { payment_status: 'paid', client_reference_id: 'u1' };
+
+	it('names each learner purchase by the id a withdrawal uses', () => {
+		expect(
+			done({
+				...paid,
+				id: 'cs_p',
+				mode: 'subscription',
+				subscription: 'sub_1',
+				metadata: { plan: 'pro' }
+			})
+		).toEqual({ purchase: 'sub_1', kind: 'pro', userId: 'u1' });
+		expect(
+			done({
+				...paid,
+				id: 'cs_x',
+				mode: 'payment',
+				metadata: { plan: 'pass', user_id: 'u2' }
+			})
+		).toEqual({ purchase: 'pass_cs_x', kind: 'pass', userId: 'u2' });
+		expect(done({ ...paid, id: 'cs_h', mode: 'payment', metadata: { plan: 'hours' } })).toEqual(
+			{
+				purchase: 'cs_h',
+				kind: 'hours',
+				userId: 'u1'
+			}
+		);
+	});
+
+	it('skips Team, unpaid checkouts and other events', () => {
+		expect(
+			done({
+				...paid,
+				id: 'cs_t',
+				mode: 'subscription',
+				subscription: 'sub_t',
+				metadata: { plan: 'team' }
+			})
+		).toBeNull();
+		expect(
+			done({
+				id: 'cs_u',
+				mode: 'payment',
+				payment_status: 'unpaid',
+				client_reference_id: 'u1',
+				metadata: { plan: 'pass' }
+			})
+		).toBeNull();
+		expect(
+			done({
+				id: 'cs_n',
+				mode: 'payment',
+				payment_status: 'paid',
+				metadata: { plan: 'pass' }
+			})
+		).toBeNull();
+		expect(purchaseOf(signed('customer.subscription.created', { id: 'sub_1' }))).toBeNull();
 	});
 });

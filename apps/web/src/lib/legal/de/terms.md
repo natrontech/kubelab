@@ -24,7 +24,7 @@ Ein Konto, das 24 Monate lang niemand genutzt hat, löschen wir. Wir schreiben d
 2. Die Checkout-Seite von Stripe zeigt, was du kaufst, den Preis und die Abrechnungsperiode. Bei einem Stundenpaket zeigt sie das Datum, an dem die Stunden verfallen. Dort kannst du deine Eingaben korrigieren oder ohne Zahlung zurückgehen.
 3. Mit einer Checkbox akzeptierst du diese Nutzungsbedingungen. Bei Pro, dem Exam Pass und Stundenpaketen verlangst du mit derselben Checkbox, dass wir sofort beginnen, noch während der Widerrufsfrist (siehe unten).
 4. Der Vertrag kommt zustande, wenn du die Zahlung bestätigst.
-5. Stripe schickt dir eine Quittung per E-Mail, und unter Einstellungen, Abrechnung siehst du deinen Plan.
+5. Stripe schickt dir eine Quittung per E-Mail, und unter Einstellungen, Abrechnung siehst du deinen Plan. Bei Pro, dem Exam Pass und Stundenpaketen schicken wir dir zusätzlich eine Bestätigung mit diesen Nutzungsbedingungen und dem Weg zum Widerruf.
 
 ## Erlaubte Nutzung
 
