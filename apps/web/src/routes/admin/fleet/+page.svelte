@@ -94,8 +94,11 @@
 			<ul class="mt-3 divide-y divide-line text-sm">
 				{#each data.reservations as r (r.id)}
 					<li class="flex justify-between gap-4 py-2">
-						<span class="text-fg-2">{span(r.startsAt, r.endsAt)}</span>
-						<span class="tabular-nums">{r.count} × {r.size}</span>
+						<span class="min-w-0">
+							<span class="block truncate">{r.workshop ?? 'No workshop'}</span>
+							<span class="text-fg-2">{span(r.startsAt, r.endsAt)}</span>
+						</span>
+						<span class="shrink-0 tabular-nums">{r.count} × {r.size}</span>
 					</li>
 				{/each}
 			</ul>
