@@ -575,6 +575,10 @@ async function endDisputedSubscription(paymentIntent: string) {
 }
 
 /** A later pass started where this one ends: it moves back by the time this one loses. */
+/** Serialises everything that reads or moves a learner's pass queue until the transaction ends. */
+export const lockPasses = (tx: Pick<Tx, 'execute'>, userId: string) =>
+	tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'pass:' + userId}))`);
+
 export async function pullLaterPasses(tx: Pick<Tx, 'update'>, userId: string, end: Date, at: Date) {
 	const lost = passLoss(end, at);
 	if (lost > 0)
@@ -588,8 +592,7 @@ export async function pullLaterPasses(tx: Pick<Tx, 'update'>, userId: string, en
 					eq(subscription.userId, userId),
 					eq(subscription.plan, 'pass'),
 					eq(subscription.status, 'paid'),
-					// Only passes queued behind this one. Two checkouts applied at once can both
-					// start now; the other one then keeps its own days.
+					// Only passes queued behind this one.
 					gte(
 						subscription.currentPeriodEnd,
 						new Date(end.getTime() + (plans.pass.passDays ?? 90) * 86_400_000)
@@ -664,6 +667,7 @@ async function apply(tx: Tx, c: Change) {
 		}
 		if (!(await tx.select({ id: user.id }).from(user).where(eq(user.id, userId))).length)
 			return;
+		await lockPasses(tx, userId);
 		const [was] = await tx
 			.select({ status: subscription.status, end: subscription.currentPeriodEnd })
 			.from(subscription)
@@ -703,11 +707,18 @@ async function apply(tx: Tx, c: Change) {
 		return;
 	}
 	if (c.kind === 'status') {
-		// No clamp here: past_due keeps the plan (clampWorkshops).
+		// No clamp here: past_due keeps the plan (clampWorkshops). Only a live plan falls
+		// past due: a failed retry on an unpaid or canceled one must not grant access again.
 		await tx
 			.update(subscription)
 			.set({ status: c.status, updatedAt: c.at })
-			.where(and(eq(subscription.id, c.id), lte(subscription.updatedAt, c.at)));
+			.where(
+				and(
+					eq(subscription.id, c.id),
+					lte(subscription.updatedAt, c.at),
+					inArray(subscription.status, ['active', 'trialing'])
+				)
+			);
 		return;
 	}
 	const row = { ...c.row };
@@ -728,7 +739,9 @@ async function apply(tx: Tx, c: Change) {
 	)
 		return;
 	if (row.plan === 'pass' && row.userId) {
-		// A second pass starts when the first one ends.
+		// A second pass starts when the first one ends. The lock makes passes applied at
+		// the same moment see each other, so each one queues behind the last.
+		await lockPasses(tx, row.userId);
 		const [p] = await tx
 			.select({ end: max(subscription.currentPeriodEnd) })
 			.from(subscription)

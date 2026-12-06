@@ -115,6 +115,27 @@ test('events from the same second leave the latest stage of the plan', async ({ 
 		expect((await send('customer.subscription.deleted', 'canceled')).status()).toBe(200);
 		expect((await send('customer.subscription.updated', 'past_due')).status()).toBe(200);
 		expect(await status()).toBe('canceled');
+		// The last failed retry of the same second does not bring the plan back.
+		const failed = JSON.stringify({
+			id: `evt_${sub}_failed`,
+			object: 'event',
+			type: 'invoice.payment_failed',
+			created,
+			data: {
+				object: {
+					id: `in_${sub}`,
+					object: 'invoice',
+					billing_reason: 'subscription_cycle',
+					parent: { subscription_details: { subscription: sub } }
+				}
+			}
+		});
+		const r = await request.post('/api/stripe/webhook', {
+			headers: { 'stripe-signature': sign(failed), 'content-type': 'application/json' },
+			data: failed
+		});
+		expect(r.status()).toBe(200);
+		expect(await status()).toBe('canceled');
 	} finally {
 		await sql`DELETE FROM "user" WHERE id = ${u.id}`;
 		await sql`DELETE FROM event WHERE user_id = ${u.id}`;
@@ -247,6 +268,54 @@ test('fewer team seats shrink the open workshops of the team', async ({ request 
 		await sql`DELETE FROM workshop WHERE id = ${ws.id}`;
 		await sql`DELETE FROM subscription WHERE id = ${sub}`;
 		await sql`DELETE FROM organization WHERE id = ${org.id}`;
+		await sql`DELETE FROM "user" WHERE id = ${u.id}`;
+		await sql`DELETE FROM event WHERE user_id = ${u.id}`;
+		await sql.end();
+	}
+});
+
+test('Exam Passes paid at the same moment run one after the other', async ({ request }) => {
+	test.skip(
+		!process.env.STRIPE_SECRET_KEY || !process.env.STRIPE_WEBHOOK_SECRET,
+		'needs the Stripe env of make e2e'
+	);
+	const sql = postgres(process.env.DATABASE_URL!);
+	const t = Date.now();
+	const [u] =
+		await sql`INSERT INTO "user" (id, name, email, email_verified, created_at, updated_at)
+		VALUES (${`e2e-pass-${t}`}, 'E2E Pass', ${`e2e-pass-${t}@example.test`}, true, now(), now()) RETURNING id`;
+	const send = (n: number) => {
+		const body = JSON.stringify({
+			id: `evt_pass_${t}_${n}`,
+			object: 'event',
+			type: 'checkout.session.completed',
+			created: Math.floor(t / 1000) - 60,
+			data: {
+				object: {
+					id: `cs_pass_${t}_${n}`,
+					object: 'checkout.session',
+					mode: 'payment',
+					payment_status: 'paid',
+					customer: 'cus_e2e',
+					payment_intent: `pi_pass_${t}_${n}`,
+					metadata: { user_id: u.id, plan: 'pass' }
+				}
+			}
+		});
+		return request.post('/api/stripe/webhook', {
+			headers: { 'stripe-signature': sign(body), 'content-type': 'application/json' },
+			data: body
+		});
+	};
+	try {
+		// Stripe delivers both at once, for example after an outage.
+		const sent = await Promise.all([send(0), send(1), send(2), send(3)]);
+		expect(sent.map((r) => r.status())).toEqual([200, 200, 200, 200]);
+		const ends = await sql`SELECT current_period_end AS e FROM subscription
+			WHERE user_id = ${u.id} ORDER BY e`;
+		const days = ends.map((r) => Math.round((r.e.getTime() - t) / 86_400_000));
+		expect(days).toEqual([90, 180, 270, 360]);
+	} finally {
 		await sql`DELETE FROM "user" WHERE id = ${u.id}`;
 		await sql`DELETE FROM event WHERE user_id = ${u.id}`;
 		await sql.end();

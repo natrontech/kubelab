@@ -9,7 +9,7 @@ import { event, labPack, subscription } from '#lib/server/db/schema.ts';
 import { hourPack, plans } from '#lib/plans.ts';
 import { money } from '#lib/money.ts';
 import { minutesUsed, packMinutesSince, packsOf, stopEnv } from '#lib/server/lab.ts';
-import { BillingError, pullLaterPasses, stripe } from '#lib/server/billing.ts';
+import { BillingError, lockPasses, pullLaterPasses, stripe } from '#lib/server/billing.ts';
 import { takeBackCertificates } from '#lib/server/progress.ts';
 import { layout, mailError, send } from '#lib/server/email.ts';
 import { track } from '#lib/server/events.ts';
@@ -275,6 +275,7 @@ export async function withdraw(u: Learner, id: string) {
 	const record = () =>
 		db.transaction(async (tx) => {
 			await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'withdraw:' + w.id}))`);
+			if (w.kind === 'pass') await lockPasses(tx, u.id);
 			const [done] = await tx
 				.select({ id: event.id })
 				.from(event)
