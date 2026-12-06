@@ -6,7 +6,7 @@ On the default network, containers cannot look up each other's names. On a netwo
 
 - Create a network named `{{net}}`.
 - Run `nginx:1.29-alpine` in the background as `{{server}}` on `{{net}}`. It needs no published port.
-- Run `busybox:1.37` in the background as `{{client}}` on `{{net}}`. Give it a command that keeps it running, for example `sleep 3600`.
+- Run `busybox:1.37` in the background as `{{client}}` on `{{net}}`. Give it a command that keeps it running, for example `sleep infinity`.
 - `{{client}}` reaches nginx at `http://{{server}}`. Try it with `wget` inside `{{client}}`.
 
 ## Also try

@@ -6,4 +6,4 @@ Scale the Deployment `{{app}}` down and roll out a newer nginx version. Read mor
 - Image: update from `nginx:1.28-alpine` to `nginx:1.29-alpine` with a rolling update
 - The rollout must finish with all {{replicas}} pods ready.
 
-A rollout can fail. Find out how to go back to the previous revision, too.
+A rollout can fail. Look up how `kubectl rollout undo` goes back to the previous revision, but do not run it here: the Deployment would end on `nginx:1.28-alpine` again.

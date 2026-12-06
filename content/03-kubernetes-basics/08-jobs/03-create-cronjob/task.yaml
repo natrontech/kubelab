@@ -21,6 +21,15 @@ checks:
       exists &&
       object.spec.jobTemplate.spec.template.spec.containers[0].image.matches(r'^(docker\.io/)?(library/)?busybox:1\.37$')
     fail: 'Expected CronJob {{cron}} in {{ns}} with the image busybox:1.37. Found the image {{object.spec.jobTemplate.spec.template.spec.containers.0.image}}.'
+  - id: command
+    title: "The CronJob {{cron}} runs date"
+    k8s: { kind: cronjob, name: '{{cron}}', namespace: '{{ns}}' }
+    # Command or args, plain or through sh -c: any entry that holds the text counts.
+    expect: >-
+      exists &&
+      (object.spec.jobTemplate.spec.template.spec.containers[0].?command.orValue([]) +
+        object.spec.jobTemplate.spec.template.spec.containers[0].?args.orValue([])).exists(x, x.contains('date'))
+    fail: "The container of the CronJob {{cron}} does not run date. Set it as the command or in args."
   - id: schedule
     title: The CronJob runs every day at {{hour}}:00
     k8s: { kind: cronjob, name: '{{cron}}', namespace: '{{ns}}' }

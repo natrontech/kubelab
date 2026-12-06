@@ -35,8 +35,9 @@ checks:
     expect: >-
       exists && object.provisioner == 'rancher.io/local-path' &&
       object.?reclaimPolicy.orValue('') == 'Retain' &&
-      object.?volumeBindingMode.orValue('') == 'WaitForFirstConsumer'
-    fail: 'The StorageClass {{sc}} is missing or has the provisioner {{object.provisioner}}, reclaimPolicy {{object.reclaimPolicy}} and volumeBindingMode {{object.volumeBindingMode}}. Expected rancher.io/local-path, Retain and WaitForFirstConsumer.'
+      object.?volumeBindingMode.orValue('') == 'WaitForFirstConsumer' &&
+      object.metadata.?annotations[?'storageclass.kubernetes.io/is-default-class'].orValue('') != 'true'
+    fail: 'The StorageClass {{sc}} is missing, is marked as the default class, or has the provisioner {{object.provisioner}}, reclaimPolicy {{object.reclaimPolicy}} and volumeBindingMode {{object.volumeBindingMode}}. Expected rancher.io/local-path, Retain and WaitForFirstConsumer, and no default annotation: copied from local-path, it makes a second default class.'
   - id: pvc
     title: The PVC {{pvc}} requests {{size}}Gi from {{sc}} and is bound
     k8s: { kind: persistentvolumeclaim, name: '{{pvc}}', namespace: '{{ns}}' }

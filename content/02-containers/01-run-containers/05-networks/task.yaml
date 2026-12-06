@@ -63,10 +63,10 @@ hints:
     podman run -d --name {{server}} --network {{net}} nginx:1.29-alpine
     ```
 
-    Start `{{client}}` the same way from `busybox:1.37` with the command `sleep 3600`, then try `podman exec {{client}} wget -qO- http://{{server}}`.
+    Start `{{client}}` the same way from `busybox:1.37` with the command `sleep infinity`, then try `podman exec {{client}} wget -qO- http://{{server}}`.
 solution:
   run: |
     podman network create {{net}}
     podman run -d --name {{server}} --network {{net}} nginx:1.29-alpine
-    podman run -d --name {{client}} --network {{net}} busybox:1.37 sleep 3600
+    podman run -d --name {{client}} --network {{net}} busybox:1.37 sleep infinity
     podman ps

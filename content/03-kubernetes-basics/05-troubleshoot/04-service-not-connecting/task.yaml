@@ -56,6 +56,11 @@ checks:
     title: The Service {{svc}} returns HTTP 200
     http: { service: '{{svc}}', namespace: '{{ns}}', port: 80, path: / }
     fail: 'Port 80 of the Service {{svc}} answers with status {{status}}, expected 200. Does its selector match a ready pod?'
+  - id: selector
+    title: The Service {{svc}} selects application=demo1
+    k8s: { kind: service, name: '{{svc}}', namespace: '{{ns}}' }
+    expect: "exists && object.spec.?selector.orValue({}) == {'application': 'demo1'}"
+    fail: 'The Service {{svc}} does not select application=demo1, the label the Deployment gives its pods. Fix the selector of the Service, not the labels of the pods.'
 hints:
   - 'A Service sends traffic to the pods that match its selector. Compare `Selector` and `Endpoints` in `kubectl describe service {{svc}} -n {{ns}}` with `kubectl get pods -n {{ns}} --show-labels`.'
   - The selector of the Service has a typo. `kubectl set selector` replaces the whole selector of a Service.
