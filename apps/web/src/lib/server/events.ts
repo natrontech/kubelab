@@ -2,7 +2,8 @@ import { db } from '#lib/server/db/index.ts';
 import { event } from '#lib/server/db/schema.ts';
 
 /**
- * An admin action's record, written before the action runs: a failed insert stops it.
+ * What an admin asked for, written before the action runs: a failed insert stops it.
+ * An action that then fails still leaves its row.
  */
 export async function audit(
 	name: `admin_${string}`,
