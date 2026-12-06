@@ -3,7 +3,7 @@
 	import { goto, refreshAll } from '$app/navigation';
 	import { encode } from 'uqr';
 	import { authClient } from '#lib/auth-client.ts';
-	import { CODE_HEADER, codeOf } from '#lib/mfa.ts';
+	import { codeOf } from '#lib/mfa.ts';
 
 	let { data } = $props();
 
@@ -33,14 +33,26 @@
 	const fresh = 'Sign in again first. We ask for a recent sign-in before this change.';
 	const locked = 'Too many wrong codes. Wait 15 minutes, then try again.';
 
+	/** The code first: a refusal after the browser prompt would leave a passkey on the device. */
+	async function checkCode() {
+		const r = await fetch('/app/settings/security/passkey-code', {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ code: keyCode.trim() })
+		}).catch(() => null);
+		if (r?.ok) return null;
+		const { code = '' } = (await r?.json().catch(() => ({}))) ?? {};
+		return { code, status: r?.status ?? 0 };
+	}
+
 	async function addKey(e: SubmitEvent) {
 		e.preventDefault();
 		busy = 'add';
 		keyError = keyStatus = '';
-		const { error } = await authClient.passkey.addPasskey(
-			{ name: newName.trim() || undefined },
-			data.twoFactor ? { headers: { [CODE_HEADER]: keyCode.trim() } } : undefined
-		);
+		const refused = data.twoFactor ? await checkCode() : null;
+		const { error } = refused
+			? { error: refused }
+			: await authClient.passkey.addPasskey({ name: newName.trim() || undefined });
 		busy = '';
 		if (error) {
 			const c = codeOf(error);

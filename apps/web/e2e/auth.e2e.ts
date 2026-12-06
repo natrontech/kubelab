@@ -244,6 +244,16 @@ test('with two-factor on, a passkey needs a code and trust ends with promotion',
 		await add.click();
 		await expect(page.getByRole('alert')).toContainText('code is wrong', { timeout: 3_000 });
 	}).toPass({ intervals: [5_000], timeout: 30_000 });
+	// Refused before the browser prompt: no passkey on the device that the server never stored.
+	expect((await cdp.send('WebAuthn.getCredentials', { authenticatorId })).credentials).toEqual(
+		[]
+	);
+	// The registration itself still wants a checked code: calling it directly is refused.
+	const direct = await page.evaluate(async () => {
+		const r = await fetch('/api/auth/passkey/generate-register-options');
+		return [r.status, (await r.json()).code];
+	});
+	expect(direct).toEqual([400, 'CODE_REQUIRED']);
 	await code.fill(totp(secret));
 	await expect(async () => {
 		await add.click();
