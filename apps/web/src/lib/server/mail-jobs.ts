@@ -1,11 +1,13 @@
-// Lifecycle mail: welcome, streak and workshop reminders. Every mail is logged as an
-// event, so a run that repeats sends nothing twice. Preferences: Settings, Notifications.
+// Lifecycle mail: welcome, streak and workshop reminders, and withdrawal receipts sent again.
+// Every mail is logged as an event, so a run that repeats sends nothing twice.
+// Preferences: Settings, Notifications.
 import { ORIGIN } from '$app/env/private';
 import { sql } from 'drizzle-orm';
-import { db } from '#lib/server/db/index.ts';
-import { layout, send } from '#lib/server/email.ts';
+import { alone, db } from '#lib/server/db/index.ts';
+import { layout, mailError, send } from '#lib/server/email.ts';
 import { track } from '#lib/server/events.ts';
 import { forgetUnconfirmed } from '#lib/server/newsletter.ts';
+import type { Receipt } from '#lib/server/withdrawal.ts';
 
 const prefs = `${ORIGIN}/app/settings/notifications`;
 const footer = `\n\nChange which mails you get: ${prefs}`;
@@ -22,10 +24,7 @@ async function mail(
 		to,
 		subject,
 		text: `${body}\n\n${cta}: ${url}${footer}`,
-		html: layout(title, `${body} Change which mails you get in Settings, Notifications.`, {
-			label: cta,
-			url
-		})
+		html: layout(title, body, { label: cta, url }, prefs)
 	});
 }
 
@@ -43,38 +42,88 @@ export function welcome(u: { id: string; email: string }) {
 		.catch((e) => console.error('welcome mail failed', e));
 }
 
-// ISO strings: postgres-js does not bind Date objects inside raw sql.
-const day = (d: Date, offset = 0) =>
-	new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + offset)).toISOString();
-
 type Row = Record<string, unknown>;
 
-/** Learners with XP yesterday and the day before, none today (UTC), and no reminder yet. */
-export async function streakReminders(now = new Date()) {
-	if (now.getUTCHours() < 17) return 0; // evening in Europe, hours left before midnight UTC
-	const [today, y, y2] = [day(now), day(now, -1), day(now, -2)];
-	const rows = (await db.execute(sql`
-		SELECT u.id, u.email FROM "user" u
-		LEFT JOIN user_pref p ON p.user_id = u.id
-		WHERE coalesce(p.streak_mail, true) AND NOT coalesce(u.banned, false)
-		AND EXISTS (SELECT 1 FROM xp_event x WHERE x.user_id = u.id AND x.created_at >= ${y} AND x.created_at < ${today})
-		AND EXISTS (SELECT 1 FROM xp_event x WHERE x.user_id = u.id AND x.created_at >= ${y2} AND x.created_at < ${y})
-		AND NOT EXISTS (SELECT 1 FROM xp_event x WHERE x.user_id = u.id AND x.created_at >= ${today})
-		AND NOT EXISTS (SELECT 1 FROM event e WHERE e.user_id = u.id AND e.name = 'mail_streak'
-			AND e.props->>'day' = ${today.slice(0, 10)})
-		LIMIT 500`)) as unknown as Row[];
+/** Mails each row. A failing row is logged and skipped; the next run tries it again. */
+async function each(rows: Row[], what: string, mailOne: (r: Row) => Promise<unknown>) {
+	let sent = 0;
 	for (const r of rows) {
+		try {
+			await mailOne(r);
+			sent++;
+		} catch (e) {
+			console.error(`${what} mail failed`, mailError(e));
+		}
+	}
+	return sent;
+}
+
+/**
+ * Learners with XP on each of their last two days and none today, after 17:00 their time,
+ * and no reminder yet today. Days end at midnight in the learner's time zone, like the
+ * streak itself (progress.ts).
+ */
+export async function streakReminders(now = new Date()) {
+	const rows = (await db.execute(sql`
+		SELECT a.id, a.email, to_char(a.today, 'YYYY-MM-DD') AS today FROM (
+			SELECT u.id, u.email, l.tz, l.at, l.at::date AS today
+			FROM "user" u
+			LEFT JOIN user_pref p ON p.user_id = u.id
+			-- A zone Postgres does not know would fail the query for everyone: count it as UTC.
+			CROSS JOIN LATERAL (SELECT CASE WHEN p.timezone IN (SELECT name FROM pg_timezone_names)
+				THEN p.timezone ELSE 'UTC' END AS tz) z
+			CROSS JOIN LATERAL (SELECT z.tz, ${now.toISOString()}::timestamptz AT TIME ZONE z.tz AS at) l
+			WHERE coalesce(p.streak_mail, true) AND NOT coalesce(u.banned, false)
+		) a
+		WHERE extract(hour FROM a.at) >= 17
+		AND EXISTS (SELECT 1 FROM xp_event x WHERE x.user_id = a.id
+			AND x.created_at >= (a.today - 1)::timestamp AT TIME ZONE a.tz
+			AND x.created_at < a.today::timestamp AT TIME ZONE a.tz)
+		AND EXISTS (SELECT 1 FROM xp_event x WHERE x.user_id = a.id
+			AND x.created_at >= (a.today - 2)::timestamp AT TIME ZONE a.tz
+			AND x.created_at < (a.today - 1)::timestamp AT TIME ZONE a.tz)
+		AND NOT EXISTS (SELECT 1 FROM xp_event x WHERE x.user_id = a.id
+			AND x.created_at >= a.today::timestamp AT TIME ZONE a.tz)
+		AND NOT EXISTS (SELECT 1 FROM event e WHERE e.user_id = a.id AND e.name = 'mail_streak'
+			AND e.props->>'day' = to_char(a.today, 'YYYY-MM-DD'))
+		LIMIT 500`)) as unknown as Row[];
+	return each(rows, 'streak', async (r) => {
 		await mail(
 			String(r.email),
 			'Your KubeLab streak ends tonight',
 			'Keep your streak',
-			'You learned on each of the last days. One exercise before midnight UTC keeps the streak going.',
+			'You learned on each of the last days. One exercise before midnight keeps the streak going.',
 			`${ORIGIN}/app`,
 			'Continue'
 		);
-		await track('mail_streak', String(r.id), { day: today.slice(0, 10) });
-	}
-	return rows.length;
+		await track('mail_streak', String(r.id), { day: String(r.today) });
+	});
+}
+
+/**
+ * Withdrawal receipts whose first send failed. Withdrawals from before the receipt was
+ * stored (no contract in props) are skipped; after 7 days a refused address stops trying.
+ */
+export async function withdrawalReceipts(now = new Date()) {
+	const rows = (await db.execute(sql`
+		SELECT e.props, e.created_at, u.id, u.name, u.email FROM event e
+		JOIN "user" u ON u.id = e.user_id
+		WHERE e.name = 'withdraw' AND e.props ? 'contract'
+		-- Younger ones may still be on their first send.
+		AND e.created_at < ${new Date(now.getTime() - 5 * 60_000).toISOString()}
+		AND e.created_at > ${new Date(now.getTime() - 7 * 86400_000).toISOString()}
+		AND NOT EXISTS (SELECT 1 FROM event m WHERE m.name = 'mail_withdraw'
+			AND m.user_id = e.user_id AND m.props->>'purchase' = e.props->>'purchase')
+		LIMIT 100`)) as unknown as Row[];
+	// Loaded here: a static import closes auth.ts → mail-jobs → withdrawal → billing → auth.ts,
+	// and the production build then runs tsyringe before its reflect-metadata polyfill.
+	const { withdrawalMail } = await import('#lib/server/withdrawal.ts');
+	return each(rows, 'withdrawal', (r) =>
+		withdrawalMail(
+			{ id: String(r.id), name: String(r.name ?? ''), email: String(r.email) },
+			{ ...(r.props as Omit<Receipt, 'at'>), at: new Date(String(r.created_at)) }
+		)
+	);
 }
 
 /** Participants of workshops that start within a day, once per workshop. */
@@ -92,7 +141,7 @@ export async function workshopReminders(now = new Date()) {
 		AND NOT EXISTS (SELECT 1 FROM event e WHERE e.user_id = u.id AND e.name = 'mail_workshop'
 			AND e.props->>'workshop' = w.id::text)
 		LIMIT 1000`)) as unknown as Row[];
-	for (const r of rows) {
+	return each(rows, 'workshop', async (r) => {
 		const when = new Intl.DateTimeFormat('en-GB', {
 			dateStyle: 'full',
 			timeStyle: 'short',
@@ -107,18 +156,33 @@ export async function workshopReminders(now = new Date()) {
 			'Open the workshop'
 		);
 		await track('mail_workshop', String(r.id), { workshop: String(r.workshop) });
-	}
-	return rows.length;
+	});
 }
 
 let timer: ReturnType<typeof setInterval> | undefined;
 /** Runs the reminder jobs every 15 minutes in this process. */
 export function startMailJobs() {
-	// ponytail: in-process timer for one web replica; a second replica would race the dedupe.
 	if (timer) return;
 	const run = () =>
-		Promise.all([streakReminders(), workshopReminders(), forgetUnconfirmed()])
-			.then(([s, w]) => (s || w) && console.info(`mail jobs sent ${s} streak, ${w} workshop`))
+		// allSettled: the lock must hold until every job is done, also when one fails.
+		alone('mail', () =>
+			Promise.allSettled([
+				streakReminders(),
+				workshopReminders(),
+				withdrawalReceipts(),
+				forgetUnconfirmed()
+			])
+		)
+			.then((r) => {
+				if (!r) return;
+				for (const x of r)
+					if (x.status === 'rejected') console.error('mail job failed', x.reason);
+				const [s, w, d] = r.map((x) =>
+					x.status === 'fulfilled' ? Number(x.value) || 0 : 0
+				);
+				if (s || w || d)
+					console.info(`mail jobs sent ${s} streak, ${w} workshop, ${d} withdrawal`);
+			})
 			.catch((e) => console.error('mail jobs failed', e));
 	timer = setInterval(run, 15 * 60_000);
 	setTimeout(run, 30_000);

@@ -53,7 +53,9 @@ test('an account without a password is deleted only right after a sign-in', asyn
 	}
 });
 
-test('inactive accounts get a warning, then are deleted after 30 days', async ({ request }) => {
+test('inactive accounts get a warning, then are deleted after 30 days; unconfirmed ones after 7', async ({
+	request
+}) => {
 	const t = Date.now();
 	const id = (k: string) => `e2e-ret-${k}-${t}`;
 	const sql = postgres(process.env.DATABASE_URL!);
@@ -69,14 +71,37 @@ test('inactive accounts get a warning, then are deleted after 30 days', async ({
 		(${id('warned')}, 'mail_inactive', '{}', ${ago(31)})`;
 	await sql`INSERT INTO subscription (id, user_id, stripe_customer_id, plan, status, seats, current_period_end)
 		VALUES (${'sub_' + id('paid')}, ${id('paid')}, 'cus_e2e', 'pro', 'canceled', 1, ${ago(-20)})`;
+	// Unconfirmed email sign-ups go after 7 days, unless they were ever used.
+	for (const [k, days] of [
+		['unconfirmed', 8],
+		['unconfirmed-new', 2],
+		['unconfirmed-gh', 8],
+		['unconfirmed-used', 8]
+	] as const)
+		await sql`INSERT INTO "user" (id, name, email, email_verified, created_at, updated_at)
+			VALUES (${id(k)}, 'E2E', ${id(k) + '@example.test'}, false, ${ago(days)}, ${ago(days)})`;
+	await sql`INSERT INTO account (id, account_id, provider_id, user_id, updated_at)
+		VALUES (${id('gh')}, ${id('gh')}, 'github', ${id('unconfirmed-gh')}, now())`;
+	// Signed in once (a reset link, then GitHub unlinked): a real account, kept.
+	await sql`INSERT INTO event (user_id, name, props) VALUES (${id('unconfirmed-used')}, 'sign_in', '{}')`;
 
 	const res = await (await request.get('/api/dev/retention')).json();
 	expect(res.error).toBeUndefined();
+	expect(res.unconfirmed).toBeGreaterThanOrEqual(1);
 	const left = (await sql`SELECT id FROM "user" WHERE id LIKE ${`e2e-ret-%-${t}`}`).map(
 		(r) => r.id
 	);
 	expect(left.sort()).toEqual(
-		[id('active'), id('admin'), id('banned'), id('idle'), id('paid')].sort()
+		[
+			id('active'),
+			id('admin'),
+			id('banned'),
+			id('idle'),
+			id('paid'),
+			id('unconfirmed-new'),
+			id('unconfirmed-gh'),
+			id('unconfirmed-used')
+		].sort()
 	);
 	expect(
 		await fromMail(id('idle') + '@example.test', /(Sign in before .+ to keep your account)/)

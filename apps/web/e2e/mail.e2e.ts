@@ -14,17 +14,24 @@ test('streak and workshop reminders go out once', async ({ page, request }) => {
 	const [u] = await sql`SELECT id FROM "user" WHERE email = ${email}`;
 	await sql`INSERT INTO xp_event (user_id, amount, reason, created_at)
 		VALUES (${u.id}, 1, 'e2e', ${day(1)}), (${u.id}, 1, 'e2e', ${day(2)})`;
+	const run = async () => (await request.get(`/api/dev/mail-jobs?at=${at.toISOString()}`)).json();
+	const streaks = async () =>
+		(await sql`SELECT 1 FROM event WHERE user_id = ${u.id} AND name = 'mail_streak'`).length;
+	// 19:00 UTC is 11:00 in Los Angeles: too early in the learner's day for a reminder.
+	await sql`INSERT INTO user_pref (user_id, timezone) VALUES (${u.id}, 'America/Los_Angeles')`;
+	expect((await run()).error).toBeUndefined();
+	expect(await streaks()).toBe(0);
+	await sql`DELETE FROM user_pref WHERE user_id = ${u.id}`;
 	const [w] =
 		await sql`INSERT INTO workshop (owner_id, title, code, course_id, seats, starts_at, ends_at)
 		VALUES (${u.id}, 'E2E reminder', ${`E2E-${Date.now()}`}, 'kubernetes-basics', 5,
 			${new Date(at.getTime() + 3600_000)}, ${new Date(at.getTime() + 4 * 3600_000)}) RETURNING id`;
 	await sql`INSERT INTO workshop_member (workshop_id, user_id) VALUES (${w.id}, ${u.id})`;
 
-	const run = async () => (await request.get(`/api/dev/mail-jobs?at=${at.toISOString()}`)).json();
 	const first = await run();
 	expect(first.streak).toBeGreaterThanOrEqual(1);
 	expect(first.workshop).toBeGreaterThanOrEqual(1);
-	expect(await fromMail(email, /(One exercise before midnight UTC)/)).toBeTruthy();
+	expect(await fromMail(email, /(One exercise before midnight keeps)/)).toBeTruthy();
 	expect(await fromMail(email, /(Your workshop starts on)/)).toBeTruthy();
 	const [{ n }] = await sql`SELECT count(*)::int AS n FROM event
 		WHERE user_id = ${u.id} AND name IN ('mail_streak', 'mail_workshop')`;
@@ -33,5 +40,34 @@ test('streak and workshop reminders go out once', async ({ page, request }) => {
 		WHERE user_id = ${u.id} AND name IN ('mail_streak', 'mail_workshop')`;
 	expect(again).toBe(n);
 	await sql`DELETE FROM workshop WHERE id = ${w.id}`;
+	await sql.end();
+});
+
+test('a withdrawal receipt that failed to send goes out from the mail job, once', async ({
+	page,
+	request
+}) => {
+	const email = `e2e-receipt-${Date.now()}@example.test`;
+	await signUp(page, email, `${PASSWORD}-${Date.now()}`);
+	const sql = postgres(process.env.DATABASE_URL!);
+	const [u] = await sql`SELECT id FROM "user" WHERE email = ${email}`;
+	const purchase = `pass_e2e_${Date.now()}`;
+	const props = {
+		purchase,
+		kind: 'pass',
+		refund: 0,
+		currency: 'chf',
+		contract: 'Exam Pass',
+		bought: new Date(Date.now() - 2 * 86400_000).toISOString()
+	};
+	await sql`INSERT INTO event (user_id, name, props, created_at)
+		VALUES (${u.id}, 'withdraw', ${sql.json(props)}, now() - interval '10 minutes')`;
+	const run = async () => (await request.get('/api/dev/mail-jobs')).json();
+	expect((await run()).withdrawal).toBeGreaterThanOrEqual(1);
+	expect(await fromMail(email, /(Contract: Exam Pass, bought on)/)).toBeTruthy();
+	await run();
+	const [{ n }] = await sql`SELECT count(*)::int AS n FROM event
+		WHERE user_id = ${u.id} AND name = 'mail_withdraw' AND props->>'purchase' = ${purchase}`;
+	expect(n).toBe(1);
 	await sql.end();
 });

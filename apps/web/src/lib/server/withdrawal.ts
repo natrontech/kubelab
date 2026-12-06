@@ -12,6 +12,7 @@ import { minutesUsed, packsOf, stopEnv } from '#lib/server/lab.ts';
 import { BillingError, pullLaterPasses, stripe } from '#lib/server/billing.ts';
 import { takeBackCertificates } from '#lib/server/progress.ts';
 import { layout, mailError, send } from '#lib/server/email.ts';
+import { track } from '#lib/server/events.ts';
 
 const DAY = 86_400_000;
 
@@ -295,37 +296,69 @@ export async function withdraw(u: { id: string; name: string; email: string }, i
 		await tx.insert(event).values({
 			name: 'withdraw',
 			userId: u.id,
-			props: { purchase: w.id, kind: w.kind, refund, currency: w.currency }
+			// contract and bought let the mail job send the receipt again (withdrawalMail).
+			props: {
+				purchase: w.id,
+				kind: w.kind,
+				refund,
+				currency: w.currency,
+				contract: w.name,
+				bought: w.boughtAt.toISOString()
+			}
 		});
 		return true;
 	});
 	// A running lab was sized by the hours before the withdrawal and would run on to its end.
 	await stopEnv(u.id);
-	const amount = money(refund / 100, w.currency.toUpperCase());
-	if (first) {
-		const ended =
-			w.kind === 'pro'
-				? 'Pro ended at once and does not renew.'
-				: w.kind === 'pass'
-					? 'The Exam Pass ended at once.'
-					: 'The hour pack ended at once.';
-		const text = `Hello ${u.name || 'there'},
+	// The withdrawal stands even if the mail fails: the event row is the record, and the
+	// mail job sends the receipt again (mail-jobs.ts).
+	if (first)
+		await withdrawalMail(u, {
+			purchase: w.id,
+			kind: w.kind,
+			refund,
+			currency: w.currency,
+			contract: w.name,
+			bought: w.boughtAt.toISOString(),
+			at: now
+		}).catch((e) => console.error('withdrawal mail', mailError(e)));
+	return { refund: refund / 100, currency: w.currency.toUpperCase() };
+}
 
-We received your withdrawal on ${swiss(now, true)} (Swiss time).
+export type Receipt = {
+	purchase: string;
+	kind: Withdrawable['kind'];
+	refund: number;
+	currency: string;
+	contract: string;
+	bought: string;
+	at: Date;
+};
 
-Contract: ${w.name}, bought on ${swiss(w.boughtAt)}.
-Refund: ${refund ? `${amount} to the payment method you used. Banks usually show it within 5 to 10 days.` : 'nothing, because nothing was paid or nothing is left unused.'}
+/** The acknowledgement on a durable medium (Art. 11a). Logged once sent, so it goes out once. */
+export async function withdrawalMail(u: { id: string; name: string; email: string }, r: Receipt) {
+	const amount = money(r.refund / 100, r.currency.toUpperCase());
+	const ended =
+		r.kind === 'pro'
+			? 'Pro ended at once and does not renew.'
+			: r.kind === 'pass'
+				? 'The Exam Pass ended at once.'
+				: 'The hour pack ended at once.';
+	const text = `Hello ${u.name || 'there'},
+
+We received your withdrawal on ${swiss(r.at, true)} (Swiss time).
+
+Contract: ${r.contract}, bought on ${swiss(new Date(r.bought))}.
+Refund: ${r.refund ? `${amount} to the payment method you used. Banks usually show it within 5 to 10 days.` : 'nothing, because nothing was paid or nothing is left unused.'}
 ${ended}
 
 Questions? Reply to this email.`;
-		// The withdrawal stands even if the mail fails; the event row is the record.
-		await send({
-			to: u.email,
-			replyTo: SUPPORT_ADDRESS,
-			subject: 'We received your withdrawal',
-			text,
-			html: layout('We received your withdrawal', text)
-		}).catch((e) => console.error('withdrawal mail', mailError(e)));
-	}
-	return { refund: refund / 100, currency: w.currency.toUpperCase() };
+	await send({
+		to: u.email,
+		replyTo: SUPPORT_ADDRESS,
+		subject: 'We received your withdrawal',
+		text,
+		html: layout('We received your withdrawal', text)
+	});
+	await track('mail_withdraw', u.id, { purchase: r.purchase });
 }

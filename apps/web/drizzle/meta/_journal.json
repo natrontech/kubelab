@@ -120,6 +120,13 @@
       "when": 1796521884588,
       "tag": "0016_certificate_exercises",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796527847833,
+      "tag": "0017_last_drax",
+      "breakpoints": true
     }
   ]
 }
