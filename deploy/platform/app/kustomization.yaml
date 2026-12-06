@@ -19,6 +19,7 @@ patches:
       - { op: replace, path: /data/LAB_GATEWAY_WS, value: 'wss://gateway.@HOST@' }
       - { op: replace, path: /data/LAB_GATEWAY_PUBLIC, value: 'https://gateway.@HOST@' }
       - { op: replace, path: /data/LAB_ORIGINS, value: '@HOST@' }
+      - { op: replace, path: /data/PUBLIC_PLAUSIBLE_DOMAIN, value: '@PLAUSIBLE@' }
       - { op: replace, path: /data/HCLOUD_IMAGE, value: '@HCLOUD_IMAGE@' }
       - { op: replace, path: /data/HCLOUD_FIREWALL, value: '@HCLOUD_FIREWALL@' }
       - { op: replace, path: /data/HCLOUD_GATEWAY_IPV6, value: '@GATEWAY6@' }

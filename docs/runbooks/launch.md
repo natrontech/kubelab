@@ -26,18 +26,19 @@ The switch from the legacy site to KubeLab 2.0. Work top to bottom. Each step na
 - A GitHub OAuth app with the production callback URL `https://kubelab.ch/api/auth/callback/github`. Sign-in with GitHub only; other single sign-on comes with enterprise customers.
 - The age key for the platform Secrets.
 - Optional, not for launch: a Docker Hub account for the registry mirror. The mirror takes Docker Hub images from Google's cache `mirror.gcr.io` first and reaches Docker Hub only for images the cache lacks. Add the account when the mirror's log shows Docker Hub answering 429: one in no organization, with a "Public Repo Read-only" access token in the `kubelab-mirror-hub` Secret (platform.md, "Secrets"). A token that reads private repositories would let every learner pull them.
-- Plausible: the site, the goals `Start free`, `Choose plan`, `Sign up`, `Email verified`, `First lab`, `First check passed`, `Upgrade`, `Buy hours`, `Share certificate` and `Copy invite link`, and the custom properties `position`, `plan`, `method` and `via`. The names are in `apps/web/src/lib/goals.ts` and the `plausible-event-name` classes.
+- Plausible: the site, the goals `Start free`, `Choose plan`, `Sign up`, `Email verified`, `First lab`, `First check passed`, `Upgrade`, `Buy hours`, `Share certificate` and `Copy invite link`, and the custom properties `position`, `plan`, `method` and `via`. The names are in `apps/web/src/lib/goals.ts` and the `plausible-event-name` classes. The prod deploy sets `PUBLIC_PLAUSIBLE_DOMAIN` to `kubelab.ch`, so the site in Plausible needs that name.
 
 ## 3. The day
 
 1. `make release`. It tags the next CalVer version (`26.12.1`, then `26.12.2`; a new month starts at `.1`). Wait for the release workflow: images in GHCR, release notes on GitHub.
 2. Prepend the release notes to `CHANGELOG.md` and rename "Unreleased".
 3. `make snapshot VERSION=26.12.1` in the labs project. Note the snapshot id.
-4. `make platform-up ENV=prod` once, then `make deploy ENV=prod VERSION=26.12.1 HCLOUD_IMAGE=<id> CONFIRM=prod`. All smoke checks pass.
-5. Sign up with a real address, confirm it, finish the first exercise, buy Pro with a real card, refund it in Stripe (**owner**).
-6. Every admin signs in with an email code and turns on two-factor at once (ADR 0011). Then `SELECT email FROM "user" WHERE role = 'admin' AND NOT coalesce(two_factor_enabled, false)` returns no rows.
-7. DNS for the apex and `www` to the platform node (**owner**). Keep the old record's TTL low the day before.
-8. The rate limits see client addresses. Sign-in allows 3 tries per 10 s per address, and a client's own `X-Forwarded-For` must not change that:
+4. `make platform-up ENV=prod` once. It prints the node's addresses.
+5. DNS for the apex, `gateway` and `mirror` to the platform node, as platform.md "Production bootstrap" step 4 lists (**owner**). Keep the old record's TTL low the day before. The certificates and the smoke checks of the next step need it. The platform has no route or certificate for `www`: leave its record as it is.
+6. Create namespace `kubelab` and apply the Secrets from sops (platform.md, "Secrets"). Then `make deploy ENV=prod VERSION=26.12.1 HCLOUD_IMAGE=<id> CONFIRM=prod`. All smoke checks pass. A `WARN` on archiving or backups does not roll back, and needs a look the same day.
+7. Sign up with a real address, confirm it, finish the first exercise, buy Pro with a real card, refund it in Stripe (**owner**).
+8. Every admin signs in with an email code and turns on two-factor at once (ADR 0011). Then `SELECT email FROM "user" WHERE role = 'admin' AND NOT coalesce(two_factor_enabled, false)` returns no rows.
+9. The rate limits see client addresses. Sign-in allows 3 tries per 10 s per address, and a client's own `X-Forwarded-For` must not change that:
 
    ```bash
    for fam in -4 -6; do for xff in 203.0.113.1 203.0.113.2 203.0.113.3 203.0.113.4 '203.0.113.5, 198.51.100.5'; do
@@ -48,7 +49,7 @@ The switch from the legacy site to KubeLab 2.0. Work top to bottom. Each step na
    ```
 
    Proof: each family answers `401 401 401 429 429`, and the `-6` lines show an IPv6 address, not `::ffff:`. A `401` in fourth place means Traefik trusts the client's header. A `-6` run that starts with `429` means both families share one bucket: the app sees no client address and logs "Rate limiting could not determine a client IP".
-9. Switch `main` to v2 (**owner**). GitHub runs schedules only on the default branch, so the nightly content run and the Tuesday maintenance run start from here.
+10. Switch `main` to v2 (**owner**). GitHub runs schedules only on the default branch, so the nightly content run and the Tuesday maintenance run start from here.
 
 ## 4. Rollback
 

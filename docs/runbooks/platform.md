@@ -37,7 +37,7 @@ The same overlay on a throwaway node, with real learner VMs, all in the `kubelab
 2. Build the learner snapshot for the release: `make snapshot VERSION=26.12.1` with the `kubelab-labs` token. Note its id.
 3. `CONFIRM=prod make platform-up ENV=prod`. It prints the IPv4, the gateway address (`<prefix>::1`) and the egress address (`<prefix>::2`).
 4. DNS: `kubelab.ch`, `gateway.kubelab.ch` and `mirror.kubelab.ch` get an A record for the IPv4 and an AAAA record for `<prefix>::1`. cert-manager answers the mirror's HTTP challenge through Traefik; learner VMs resolve the mirror to `<prefix>::2` through the split DNS.
-5. Apply the Secrets (next section).
+5. Create namespace `kubelab` and apply the Secrets (next section). Deploy refuses prod without them: the first backup runs at once and needs its credentials.
 6. `CONFIRM=prod VERSION=26.12.1 HCLOUD_IMAGE=<snapshot id> make deploy ENV=prod`. It fills the addresses, the snapshot and the learner firewall into the overlay, applies it, waits and runs the smoke checks.
 
 Checks the script does not cover:

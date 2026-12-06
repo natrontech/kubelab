@@ -46,6 +46,8 @@ Y
 k rollout status deploy/s3 --timeout=180s >/dev/null
 for i in $(seq 30); do k run mkbucket-$i --rm -i --restart=Never --image=curlimages/curl -- -sf -X PUT http://s3:9000/kubelab-backups >/dev/null 2>&1 && break; sleep 3; done
 k create secret generic kubelab-backup-s3 --from-literal=ACCESS_KEY_ID=any --from-literal=ACCESS_SECRET_KEY=any >/dev/null
+# As in production (deploy/platform/app/namespace.yaml): Postgres and its backup sidecar must pass.
+kubectl label namespace kubelab pod-security.kubernetes.io/enforce=restricted >/dev/null
 log "production Cluster and ObjectStore, endpoint pointed at SeaweedFS"
 sed -e 's#https://fsn1.your-objectstorage.com#http://s3.kubelab.svc:9000#' -e 's#size: 20Gi#size: 1Gi#' "$repo/deploy/platform/app/postgres.yaml" | k apply -f - >/dev/null
 k wait cluster/kubelab-db --for=condition=Ready --timeout=600s >/dev/null
