@@ -31,6 +31,15 @@
 	];
 </script>
 
+{#snippet task()}
+	<div class="task">
+		<p class="text-lg font-semibold">Fix the Service web</p>
+		<p class="mt-1 text-sm text-fg-2 max-sm:hidden">
+			Make the Service <code>web</code> select the pods of the Deployment <code>web</code>.
+		</p>
+	</div>
+{/snippet}
+
 <div bind:this={box} class="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-center">
 	<ol class="space-y-1.5 lg:col-span-5">
 		{#each steps as [title, text], i (i)}
@@ -138,7 +147,8 @@ web-7c9d8b5f4-q8rtn   Running   app=web</span
 						></pre>
 				{:else if active === 2}
 					<div class="h-full bg-canvas p-5 text-fg sm:p-6">
-						<p class="flex items-center justify-between text-sm font-semibold">
+						{@render task()}
+						<p class="mt-4 flex items-center justify-between text-sm font-semibold">
 							Checks
 							<span class="swap font-normal text-muted">
 								<span class="a">1 of 2</span><span class="b">2 of 2</span>
@@ -174,6 +184,7 @@ web-7c9d8b5f4-q8rtn   Running   app=web</span
 					</div>
 				{:else}
 					<div class="h-full space-y-2.5 bg-canvas p-5 text-fg sm:p-6">
+						<div class="pb-1.5">{@render task()}</div>
 						<div
 							class="hint rounded-xl border border-warning-200 bg-warning-50 px-4 py-3 text-sm"
 							style:--d="0.2s"
@@ -206,6 +217,13 @@ web-7c9d8b5f4-q8rtn   Running   app=web</span
 </div>
 
 <style>
+	.task code {
+		border-radius: 4px;
+		background: var(--color-accent-50);
+		padding: 1px 5px;
+		font-family: var(--font-mono);
+		font-size: 12px;
+	}
 	.bar {
 		animation: fill 7s linear both;
 	}

@@ -191,9 +191,11 @@
 	</ul>
 </section>
 
-<section class="mx-auto max-w-prose px-4 py-16 md:px-8">
-	<h2 class="text-3xl font-semibold md:text-4xl">{m.landing_faq_title()}</h2>
-	<div class="mt-8 divide-y divide-line border-y border-line">
+<section class="mx-auto grid max-w-page gap-8 px-4 py-16 md:px-8 lg:grid-cols-12">
+	<h2 class="text-3xl font-semibold md:text-4xl lg:sticky lg:top-24 lg:col-span-4 lg:self-start">
+		{m.landing_faq_title()}
+	</h2>
+	<div class="divide-y divide-line border-y border-line lg:col-span-8">
 		{#each faq as [q, a] (q)}
 			<details class="group py-4">
 				<summary class="flex cursor-pointer list-none items-center justify-between font-medium">
