@@ -21,7 +21,7 @@
 	</p>
 	<div class="mt-6 flex gap-3">
 		<a class="btn-secondary" href="/admin">Overview</a>
-		{#if page.status !== 404}
+		{#if page.status >= 500}
 			<button class="btn-primary" onclick={() => location.reload()}>Try again</button>
 		{/if}
 	</div>
