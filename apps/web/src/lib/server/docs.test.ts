@@ -10,3 +10,8 @@ test('the lab hours help lets the plans that can buy hour packs buy them', () =>
 			new RegExp(`${plans[id as keyof typeof plans].name}[^.]*cannot buy`)
 		);
 });
+
+// The cancel page (#448) takes a cancellation without a sign-in. The help named only Stripe.
+test('the lab hours help links the cancel page', () => {
+	expect(help.find((d) => d.slug === 'lab-hours')!.html).toContain('href="/cancel"');
+});

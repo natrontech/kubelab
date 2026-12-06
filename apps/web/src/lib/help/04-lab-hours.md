@@ -41,3 +41,5 @@ If more than one applies, for example a workshop on top of {{free.name}}, you ge
 ## Change or cancel
 
 **Manage billing** in **Settings → Billing** opens Stripe. There you change your payment method or cancel. A cancelled subscription stays active until the end of the paid period. Invoices are listed in **Settings → Billing**.
+
+You can also cancel without signing in: [Cancel contracts here](/cancel), linked at the bottom of every page. We confirm by email.
