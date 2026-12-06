@@ -138,6 +138,29 @@ test('the changelog names no hosting provider', async ({ page }) => {
 	expect(await page.content()).not.toMatch(/hetzner/i);
 });
 
+for (const [path, heading] of [
+	['/', 'Tools you practice with'],
+	['/de', 'Werkzeuge, mit denen du übst']
+]) {
+	test(`${path} shows the logos of the tools the labs use`, async ({ page }) => {
+		await open(page, path);
+		const list = page.getByRole('region', { name: heading }).getByRole('listitem');
+		await expect(list).toHaveText([
+			'Kubernetes',
+			'Helm',
+			'k3s',
+			'containerd',
+			'CoreDNS',
+			'Falco',
+			'Podman'
+		]);
+		for (const img of await list.locator('img').all()) {
+			await img.scrollIntoViewIfNeeded();
+			expect(await img.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
+		}
+	});
+}
+
 test('the audience tabs move with the arrow keys', async ({ page }) => {
 	await open(page, '/');
 	await page.getByRole('tab', { name: 'Learners' }).focus();
