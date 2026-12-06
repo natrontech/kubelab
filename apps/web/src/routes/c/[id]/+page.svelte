@@ -6,15 +6,21 @@
 	import { goal } from '#lib/goals.ts';
 	let { data } = $props();
 	const c = $derived(data.cert);
+	// Swiss time, on the server and in every browser: the date must not move by viewer.
+	const TZ = 'Europe/Zurich';
 	const date = $derived(
 		new Date(c.issuedAt).toLocaleDateString('en-GB', {
 			day: 'numeric',
 			month: 'long',
-			year: 'numeric'
+			year: 'numeric',
+			timeZone: TZ
 		})
 	);
-	const issued = $derived(new Date(c.issuedAt));
+	const [issueYear, issueMonth] = $derived(
+		new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date(c.issuedAt)).split('-')
+	);
 	let copied = $state('');
+	let certW = $state(0);
 	async function copy(what: 'link' | 'badge', text: string) {
 		await navigator.clipboard.writeText(text);
 		copied = what;
@@ -30,8 +36,8 @@
 				startTask: 'CERTIFICATION_NAME',
 				name: `${data.course.title} (completed)`,
 				organizationName: 'KubeLab by Natron Tech AG',
-				issueYear: String(issued.getFullYear()),
-				issueMonth: String(issued.getMonth() + 1),
+				issueYear,
+				issueMonth: String(Number(issueMonth)),
 				certUrl: c.url,
 				certId: c.short
 			})
@@ -63,7 +69,9 @@
 			class="mb-6 rounded-md border border-danger-200 bg-danger-50 p-3 text-sm text-danger-700"
 			role="alert"
 		>
-			This certificate was revoked on {new Date(c.revokedAt).toLocaleDateString('en-GB')}.
+			This certificate was revoked on {new Date(c.revokedAt).toLocaleDateString('en-GB', {
+				timeZone: TZ
+			})}.
 		</p>
 	{/if}
 	<div class="print:hidden">
@@ -85,6 +93,7 @@
 					onclick={() => goal('Share certificate', { via: 'linkedin-profile' })}
 				>
 					<Share2 class="size-4" aria-hidden="true" /> Add to LinkedIn
+					<span class="sr-only">(opens in a new tab)</span>
 				</a>
 				<a
 					class="btn-secondary btn-sm"
@@ -94,6 +103,7 @@
 					onclick={() => goal('Share certificate', { via: 'linkedin-post' })}
 				>
 					<Send class="size-4" aria-hidden="true" /> Post on LinkedIn
+					<span class="sr-only">(opens in a new tab)</span>
 				</a>
 				<button class="btn-secondary btn-sm" onclick={() => copy('link', c.url)}>
 					<Link class="size-4" aria-hidden="true" />
@@ -104,14 +114,22 @@
 	</div>
 
 	<div class="mt-8 grid gap-6 lg:grid-cols-[1fr_16rem] print:mt-0 print:block">
-		<Certificate
-			name={c.name}
-			course={data.course}
-			short={c.short}
-			{date}
-			url={c.url}
-			revoked={!!c.revokedAt}
-		/>
+		<!-- Phones get the 640 px layout scaled down: at full width the text overflows. -->
+		<div class="relative aspect-[1.414] sm:contents print:contents" bind:clientWidth={certW}>
+			<div
+				class="max-sm:absolute max-sm:top-0 max-sm:left-0 max-sm:w-[640px] max-sm:origin-top-left print:static print:w-auto"
+				style:transform={certW && certW < 640 ? `scale(${certW / 640})` : null}
+			>
+				<Certificate
+					name={c.name}
+					course={data.course}
+					short={c.short}
+					{date}
+					url={c.url}
+					revoked={!!c.revokedAt}
+				/>
+			</div>
+		</div>
 		<aside class="space-y-4 text-sm print:hidden">
 			{#if data.owner && !c.revokedAt}
 				<div class="card p-5">
@@ -141,9 +159,11 @@
 				<p class="mt-1 text-fg-2">
 					{data.course.exercises} hands-on exercises, each in a VM of its own.
 				</p>
-				<a class="mt-3 inline-block font-medium text-accent-600" href="/courses/{data.course.id}">
-					View course
-				</a>
+				{#if data.course.public}
+					<a class="mt-3 inline-block font-medium text-accent-600" href="/courses/{data.course.id}">
+						View course
+					</a>
+				{/if}
 			</div>
 		</aside>
 	</div>

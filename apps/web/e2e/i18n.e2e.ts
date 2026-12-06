@@ -54,6 +54,17 @@ test('the sitemap lists both languages with alternates', async ({ request }) => 
 	expect(xml).not.toMatch(/\/de\/courses\/[^/<]+\/[^<]+<\/loc>/);
 });
 
+test('German pages link German pages and explain a 404 in German', async ({ page }) => {
+	await page.goto('/de');
+	const card = page.locator('a[href^="/de/courses/"]').first();
+	await expect(card).toBeVisible();
+	await expect(page.locator('main a[href^="/courses/"]')).toHaveCount(0);
+	await page.goto('/de/courses/nope');
+	await expect(
+		page.getByText('Prüf die Adresse oder fang auf der Startseite neu an.')
+	).toBeVisible();
+});
+
 test('/de reaches no page without a German version', async ({ request }) => {
 	for (const path of [
 		'/de/help',

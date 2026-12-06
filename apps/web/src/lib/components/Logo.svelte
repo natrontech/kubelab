@@ -1,15 +1,21 @@
 <script lang="ts">
 	import Flask from './Flask.svelte';
-	let { href = '/', inverse = false, class: cls = '' } = $props();
+	// href={null}: the mark alone, no link (the certificate).
+	let {
+		href = '/',
+		inverse = false,
+		class: cls = ''
+	}: { href?: string | null; inverse?: boolean; class?: string } = $props();
 </script>
 
-<a
+<svelte:element
+	this={href == null ? 'span' : 'a'}
 	{href}
 	class="inline-flex items-center gap-1.5 font-display font-extrabold tracking-tight {inverse
 		? 'text-white'
 		: 'text-fg'} {cls}"
-	aria-label="KubeLab home"
+	aria-label={href == null ? undefined : 'KubeLab home'}
 >
 	<Flask class="size-7" />
 	<span class="text-[17px]">KubeLab</span>
-</a>
+</svelte:element>

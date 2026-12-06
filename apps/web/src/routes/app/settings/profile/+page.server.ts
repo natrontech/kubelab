@@ -2,7 +2,7 @@ import { fail } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import { auth } from '#lib/server/auth.ts';
 import { db } from '#lib/server/db/index.ts';
-import { userPref } from '#lib/server/db/schema.ts';
+import { certificate, userPref } from '#lib/server/db/schema.ts';
 
 const validZone = (tz: string) => {
 	try {
@@ -33,6 +33,8 @@ export const actions = {
 		if (!name) return fail(400, { error: 'Enter your name.' });
 		if (!validZone(timezone)) return fail(400, { error: 'Pick a time zone from the list.' });
 		await auth.api.updateUser({ body: { name }, headers: request.headers });
+		// The page promises the name on the certificates: issued ones follow.
+		await db.update(certificate).set({ name }).where(eq(certificate.userId, locals.user!.id));
 		await db
 			.insert(userPref)
 			.values({ userId: locals.user!.id, timezone })

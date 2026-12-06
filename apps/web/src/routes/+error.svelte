@@ -3,6 +3,7 @@
 	import Logo from '#lib/components/Logo.svelte';
 	import { href } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 	const notFound = $derived(page.status === 404);
 </script>
 
@@ -17,7 +18,11 @@
 		{notFound ? m.error_404() : page.status < 500 ? m.error_4xx() : m.error_5xx()}
 	</h1>
 	<p class="mt-2 max-w-md text-fg-2">
-		{page.error?.message && page.status < 500 && page.error.message !== 'Not Found'
+		<!-- Server messages are English: German pages show their own text. -->
+		{getLocale() === 'en' &&
+		page.error?.message &&
+		page.status < 500 &&
+		page.error.message !== 'Not Found'
 			? page.error.message
 			: notFound
 				? m.error_404_text()

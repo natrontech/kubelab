@@ -113,6 +113,13 @@
       "when": 1796515557258,
       "tag": "0015_drop_unconfirmed_passwords",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796521884588,
+      "tag": "0016_certificate_exercises",
+      "breakpoints": true
     }
   ]
 }

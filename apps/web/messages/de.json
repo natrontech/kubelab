@@ -266,5 +266,10 @@
 	"landing_faq_local": "Warum bezahlen, wenn minikube und kind kostenlos sind?",
 	"landing_faq_local_a": "Zum Ausprobieren sind sie ideal. KubeLab gibt dir fertige Übungen mit Setup, Checks, Hinweisen und Lösung. Du sparst dir das Aufsetzen, und dein Lab bleibt zwischen den Sessions gespeichert.",
 	"landing_faq_pass": "Brauche ich ein Abo?",
-	"landing_faq_pass_a": "Nein. Der Exam Pass ist eine einmalige Zahlung und gibt dir 90 Tage lang alles aus Pro."
+	"landing_faq_pass_a": "Nein. Der Exam Pass ist eine einmalige Zahlung und gibt dir 90 Tage lang alles aus Pro.",
+	"newsletter_err_email": "Gib eine gültige E-Mail-Adresse ein.",
+	"newsletter_err_captcha": "Die Spam-Prüfung hat nicht geklappt. Warte kurz und versuch es nochmals.",
+	"newsletter_err_busy": "Gerade melden sich zu viele an. Versuch es in ein paar Minuten nochmals.",
+	"newsletter_no_answer": "KubeLab hat nicht geantwortet. Versuch es nochmals.",
+	"newsletter_offline": "Du bist offline. Versuch es nochmals, wenn du wieder online bist."
 }
