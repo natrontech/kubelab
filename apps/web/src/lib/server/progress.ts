@@ -24,7 +24,7 @@ import {
 } from '#lib/server/task.ts';
 import { activeEnv, exec, LabError, planFor } from '#lib/server/lab.ts';
 import { track } from '#lib/server/events.ts';
-import { level } from '#lib/plans.ts';
+import { level, opens } from '#lib/plans.ts';
 import { earnedXp, streakFromDays } from '#lib/streak-xp.ts';
 
 export { earnedXp, streakFromDays };
@@ -85,7 +85,8 @@ async function workable(userId: string, exerciseId: string) {
 			'This exercise is not open to you. A workshop course closes when the workshop ends.'
 		);
 	const { plan } = await planFor(userId);
-	if (!plan.allCourses && courseById(ex.courseId)?.level !== 'beginner')
+	const course = courseById(ex.courseId);
+	if (!course || !opens(plan, course, ex.id))
 		throw new LabError('This course is part of the Pro plan.');
 	return ex;
 }

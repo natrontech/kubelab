@@ -1,7 +1,7 @@
 import { PRICING, SUPPORT_ADDRESS } from '$app/env/private';
 import { currentSub, customerOf, stripeAccount } from '#lib/server/billing.ts';
 import { packsBoughtThisMonth, quota } from '#lib/server/lab.ts';
-import { hourPack, hoursLabel } from '#lib/plans.ts';
+import { hourPack, hoursLabel, packsPerMonth } from '#lib/plans.ts';
 import { codeOf, inviteMinutes, isInvitePack, settleReferrals } from '#lib/server/referral.ts';
 import { withdrawable } from '#lib/server/withdrawal.ts';
 import { db } from '#lib/server/db/index.ts';
@@ -64,7 +64,7 @@ export const load = async ({ locals, url }) => {
 			? {
 					hours: hourPack.hours,
 					days: hourPack.days,
-					left: Math.max(0, hourPack.perMonth - bought)
+					left: Math.max(0, packsPerMonth(plan.id) - bought)
 				}
 			: null,
 		source,

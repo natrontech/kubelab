@@ -99,15 +99,18 @@ export const plans: Record<PlanId, Plan> = {
 };
 
 /**
- * Extra lab hours on a paid plan, bought once through Stripe Checkout. A lab uses
- * the plan's hours of the month first, then packs, the one that expires first first.
+ * Extra lab hours, bought once through Stripe Checkout. A lab uses the plan's hours
+ * first, then packs, the one that expires first first. On Free a pack is the small
+ * first purchase before Pro: it adds hours, not courses, certificates or exams.
  */
 export const hourPack = {
 	hours: 20,
 	stripe: 'hours_20',
-	plans: ['pro', 'pass', 'team'] as string[],
+	plans: ['free', 'pro', 'pass', 'team'] as string[],
 	/** Packs bought per account and calendar month. Packs pile up across months, so this caps purchases, not use. */
 	perMonth: 3,
+	/** Free buys one a month: a learner who needs more is ready for Pro. */
+	freePerMonth: 1,
 	/** Days a pack stays valid from purchase. Stored per pack, so a change applies to new packs only. */
 	days: 365
 };
@@ -121,6 +124,19 @@ export const invite = { hours: 2, cap: 10 };
 /** Minutes an invite adds for an account that already got `got` minutes from invites. */
 export const inviteGrant = (got: number) =>
 	Math.max(0, Math.min(invite.hours * 60, invite.cap * 60 - got));
+
+export const packsPerMonth = (plan: PlanId) =>
+	plan === 'free' ? hourPack.freePerMonth : hourPack.perMonth;
+
+/**
+ * Whether the plan opens an exercise of this course. Free opens beginner courses, and
+ * the first exercise of every other course as a taster.
+ */
+export const opens = (
+	plan: Pick<Plan, 'allCourses'>,
+	course: { level: string; exercises: { id: string }[] },
+	exerciseId: string
+) => plan.allCourses || course.level === 'beginner' || exerciseId === course.exercises[0]?.id;
 
 export type Pack = { minutes: number; boughtAt: Date; expiresAt: Date };
 

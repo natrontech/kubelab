@@ -38,7 +38,7 @@ import {
 	user
 } from '#lib/server/db/schema.ts';
 import { auth } from '#lib/server/auth.ts';
-import { hourPack, passLoss, plans } from '#lib/plans.ts';
+import { hourPack, packsPerMonth, passLoss, plans } from '#lib/plans.ts';
 import { changeFromEvent, type Change } from '#lib/server/billing-events.ts';
 import { packsBoughtThisMonth, planFor } from '#lib/server/lab.ts';
 import { clampWorkshops } from '#lib/server/workshop.ts';
@@ -220,7 +220,8 @@ async function expireOpen(customer: string) {
 async function hoursCheckout(u: Buyer) {
 	const { plan } = await planFor(u.id);
 	if (!hourPack.plans.includes(plan.id))
-		throw new BillingError('Hour packs are for Pro, Exam Pass and Team. Upgrade first.');
+		throw new BillingError('Hour packs are not sold on this plan.');
+	const most = packsPerMonth(plan.id);
 	const now = new Date();
 	const until = new Date(now.getTime() + hourPack.days * 86_400_000);
 	const customer = await customerFor(u);
@@ -228,9 +229,11 @@ async function hoursCheckout(u: Buyer) {
 	const box = termsBox(false);
 	// Parallel requests must not all pass the cap before any checkout exists.
 	const session = await oneCheckout(u.id, async () => {
-		if ((await packsBoughtThisMonth(u.id)) >= hourPack.perMonth)
+		if ((await packsBoughtThisMonth(u.id)) >= most)
 			throw new BillingError(
-				`You added ${hourPack.perMonth * hourPack.hours} hours this month, the most we sell. Write to ${SUPPORT_ADDRESS} if you need more.`
+				plan.once
+					? `You added ${most * hourPack.hours} hours this month, the most we sell on ${plan.name}. Pro includes ${plans.pro.hours} hours every month.`
+					: `You added ${most * hourPack.hours} hours this month, the most we sell. Write to ${SUPPORT_ADDRESS} if you need more.`
 			);
 		// The cap above holds even with several tabs.
 		await expireOpen(customer);
@@ -250,7 +253,7 @@ async function hoursCheckout(u: Buyer) {
 			custom_text: {
 				terms_of_service_acceptance: { message: box.terms },
 				submit: {
-					message: `The ${hourPack.hours} lab hours are valid until ${until.toLocaleDateString('en-CH', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}. Your plan's monthly hours are used first.`
+					message: `The ${hourPack.hours} lab hours are valid until ${until.toLocaleDateString('en-CH', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}. ${plan.once ? 'Your free hours are used first.' : "Your plan's monthly hours are used first."}`
 				}
 			},
 			// The page waits for a pack bought since. No session id: the URL reaches Plausible.
