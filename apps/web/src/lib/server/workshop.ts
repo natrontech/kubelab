@@ -486,7 +486,8 @@ export async function consoleData(w: Workshop) {
 			joined: members.length,
 			seats: w.seats,
 			running: rows.filter((r) => r.lab === 'running').length,
-			finishedLast: exercises.length ? rows.filter((r) => r.cells.at(-1)?.done).length : 0,
+			// Completions in the workshop window, as on the leaderboard.
+			done: rows.reduce((t, r) => t + r.board.done, 0),
 			waiting: help.length
 		}
 	};

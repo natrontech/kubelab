@@ -340,3 +340,20 @@ test('the trainer opening the join link gets the console, not a seat', async ({ 
 	await expect(page.getByRole('heading', { name: 'Kubernetes basics, half day' })).toBeVisible();
 	await expect(page).toHaveURL(/\/app\/teach\/[0-9a-f-]{36}$/);
 });
+
+test('the console counts the exercises done in the workshop', async ({ page }) => {
+	await login(page, 'teacher@example.test');
+	await page.goto('/app/teach');
+	await page.getByRole('link', { name: /DEMO-2026/ }).click();
+	// Not "finished the last exercise": nobody gets through a 63-exercise course in a day.
+	const total = page.locator('dt', { hasText: 'Exercises done' }).locator('+ dd');
+	await expect(total).toBeVisible();
+	const grace = await page
+		.locator('li', { hasText: 'Grace Hopper' })
+		.filter({ hasText: 'XP' })
+		.first()
+		.textContent();
+	const hers = Number(grace!.match(/(\d+) done/)![1]);
+	expect(hers).toBeGreaterThan(0);
+	expect(Number(await total.textContent())).toBeGreaterThanOrEqual(hers);
+});

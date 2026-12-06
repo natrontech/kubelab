@@ -135,7 +135,7 @@
 	const stats = $derived([
 		{ label: 'Joined', value: `${live.stats.joined} of ${live.stats.seats}` },
 		{ label: 'Labs running', value: live.stats.running },
-		{ label: `Finished exercise ${live.exercises.length}`, value: live.stats.finishedLast },
+		{ label: 'Exercises done', value: live.stats.done },
 		{ label: 'Open requests', value: live.stats.waiting }
 	]);
 
