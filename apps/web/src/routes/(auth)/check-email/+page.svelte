@@ -52,7 +52,8 @@
 			{#if !isLink}{m.check_email_browser()}{/if}
 		</p>
 	</div>
-	<div class="mt-6 flex items-center justify-between text-sm">
+	<!-- The resend button turns into "Sent again" and loses focus: say so. -->
+	<div class="mt-6 flex items-center justify-between text-sm" aria-live="polite">
 		<a class="text-muted underline" href={href(withNext('/login', next))}>
 			{m.auth_back()}
 		</a>
