@@ -78,12 +78,13 @@ type Ex = Pick<typeof db, 'select' | 'update'>;
 
 /**
  * Ends a former trainer's assignments: instructor rows grant the plan and the
- * course (planFor, privateCourses). Workshops they own under Teach stay theirs.
+ * course (planFor, privateCourses). Workshops they own for a team stay theirs while
+ * they run the team (owned). One without a team was an admin's: it goes with the role.
  */
 export const dropAssignments = (userId: string, ex: Pick<typeof db, 'execute'> = db) =>
 	ex.execute(sql`delete from workshop_member wm using workshop w
 		where wm.workshop_id = w.id and wm.user_id = ${userId}
-		and wm.role = 'instructor' and w.owner_id <> ${userId}`);
+		and wm.role = 'instructor' and (w.owner_id <> ${userId} or w.organization_id is null)`);
 
 /**
  * Most seats a workshop may have: the seats of the team's live Team plan, 30 at

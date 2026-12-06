@@ -310,7 +310,7 @@
 				? ` since ${new Date(data.kill.at).toLocaleString('en-GB')}`
 				: ''}. Running labs keep running.
 		</p>
-		<form method="POST" action="?/labs" class="mt-4" use:enhance={act}>
+		<form method="POST" action="?/labs&range={data.range}" class="mt-4" use:enhance={act}>
 			<input type="hidden" name="pause" value="false" />
 			<button class="btn-primary" disabled={busy} aria-busy={busy}>
 				{#if busy}<Loader class="size-4 animate-spin" aria-hidden="true" />{/if}
@@ -336,7 +336,7 @@
 	class="m-auto w-full max-w-md rounded-lg bg-surface p-6 shadow-lg backdrop:bg-fg/40"
 	aria-labelledby="kill-title"
 >
-	<form method="POST" action="?/labs" use:enhance={act}>
+	<form method="POST" action="?/labs&range={data.range}" use:enhance={act}>
 		<input type="hidden" name="pause" value="true" />
 		<h2 id="kill-title" class="text-lg font-semibold">Stop all new labs?</h2>
 		<p class="mt-2 text-sm text-fg-2">

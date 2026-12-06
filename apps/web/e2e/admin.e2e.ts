@@ -206,6 +206,25 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 		await other.goto('/app');
 		await other.waitForURL('**/login**');
 		await other.close();
+
+		// Removing the role ends the instructor row of a workshop they created without a team.
+		const sql = postgres(process.env.DATABASE_URL!);
+		const code = `E2ED${Date.now()}`;
+		const [ws] = await sql`
+			INSERT INTO workshop (organization_id, owner_id, title, code, course_id, seats, starts_at, ends_at)
+			SELECT null, (SELECT id FROM "user" WHERE email = ${promoted}), 'Promoted', ${code},
+				course_id, 4, now() + interval '7 days', now() + interval '7 days 4 hours'
+			FROM workshop WHERE code = 'DEMO-2026' RETURNING id`;
+		await sql`INSERT INTO workshop_member (workshop_id, user_id, role)
+			SELECT ${ws.id}, id, 'instructor' FROM "user" WHERE email = ${promoted}`;
+		await page.getByRole('button', { name: 'Remove admin' }).click();
+		await page.getByRole('dialog').getByRole('button', { name: 'Confirm' }).click();
+		await expect(page.getByText('Admin role removed.')).toBeVisible();
+		expect(await sql`SELECT 1 FROM workshop_member WHERE workshop_id = ${ws.id}`).toHaveLength(
+			0
+		);
+		await sql`DELETE FROM workshop WHERE id = ${ws.id}`;
+		await sql.end();
 	});
 	await test.step('a trainer runs only the workshop an admin assigned', async () => {
 		const email = `e2e-trainer-${Date.now()}@example.test`;

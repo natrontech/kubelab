@@ -17,6 +17,9 @@
 			? new Date(ms).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
 			: 'Never';
 
+	// SvelteKit goes to the action URL without its /name after a success: keep the search.
+	const at = (name: string) => `?/${name}&q=${encodeURIComponent(data.q)}`;
+
 	/** Asks first, then marks the row busy while the action runs. */
 	const act =
 		(id: string, question?: string): SubmitFunction =>
@@ -141,7 +144,7 @@
 									{:else}
 										<form
 											method="POST"
-											action="?/role"
+											action={at('role')}
 											use:enhance={act(
 												u.id,
 												u.role === 'admin'
@@ -160,7 +163,7 @@
 											</button>
 										</form>
 										{#if u.banned}
-											<form method="POST" action="?/unban" use:enhance={act(u.id)}>
+											<form method="POST" action={at('unban')} use:enhance={act(u.id)}>
 												<input type="hidden" name="id" value={u.id} />
 												<button class="btn-secondary btn-sm" disabled={busy === u.id}>
 													Unsuspend
@@ -169,7 +172,7 @@
 										{:else if u.role !== 'admin'}
 											<form
 												method="POST"
-												action="?/ban"
+												action={at('ban')}
 												use:enhance={act(
 													u.id,
 													`Suspend ${u.email}? They are signed out, their lab stops, and they cannot sign in until you unsuspend them. A subscription they pay for themselves stops renewing.`
