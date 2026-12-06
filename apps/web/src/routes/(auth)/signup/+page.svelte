@@ -113,6 +113,11 @@
 		</button>
 	</form>
 	<p class="mt-6 text-center text-sm text-muted">
-		Already have an account? <a class="font-medium text-fg underline" href="/login">Sign in</a>
+		Already have an account? <a
+			class="font-medium text-fg underline"
+			href="/login?next={encodeURIComponent(next)}"
+		>
+			Sign in
+		</a>
 	</p>
 </AuthShell>

@@ -29,6 +29,8 @@ test('sign up, confirm the email, land on the dashboard', async ({ page }) => {
 	// The confirmation lands with a funnel marker, which the page drops after counting it.
 	expect(new URL(link).searchParams.get('callbackURL')).toBe('/app?welcome=email');
 	await page.goto(link);
+	// A button, not the link, confirms: mail scanners open links too.
+	await page.getByRole('button', { name: 'Confirm email' }).click();
 	await page.waitForURL('**/app');
 	await expect(page.getByRole('heading', { level: 1 })).toContainText('E2E');
 	expect(await fromMail(email, /(Start learning)/)).toBeTruthy();

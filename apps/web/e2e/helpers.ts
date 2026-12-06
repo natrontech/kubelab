@@ -49,7 +49,13 @@ export async function fromMail(to: string, re: RegExp, since = 0) {
 	throw new Error(`no matching mail for ${to}`);
 }
 
-export const verifyLink = (to: string) => fromMail(to, /(https?:\/\/\S+verify-email\S+)/);
+export const verifyLink = (to: string) => fromMail(to, /(https?:\/\/\S+confirm-email\S+)/);
+
+/** Opens the confirmation link and presses its button, as the owner does. */
+export async function confirmEmail(page: Page, to: string) {
+	await page.goto(await verifyLink(to));
+	await page.getByRole('button', { name: 'Confirm email' }).click();
+}
 
 /** With ALTCHA_HMAC_KEY set, a form submits only after the widget solved its challenge. */
 export async function captchaSolved(page: Page) {
@@ -60,7 +66,7 @@ export async function captchaSolved(page: Page) {
 /** Signs up through the form and confirms the email. Ends on /app. */
 export async function signUp(page: Page, email: string, password: string) {
 	await signUpForm(page, email, password);
-	await page.goto(await verifyLink(email));
+	await confirmEmail(page, email);
 	await page.waitForURL('**/app**');
 }
 

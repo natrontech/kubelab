@@ -21,7 +21,13 @@ import { welcome } from '#lib/server/mail-jobs.ts';
 import { recordReferral, REF_COOKIE } from '#lib/server/referral.ts';
 import { CODE_HEADER, needsTwoFactorSetup, refusedSession, type Who } from '#lib/mfa.ts';
 import { and, count, eq, gt, like, lte } from 'drizzle-orm';
-import { verification } from '#lib/server/db/auth.schema.ts';
+import {
+	account,
+	passkey as passkeys,
+	session,
+	user,
+	verification
+} from '#lib/server/db/auth.schema.ts';
 import { ipAddress } from '#lib/server/client-ip.ts';
 import { takePassword } from '#lib/server/pending-password.ts';
 
@@ -73,25 +79,31 @@ export const auth = betterAuth({
 		sendOnSignUp: true,
 		autoSignInAfterVerification: true,
 		// The sign-up password joins only from the browser that chose it (pending-password.ts).
+		// Whatever reached the account before the owner's click is unproven: a provider
+		// account, a passkey, sessions. Only what this browser chose at sign-up joins.
 		beforeEmailVerification: async (u) => {
-			const hash = await takePassword(getRequestEvent().cookies, u.id);
-			if (!hash) return;
-			const { internalAdapter } = await auth.$context;
-			if (await internalAdapter.findCredentialAccount(u.id))
-				await internalAdapter.updatePassword(u.id, hash);
-			else
-				await internalAdapter.linkAccount({
-					userId: u.id,
-					providerId: 'credential',
-					accountId: u.id,
-					password: hash
-				});
+			const held = await takePassword(getRequestEvent().cookies, u.id);
+			await db.delete(account).where(eq(account.userId, u.id));
+			await db.delete(passkeys).where(eq(passkeys.userId, u.id));
+			await db.delete(session).where(eq(session.userId, u.id));
+			if (!held) return;
+			await db.update(user).set({ name: held.name }).where(eq(user.id, u.id));
+			await (
+				await auth.$context
+			).internalAdapter.linkAccount({
+				userId: u.id,
+				providerId: 'credential',
+				accountId: u.id,
+				password: held.hash
+			});
 		},
 		afterEmailVerification: async (u) => {
 			await track('email_verified', u.id, { method: 'email' });
 			welcome(u);
 		},
-		sendVerificationEmail: async ({ user, url }) => {
+		// The link opens a page with a button: mail scanners that open links must not use it up.
+		sendVerificationEmail: async ({ user, url: api }) => {
+			const url = `${ORIGIN}/confirm-email${new URL(api).search}`;
 			await send({
 				to: user.email,
 				subject: 'Confirm your email for KubeLab',

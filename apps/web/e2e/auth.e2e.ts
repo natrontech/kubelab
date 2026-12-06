@@ -11,6 +11,7 @@ import {
 	signUp,
 	signUpForm,
 	totp,
+	confirmEmail,
 	verifyLink
 } from './helpers.ts';
 
@@ -328,8 +329,13 @@ test('a sign-up password joins only from the browser that confirms the address',
 		// Someone else signs up with the owner's address. No password exists yet.
 		await signUpForm(await squatter.newPage(), email, `squatter-${t}`);
 		expect(await passwords()).toHaveLength(0);
+		// A mail scanner opening the link confirms nothing: the page needs a button press.
+		const link = await verifyLink(email);
+		expect((await squatter.request.get(link)).ok()).toBe(true);
+		const [u] = await sql`SELECT email_verified FROM "user" WHERE email = ${email}`;
+		expect(u.email_verified).toBe(false);
 		// The owner opens the link in their own browser: signed in, without that password.
-		await page.goto(await verifyLink(email));
+		await confirmEmail(page, email);
 		await page.waitForURL('**/app**');
 		expect(await passwords()).toHaveLength(0);
 		// A session alone cannot add a password: the link to choose one goes to the mailbox.

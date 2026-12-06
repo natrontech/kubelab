@@ -14,6 +14,12 @@ import { mark } from '#lib/goals.ts';
 import { client, inbox, wait as limited } from '#lib/server/limit.ts';
 import { REF_COOKIE } from '#lib/server/referral.ts';
 
+/** A unique violation, however deep the adapters wrapped it. */
+const duplicate = (e: unknown): boolean =>
+	!!e &&
+	typeof e === 'object' &&
+	(('code' in e && e.code === '23505') || duplicate((e as Error).cause));
+
 export const load = ({ cookies }) => ({
 	captcha: captchaEnabled,
 	invited: !!cookies.get(REF_COOKIE)
@@ -76,19 +82,20 @@ export const actions = {
 			.select({ id: user.id, verified: user.emailVerified })
 			.from(user)
 			.where(eq(user.email, email));
-		let id: string | undefined;
-		if (!known?.verified) {
-			id = known
-				? known.id
-				: (
-						await ctx.internalAdapter.createUser(
-							{ name, email, emailVerified: false },
-							{ method: 'email-password' }
-						)
-					).id;
-			if (known) await db.update(user).set({ name }).where(eq(user.id, id));
-		}
-		await holdPassword(event.cookies, id, hash);
+		let id = known && !known.verified ? known.id : undefined;
+		if (!known)
+			// A parallel sign-up may create the address first: then this one is the known case.
+			id = (
+				await ctx.internalAdapter
+					.createUser({ name, email, emailVerified: false }, { method: 'email-password' })
+					.catch((e) => {
+						if (!duplicate(e)) throw e;
+					})
+			)?.id;
+		// The user hook consumes the invite cookie on create only: delete it on every path.
+		event.cookies.delete(REF_COOKIE, { path: '/' });
+		// The name joins with the password, at confirmation: a stranger's sign-up must not rename it.
+		await holdPassword(event.cookies, id, { hash, name });
 		if (id)
 			auth.api
 				.sendVerificationEmail({ body: { email, callbackURL } })
