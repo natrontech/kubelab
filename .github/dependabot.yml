@@ -1,10 +1,8 @@
 version: 2
 
-# Version updates go to v2 until it replaces main at launch. Then drop target-branch.
 updates:
   - package-ecosystem: npm
     directory: /
-    target-branch: v2
     schedule: { interval: weekly, day: monday, time: '06:00', timezone: Europe/Zurich }
     cooldown: { default-days: 7 }
     commit-message: { prefix: chore }
@@ -13,7 +11,6 @@ updates:
 
   - package-ecosystem: gomod
     directory: /services/lab
-    target-branch: v2
     schedule: { interval: weekly, day: monday, time: '06:00', timezone: Europe/Zurich }
     cooldown: { default-days: 7 }
     commit-message: { prefix: chore }
@@ -24,7 +21,6 @@ updates:
   # HelmChart objects are checked by scripts/pins.sh (ADR 0008).
   - package-ecosystem: docker
     directories: [/apps/web, /services/lab, /images/env, /deploy/egress, /deploy/dev, /deploy/kind]
-    target-branch: v2
     schedule: { interval: weekly, day: monday, time: '06:00', timezone: Europe/Zurich }
     commit-message: { prefix: chore }
     groups:
@@ -32,7 +28,6 @@ updates:
 
   - package-ecosystem: github-actions
     directory: /
-    target-branch: v2
     schedule: { interval: weekly, day: monday, time: '06:00', timezone: Europe/Zurich }
     cooldown: { default-days: 7 }
     commit-message: { prefix: chore }

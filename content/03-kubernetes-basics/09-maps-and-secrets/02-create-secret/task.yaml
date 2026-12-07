@@ -17,13 +17,13 @@ namespaces: ['{{ns}}']
 checks:
   # CEL cannot decode base64, so jq decodes the values.
   - id: secret
-    title: The Secret {{secret}} holds USERNAME and PASSWORD
+    title: The Opaque Secret {{secret}} holds USERNAME and PASSWORD
     command:
       run: |
         kubectl get secret {{secret}} -n {{ns}} -o json |
-          jq -r '(.data.USERNAME // "" | @base64d), (.data.PASSWORD // "" | @base64d)'
-    expect: exit == 0 && stdout == params.user + '\n' + params.password + '\n'
-    fail: 'Secret {{secret}} in {{ns}} is missing, or USERNAME and PASSWORD do not hold {{user}} and {{password}}.'
+          jq -r '.type, (.data.USERNAME // "" | @base64d), (.data.PASSWORD // "" | @base64d)'
+    expect: exit == 0 && stdout == 'Opaque\n' + params.user + '\n' + params.password + '\n'
+    fail: 'Secret {{secret}} in {{ns}} is missing, is not of the type Opaque, or USERNAME and PASSWORD do not hold {{user}} and {{password}}. A value written with echo instead of echo -n ends in a newline.'
 hints:
   - '`kubectl create secret` has subcommands for different Secret types. For plain key-value pairs, use the `generic` type.'
   - '`kubectl create secret generic` takes the same `--from-literal=<key>=<value>` flag as `kubectl create configmap`. If you write YAML instead, put plain text values under `stringData`, or base64-encoded values under `data`.'
