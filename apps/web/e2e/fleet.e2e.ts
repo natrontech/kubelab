@@ -151,6 +151,13 @@ test('an admin quarantines a machine and stops a lab, from the page and as JSON'
 			});
 			expect(start.status()).toBe(409);
 			expect((await start.json()).message).toContain('on hold');
+			// Deleting the account would take the evidence with it.
+			await open(lp, '/app/settings/account');
+			await lp.getByLabel(/to confirm/).fill(`${lab.user}@example.test`);
+			await lp.getByRole('button', { name: 'Delete my account' }).click();
+			await expect(lp.getByRole('alert')).toHaveText(
+				'Your account is on hold. Write to support@kubelab.ch.'
+			);
 			await learner.close();
 
 			await item.getByRole('button', { name: 'Delete now' }).click();

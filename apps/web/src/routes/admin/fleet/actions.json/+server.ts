@@ -11,7 +11,7 @@ const ASK: Record<string, string> = {
 	stop: 'stops the lab of "user"; its work is saved',
 	suspend: 'suspends "user": signs it out, stops its lab and its subscription renewals',
 	quarantine:
-		'stops the lab "env", cuts its machine off the network and deletes it after "hours" (24)',
+		'stops the lab "env", cuts its machine off the internet and deletes it after "hours" (24)',
 	end_quarantine: 'deletes the quarantined machine "vm" now'
 };
 
