@@ -57,8 +57,10 @@
 				<!-- Course text stays English (ADR 0013). -->
 				<h3 class="mt-4 text-lg font-semibold group-hover:text-accent-600" lang="en">{c.title}</h3>
 				<p class="mt-1 text-sm text-fg-2" lang="en">{c.summary}</p>
+				<!-- Two lines in every card: with six in a row, "n exercises · duration" wrapped in some and lifted them. -->
 				<p class="mt-auto pt-5 text-sm text-muted">
-					{m.courses_count({ exercises: c.exercises })} · {duration(c.minutes)}
+					<span class="block">{m.courses_count({ exercises: c.exercises })}</span>
+					<span class="block">{duration(c.minutes)}</span>
 				</p>
 			</a>
 		</li>
