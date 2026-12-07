@@ -50,6 +50,7 @@ type O struct {
 	upSince    time.Time            // since when an agent proves the gateway up; Run's goroutine only
 	upChecked  time.Time            // last successful gatewaySteady check; Run's goroutine only
 	cooldown   map[string]backoff   // size -> wait after failed creates; Run's goroutine only
+	swept      *sweepStat           // last Sweep's counts, for report; Run's goroutine only
 	m          *meters
 }
 
@@ -74,14 +75,24 @@ func New(cfg Config) *O {
 func (o *O) Run(ctx context.Context) error {
 	tick := time.NewTicker(2 * time.Second)
 	sweep := time.NewTicker(5 * time.Minute)
+	status := time.NewTicker(time.Minute)
 	defer tick.Stop()
 	defer sweep.Stop()
+	defer status.Stop()
+	report := func() {
+		if err := o.report(ctx); err != nil {
+			slog.Error("status report failed", "err", err)
+		}
+	}
 	o.guard(ctx)
 	o.Sweep(ctx)
+	report()
 	for {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
+		case <-status.C:
+			report()
 		case <-sweep.C:
 			o.guard(ctx)
 			o.Sweep(ctx)
@@ -806,33 +817,46 @@ func (o *O) Sweep(ctx context.Context) int {
 		AND NOT EXISTS (SELECT 1 FROM environment e WHERE e.id = a.environment_id)`)
 	o.cfg.DB.Exec(ctx, `DELETE FROM vm_assignment WHERE coalesce(ended_at, started_at) < now() - interval '90 days'`)
 	o.cfg.DB.Exec(ctx, `DELETE FROM vm WHERE state = 'deleted' AND deleted_at < now() - interval '90 days'`)
+	listed := time.Now()
+	st := &sweepStat{At: listed}
+	defer func() { o.swept = st }()
 	servers, err := o.cfg.Driver.List(ctx)
 	if err != nil {
 		o.m.providerErrors.WithLabelValues("list").Inc()
 		slog.Error("sweep list failed", "err", err)
+		st.ListFailed = true
 		return 0
 	}
-	n := 0
+	st.Servers = len(servers)
+	ids := make([]string, 0, len(servers))
 	for _, s := range servers {
+		ids = append(ids, s.ID)
 		var live bool
 		// A failed lookup is never "orphan": with the database down, every server would go.
 		if err := o.cfg.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM vm WHERE provider_id = $1 AND state NOT IN ('deleted'))`, s.ID).Scan(&live); err != nil {
 			slog.Error("sweep stopped: vm lookup failed", "server", s.ID, "err", err)
-			return n
+			return st.Deleted
 		}
 		if live || time.Since(s.Created) < 2*time.Minute {
 			continue
 		}
+		st.Orphans++
 		if err := o.cfg.Driver.Delete(ctx, s.ID); err != nil {
 			o.m.providerErrors.WithLabelValues("delete").Inc()
 			slog.Error("sweep delete failed", "server", s.ID, "err", err)
 			continue
 		}
-		n++
+		st.Deleted++
 		o.m.swept.Inc()
 		slog.Warn("swept orphan server", "server", s.ID, "vm", s.VMID)
 	}
-	return n
+	// The other way round: rows whose server should run but is not on the provider.
+	// created_at is reset when the server is created, so a server made after List is no gap.
+	if err := o.cfg.DB.QueryRow(ctx, `SELECT count(*) FROM vm WHERE state IN ('booting','ready','rebuilding')
+		AND provider_id IS NOT NULL AND provider_id <> ALL($1) AND created_at < $2`, ids, listed).Scan(&st.Missing); err != nil {
+		slog.Error("sweep: missing servers lookup failed", "err", err)
+	}
+	return st.Deleted
 }
 
 func (o *O) gateway(ctx context.Context, path string, body any) (int, error) {

@@ -2,6 +2,7 @@
 	import SkipLink from '#lib/components/SkipLink.svelte';
 	import { navigating, page } from '$app/state';
 	import {
+		Activity,
 		ArrowLeft,
 		BookOpen,
 		Building2,
@@ -25,6 +26,7 @@
 		{ href: '/admin/workshops', label: 'Workshops', icon: Presentation },
 		{ href: '/admin/content', label: 'Content', icon: BookOpen },
 		{ href: '/admin/fleet', label: 'Fleet', icon: Server },
+		{ href: '/admin/system', label: 'System', icon: Activity },
 		{ href: '/admin/support', label: 'Support', icon: Inbox },
 		{ href: '/admin/newsletter', label: 'Newsletter', icon: Mail }
 	];
