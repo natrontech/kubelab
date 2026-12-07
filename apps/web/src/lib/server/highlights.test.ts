@@ -30,7 +30,7 @@ test('a broken entry fails at start, not on the page', () => {
 	expect(parseHighlights('')).toEqual([]);
 });
 
-test('unseen counts from the newest, after the later of seen and sign-up', () => {
+test('unseen counts what is newer than seen and not older than the sign-up day', () => {
 	const list = parseHighlights(`
 - {date: 2026-12-01, kind: course, title: A, body: a, href: /app}
 - {date: 2026-12-20, kind: exam, title: C, body: c, href: /app}
@@ -43,4 +43,6 @@ test('unseen counts from the newest, after the later of seen and sign-up', () =>
 	// Joined after B shipped: only C is news.
 	expect(unseenCount(list, null, new Date('2026-12-15T08:00:00Z'))).toBe(1);
 	expect(unseenCount(list, '2026-12-01', new Date('2026-12-15T08:00:00Z'))).toBe(1);
+	// Joined on the day B shipped: B is still news.
+	expect(unseenCount(list, null, new Date('2026-12-10T23:30:00Z'))).toBe(2);
 });

@@ -2,35 +2,36 @@
 # One entry per change a learner would want to try, newest first. Fixes and
 # admin-only changes stay in CHANGELOG.md only. The release skill says when to add one.
 #
-# date: the release date, YYYY-MM-DD
+# date: the release date, YYYY-MM-DD. An entry for the next release takes the day it
+#   is written; the release skill sets the release date.
 # kind: course, exam or feature
 # title: a few words
 # body: one or two sentences, plain text
 # href: the page to try it on, a path on kubelab.ch
 # plan: optional, the smallest plan that opens it: free, pro or team
 
-- date: 2026-12-08
-  kind: course
-  title: Cluster administration
-  body: A new course for the CKA. Run the cluster itself with user certificates, kubeconfigs, crictl, CNI, static pods and datastore backups.
-  href: /app/courses/cluster-administration
-  plan: pro
-
-- date: 2026-12-08
+- date: 2026-12-07
   kind: exam
   title: A practice exam for the CKA
   body: Eight tasks from Kubernetes advanced and Cluster administration in 100 minutes, on your own cluster. No hints, the Kubernetes docs allowed.
   href: /app/exams/cluster-administration
   plan: pro
 
-- date: 2026-12-08
+- date: 2026-12-07
+  kind: course
+  title: Cluster administration
+  body: A new course for the CKA. Run the cluster itself with user certificates, kubeconfigs, crictl, CNI, static pods and datastore backups.
+  href: /app/courses/cluster-administration
+  plan: pro
+
+- date: 2026-12-07
   kind: course
   title: Three scheduling exercises
   body: PodDisruptionBudgets, PriorityClasses and a pod anti-affinity that blocks a rollout. Find them in Kubernetes advanced.
   href: /app/courses/kubernetes-advanced
   plan: pro
 
-- date: 2026-12-08
+- date: 2026-12-07
   kind: feature
   title: Your lab explains itself
   body: Stopping a lab shows what it saves, and lab hours count only while a lab runs. Every lab starts on the biggest VM your plan includes.

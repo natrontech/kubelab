@@ -27,12 +27,12 @@ export const highlights = parseHighlights(src);
 
 /**
  * How many highlights, from the newest, the learner has not seen. Seen is the newest date
- * they opened or dismissed. What shipped before the account existed counts as seen.
+ * they opened or dismissed. What shipped before the day the account was made counts as seen;
+ * a release on the sign-up day still counts as new.
  * ponytail: two releases with highlights on one day share a date, so the second goes unseen
  * by anyone who opened the first. Store a highlight id instead if that ever happens.
  */
 export function unseenCount(list: Highlight[], seen: string | null, createdAt: Date) {
 	const joined = createdAt.toISOString().slice(0, 10);
-	const since = seen && seen > joined ? seen : joined;
-	return list.filter((h) => h.date > since).length;
+	return list.filter((h) => h.date >= joined && (!seen || h.date > seen)).length;
 }
