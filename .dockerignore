@@ -4,6 +4,7 @@
 !pnpm-lock.yaml
 !pnpm-workspace.yaml
 !CHANGELOG.md
+!HIGHLIGHTS.yaml
 !apps/web/
 !services/lab/
 !images/env/

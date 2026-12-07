@@ -1,5 +1,5 @@
 {
-  "id": "e27a5762-c05d-47ef-8207-ac29053d40ce",
+  "id": "4b4cfc73-795c-4fe8-a2cd-12d03b5840ed",
   "prevId": "fa6a653a-629c-4aa9-b4cc-5caae901a59e",
   "version": "7",
   "dialect": "postgresql",
@@ -1893,6 +1893,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "whats_new_seen": {
+          "name": "whats_new_seen",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
         "updated_at": {
           "name": "updated_at",
           "type": "timestamp with time zone",
@@ -2030,12 +2036,6 @@
         "error": {
           "name": "error",
           "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "quarantine_until": {
-          "name": "quarantine_until",
-          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         }
