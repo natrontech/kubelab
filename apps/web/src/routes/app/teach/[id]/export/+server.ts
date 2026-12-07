@@ -38,7 +38,9 @@ export const GET = async (event) => {
 				c.min == null ? '' : String(c.min)
 			]);
 		});
-	return new Response(lines.map((l) => l.map(cell).join(',')).join('\r\n') + '\r\n', {
+	// The byte order mark tells Excel the file is UTF-8. Without it, "Müller" reads "MÃ¼ller".
+	const csv = lines.map((l) => l.map(cell).join(',')).join('\r\n');
+	return new Response(`﻿${csv}\r\n`, {
 		headers: {
 			'content-type': 'text/csv; charset=utf-8',
 			'content-disposition': `attachment; filename="workshop-${w.code}.csv"`,
