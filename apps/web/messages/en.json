@@ -484,7 +484,6 @@
 	"cancel_ordinary": "Ordinary",
 	"cancel_extraordinary": "Extraordinary, for good cause",
 	"cancel_reason": "Reason",
-	"cancel_reason_hint": "Only for an extraordinary cancellation.",
 	"cancel_when": "End the contract",
 	"cancel_asap": "As early as possible",
 	"cancel_on": "On this date",
