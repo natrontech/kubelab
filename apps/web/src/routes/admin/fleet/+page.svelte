@@ -1,13 +1,15 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { enhance, type SubmitFunction } from '$app/forms';
 	import { goto, invalidate } from '$app/navigation';
 	import { page } from '$app/state';
-	import { MonitorOff, OctagonX, Server } from '@lucide/svelte';
+	import { CircleAlert, CircleCheck, MonitorOff, OctagonX, Server } from '@lucide/svelte';
+	import { ask } from '#lib/confirm.svelte.ts';
 	import { filterLabs, filterOf, type Lab } from '#lib/fleet.ts';
 	import type { Size } from '#lib/plans.ts';
 	import { ago, span } from '#lib/workshop.ts';
 
-	let { data } = $props();
+	let { data, form } = $props();
 	// The server's clock at the last load: every "left" and "ago" moves with the refresh.
 	const now = $derived(data.at);
 
@@ -44,13 +46,29 @@
 		ready: ['Running', 'bg-success-50 text-success-600'],
 		stopping: ['Stopping', 'bg-subtle text-fg-2']
 	};
+	let busy = $state('');
+	/** Asks first, then posts; `key` marks the one button that waits. */
+	const act =
+		(key: string, title: string, ok: string): SubmitFunction =>
+		async ({ cancel }) => {
+			if (!(await ask({ title, ok, danger: true }))) return cancel();
+			busy = key;
+			return async ({ update }) => {
+				await update({ reset: false });
+				busy = '';
+			};
+		};
+	const until = (ms: number) =>
+		new Date(ms).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+
 	const left = (l: Lab) =>
 		l.state !== 'ready' ? '' : l.expiresAt > now ? ago(l.expiresAt - now) : 'Ending';
 	const states: Record<string, string> = {
 		creating: 'bg-warning-50 text-warning-700',
 		booting: 'bg-warning-50 text-warning-700',
 		ready: 'bg-success-50 text-success-600',
-		deleting: 'bg-subtle text-fg-2'
+		deleting: 'bg-subtle text-fg-2',
+		quarantined: 'bg-danger-50 text-danger-700'
 	};
 </script>
 
@@ -69,6 +87,19 @@
 	>
 		<OctagonX class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
 		The kill switch is on. Resume labs on the <a class="underline" href="/admin">Overview</a> page.
+	</p>
+{/if}
+
+{#if form?.done}
+	<p class="mt-4 flex gap-2 text-sm text-success-600" role="status">
+		<CircleCheck class="mt-0.5 size-4 shrink-0" aria-hidden="true" />{form.done}
+	</p>
+{:else if form?.error}
+	<p
+		class="mt-4 flex gap-2 rounded-md border border-danger-200 bg-danger-50 p-3 text-sm text-danger-700"
+		role="alert"
+	>
+		<CircleAlert class="mt-0.5 size-4 shrink-0" aria-hidden="true" />{form.error}
 	</p>
 {/if}
 
@@ -120,6 +151,9 @@
 						<th scope="col" class="px-4 py-2.5 text-right font-medium">Time left</th>
 						<th scope="col" class="px-4 py-2.5 text-right font-medium">Last activity</th>
 						<th scope="col" class="px-4 py-2.5 text-right font-medium">Checks</th>
+						<th scope="col" class="px-4 py-2.5 text-left font-medium">
+							<span class="sr-only">Actions</span>
+						</th>
 					</tr>
 				</thead>
 				<tbody>
@@ -177,6 +211,78 @@
 								{clock(l.lastActivityAt, true)}
 							</td>
 							<td class="px-4 py-2.5 text-right tabular-nums">{l.checks}</td>
+							<td class="px-2 py-1.5">
+								{#if l.vm?.quarantineUntil}
+									<span
+										class="inline-block rounded-xs bg-danger-50 px-2 py-0.5 text-xs font-medium whitespace-nowrap text-danger-700"
+									>
+										Quarantine
+									</span>
+								{:else}
+									<div class="flex flex-col items-start">
+										{#if l.state !== 'stopping'}
+											<form
+												method="POST"
+												action="?/stop"
+												use:enhance={act(
+													`stop:${l.env}`,
+													`Stop the lab of ${l.user.email}? The terminal closes; the work is saved like at a normal stop.`,
+													'Stop lab'
+												)}
+											>
+												<input type="hidden" name="user" value={l.user.id} />
+												<button
+													class="btn-ghost btn-sm"
+													disabled={busy === `stop:${l.env}`}
+													aria-label="Stop the lab of {l.user.name}"
+												>
+													Stop
+												</button>
+											</form>
+										{/if}
+										{#if l.vm && (l.state === 'ready' || l.state === 'provisioning')}
+											<form
+												method="POST"
+												action="?/quarantine"
+												use:enhance={act(
+													`q:${l.env}`,
+													`Quarantine machine ${l.vm.id.slice(0, 8)} of ${l.user.email}? The lab stops, the machine loses internet access at once and is deleted after 24 h. Until then the account cannot start labs. The machine archives its own files as evidence, so treat them as unverified.`,
+													'Quarantine'
+												)}
+											>
+												<input type="hidden" name="env" value={l.env} />
+												<button
+													class="btn-ghost btn-sm text-danger-700 hover:text-danger-700"
+													disabled={busy === `q:${l.env}`}
+													aria-label="Quarantine the machine of {l.user.name}"
+												>
+													Quarantine
+												</button>
+											</form>
+										{/if}
+										{#if !l.user.banned}
+											<form
+												method="POST"
+												action="?/suspend"
+												use:enhance={act(
+													`s:${l.env}`,
+													`Suspend ${l.user.email}? The account is signed out, its lab stops and its subscription stops renewing. To keep the machine as evidence, quarantine it first.`,
+													'Suspend'
+												)}
+											>
+												<input type="hidden" name="user" value={l.user.id} />
+												<button
+													class="btn-ghost btn-sm text-danger-700 hover:text-danger-700"
+													disabled={busy === `s:${l.env}`}
+													aria-label="Suspend {l.user.name}"
+												>
+													Suspend
+												</button>
+											</form>
+										{/if}
+									</div>
+								{/if}
+							</td>
 						</tr>
 					{/each}
 				</tbody>
@@ -202,6 +308,57 @@
 		</div>
 	{/if}
 </section>
+
+{#if data.quarantined.length}
+	<section class="mt-8" aria-labelledby="quarantine-title">
+		<h2 id="quarantine-title" class="text-base font-semibold">Quarantine</h2>
+		<p class="mt-0.5 text-sm text-muted">
+			No internet access, and the learner cannot start labs. Each machine archived its own files as
+			evidence: unverified, since the learner was root. Each is deleted at the time shown; the
+			provider bills it until then.
+		</p>
+		<ul class="mt-3 card-list text-sm">
+			{#each data.quarantined as q (q.vm)}
+				<li class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-5 py-3">
+					<span class="min-w-0">
+						<span class="font-mono text-xs">{q.vm.slice(0, 8)}</span>
+						<span class="ml-2 capitalize">{q.size}</span>
+						<span class="block font-mono text-xs break-all text-muted">{q.ip ?? 'No IP'}</span>
+					</span>
+					<span class="min-w-0">
+						{#if q.user}
+							<a class="font-medium hover:underline" href="/admin/users/{q.user.id}">
+								{q.user.name ?? 'Deleted account'}
+							</a>
+							<span class="block truncate text-muted">{q.user.email ?? q.user.id}</span>
+						{:else}
+							<span class="text-muted">No learner</span>
+						{/if}
+					</span>
+					<span class="text-fg-2 tabular-nums">
+						{q.state === 'quarantined' ? `Deleted ${until(q.until)}` : 'Archiving as evidence'}
+					</span>
+					{#if q.state === 'quarantined'}
+						<form
+							method="POST"
+							action="?/endQuarantine"
+							use:enhance={act(
+								`end:${q.vm}`,
+								`Delete machine ${q.vm.slice(0, 8)} now? Its archive stays as evidence for 90 days.`,
+								'Delete now'
+							)}
+						>
+							<input type="hidden" name="vm" value={q.vm} />
+							<button class="btn-secondary btn-sm" disabled={busy === `end:${q.vm}`}>
+								Delete now
+							</button>
+						</form>
+					{/if}
+				</li>
+			{/each}
+		</ul>
+	</section>
+{/if}
 
 <section class="mt-8" aria-labelledby="vms-title">
 	<h2 id="vms-title" class="text-base font-semibold">Machines</h2>

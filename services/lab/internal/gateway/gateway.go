@@ -131,7 +131,7 @@ type vmRow struct {
 func (s *Server) loadVM(ctx context.Context, id string) (vmRow, error) {
 	var v vmRow
 	err := s.cfg.DB.QueryRow(ctx, `SELECT state, provider, coalesce(ip,''), boot_key_hash, coalesce(agent_key_hash,'')
-		FROM vm WHERE id = $1::uuid AND state NOT IN ('deleting','deleted')`, id).
+		FROM vm WHERE id = $1::uuid AND state NOT IN ('quarantined','deleting','deleted')`, id).
 		Scan(&v.state, &v.provider, &v.ip, &v.bootHash, &v.agentHash)
 	return v, err
 }
@@ -276,7 +276,13 @@ func (s *Server) agentConnect(w http.ResponseWriter, r *http.Request) {
 				c.CloseNow()
 				return
 			}
-			s.cfg.DB.Exec(ctx, `UPDATE vm SET last_seen_at = now() WHERE id = $1::uuid`, vm)
+			// A rebuild or a quarantine clears the key: that ends the tunnel too.
+			// A failed update is the database, not a revoked key.
+			tag, err := s.cfg.DB.Exec(ctx, `UPDATE vm SET last_seen_at = now() WHERE id = $1::uuid AND agent_key_hash = $2`, vm, h)
+			if err == nil && tag.RowsAffected() == 0 {
+				c.CloseNow()
+				return
+			}
 		}
 	}()
 	for {
@@ -818,8 +824,11 @@ func (s *Server) listAgents(w http.ResponseWriter, r *http.Request) {
 // egressPrefixes lists the /64 of every live learner VM, one per line. The
 // platform node loads them into the nftables set that guards the egress
 // services (ADR 0004), so only our VMs reach the resolver, proxy and mirror.
+// A quarantine takes the VM out at once, while its archive still runs over
+// the tunnel.
 func (s *Server) egressPrefixes(w http.ResponseWriter, r *http.Request) {
-	rows, err := s.cfg.DB.Query(r.Context(), `SELECT ip FROM vm WHERE state NOT IN ('deleting','deleted') AND ip IS NOT NULL`)
+	rows, err := s.cfg.DB.Query(r.Context(), `SELECT ip FROM vm WHERE state NOT IN ('deleting','deleted')
+		AND quarantine_until IS NULL AND ip IS NOT NULL`)
 	if err != nil {
 		http.Error(w, "db", http.StatusInternalServerError)
 		return
@@ -878,13 +887,28 @@ func (s *Server) discard(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// PruneArchives deletes saved labs whose account is gone. Accounts are
-// deleted in the web app, which has no S3 client.
+// evidenceDays is how long a quarantined VM's archive stays (docs/runbooks/abuse.md).
+const evidenceDays = 90
+
+// PruneArchives deletes saved labs whose account is gone, and evidence older
+// than evidenceDays. Accounts are deleted in the web app, which has no S3 client.
 func (s *Server) PruneArchives(ctx context.Context) (int, error) {
 	if s.cfg.S3 == nil {
 		return 0, nil
 	}
 	n := 0
+	for obj := range s.cfg.S3.ListObjects(ctx, s.cfg.Bucket, minio.ListObjectsOptions{Prefix: "evidence/"}) {
+		if obj.Err != nil {
+			return n, obj.Err
+		}
+		if time.Since(obj.LastModified) < evidenceDays*24*time.Hour {
+			continue
+		}
+		if err := s.cfg.S3.RemoveObject(ctx, s.cfg.Bucket, obj.Key, minio.RemoveObjectOptions{}); err != nil {
+			return n, err
+		}
+		n++
+	}
 	for obj := range s.cfg.S3.ListObjects(ctx, s.cfg.Bucket, minio.ListObjectsOptions{Prefix: "state/"}) {
 		if obj.Err != nil {
 			return n, obj.Err

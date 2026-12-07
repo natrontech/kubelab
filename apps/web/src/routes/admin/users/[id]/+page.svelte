@@ -201,6 +201,39 @@
 		{/if}
 	</div>
 
+	<div class="flex flex-wrap items-center justify-between gap-4 border-t border-line p-5">
+		<div>
+			<h3 class="text-sm font-medium">Quarantine the machine</h3>
+			<p class="mt-1 max-w-prose text-sm text-muted">
+				For abuse. Stops the lab and cuts the machine off the network at once. The machine is
+				archived as evidence and deleted after 24 h. The learner's saved lab stays as it was.
+			</p>
+		</div>
+		{#if data.env?.onVM && data.env.state !== 'stopping'}
+			<form
+				method="POST"
+				action="?/quarantine"
+				use:enhance={act(
+					'quarantine',
+					() =>
+						`Quarantine the machine of ${u.email}? Their lab stops, the machine loses internet access and is deleted after 24 h. Until then they cannot start labs. The machine archives its own files as evidence, so treat them as unverified.`,
+					'Quarantine'
+				)}
+			>
+				<button
+					class="btn-danger"
+					disabled={busy === 'quarantine'}
+					aria-busy={busy === 'quarantine'}
+				>
+					{#if busy === 'quarantine'}<Loader class="size-4 animate-spin" aria-hidden="true" />{/if}
+					{busy === 'quarantine' ? 'Quarantining' : 'Quarantine machine'}
+				</button>
+			</form>
+		{:else}
+			<p class="text-sm text-muted">No running lab on a machine.</p>
+		{/if}
+	</div>
+
 	<form
 		method="POST"
 		action="?/hours"

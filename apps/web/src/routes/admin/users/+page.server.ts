@@ -4,8 +4,8 @@ import { and, asc, eq, ilike, or, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { session, user } from '#lib/server/db/schema.ts';
 import { auth } from '#lib/server/auth.ts';
-import { planFor, stopEnv } from '#lib/server/lab.ts';
-import { stopRenewals } from '#lib/server/billing.ts';
+import { planFor } from '#lib/server/lab.ts';
+import { suspend } from '#lib/server/moderation.ts';
 import { requireAdmin } from '#lib/server/admin.ts';
 import { audit } from '#lib/server/events.ts';
 import { dropAssignments } from '#lib/server/workshop.ts';
@@ -79,30 +79,9 @@ async function target(request: Request, self: string) {
 export const actions = {
 	ban: async ({ locals, request }) => {
 		const u = requireAdmin(locals);
-		const { id, self } = await target(request, u.id);
-		if (self) return fail(400, { error: 'You cannot suspend your own account.' });
-		const [t] = await db.select({ role: user.role }).from(user).where(eq(user.id, id));
-		if (t?.role === 'admin') return fail(400, { error: 'Remove the admin role first.' });
-		await audit('admin_ban', u.id, { user: id });
-		const failed = await call(() =>
-			auth.api.banUser({
-				body: { userId: id, banReason: 'Suspended by an admin' },
-				headers: request.headers
-			})
-		);
-		if (failed) return failed;
-		// The lab stops too; its archive stays as evidence (ADR 0004).
-		await stopEnv(id);
-		const done = 'Account suspended. Its sessions are signed out and its lab stops.';
-		try {
-			const n = await stopRenewals(id);
-			return { done: n ? `${done} Its subscription stops renewing.` : done };
-		} catch (e) {
-			console.error('suspend: stopping renewals failed', e);
-			return fail(502, {
-				error: `${done} Stripe did not answer: cancel its subscription in Stripe.`
-			});
-		}
+		const { id } = await target(request, u.id);
+		const r = await suspend(u, id, request.headers);
+		return 'error' in r ? fail(r.status, { error: r.error }) : r;
 	},
 
 	unban: async ({ locals, request }) => {
