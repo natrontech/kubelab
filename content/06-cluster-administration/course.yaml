@@ -1,5 +1,5 @@
 title: Cluster administration
-summary: "Run the cluster itself: user certificates and kubeconfigs, the container runtime, CNI, static pods and datastore backups, in the style of the CKA exam."
+summary: "Run the cluster itself: user certificates, kubeconfigs, crictl, CNI, static pods and datastore backups."
 level: advanced
 certificate: true
 track: cka
