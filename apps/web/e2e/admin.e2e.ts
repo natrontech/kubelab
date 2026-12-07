@@ -450,9 +450,9 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 	await test.step('on a phone, stats sit two a row and mail keeps its subject wide', async () => {
 		await page.setViewportSize({ width: 375, height: 800 });
 		await open(page, '/admin');
-		const [a, b] = await page.locator('dl > div').evaluateAll((cards) =>
-			cards.slice(0, 2).map((c) => c.getBoundingClientRect().top)
-		);
+		const [a, b] = await page
+			.locator('dl > div')
+			.evaluateAll((cards) => cards.slice(0, 2).map((c) => c.getBoundingClientRect().top));
 		expect(a).toBe(b);
 		const t = Date.now();
 		const sql = postgres(process.env.DATABASE_URL!);
