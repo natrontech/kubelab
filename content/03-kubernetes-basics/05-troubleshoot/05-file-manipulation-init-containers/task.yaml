@@ -56,6 +56,7 @@ checks:
         out=$(kubectl logs {{pod}} -n {{ns}} -c process-file 2>&1)
         [ "$out" = 'Snowflakes are unique!' ] || { echo "process-file prints \"$out\" instead of \"Snowflakes are unique!\"."; exit 1; }
     fail: '{{stdout}}'
+    within: 60s
 hints:
   - 'Read the logs of both containers: `kubectl logs {{pod}} -n {{ns}} -c <container>`. Then compare their commands in `kubectl get pod {{pod}} -n {{ns}} -o yaml`.'
   - 'Compare the path the init container writes with the path the main container reads. You cannot change the commands of an existing pod: export it to a file, fix it there and recreate the pod with `kubectl replace --force -f <file>`.'
