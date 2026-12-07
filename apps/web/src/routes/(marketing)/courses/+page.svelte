@@ -11,6 +11,7 @@
 	import { breadcrumbs } from '#lib/seo.ts';
 	import { href } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import PauseAnimations from '#lib/components/PauseAnimations.svelte';
 	let { data } = $props();
 </script>
 
@@ -87,4 +88,7 @@
 	</div>
 </section>
 
-<section class="mx-auto max-w-page px-4 pt-16 md:px-8"><Platform /></section>
+<section class="mx-auto max-w-page px-4 pt-16 md:px-8">
+	<Platform />
+	<PauseAnimations class="mt-3 text-fg-2 hover:text-fg" />
+</section>

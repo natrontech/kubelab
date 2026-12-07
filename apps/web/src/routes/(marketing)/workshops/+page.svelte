@@ -14,6 +14,7 @@
 	import { href } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { formats, places, sizes } from './options.ts';
+	import PauseAnimations from '#lib/components/PauseAnimations.svelte';
 
 	let { data, form } = $props();
 	let busy = $state(false);
@@ -91,6 +92,7 @@
 				<span class="text-muted">{m.workshops_from_note()}</span>
 			</p>{/if}
 		<a href="#request" class="mt-8 btn-primary btn-lg">{m.workshops_request()}</a>
+		<div class="mt-4"><PauseAnimations class="text-fg-2 hover:text-fg" /></div>
 	</div>
 	<!-- What the trainer sees during the workshop. -->
 	<div class="lg:col-span-6"><BoardMock /></div>
