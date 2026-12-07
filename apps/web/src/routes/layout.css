@@ -350,9 +350,10 @@
 	h3 {
 		font-family: var(--font-display);
 	}
-	/* High contrast drops the fill that marks the selected toggle and the current page. */
+	/* High contrast drops the fill that marks the selected toggle or tab and the current page. */
 	@media (forced-colors: active) {
 		[aria-pressed='true'],
+		[aria-selected='true'],
 		[aria-current='page'] {
 			outline: 2px solid Highlight;
 			outline-offset: -2px;

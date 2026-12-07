@@ -138,10 +138,18 @@ test('buttons, selected toggles and meters keep an edge in forced colors', async
 	await open(page, '/login');
 	const signIn = page.getByRole('button', { name: 'Sign in', exact: true });
 	expect(await edge(signIn)).toMatchObject({ border: '1px' });
-	await open(page, '/pricing');
-	expect(await edge(page.locator('[aria-pressed="true"]'))).toMatchObject({ outline: 'solid' });
-	const featured = page.locator('div.on-dark', { hasText: 'Recommended' });
-	expect(await edge(featured)).toMatchObject({ border: '1px' });
+	await open(page, '/');
+	expect(await edge(page.getByRole('tab', { selected: true }))).toMatchObject({
+		outline: 'solid'
+	});
+	// The plans need prices, which only the Stripe env of make e2e has.
+	if (process.env.STRIPE_SECRET_KEY) {
+		await open(page, '/pricing');
+		const toggle = page.locator('[aria-pressed="true"]');
+		expect(await edge(toggle)).toMatchObject({ outline: 'solid' });
+		const featured = page.locator('div.on-dark', { hasText: 'Recommended' });
+		expect(await edge(featured)).toMatchObject({ border: '1px' });
+	}
 	await login(page, 'learner@example.test');
 	await open(page, '/app');
 	expect(await edge(page.locator('.meter'))).toMatchObject({ border: '1px' });
