@@ -164,7 +164,7 @@ func runGateway(ctx context.Context) error {
 		DB: db(ctx), TermSecret: []byte(must("LAB_TERMINAL_SECRET")), InternalToken: must("LAB_INTERNAL_TOKEN"),
 		Origins:    strings.Split(env("LAB_ORIGINS", "localhost:5173"), ","),
 		TrustProxy: env("LAB_TRUST_PROXY", "") == "true",
-		Bucket:     env("S3_BUCKET", "kubelab-archives"),
+		Bucket:     env("S3_BUCKET", "kubelab-ch-archives"),
 		Metrics:    reg,
 	}
 	if ep := os.Getenv("S3_ENDPOINT"); ep != "" {
