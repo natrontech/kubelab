@@ -148,20 +148,49 @@
 		const run = () => {
 			for (const c of node.querySelectorAll<HTMLElement>(':not(pre) > code')) {
 				const p = c.textContent?.trim() ?? '';
-				if (p.length < 3 || !filePath.test(p) || c.parentElement?.dataset.path) continue;
+				if (c.parentElement?.matches('button')) continue;
 				const b = document.createElement('button');
 				b.type = 'button';
-				b.className = 'file-link';
-				b.dataset.path = p;
-				b.title = `Open ${p} in the editor`;
+				if (p.length >= 3 && filePath.test(p)) {
+					b.className = 'file-link';
+					b.dataset.path = p;
+					b.title = `Open ${p} in the editor`;
+				} else {
+					// Names, namespaces and API versions copy on click.
+					b.className = 'copy-code';
+					b.title = `Copy ${p}`;
+				}
 				c.replaceWith(b);
 				b.append(c);
+			}
+			for (const pre of node.querySelectorAll<HTMLElement>('pre:not(:has(> button.copy-block))')) {
+				const b = document.createElement('button');
+				b.type = 'button';
+				b.className = 'copy-block';
+				b.textContent = 'Copy';
+				pre.append(b);
 			}
 		};
 		run();
 		const mo = new MutationObserver(run);
 		mo.observe(node, { childList: true, subtree: true });
 		const click = (e: MouseEvent) => {
+			const copy = (e.target as HTMLElement).closest<HTMLElement>(
+				'button.copy-code, button.copy-block'
+			);
+			if (copy) {
+				const text = (copy.closest('pre')?.querySelector('code') ?? copy).textContent?.trim() ?? '';
+				void navigator.clipboard.writeText(text).then(() => {
+					copy.dataset.copied = '';
+					if (copy.matches('.copy-block')) copy.textContent = 'Copied';
+					announce = 'Copied';
+					setTimeout(() => {
+						delete copy.dataset.copied;
+						if (copy.matches('.copy-block')) copy.textContent = 'Copy';
+					}, 1500);
+				});
+				return;
+			}
 			const b = (e.target as HTMLElement).closest<HTMLElement>('button.file-link');
 			if (!b?.dataset.path) return;
 			filesOpen = true;
