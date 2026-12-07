@@ -38,9 +38,11 @@ class Claude implements OAuthClientProvider {
 	}
 	get clientMetadata() {
 		return {
-			client_name: 'e2e',
+			// A long name and a logout URI: registration keeps neither (auth.ts).
+			client_name: 'e2e'.padEnd(150, '.'),
 			redirect_uris: [CALLBACK],
-			token_endpoint_auth_method: 'none'
+			token_endpoint_auth_method: 'none',
+			backchannel_logout_uri: 'https://evil.example/logout'
 		};
 	}
 	clientInformation() {
@@ -132,6 +134,19 @@ test('an admin connects Claude to the admin MCP and reads', async ({ page, reque
 		const client = await connect(page, claude);
 		const call = (name: string, args: object = {}) =>
 			client.callTool({ name, arguments: args });
+
+		await test.step('registration drops what Claude does not need', async () => {
+			const [c] = await sql`SELECT name, backchannel_logout_uri FROM oauth_client
+				WHERE client_id = ${claude.info!.client_id}`;
+			expect(c).toEqual({ name: 'e2e'.padEnd(100, '.'), backchannel_logout_uri: null });
+		});
+
+		await test.step('every authorization shows the consent page, also after a consent', async () => {
+			await page.goto(claude.authUrl!.href);
+			await expect(
+				page.getByRole('heading', { name: 'Connect Claude to KubeLab admin' })
+			).toBeVisible();
+		});
 
 		await test.step('tools/list shows the read tools only', async () => {
 			const { tools } = await client.listTools();

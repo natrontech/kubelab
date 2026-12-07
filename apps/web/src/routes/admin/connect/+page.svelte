@@ -33,9 +33,17 @@
 		{/if}
 	</div>
 
+	{#if !data.fresh}
+		<p class="mt-6 text-sm text-danger-700" role="alert">
+			You signed in more than 10 minutes ago. Sign out and sign in again, then start connecting from
+			Claude again.
+		</p>
+	{/if}
 	<form method="POST" class="mt-6 flex flex-wrap gap-3">
 		<input type="hidden" name="query" value={data.query} />
-		<button class="btn-primary" formaction="?/allow">Allow read access</button>
+		{#if data.fresh}
+			<button class="btn-primary" formaction="?/allow">Allow read access</button>
+		{/if}
 		<button class="btn-secondary" formaction="?/deny">Deny</button>
 	</form>
 </div>

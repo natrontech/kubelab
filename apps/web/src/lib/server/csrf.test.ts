@@ -45,3 +45,20 @@ test('only the default action on the one-click path skips the check', () => {
 	])
 		expect(crossSiteForm(...req(p, { type: form })), p).toBe(true);
 });
+
+test('Claude reaches the OAuth token and revoke endpoints without an Origin, nothing else', () => {
+	expect(crossSiteForm(...req('/api/auth/oauth2/token', { type: form }))).toBe(false);
+	expect(crossSiteForm(...req('/api/auth/oauth2/revoke', { type: form }))).toBe(false);
+	for (const path of [
+		'/api/auth/oauth2/consent',
+		'/api/auth/oauth2/token/',
+		'/admin/connect?/allow'
+	])
+		expect(crossSiteForm(...req(path, { type: form })), path).toBe(true);
+});
+
+test('client registration is JSON, which the form check never blocks', () => {
+	expect(crossSiteForm(...req('/api/auth/oauth2/register', { type: 'application/json' }))).toBe(
+		false
+	);
+});

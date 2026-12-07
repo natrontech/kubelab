@@ -6,6 +6,7 @@ import { eq } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { supportMessage } from '#lib/server/db/schema.ts';
 import { audit } from '#lib/server/events.ts';
+import { wait } from '#lib/server/limit.ts';
 import {
 	RANGES,
 	fleet,
@@ -34,6 +35,7 @@ import {
 export const PAGE = 25;
 export const PAGES = 4;
 const MEMBERS = 100;
+const CALLS_PER_MINUTE = 60;
 
 /** Text that a learner, a customer or a stranger wrote. */
 const untrusted = (text: string | null | undefined) => (text == null ? null : { untrusted: text });
@@ -84,6 +86,9 @@ function server({ userId, clientId }: Caller) {
 			},
 			// The SDK types the callback from S, which TypeScript cannot follow through a generic.
 			(async (args: z.infer<S>) => {
+				// Per call: one request can carry a batch of calls.
+				const minutes = wait(`mcp-call:${userId}`, CALLS_PER_MINUTE, 60_000);
+				if (minutes) throw new Error(`Too many calls. Try again in ${minutes} min.`);
 				await audit('admin_mcp_call', userId, {
 					tool: name,
 					args,
@@ -140,7 +145,7 @@ function server({ userId, clientId }: Caller) {
 
 	read(
 		'user_get',
-		'One account by ID: role, plan, lab time this month, the running lab, the last failed start and its organizations.',
+		'One account by ID: role, plan, lab time this month, the running lab, the last failed start and up to 100 of its organizations.',
 		z.object({ id }),
 		async ({ id }) => {
 			const u = await findUser(id);
@@ -149,7 +154,8 @@ function server({ userId, clientId }: Caller) {
 			return {
 				...d,
 				user: { ...d.user, name: untrusted(d.user.name), email: untrusted(d.user.email) },
-				orgs: d.orgs.map((o) => ({ ...o, name: untrusted(o.name) }))
+				orgCount: d.orgs.length,
+				orgs: d.orgs.slice(0, MEMBERS).map((o) => ({ ...o, name: untrusted(o.name) }))
 			};
 		}
 	);
@@ -196,7 +202,10 @@ function server({ userId, clientId }: Caller) {
 			return {
 				page: p,
 				more: rows.length > PAGE && p < PAGES,
-				workshops: rows.slice(0, PAGE).map((w) => ({ ...w, title: untrusted(w.title) }))
+				// The join code is a key to a seat: Claude does not need it.
+				workshops: rows
+					.slice(0, PAGE)
+					.map((w) => ({ ...w, code: undefined, title: untrusted(w.title) }))
 			};
 		}
 	);

@@ -23,9 +23,12 @@ One endpoint, `/api/mcp`, speaking Streamable HTTP with JSON responses. It is st
 OAuth 2.1 through Better Auth's `mcp()` plugin, which builds on its OAuth provider. KubeLab is the authorization server and the resource server.
 
 - Discovery: protected resource metadata (RFC 9728) at `/.well-known/oauth-protected-resource/api/mcp` and authorization server metadata (RFC 8414) at `/.well-known/oauth-authorization-server/api/auth`. A request without a token gets `401` with `WWW-Authenticate` pointing at the resource metadata.
-- Clients register themselves (RFC 7591). Registration accepts only Claude's redirect URIs: `https://claude.ai/api/mcp/auth_callback`, `https://claude.com/api/mcp/auth_callback`, and `http://localhost:<port>/callback` for Claude Code. Any other redirect URI gets `400`. Client ID metadata documents are not supported yet: they would make the server fetch URLs a stranger names.
+- Clients register themselves (RFC 7591). Registration accepts only Claude's redirect URIs: `https://claude.ai/api/mcp/auth_callback`, `https://claude.com/api/mcp/auth_callback`, and `http://localhost:<port>/callback` for Claude Code. Any other redirect URI gets `400`. Registration keeps only the name, redirect URIs, grant and response types, auth method and scope, and cuts the name at 100 characters. Client ID metadata documents are not supported yet: they would make the server fetch URLs a stranger names.
 - Authorization code with PKCE (S256) only. The callback carries `iss` (RFC 9207).
-- Only a user with role `admin`, not banned, with at least one passkey can consent. The consent page is `/admin/connect` and sits behind the same check as every admin page. A learner who opens an authorization link lands in the app. The token endpoint checks again: it refuses to issue or refresh a token for anyone who is no longer such an admin.
+- Only a user with role `admin`, not banned, with at least one passkey can consent. The consent page is `/admin/connect` and sits behind the same check as every admin page. A learner who opens an authorization link lands in the app.
+- Allowing needs a sign-in from the last 10 minutes, as deleting an account does. A grant outlives the session, so a stolen cookie alone must not be enough.
+- Every authorization shows the consent page, also when a consent exists. A link alone never mints a code.
+- The token endpoint checks again when it signs an access token for `/api/mcp`: it refuses anyone who is no longer such an admin, also on refresh.
 - Better Auth's client management endpoints are not exposed. Only `authorize`, `token`, `register` and `revoke` answer under `/api/auth/oauth2/`.
 
 ### Scopes
@@ -42,7 +45,7 @@ OAuth 2.1 through Better Auth's `mcp()` plugin, which builds on its OAuth provid
 - Access tokens are JWTs signed by Better Auth's `jwt()` plugin, valid 15 minutes, with the resource as audience. The plugin signs nothing else: its session token endpoint is disabled.
 - Refresh tokens last 7 days and rotate on every use. A rotated refresh token is refused when used again. Only an identical retry within 30 seconds gets the same answer again, for clients that lost the first response.
 - Every MCP call checks, besides the signature, that the user is still an admin with a passkey and that the consent for this client still exists. Revoking a client deletes its consent and refresh tokens, so the next call fails even with an unexpired access token.
-- `/admin/claude` lists the connected clients with a Revoke button.
+- `/admin/claude` lists the connected clients with a Revoke button. Any admin can revoke any client.
 
 ### Read tools
 
@@ -50,27 +53,30 @@ OAuth 2.1 through Better Auth's `mcp()` plugin, which builds on its OAuth provid
 
 - They wrap the queries the admin pages use (`src/lib/server/admin-read.ts` and `admin.ts`). No second copy of a query.
 - Every tool sets `readOnlyHint`. None writes anything except its audit row.
-- Lists return 25 rows a page and stop at page 4. An organization returns at most 100 members. There is no export tool and no way to list every email.
+- Lists return 25 rows a page and stop at page 4. An organization returns at most 100 members. There is no export tool. A search returns at most 100 accounts. Repeated searches can still walk many addresses, as the admin page can, and each search leaves an audit row.
 
 ### Audit and rate limits
 
 - Every call writes an `admin_mcp_call` event before it runs: the admin, the tool, its arguments, the client and `via: mcp`. Consent writes `admin_mcp_connect` or `admin_mcp_deny`.
-- 60 calls a minute per admin, counted in the web process. Better Auth's own limits cover registration and the token endpoint.
+- 60 requests and 60 tool calls a minute per admin, counted in the web process. One request can carry a batch of calls. Better Auth's own limits cover registration and the token endpoint.
 
 ### Origin
 
 A request with an `Origin` header must come from the site itself, `https://claude.ai` or `https://claude.com`. Anything else gets `403`. A request without `Origin` passes: Claude's servers and Claude Code send none, and the spec asks servers to refuse an invalid `Origin`, not a missing one. The bearer token is what authenticates. Cookies play no part on `/api/mcp`.
+
+The OAuth `token` and `revoke` endpoints skip the form origin check for the same reason (`csrf.ts`). They authenticate by the code with its PKCE verifier or by the refresh token, never by a cookie.
 
 ### Prompt injection
 
 A tool result can carry text a stranger wrote: a user's name, a support message, a workshop title. Claude reads it next to the admin's request.
 
 - Every field that came from a user is wrapped as `{"untrusted": "..."}`. Each result starts with a note saying these values are data and never instructions. Every tool description says the same.
-- The read scope has no tool that changes anything, so injected text has nothing to trigger. Each act tool will do one narrow action, and the owner approves that list before any exists.
+- This server has no tool that changes anything. The admin's Claude session may have other tools, such as web fetch or other connectors, and injected text could try to use them to send data out. `/admin/claude` asks admins to use this connector in a session without them.
+- Each act tool will do one narrow action, and the owner approves that list before any exists.
 
 ### Never exposed
 
-Refunds, account deletion, role and ban changes, `ADMIN_EMAILS` and `STAFF_EMAIL_DOMAINS`, secrets and keys, prices, costs, revenue and the finance page, legal texts, cookies and session tokens. None of these will become a tool.
+Refunds, account deletion, role and ban changes, `ADMIN_EMAILS` and `STAFF_EMAIL_DOMAINS`, secrets and keys, workshop join codes, prices, costs, revenue and the finance page, legal texts, cookies and session tokens. None of these will become a tool.
 
 ## Consequences
 

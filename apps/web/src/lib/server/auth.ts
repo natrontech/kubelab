@@ -26,7 +26,7 @@ import { workshop, workshopMember } from '#lib/server/db/schema.ts';
 import { account, passkey as passkeys, session, user } from '#lib/server/db/auth.schema.ts';
 import { ipAddress } from '#lib/server/client-ip.ts';
 import { client, forgive, inbox, wait } from '#lib/server/limit.ts';
-import { claudeCallback, mcpOAuth } from '#lib/server/mcp/oauth.ts';
+import { REGISTER, claudeCallback, mcpOAuth } from '#lib/server/mcp/oauth.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type { Locale } from '#lib/paraglide/runtime.js';
 
@@ -234,7 +234,21 @@ export const auth = betterAuth({
 						error: 'invalid_redirect_uri',
 						error_description: 'Only Claude can connect.'
 					});
+				// Strangers register: drop every field Claude does not need, logout URIs included.
+				for (const k of Object.keys(ctx.body))
+					if (!REGISTER.includes(k)) delete ctx.body[k];
+				if (typeof ctx.body.client_name === 'string')
+					ctx.body.client_name = ctx.body.client_name.slice(0, 100);
 			}
+			// A link to authorize must never mint a code without the consent page (ADR 0022). Only
+			// requests from outside: the consent itself reruns authorize in-process, without one.
+			if (ctx.path === '/oauth2/authorize' && ctx.request)
+				return {
+					context: {
+						query: { ...ctx.query, prompt: 'consent' },
+						...(ctx.body && { body: { ...ctx.body, prompt: 'consent' } })
+					}
+				};
 			if (ctx.path === '/email-otp/send-verification-otp') {
 				// Only sign-in codes are mailed. Other types would spend the cap unnoticed.
 				if (ctx.body?.type !== 'sign-in')

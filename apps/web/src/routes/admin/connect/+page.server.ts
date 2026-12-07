@@ -5,13 +5,18 @@ import { eq } from 'drizzle-orm';
 import { BETTER_AUTH_SECRET, ORIGIN } from '$app/env/private';
 import { db } from '#lib/server/db/index.ts';
 import { oauthClient } from '#lib/server/db/schema.ts';
-import { auth } from '#lib/server/auth.ts';
+import { FRESH_SIGN_IN, auth } from '#lib/server/auth.ts';
 import { requireAdmin } from '#lib/server/admin.ts';
 import { audit } from '#lib/server/events.ts';
 import { claudeCallback } from '#lib/server/mcp/oauth.ts';
 
 // Claude's connector lands here to sign in and to ask for consent (ADR 0022). /admin needs an
 // admin with a passkey (hooks.server.ts), so nobody else gets this far. The query is signed.
+// A grant outlives the session (refresh tokens survive sign-out), so a stolen cookie alone must not
+// be enough: as for deleting an account, the sign-in must be recent.
+const fresh = (locals: App.Locals) =>
+	Date.now() - new Date(locals.session!.createdAt).getTime() < FRESH_SIGN_IN;
+
 async function request(query: string) {
 	const q = new URLSearchParams(query);
 	const clientId = q.get('client_id');
@@ -41,13 +46,15 @@ async function request(query: string) {
 export const load = async ({ locals, url }) => {
 	requireAdmin(locals);
 	const query = url.search.slice(1);
-	return { query, ...(await request(query)) };
+	return { query, fresh: fresh(locals), ...(await request(query)) };
 };
 
 async function decide(locals: App.Locals, req: Request, accept: boolean) {
 	const u = requireAdmin(locals);
 	const query = String((await req.formData()).get('query') ?? '');
 	const { clientId } = await request(query);
+	if (accept && !fresh(locals))
+		error(403, 'Sign out and sign in again, then connect from Claude within 10 minutes.');
 	await audit(accept ? 'admin_mcp_connect' : 'admin_mcp_deny', u.id, { client: clientId });
 	let url: string;
 	try {

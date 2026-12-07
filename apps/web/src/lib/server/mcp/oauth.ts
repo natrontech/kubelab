@@ -16,6 +16,16 @@ const CALLBACKS = [
 	'https://claude.com/api/mcp/auth_callback'
 ];
 
+/** The registration fields we keep. auth.ts drops every other one before Better Auth sees it. */
+export const REGISTER = [
+	'client_name',
+	'redirect_uris',
+	'grant_types',
+	'response_types',
+	'token_endpoint_auth_method',
+	'scope'
+];
+
 /** Only Claude connects: a client that sends the code elsewhere could phish an admin's consent. */
 export const claudeCallback = (uri: unknown) =>
 	typeof uri === 'string' &&
