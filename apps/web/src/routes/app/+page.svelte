@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { ArrowRight, Award, Flame, KeyRound } from '@lucide/svelte';
+	import { ArrowRight, Award, Flame, KeyRound, Square } from '@lucide/svelte';
+	import { invalidateAll } from '$app/navigation';
+	import { request } from '#lib/net.svelte.ts';
 	import { onMount } from 'svelte';
 	import CourseCard from '#lib/components/CourseCard.svelte';
 	import { authClient } from '#lib/auth-client.ts';
@@ -27,6 +29,13 @@
 	function notNow() {
 		localStorage[DISMISSED] = '1';
 		prompt = false;
+	}
+	let stopping = $state(false);
+	async function stopLab() {
+		stopping = true;
+		await request('/api/env', { method: 'DELETE' });
+		await invalidateAll();
+		stopping = false;
 	}
 	async function addKey() {
 		adding = true;
@@ -82,6 +91,28 @@
 	</dl>
 </div>
 
+{#if data.running}
+	<section class="mt-6 flex flex-wrap items-center gap-4 card p-5" aria-labelledby="lab-running">
+		<span class="size-2.5 flex-none rounded-full bg-success-600" aria-hidden="true"></span>
+		<div class="min-w-0 flex-1">
+			<h2 id="lab-running" class="font-semibold">Your lab is running</h2>
+			<p class="mt-1 text-sm text-fg-2">
+				It uses lab hours until you stop it. {labText} left. Stopping saves your work.
+			</p>
+		</div>
+		<div class="flex gap-2">
+			{#if data.running.exercise}<a
+					class="btn-primary btn-sm"
+					href="/app/learn/{data.running.exercise}"
+				>
+					Open lab
+				</a>{/if}
+			<button class="btn-ghost btn-sm" onclick={stopLab} disabled={stopping}>
+				<Square class="size-3.5" /> Stop
+			</button>
+		</div>
+	</section>
+{/if}
 {#if prompt}
 	<section class="mt-6 flex flex-wrap items-center gap-4 card p-5" aria-labelledby="passkey-prompt">
 		<KeyRound class="size-5 flex-none text-accent-600" aria-hidden="true" />

@@ -18,7 +18,11 @@ test('the continue card shows how far its course is', async ({ page }) => {
 test('the course page continues where the dashboard does', async ({ page }) => {
 	await login(page, 'learner@example.test');
 	// The learner left an exercise open further down the course than the first unsolved one.
-	const card = page.locator('a[href^="/app/learn/"]').first();
+	// The continue card, not the Open lab link of a running lab.
+	const card = page
+		.locator('a[href^="/app/learn/"]')
+		.filter({ has: page.getByRole('heading') })
+		.first();
 	const href = await card.getAttribute('href');
 	const title = await card.getByRole('heading').textContent();
 	await page.goto('/app/courses/kubernetes-basics');

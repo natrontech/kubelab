@@ -565,5 +565,8 @@
 	"checkout_terms_link": "Read the terms",
 	"checkout_next": "Next you pay on Stripe's checkout page, where you also accept our terms.",
 	"checkout_continue": "Continue to payment",
-	"checkout_back": "Back"
+	"checkout_back": "Back",
+	"checkout_includes": "What you get",
+	"checkout_total": "Total, incl. VAT",
+	"checkout_f_hours": "{hours} extra lab hours"
 }

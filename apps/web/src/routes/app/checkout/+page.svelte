@@ -3,6 +3,9 @@
 	import { money } from '#lib/money.ts';
 	import { contractName } from '#lib/contract.ts';
 	import { toStripe } from '../settings/stripe.ts';
+	import { Check } from '@lucide/svelte';
+	import { planIcon } from '#lib/plan-icons.ts';
+	import { hourPack, plans } from '#lib/plans.ts';
 
 	let { data } = $props();
 	const locale = $derived(data.me.locale);
@@ -16,6 +19,28 @@
 		data.plan === 'team'
 			? m.checkout_team({ seats: data.seats }, loc)
 			: contractName(data.plan, data.interval === 'month' ? 'Pro, monthly' : 'Pro, yearly', locale)
+	);
+	const Icon = $derived(planIcon[data.plan]);
+	// The same lines as the plan cards on pricing, so the learner sees what they picked.
+	const features = $derived(
+		data.plan === 'hours'
+			? [m.checkout_f_hours({ hours: hourPack.hours }, loc)]
+			: data.plan === 'pass'
+				? [
+						m.plan_f_pass_pro({ days: plans.pass.passDays ?? 90 }, loc),
+						m.plan_f_no_sub({}, loc),
+						m.plan_f_exams({}, loc),
+						m.plan_f_all_courses({}, loc),
+						m.plan_f_certificates({}, loc)
+					]
+				: [
+						...(team ? [m.pricing_team_f_seats({}, loc)] : []),
+						m.plan_f_month_hours({ hours: plans.pro.hours }, loc),
+						m.plan_f_all_courses({}, loc),
+						m.plan_f_larger({}, loc),
+						m.plan_f_exams({}, loc),
+						m.plan_f_certificates({}, loc)
+					]
 	);
 	const price = $derived(data.amount ? money(data.amount, data.currency) : '');
 	const terms = $derived(
@@ -77,43 +102,75 @@
 
 <div class="mx-auto max-w-lg">
 	<h1 class="text-2xl font-semibold">{m.checkout_title({}, loc)}</h1>
-	<section class="mt-6 card p-5" aria-label={name}>
-		<p class="font-semibold">{name}</p>
-		{#if price}<p class="mt-1 text-fg-2">{terms}</p>{/if}
-		{#if note}<p class="mt-3 text-sm text-fg-2">{note}</p>{/if}
+	<section
+		class="mt-6 overflow-hidden rounded-xl border border-line bg-surface shadow-sm"
+		aria-label={name}
+	>
+		<div class="flex items-center gap-3 p-5">
+			<span
+				class="grid size-10 shrink-0 place-items-center rounded-lg bg-accent-50 text-accent-600"
+			>
+				<Icon class="size-5" aria-hidden="true" />
+			</span>
+			<p class="text-lg font-semibold">{name}</p>
+		</div>
 
-		{#if !team}
-			<label class="mt-5 flex items-start gap-3 border-t border-line pt-4 text-sm">
-				<input
-					type="checkbox"
-					class="mt-0.5 size-4 shrink-0 rounded-xs border-control accent-accent-600"
-					bind:checked={start}
-				/>
-				<span>{m.checkout_start_now({}, loc)}</span>
-			</label>
-			<p class="mt-2 pl-7 text-sm text-muted">
-				{m.checkout_withdraw_info({}, loc)}
-				<a
-					class="font-medium text-accent-600 underline"
-					href={locale === 'de' ? '/de/legal/terms' : '/legal/terms'}
-				>
-					{m.checkout_terms_link({}, loc)}
-				</a>
-			</p>
+		<div class="border-t border-line p-5">
+			<p class="text-sm font-medium text-muted">{m.checkout_includes({}, loc)}</p>
+			<ul class="mt-3 space-y-2 text-sm text-fg-2">
+				{#each features as f (f)}
+					<li class="flex gap-2">
+						<Check class="mt-0.5 size-4 shrink-0 text-accent-600" aria-hidden="true" />{f}
+					</li>
+				{/each}
+			</ul>
+			{#if note}<p class="mt-4 text-sm text-fg-2">{note}</p>{/if}
+		</div>
+
+		{#if price}
+			<div class="flex items-baseline justify-between gap-4 border-t border-line bg-subtle p-5">
+				<div>
+					<p class="text-sm font-medium">{m.checkout_total({}, loc)}</p>
+					<p class="text-sm text-muted">{terms}</p>
+				</div>
+				<p class="text-2xl font-semibold tabular-nums">{price}</p>
+			</div>
 		{/if}
 
-		<p class="mt-5 text-sm text-muted">{m.checkout_next({}, loc)}</p>
-		<div class="mt-4 flex flex-wrap items-center justify-end gap-3">
-			<a class="btn-secondary btn-sm" href={back}>{m.checkout_back({}, loc)}</a>
-			<button
-				class="btn-primary btn-sm"
-				disabled={busy || (!team && !start)}
-				aria-busy={busy}
-				onclick={pay}
-			>
-				{busy ? m.plan_opening_checkout({}, loc) : m.checkout_continue({}, loc)}
-			</button>
+		<div class="border-t border-line p-5">
+			{#if !team}
+				<label class="flex items-start gap-3 text-sm">
+					<input
+						type="checkbox"
+						class="mt-0.5 size-4 shrink-0 rounded-xs border-control accent-accent-600"
+						bind:checked={start}
+					/>
+					<span>{m.checkout_start_now({}, loc)}</span>
+				</label>
+				<p class="mt-2 pl-7 text-sm text-muted">
+					{m.checkout_withdraw_info({}, loc)}
+					<a
+						class="font-medium text-accent-600 underline"
+						href={locale === 'de' ? '/de/legal/terms' : '/legal/terms'}
+					>
+						{m.checkout_terms_link({}, loc)}
+					</a>
+				</p>
+			{/if}
+
+			<p class="text-sm text-muted {team ? '' : 'mt-5'}">{m.checkout_next({}, loc)}</p>
+			<div class="mt-4 flex flex-wrap items-center justify-end gap-3">
+				<a class="btn-secondary btn-sm" href={back}>{m.checkout_back({}, loc)}</a>
+				<button
+					class="btn-primary btn-sm"
+					disabled={busy || (!team && !start)}
+					aria-busy={busy}
+					onclick={pay}
+				>
+					{busy ? m.plan_opening_checkout({}, loc) : m.checkout_continue({}, loc)}
+				</button>
+			</div>
+			{#if error}<p class="mt-3 text-sm text-danger-600" role="alert">{error}</p>{/if}
 		</div>
-		{#if error}<p class="mt-3 text-sm text-danger-600" role="alert">{error}</p>{/if}
 	</section>
 </div>

@@ -1,0 +1,82 @@
+version: 1
+title: Issue a client certificate for a new user
+difficulty: intermediate
+minutes: 12
+xp: 50
+topology: k3s
+objectives:
+  - Create a private key and a certificate signing request with openssl
+  - Submit, approve and download a certificate with the CertificateSigningRequest API
+  - Bind a ClusterRole to a user in one namespace
+concepts:
+  - k8s.rbac
+params:
+  user: { pick: [mara, jonas, priya] }
+  ns: { pick: [user-cert-atlas, user-cert-delta, user-cert-nova] }
+namespaces: ['{{ns}}']
+setup:
+  script: |
+    for u in mara jonas priya; do kubectl delete csr "$u" --ignore-not-found >/dev/null; done
+    rm -rf ~/exercise/user-cert
+    mkdir -p ~/exercise/user-cert
+checks:
+  - id: csr-issued
+    title: The CertificateSigningRequest {{user}} is approved and signed
+    k8s: { kind: certificatesigningrequest, name: '{{user}}' }
+    expect: >-
+      exists && object.spec.signerName == 'kubernetes.io/kube-apiserver-client' &&
+      object.status.?conditions.orValue([]).exists(c, c.type == 'Approved') &&
+      object.status.?certificate.orValue('') != ''
+    fail: 'The CertificateSigningRequest {{user}} is missing, uses the signer {{object.spec.signerName}} or has no signed certificate yet. Conditions: {{object.status.conditions}}.'
+    within: 20s
+  - id: cert-works
+    title: The files {{user}}.crt and {{user}}.key log in as {{user}}
+    command:
+      run: |
+        cd ~/exercise/user-cert
+        kubectl --kubeconfig=/dev/null --server=https://127.0.0.1:6443 \
+          --certificate-authority=/var/lib/rancher/k3s/server/tls/server-ca.crt \
+          --client-certificate={{user}}.crt --client-key={{user}}.key \
+          auth whoami -o jsonpath='{.status.userInfo.username}'
+    expect: exit == 0 && stdout.trim() == params.user
+    fail: 'Logging in with ~/exercise/user-cert/{{user}}.crt and {{user}}.key did not work as {{user}}: {{stdout}}{{stderr}}'
+  - id: can-view
+    title: '{{user}} can read pods in {{ns}}, and only there'
+    command:
+      run: |
+        kubectl auth can-i list pods -n {{ns}} --as={{user}} || true
+        kubectl auth can-i list pods -n default --as={{user}} || true
+        kubectl auth can-i delete pods -n {{ns}} --as={{user}} || true
+    expect: stdout.split('\n').map(l, l.trim()).filter(l, l != '') == ['yes', 'no', 'no']
+    fail: 'Expected list pods in {{ns}}: yes, in default: no, delete pods in {{ns}}: no. kubectl auth can-i answered: {{stdout}}'
+hints:
+  - 'Start with the key and the request: `openssl req -new -newkey rsa:2048 -nodes` writes both. The subject `/CN={{user}}` becomes the user name.'
+  - 'The CertificateSigningRequest takes the request base64 encoded on one line (`base64 -w0`), the signer `kubernetes.io/kube-apiserver-client` and the usage `client auth`. Approve it with `kubectl certificate approve {{user}}`, then decode `.status.certificate` into `{{user}}.crt`.'
+  - |
+    The built-in ClusterRole `view` reads most objects. A RoleBinding in `{{ns}}` grants it there only:
+
+    ```bash
+    kubectl create rolebinding {{user}}-view -n {{ns}} --clusterrole=view --user={{user}}
+    ```
+solution:
+  run: |
+    cd ~/exercise/user-cert
+    openssl req -new -newkey rsa:2048 -nodes -keyout {{user}}.key -subj "/CN={{user}}" -out {{user}}.csr 2>/dev/null
+    kubectl apply -f - <<EOF
+    apiVersion: certificates.k8s.io/v1
+    kind: CertificateSigningRequest
+    metadata:
+      name: {{user}}
+    spec:
+      request: $(base64 -w0 {{user}}.csr)
+      signerName: kubernetes.io/kube-apiserver-client
+      usages: [client auth]
+    EOF
+    kubectl certificate approve {{user}}
+    for _ in $(seq 20); do
+      c=$(kubectl get csr {{user}} -o jsonpath='{.status.certificate}')
+      [ -n "$c" ] && break
+      sleep 1
+    done
+    echo "$c" | base64 -d > {{user}}.crt
+    kubectl create rolebinding {{user}}-view -n {{ns}} --clusterrole=view --user={{user}}

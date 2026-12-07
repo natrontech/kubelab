@@ -565,5 +565,8 @@
 	"checkout_terms_link": "Nutzungsbedingungen lesen",
 	"checkout_next": "Danach bezahlst du auf der Checkout-Seite von Stripe und akzeptierst dort unsere Nutzungsbedingungen.",
 	"checkout_continue": "Weiter zur Zahlung",
-	"checkout_back": "Zurück"
+	"checkout_back": "Zurück",
+	"checkout_includes": "Was du bekommst",
+	"checkout_total": "Total, inkl. MWST",
+	"checkout_f_hours": "{hours} zusätzliche Lab-Stunden"
 }

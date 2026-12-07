@@ -155,13 +155,13 @@
 						>
 							<Settings class="size-4" /> Settings and billing
 						</a>
-						<a
-							href="/app/team"
-							class="flex items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-subtle"
-							onclick={() => (menu = false)}
-						>
-							<Users class="size-4" /> Team
-						</a>
+						{#if data.teamAdmin}<a
+								href="/app/team"
+								class="flex items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-subtle"
+								onclick={() => (menu = false)}
+							>
+								<Users class="size-4" /> Team
+							</a>{/if}
 						<a
 							href="/help"
 							class="flex items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-subtle"
