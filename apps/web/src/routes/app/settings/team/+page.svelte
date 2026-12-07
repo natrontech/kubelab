@@ -234,7 +234,7 @@
 							<span class="block truncate font-medium">
 								{m.name}{m.userId === data.me ? ' (you)' : ''}
 							</span>
-							<span class="block truncate text-muted">{m.email}</span>
+							<span class="block break-all text-muted">{m.email}</span>
 						</span>
 						<span class="flex shrink-0 items-center gap-3">
 							<span
@@ -273,7 +273,7 @@
 				{#each data.invites as i (i.id)}
 					<li class="flex items-center justify-between gap-3 px-5 py-3">
 						<span class="min-w-0 text-sm">
-							<span class="block truncate font-medium">{i.email}</span>
+							<span class="block font-medium break-all">{i.email}</span>
 							<span class="block text-muted">Invite pending</span>
 						</span>
 						<form method="POST" action="?/cancel" use:enhance={submit(`inv-${i.id}`)}>
