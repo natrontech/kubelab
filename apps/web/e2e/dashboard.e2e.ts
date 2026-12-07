@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { login } from './helpers.ts';
+import postgres from 'postgres';
+import { login, PASSWORD, signUp } from './helpers.ts';
 
 test('the continue card shows how far its course is', async ({ page }) => {
 	await login(page, 'learner@example.test');
@@ -30,4 +31,18 @@ test('the course page continues where the dashboard does', async ({ page }) => {
 	await page.setViewportSize({ width: 375, height: 800 });
 	const hero = page.locator('header').filter({ has: page.getByRole('heading', { level: 1 }) });
 	await expect(hero.getByText(`Up next: ${title}`)).toBeVisible();
+});
+
+test('a name without spaces stays inside the page on a phone', async ({ page }) => {
+	// People type their address as their name. The greeting shows the first word of it.
+	const email = `e2e-longname-${Date.now()}@example.test`;
+	const name = 'maximiliane.alexandra.vonhohenzollern@verwaltung.example.ch';
+	await signUp(page, email, `${PASSWORD}-${Date.now()}`);
+	const sql = postgres(process.env.DATABASE_URL!);
+	await sql`UPDATE "user" SET name = ${name} WHERE email = ${email}`;
+	await sql.end();
+	await page.setViewportSize({ width: 375, height: 800 });
+	await page.reload();
+	await expect(page.getByRole('heading', { level: 1 })).toContainText(name);
+	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
 });

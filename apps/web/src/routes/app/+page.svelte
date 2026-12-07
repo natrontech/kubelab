@@ -15,7 +15,8 @@
 <svelte:head><title>Home · KubeLab</title></svelte:head>
 
 <div class="flex flex-wrap items-end justify-between gap-4">
-	<div>
+	<!-- min-w-0: a name without spaces (an email address, often) breaks instead of widening the page. -->
+	<div class="min-w-0">
 		<p class="eyebrow">Home</p>
 		<h1 class="mt-1 text-2xl font-semibold">
 			{data.fresh ? `Welcome, ${first}` : `Welcome back, ${first}`}
