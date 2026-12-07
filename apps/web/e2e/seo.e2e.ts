@@ -163,6 +163,23 @@ test('icons are files, sign-in steps and join links stay out of search', async (
 	await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex');
 });
 
+test('a join link previews in chat with the workshop name, still out of search', async ({
+	page,
+	baseURL
+}) => {
+	// Trainers paste the join link into Slack or Teams: the preview names the workshop.
+	await page.goto('/join/DEMO-2026');
+	const title = await page.title();
+	expect(title).not.toBe('Join a workshop · KubeLab');
+	await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', title);
+	await expect(page.locator('meta[property="og:description"]')).toHaveAttribute('content', /\S/);
+	await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
+		'content',
+		`${baseURL}/og.png`
+	);
+	await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex');
+});
+
 test('German pages describe their preview in German', async ({ page }) => {
 	await page.goto('/de');
 	await expect(page.locator('meta[property="og:locale"]')).toHaveAttribute('content', 'de_CH');

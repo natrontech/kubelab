@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Seo from '#lib/components/Seo.svelte';
 	import { onMount } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { goto } from '$app/navigation';
@@ -29,7 +30,11 @@
 	});
 </script>
 
-<svelte:head><title>{w ? w.title : 'Join a workshop'} · KubeLab</title></svelte:head>
+<!-- Trainers paste this link into chat: the preview names the workshop. The layout keeps it noindex. -->
+<Seo
+	title="{w ? w.title : 'Join a workshop'} · KubeLab"
+	description="Hands-on Kubernetes and Linux labs in the browser. Every participant gets a cluster of their own."
+/>
 
 <div class="card p-6">
 	{#if !w}

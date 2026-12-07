@@ -1,9 +1,13 @@
 <script lang="ts">
+	import Seo from '#lib/components/Seo.svelte';
 	import CodeForm from './CodeForm.svelte';
 	let { data } = $props();
 </script>
 
-<svelte:head><title>Join a workshop · KubeLab</title></svelte:head>
+<Seo
+	title="Join a workshop · KubeLab"
+	description="Hands-on Kubernetes and Linux labs in the browser. Every participant gets a cluster of their own."
+/>
 
 <div class="card p-6">
 	<h1 class="text-2xl font-semibold">Join a workshop</h1>
