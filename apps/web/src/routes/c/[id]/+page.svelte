@@ -44,11 +44,12 @@
 	);
 </script>
 
+<!-- A revoked certificate's preview must not claim the course was completed. -->
 <Seo
-	title="{c.name}: {data.course.title} certificate · KubeLab"
-	description="{c.name} completed {data.course
-		.exercises} hands-on exercises in the KubeLab course {data.course
-		.title}. Certificate ID {c.short}."
+	title="{c.name}: {data.course.title} certificate{c.revokedAt ? ' (revoked)' : ''} · KubeLab"
+	description={c.revokedAt
+		? `This certificate was revoked. Certificate ID ${c.short}.`
+		: `${c.name} completed ${data.course.exercises} hands-on exercises in the KubeLab course ${data.course.title}. Certificate ID ${c.short}.`}
 	image={data.course.image}
 	imageAlt="KubeLab course {data.course.title}"
 />
