@@ -433,4 +433,10 @@ test('a participant with progress continues from the join page where the course 
 	await expect(first).toBeHidden();
 	await page.locator('summary', { hasText: 'Agenda: 63 exercises' }).click();
 	await expect(first).toBeVisible();
+	// Joining a started workshop leads there too, not back to the first exercise.
+	const res = await page.request.post('/join/DEMO-2026', {
+		form: {},
+		headers: { origin: new URL(page.url()).origin }
+	});
+	expect(await res.json()).toMatchObject({ type: 'redirect', location: next });
 });
