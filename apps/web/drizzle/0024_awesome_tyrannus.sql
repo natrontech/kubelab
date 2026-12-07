@@ -1,0 +1,1 @@
+CREATE INDEX "check_run_created" ON "check_run" USING btree ("created_at");

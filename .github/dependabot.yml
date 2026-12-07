@@ -8,6 +8,10 @@ updates:
     commit-message: { prefix: chore }
     groups:
       npm: { patterns: ['*'] }
+    # TypeScript 7 has no JavaScript compiler API, and SvelteKit stops with
+    # typescript_compiler_api_missing. Take the major once SvelteKit supports it.
+    ignore:
+      - { dependency-name: typescript, update-types: ['version-update:semver-major'] }
 
   - package-ecosystem: gomod
     directory: /services/lab
