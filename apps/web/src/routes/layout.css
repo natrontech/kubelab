@@ -432,6 +432,10 @@
 		background: var(--color-accent-50);
 	}
 }
+/* Short inline code (catalog.ts md) stays on one line: my-blog must not break at its hyphen. */
+.prose-kubelab code.nowrap {
+	white-space: nowrap;
+}
 /* What still does not fit scrolls inside the table instead of the page. Outside
    the utility, so the class sorter keeps prose-kubelab where it is. */
 @media (width < 40rem) {

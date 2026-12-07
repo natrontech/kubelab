@@ -272,6 +272,23 @@ for (const path of [
 	});
 }
 
+test('a short name in the task text stays on one line', async ({ page }) => {
+	for (const width of [390, 1280]) {
+		await page.setViewportSize({ width, height: 800 });
+		await open(page, '/courses/kubernetes-basics/helm/update-helm-release');
+		const split = await page
+			.locator('.prose-kubelab :not(pre) > code')
+			.evaluateAll((els) =>
+				els
+					.filter(
+						(e) => (e.textContent ?? '').length <= 20 && e.getClientRects().length > 1
+					)
+					.map((e) => e.textContent)
+			);
+		expect(split, `${width} px`).toEqual([]);
+	}
+});
+
 test('the team mock speaks the page language, its app screen stays English', async ({ page }) => {
 	for (const [path, note] of [
 		['/', 'One invoice for the team'],
