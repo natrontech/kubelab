@@ -32,8 +32,12 @@
 		return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 	};
 
+	// The browser's zone, named under the times: set after load, the server knows only UTC.
+	let zone = $state('');
+
 	// Defaults: tomorrow 09:00 to 13:00 in the trainer's time zone.
 	onMount(() => {
+		zone = Intl.DateTimeFormat().resolvedOptions().timeZone.replaceAll('_', ' ');
 		const d = new Date();
 		d.setDate(d.getDate() + 1);
 		d.setHours(9, 0, 0, 0);
@@ -133,7 +137,10 @@
 				aria-invalid={invalid('ends')}
 				aria-describedby="ends-help {invalid('ends') ? 'create-error' : ''}"
 			/>
-			<p id="ends-help" class="mt-1.5 text-sm text-muted">Up to 12 hours after the start.</p>
+			<p id="ends-help" class="mt-1.5 text-sm text-muted">
+				Up to 12 hours after the start.{#if zone}
+					Times are in your time zone, {zone}.{/if}
+			</p>
 		</div>
 	</div>
 	{@render children?.()}
