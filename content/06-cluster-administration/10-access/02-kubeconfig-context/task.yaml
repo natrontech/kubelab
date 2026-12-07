@@ -1,0 +1,89 @@
+version: 1
+title: Write a kubeconfig for a user
+difficulty: intermediate
+minutes: 10
+xp: 40
+topology: k3s
+objectives:
+  - Add a cluster, a user and a context to a kubeconfig file with kubectl config
+  - Set a default namespace and the current context
+concepts:
+  - k8s.rbac
+params:
+  user: { pick: [lena, omar, yuki] }
+  ns: { pick: [kubeconfig-orbit, kubeconfig-harbor, kubeconfig-summit] }
+  context: { pick: [dev, review, ops] }
+namespaces: ['{{ns}}']
+setup:
+  script: |
+    # Issue a certificate for the user, as in the exercise before. The kubeconfig is the task.
+    d=~/exercise/kubeconfig
+    rm -rf "$d"
+    mkdir -p "$d"
+    cd "$d"
+    for u in lena omar yuki; do kubectl delete csr "kubeconfig-$u" --ignore-not-found >/dev/null; done
+    openssl req -new -newkey rsa:2048 -nodes -keyout {{user}}.key -subj "/CN={{user}}" -out {{user}}.csr 2>/dev/null
+    kubectl apply -f - >/dev/null <<EOF
+    apiVersion: certificates.k8s.io/v1
+    kind: CertificateSigningRequest
+    metadata:
+      name: kubeconfig-{{user}}
+    spec:
+      request: $(base64 -w0 {{user}}.csr)
+      signerName: kubernetes.io/kube-apiserver-client
+      usages: [client auth]
+    EOF
+    kubectl certificate approve kubeconfig-{{user}} >/dev/null
+    for _ in $(seq 30); do
+      c=$(kubectl get csr kubeconfig-{{user}} -o jsonpath='{.status.certificate}')
+      [ -n "$c" ] && break
+      sleep 1
+    done
+    echo "$c" | base64 -d > {{user}}.crt
+    rm {{user}}.csr
+    cp /var/lib/rancher/k3s/server/tls/server-ca.crt ca.crt
+    kubectl create rolebinding {{user}}-edit -n {{ns}} --clusterrole=edit --user={{user}} >/dev/null
+checks:
+  - id: context
+    title: The context {{context}} has the default namespace {{ns}}
+    command:
+      run: >-
+        kubectl config view --kubeconfig ~/exercise/kubeconfig/{{user}}.kubeconfig
+        -o jsonpath='{.contexts[?(@.name=="{{context}}")].context.namespace}'
+    expect: exit == 0 && stdout.trim() == params.ns
+    fail: 'The context {{context}} in ~/exercise/kubeconfig/{{user}}.kubeconfig should have the namespace {{ns}}. It has "{{stdout}}". {{stderr}}'
+  - id: current
+    title: '{{context}} is the current context'
+    command:
+      run: kubectl config current-context --kubeconfig ~/exercise/kubeconfig/{{user}}.kubeconfig
+    expect: exit == 0 && stdout.trim() == params.context
+    fail: 'The current context is "{{stdout}}". {{stderr}}'
+  - id: works
+    title: The kubeconfig logs in as {{user}} and creates pods in {{ns}} without -n
+    command:
+      run: |
+        export KUBECONFIG=~/exercise/kubeconfig/{{user}}.kubeconfig
+        kubectl auth whoami -o jsonpath='{.status.userInfo.username}' && echo
+        kubectl run kubeconfig-probe --image=nginx:1.29-alpine --dry-run=server -o jsonpath='{.metadata.namespace}'
+    expect: exit == 0 && stdout.split('\n') == [params.user, params.ns]
+    fail: 'With this kubeconfig, kubectl should be {{user}} and work in {{ns}}. It answered: {{stdout}}{{stderr}}'
+hints:
+  - '`kubectl config` writes kubeconfig files for you. Point it at the new file with `--kubeconfig ~/exercise/kubeconfig/{{user}}.kubeconfig` on every call. The file does not need to exist.'
+  - 'You need four calls: `set-cluster` (server `https://127.0.0.1:6443`, `--certificate-authority`), `set-credentials` (`--client-certificate`, `--client-key`), `set-context` (`--cluster`, `--user`, `--namespace`) and `use-context`. Add `--embed-certs` to copy the files into the kubeconfig.'
+  - |
+    ```bash
+    cd ~/exercise/kubeconfig
+    K="--kubeconfig {{user}}.kubeconfig"
+    kubectl config set-cluster kubelab $K --server=https://127.0.0.1:6443 --certificate-authority=ca.crt --embed-certs
+    kubectl config set-credentials {{user}} $K --client-certificate={{user}}.crt --client-key={{user}}.key --embed-certs
+    kubectl config set-context {{context}} $K --cluster=kubelab --user={{user}} --namespace={{ns}}
+    kubectl config use-context {{context}} $K
+    ```
+solution:
+  run: |
+    cd ~/exercise/kubeconfig
+    K="--kubeconfig {{user}}.kubeconfig"
+    kubectl config set-cluster kubelab $K --server=https://127.0.0.1:6443 --certificate-authority=ca.crt --embed-certs
+    kubectl config set-credentials {{user}} $K --client-certificate={{user}}.crt --client-key={{user}}.key --embed-certs
+    kubectl config set-context {{context}} $K --cluster=kubelab --user={{user}} --namespace={{ns}}
+    kubectl config use-context {{context}} $K

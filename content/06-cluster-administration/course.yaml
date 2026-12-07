@@ -1,0 +1,8 @@
+title: Cluster administration
+summary: "Run the cluster itself: user certificates and kubeconfigs, the container runtime, CNI, static pods and datastore backups, in the style of the CKA exam."
+level: advanced
+certificate: true
+track: cka
+icon: layers
+color: plum
+after: [kubernetes-advanced]

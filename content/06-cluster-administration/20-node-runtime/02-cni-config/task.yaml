@@ -1,0 +1,88 @@
+version: 1
+title: Find the CNI plugin and the pod network of a node
+difficulty: intermediate
+minutes: 8
+xp: 40
+topology: k3s
+objectives:
+  - Find the CNI configuration the node uses and read its plugins
+  - Read the pod CIDR of a node and match pod IPs to it
+concepts:
+  - k8s.cni
+params:
+  app: { pick: [radar, sonar, lidar] }
+  ns: { pick: [cni-alpha, cni-bravo, cni-charlie] }
+namespaces: ['{{ns}}']
+setup:
+  script: |
+    mkdir -p ~/exercise
+    rm -f ~/exercise/cni.txt
+    kubectl delete pod -n {{ns}} {{app}} --ignore-not-found >/dev/null
+    kubectl run {{app}} -n {{ns}} --image=busybox:1.37 --restart=Never -- sleep 86400 >/dev/null
+    kubectl wait -n {{ns}} pod/{{app}} --for=condition=Ready --timeout=120s >/dev/null
+checks:
+  - id: plugin
+    title: Line 1 names the main CNI plugin
+    command:
+      run: |
+        conf=$(ls /var/lib/rancher/k3s/agent/etc/cni/net.d/*.conflist | head -1)
+        want=$(jq -r '.plugins[0].type' "$conf")
+        got=$(sed -n 1p ~/exercise/cni.txt | tr -d '[:space:]')
+        echo "file: $got, config: $want"
+        [ "$got" = "$want" ]
+    expect: exit == 0
+    fail: 'Line 1 should hold the type of the first plugin in the CNI config. {{stdout}}{{stderr}}'
+  - id: network
+    title: Line 2 names the network in the CNI config
+    command:
+      run: |
+        conf=$(ls /var/lib/rancher/k3s/agent/etc/cni/net.d/*.conflist | head -1)
+        want=$(jq -r '.name' "$conf")
+        got=$(sed -n 2p ~/exercise/cni.txt | tr -d '[:space:]')
+        echo "file: $got, config: $want"
+        [ "$got" = "$want" ]
+    expect: exit == 0
+    fail: 'Line 2 should hold the name of the network the CNI config defines. {{stdout}}{{stderr}}'
+  - id: cidr
+    title: Line 3 is the pod CIDR of the node kubelab
+    command:
+      run: |
+        want=$(kubectl get node kubelab -o jsonpath='{.spec.podCIDR}')
+        got=$(sed -n 3p ~/exercise/cni.txt | tr -d '[:space:]')
+        echo "file: $got, node: $want"
+        [ "$got" = "$want" ]
+    expect: exit == 0
+    fail: 'Line 3 should hold the pod CIDR of the node. {{stdout}}{{stderr}}'
+  - id: pod-ip
+    title: Line 4 is the IP of the pod {{app}}
+    command:
+      run: |
+        want=$(kubectl get pod -n {{ns}} {{app}} -o jsonpath='{.status.podIP}')
+        got=$(sed -n 4p ~/exercise/cni.txt | tr -d '[:space:]')
+        echo "file: $got, pod: $want"
+        [ "$got" = "$want" ]
+    expect: exit == 0
+    fail: 'Line 4 should hold the IP of the pod {{app}}. {{stdout}}{{stderr}}'
+hints:
+  - 'The kubelet reads the CNI configuration from a directory on the node. On kubeadm clusters it is `/etc/cni/net.d`. k3s keeps its own under `/var/lib/rancher/k3s/agent/etc/cni/net.d`. `find / -path "*cni/net.d*" 2>/dev/null` finds it on any node.'
+  - 'The file is JSON: `jq` reads `.name` and `.plugins[].type`. The node object has `.spec.podCIDR`, and `kubectl get pod -o wide` shows pod IPs.'
+  - |
+    ```bash
+    conf=/var/lib/rancher/k3s/agent/etc/cni/net.d/10-flannel.conflist
+    {
+      jq -r '.plugins[0].type' $conf
+      jq -r .name $conf
+      kubectl get node kubelab -o jsonpath='{.spec.podCIDR}'; echo
+      kubectl get pod -n {{ns}} {{app}} -o jsonpath='{.status.podIP}'; echo
+    } > ~/exercise/cni.txt
+    ```
+solution:
+  run: |
+    conf=$(ls /var/lib/rancher/k3s/agent/etc/cni/net.d/*.conflist | head -1)
+    {
+      jq -r '.plugins[0].type' "$conf"
+      jq -r .name "$conf"
+      kubectl get node kubelab -o jsonpath='{.spec.podCIDR}'; echo
+      kubectl get pod -n {{ns}} {{app}} -o jsonpath='{.status.podIP}'; echo
+    } > ~/exercise/cni.txt
+    cat ~/exercise/cni.txt
