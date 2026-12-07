@@ -348,3 +348,18 @@ test('the course list marks the courses that need a paid plan', async ({ page })
 	await expect(card('Linux basics')).not.toContainText('Pro');
 	await expect(card('Kubernetes basics')).not.toContainText('Pro');
 });
+
+test('the closing call to action pairs a filled and an outlined button, like the hero', async ({
+	page
+}) => {
+	await open(page, '/');
+	const style = (i: number) =>
+		page
+			.getByRole('link', { name: 'Book a team workshop' })
+			.nth(i)
+			.evaluate((e) => [getComputedStyle(e).backgroundColor, getComputedStyle(e).color]);
+	const [hero, final] = [await style(0), await style(-1)];
+	// A grey pill next to the white one read as a second primary button.
+	expect(final).toEqual(hero);
+	expect(final[0]).toBe('rgba(0, 0, 0, 0)');
+});

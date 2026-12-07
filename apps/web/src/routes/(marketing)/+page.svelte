@@ -252,7 +252,13 @@
 				>
 					{m.cta_start_free()}
 				</a>
-				<a href={href('/workshops')} class="btn-secondary btn-lg">{m.cta_workshop()}</a>
+				<!-- Outlined as in the hero: one filled button is the main action. -->
+				<a
+					href={href('/workshops')}
+					class="btn btn-lg text-white ring-2 ring-white ring-inset hover:bg-white/10"
+				>
+					{m.cta_workshop()}
+				</a>
 			</div>
 		</div>
 	</div>
