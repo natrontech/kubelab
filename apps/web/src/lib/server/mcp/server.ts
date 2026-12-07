@@ -404,11 +404,11 @@ function server({ userId, clientId, scopes }: Caller) {
 	act(
 		'admin:act',
 		'pool_scale',
-		'Sets how many idle VMs of one size stay warm, from 0 to the VM cap. Each warm VM is billed every hour it exists. Leave out warm to go back to the deployment default.',
+		'Sets how many idle VMs of one size stay warm. All sizes together stay within half the VM cap. Each warm VM is billed every hour it exists. Leave out warm to go back to the deployment default.',
 		{ destructive: false, idempotent: true },
 		z.object({
 			size: z.enum(SIZES as [string]),
-			warm: z.number().int().min(0).max(1000).optional()
+			warm: z.number().int().min(0).max(999).optional()
 		}),
 		async ({ size, warm }, via) => {
 			await setPoolMinimum(userId, size, warm, via);

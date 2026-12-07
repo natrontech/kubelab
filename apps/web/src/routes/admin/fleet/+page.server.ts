@@ -12,6 +12,7 @@ import {
 	suspend,
 	type Outcome
 } from '#lib/server/moderation.ts';
+import { poolMinimums, refused, setPoolMinimum } from '#lib/server/admin-act.ts';
 
 const ms = (d: Date | null) => d?.getTime() ?? null;
 
@@ -21,47 +22,49 @@ export const load = async ({ locals, depends }) => {
 	requireAdmin(locals);
 	depends('admin:fleet');
 	const now = new Date();
-	const [labs, quarantined, flags, vms, reservations, failures, kill] = await Promise.all([
-		runningLabs(),
-		quarantinedVMs(),
-		labFlags(),
-		db
-			.select({
-				id: vm.id,
-				provider: vm.provider,
-				size: vm.size,
-				state: vm.state,
-				claimed: sql<boolean>`${vm.envId} is not null`,
-				createdAt: vm.createdAt,
-				paidUntil: vm.paidUntil,
-				lastSeenAt: vm.lastSeenAt,
-				error: vm.error
-			})
-			.from(vm)
-			.where(ne(vm.state, 'deleted'))
-			.orderBy(asc(vm.size), asc(vm.createdAt)),
-		// Named: two workshops at the same time looked like one reservation listed twice.
-		db
-			.select({
-				id: poolReservation.id,
-				size: poolReservation.size,
-				count: poolReservation.count,
-				startsAt: poolReservation.startsAt,
-				endsAt: poolReservation.endsAt,
-				title: workshop.title,
-				code: workshop.code
-			})
-			.from(poolReservation)
-			.leftJoin(workshop, eq(workshop.id, poolReservation.workshopId))
-			.where(gt(poolReservation.endsAt, now))
-			.orderBy(asc(poolReservation.startsAt)),
-		db.execute<{ error: string; n: number; last: number }>(sql`
+	const [labs, quarantined, flags, vms, reservations, failures, kill, minimums] =
+		await Promise.all([
+			runningLabs(),
+			quarantinedVMs(),
+			labFlags(),
+			db
+				.select({
+					id: vm.id,
+					provider: vm.provider,
+					size: vm.size,
+					state: vm.state,
+					claimed: sql<boolean>`${vm.envId} is not null`,
+					createdAt: vm.createdAt,
+					paidUntil: vm.paidUntil,
+					lastSeenAt: vm.lastSeenAt,
+					error: vm.error
+				})
+				.from(vm)
+				.where(ne(vm.state, 'deleted'))
+				.orderBy(asc(vm.size), asc(vm.createdAt)),
+			// Named: two workshops at the same time looked like one reservation listed twice.
+			db
+				.select({
+					id: poolReservation.id,
+					size: poolReservation.size,
+					count: poolReservation.count,
+					startsAt: poolReservation.startsAt,
+					endsAt: poolReservation.endsAt,
+					title: workshop.title,
+					code: workshop.code
+				})
+				.from(poolReservation)
+				.leftJoin(workshop, eq(workshop.id, poolReservation.workshopId))
+				.where(gt(poolReservation.endsAt, now))
+				.orderBy(asc(poolReservation.startsAt)),
+			db.execute<{ error: string; n: number; last: number }>(sql`
 			select coalesce(error, 'No error message') as error, count(*)::int as n,
 				(extract(epoch from max(updated_at)) * 1000)::float8 as last
 			from environment where ${FAILED_START} and updated_at > now() - interval '24 hours'
 			group by 1 order by 3 desc limit 20`),
-		labsPaused()
-	]);
+			labsPaused(),
+			poolMinimums()
+		]);
 	return {
 		at: now.getTime(),
 		labs,
@@ -69,6 +72,7 @@ export const load = async ({ locals, depends }) => {
 		flags,
 		cap: labCap(),
 		kill,
+		minimums,
 		vms: vms.map((v) => ({
 			...v,
 			createdAt: ms(v.createdAt)!,
@@ -102,5 +106,15 @@ export const actions = {
 	endQuarantine: async ({ locals, request }) =>
 		result(await endQuarantine(requireAdmin(locals), await field(request, 'vm'))),
 	dismissFlag: async ({ locals, request }) =>
-		result(await dismissFlag(requireAdmin(locals), await field(request, 'flag')))
+		result(await dismissFlag(requireAdmin(locals), await field(request, 'flag'))),
+	// Claude sets warm minimums (pool_scale in the admin MCP); an admin can drop one here.
+	resetMinimum: async ({ locals, request }) => {
+		const size = await field(request, 'size');
+		try {
+			await setPoolMinimum(requireAdmin(locals).id, size, undefined);
+		} catch (e) {
+			return refused(e);
+		}
+		return { done: `${size}: back to the default warm minimum.` };
+	}
 };

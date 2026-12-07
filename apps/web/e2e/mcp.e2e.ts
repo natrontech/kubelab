@@ -401,6 +401,13 @@ test('with the act scopes ticked, Claude acts, and each call is audited', async 
 			expect(json(await call('fleet_status')).minimums).toEqual({ small: 1 });
 			await call('pool_scale', { size: 'small' });
 			expect(json(await call('fleet_status')).minimums).toEqual({});
+			// The fleet page shows a minimum and drops it.
+			await call('pool_scale', { size: 'small', warm: 1 });
+			await page.goto('/admin/fleet');
+			await expect(page.getByText('Claude keeps 1 idle small machine warm')).toBeVisible();
+			await page.getByRole('button', { name: 'Back to the default' }).click();
+			await expect(page.getByText('Claude keeps 1 idle small machine warm')).toBeHidden();
+			expect(json(await call('fleet_status')).minimums).toEqual({});
 			expect(json(await call('pool_scale', { size: 'small', warm: 999 })).error).toMatch(
 				/cap/
 			);

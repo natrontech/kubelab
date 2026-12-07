@@ -141,9 +141,17 @@ export async function setPoolMinimum(
 	via: Via = {}
 ) {
 	if (!SIZES.includes(size)) throw new ActError(`Size is one of ${SIZES.join(', ')}.`);
-	const cap = Number(labCap());
-	if (warm !== undefined && !(Number.isInteger(warm) && warm >= 0 && warm <= cap))
-		throw new ActError(`Warm VMs from 0 to the cap of ${cap}.`);
+	if (warm !== undefined) {
+		// All sizes together keep at most half the VM cap warm; the orchestrator clamps too.
+		const half = Math.floor(Number(labCap()) / 2);
+		const others = Object.entries(await poolMinimums())
+			.filter(([s]) => s !== size)
+			.reduce((n, [, w]) => n + w, 0);
+		if (!(Number.isInteger(warm) && warm >= 0 && warm + others <= half))
+			throw new ActError(
+				`Warm VMs of all sizes together stay within half the VM cap: ${size} can have 0 to ${Math.max(half - others, 0)}.`
+			);
+	}
 	await audit('admin_pool_minimum', adminId, { size, warm: warm ?? null, ...via });
 	const key = MIN_POOL + size;
 	if (warm === undefined) return void (await db.delete(setting).where(eq(setting.key, key)));

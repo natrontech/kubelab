@@ -710,7 +710,8 @@ func (o *O) poolState(ctx context.Context, size string) (p poolNow, err error) {
 	}
 	p.min = o.cfg.MinPool[size]
 	if override != nil {
-		p.min = *override
+		// Half the cap at most, so one size never starves the others.
+		p.min = min(*override, o.cfg.MaxVMs/2)
 	}
 	p.target = sched.Target(p.lambda, o.cfg.Boot, p.min) + p.reserved
 	return p, err
@@ -726,7 +727,7 @@ func (o *O) poolSizes(ctx context.Context) (map[string]bool, error) {
 	}
 	rows, err := o.cfg.DB.Query(ctx, `SELECT size FROM vm WHERE state IN ('creating','booting','ready','rebuilding')
 		UNION SELECT size FROM pool_reservation WHERE ends_at > now()
-		UNION SELECT substr(key, 14) FROM setting WHERE key LIKE 'lab_min_pool:%'`)
+		UNION SELECT substr(key, 14) FROM setting WHERE starts_with(key, 'lab_min_pool:')`)
 	if err != nil {
 		return nil, err
 	}

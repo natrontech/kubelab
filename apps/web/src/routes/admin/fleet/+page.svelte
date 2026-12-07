@@ -118,6 +118,21 @@
 	</p>
 {/if}
 
+{#each Object.entries(data.minimums) as [size, warm] (size)}
+	<form
+		method="POST"
+		action="?/resetMinimum"
+		class="mt-4 flex flex-wrap items-center gap-3 rounded-md border border-warning-200 bg-warning-50 p-3 text-sm text-warning-700"
+	>
+		<span class="flex-1">
+			Claude keeps {warm} idle {size}
+			{warm === 1 ? 'machine' : 'machines'} warm. Each one is billed every hour it exists.
+		</span>
+		<input type="hidden" name="size" value={size} />
+		<button class="btn-secondary btn-sm">Back to the default</button>
+	</form>
+{/each}
+
 {#if form?.done}
 	<p class="mt-4 flex gap-2 text-sm text-success-600" role="status">
 		<CircleCheck class="mt-0.5 size-4 shrink-0" aria-hidden="true" />{form.done}
