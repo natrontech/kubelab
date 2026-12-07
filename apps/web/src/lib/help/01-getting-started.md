@@ -17,7 +17,7 @@ Later you can sign in with your password, an emailed link or code, a passkey, or
 3. Read the task on the left. Type commands in the terminal on the right.
 4. Press **Check** when you think you are done. The checks tell you what is still missing.
 
-On a narrow screen, the task and the terminal are two tabs. The terminal works best on screens at least 1024 pixels wide.
+On a narrow screen, the task, the terminal and the editor are tabs: **Task**, **Terminal** and **Files**. The terminal works best on screens at least 1024 pixels wide.
 
 You have one lab. Every exercise runs in it, so work from one exercise stays when you open the next.
 
