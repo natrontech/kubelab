@@ -83,6 +83,8 @@
 	"landing_hero_3": "dich.",
 	"landing_hero_lead": "Bereite dich auf die CKAD-, CKA- und CKS-Prüfung vor oder auf die nächste Störung im Betrieb. Jede Übung startet einen Cluster, den nur du nutzt.",
 	"landing_free_note": "{hours} Lab-Stunden kostenlos. Ohne Kreditkarte.",
+	"landing_pause_animations": "Animationen anhalten",
+	"landing_play_animations": "Animationen abspielen",
 	"landing_tools_title": "Werkzeuge, mit denen du übst",
 	"landing_tour_eyebrow": "So funktioniert es",
 	"landing_tour_title": "Lerne Kubernetes, indem du einen echten Cluster reparierst",

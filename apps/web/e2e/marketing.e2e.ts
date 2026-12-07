@@ -139,6 +139,28 @@ test('the exercise marquee keeps drifting after a click and shows whole chips', 
 	expect(await still.evaluate((c) => getComputedStyle(c).overflowX)).toBe('auto');
 });
 
+// WCAG 2.2.2: the landing loops longer than five seconds, so one button pauses every loop.
+test('one button pauses every animation on the landing', async ({ page }) => {
+	await open(page, '/');
+	const states = () =>
+		page.evaluate(() => [
+			...new Set(
+				[...document.querySelectorAll('main *')]
+					.map((e) => getComputedStyle(e))
+					.filter((s) => s.animationIterationCount === 'infinite')
+					.map((s) => s.animationPlayState)
+			)
+		]);
+	expect(await states()).toEqual(['running']);
+	await page.getByRole('button', { name: 'Pause animations' }).click();
+	expect(await states()).toEqual(['paused']);
+	await page.getByRole('button', { name: 'Play animations' }).click();
+	expect(await states()).toEqual(['running']);
+	// Under reduced motion nothing moves, and the button would do nothing.
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await expect(page.getByRole('button', { name: 'Pause animations' })).toBeHidden();
+});
+
 test('a paid course page says that its first exercise is free to try', async ({ page }) => {
 	await open(page, '/courses/kubernetes-security');
 	await expect(page.getByText('The first exercise is free to try.')).toBeVisible();

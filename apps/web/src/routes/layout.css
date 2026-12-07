@@ -304,6 +304,10 @@
 	input[type='radio'] {
 		flex-shrink: 0;
 	}
+	/* "Pause animations" on the landing (WCAG 2.2.2). Important: component styles are unlayered. */
+	[data-paused] * {
+		animation-play-state: paused !important;
+	}
 	html {
 		background: var(--color-canvas);
 		color: var(--color-fg);
