@@ -6,7 +6,9 @@ import { DATABASE_URL } from '$app/env/private';
 
 if (!DATABASE_URL) throw new Error('DATABASE_URL is not set');
 
-const client = postgres(DATABASE_URL);
+// Idle connections close after 20 s. Without it every pool kept its connections forever, and a
+// dev server opens a new pool on each reload of this module: one held 45 of the 100 local slots.
+const client = postgres(DATABASE_URL, { idle_timeout: 20 });
 
 export const db = drizzle(client, { schema });
 
