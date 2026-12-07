@@ -1,7 +1,7 @@
 name: CI
 on:
   push:
-    branches: [v2, main]
+    branches: [main]
   pull_request:
   schedule:
     - cron: '30 2 * * *' # nightly content run
@@ -12,7 +12,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }} # let v2 runs finish
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }} # let main runs finish
 
 # Throwaway values for builds and tests. Production secrets come from OpenBao.
 env:
