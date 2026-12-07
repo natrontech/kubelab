@@ -183,7 +183,7 @@ export function isStaff(
 	return u.emailVerified && at > 0 && domains.includes(u.email.slice(at + 1).toLowerCase());
 }
 
-const rank: PlanId[] = ['free', 'workshop', 'pass', 'pro', 'team'];
+export const rank: PlanId[] = ['free', 'workshop', 'pass', 'pro', 'team'];
 export const better = (a: PlanId, b: PlanId) => (rank.indexOf(a) >= rank.indexOf(b) ? a : b);
 
 export const level = (xp: number) => Math.floor(Math.sqrt(xp / 50)) + 1;
