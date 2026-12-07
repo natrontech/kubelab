@@ -44,7 +44,7 @@ const refusals: Record<string, string> = {
 	paused: 'the kill switch is on',
 	vm_cap: 'the VM cap is reached',
 	cooldown: 'creates wait after a provider error',
-	create_failed: 'the provider refused the create'
+	create_failed: 'the create failed, see the orchestrator log'
 };
 
 /** One decision as a sentence. Unknown codes from a newer orchestrator stay readable. */
@@ -87,13 +87,14 @@ export async function poolScaling(): Promise<SizeScaling[]> {
 		db.execute<PoolRow>(sql`
 			select id, (extract(epoch from at) * 1000)::float8 as at, size, action, reason, idle, busy, target,
 				lambda, reserved, min_pool as "minPool"
-			from pool_log where at > now() - interval '24 hours' order by at`),
+			from pool_log where at > now() - interval '24 hours' order by at desc limit 5000`),
 		db.execute<{ size: string; idle: number; busy: number }>(sql`
 			select size,
 				count(*) filter (where env_id is null and state in ('creating','booting','ready'))::int as idle,
 				count(*) filter (where env_id is not null)::int as busy
 			from vm where state in ('creating','booting','ready','rebuilding') group by size`)
 	]);
+	rows.reverse(); // oldest first; the limit keeps the newest if something floods the log
 	const sizes = [...new Set([...rows.map((r) => r.size), ...live.map((l) => l.size)])].sort();
 	return sizes.map((size) => {
 		const mine = rows.filter((r) => r.size === size);

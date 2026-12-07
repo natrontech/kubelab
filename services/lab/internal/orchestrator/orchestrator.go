@@ -628,7 +628,9 @@ func (o *O) recycle(ctx context.Context, e envVM) error {
 			why = "paused"
 		}
 	}
-	o.log(ctx, e.size, "delete", why, p)
+	if e.vmState != "deleting" { // a retried delete was logged when it started
+		o.log(ctx, e.size, "delete", why, p)
+	}
 	return o.deleteVM(ctx, e.vm, e.providerID)
 }
 
@@ -741,6 +743,9 @@ func (o *O) poolSize(ctx context.Context, size string) error {
 		}
 		delete(o.refused, size)
 		o.log(ctx, size, "create", "below_target", p)
+	}
+	if p.idle >= p.target { // the next refusal is news again
+		delete(o.refused, size)
 	}
 	// Paid-hour boundary: extend or drop (sched.AtBoundary).
 	// A warm VM silent at its boundary is dropped, never extended: when no
