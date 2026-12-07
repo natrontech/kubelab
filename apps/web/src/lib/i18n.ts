@@ -12,6 +12,7 @@ const GERMAN = [
 	/^\/cancel$/,
 	/^\/legal\/(terms|privacy|imprint|subprocessors)$/,
 	/^\/mail\/unsubscribe$/,
+	/^\/newsletter\/confirm$/,
 	/^\/(login|signup|check-email|confirm-email|forgot-password|reset-password|two-factor|sign-in-link)$/
 ];
 

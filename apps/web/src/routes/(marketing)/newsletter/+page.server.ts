@@ -32,7 +32,7 @@ export const actions = {
 			});
 		// Same answer for every address, so the form tells nobody who is subscribed.
 		if (dev || !wait(`newsletter-to:${inbox(email)}`, 3, DAY))
-			void subscribe(email).catch((e) =>
+			void subscribe(email, f.get('locale') === 'de' ? 'de' : 'en').catch((e) =>
 				console.error('newsletter confirmation failed', mailError(e))
 			);
 		return { sent: true };

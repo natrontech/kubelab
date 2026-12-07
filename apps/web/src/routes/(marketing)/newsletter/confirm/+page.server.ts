@@ -9,9 +9,8 @@ export const load = ({ url }) => ({ valid: Boolean(id(url)) });
 export const actions = {
 	default: async ({ url }) => {
 		const i = id(url);
-		if (!i) return fail(400, { error: 'This link is not valid.' });
-		if (!(await confirm(i)))
-			return fail(410, { error: 'This link has expired. Subscribe again to get a new one.' });
+		if (!i) return fail(400, { error: 'invalid' as const });
+		if (!(await confirm(i))) return fail(410, { error: 'expired' as const });
 		return { done: true };
 	}
 };

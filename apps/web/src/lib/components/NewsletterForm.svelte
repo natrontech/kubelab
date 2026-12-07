@@ -3,6 +3,7 @@
 	import Captcha from '#lib/components/Captcha.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { href } from '#lib/i18n.ts';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 
 	// Double opt-in sign-up. Posts to /newsletter, which also answers without JavaScript
 	// when the captcha is off.
@@ -52,6 +53,8 @@
 			};
 		}}
 	>
+		<!-- The form posts to the English /newsletter: this names the language for the mail. -->
+		<input type="hidden" name="locale" value={getLocale()} />
 		<label for="{id}-email" class="sr-only">{m.newsletter_label()}</label>
 		<div class="flex gap-2">
 			<input
