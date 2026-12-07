@@ -2,7 +2,7 @@ A process on the node `kubelab` burns CPU all the time, and its name looks harml
 
 The miner runs in one of the pods in `{{team}}-staging` and `{{team}}-prod`. Every pod there runs a process with the same name, so the name alone does not tell you which pod it is.
 
-- Write the namespace and the name of the miner's pod to `/root/miner.txt`, as `<namespace>/<pod>`.
+- Write two lines to `/root/miner.txt`: the miner's pod as `<namespace>/<pod>`, then the process ID of the miner on the node.
 - Delete the Deployment that runs the pod.
 - Leave every other Deployment in both namespaces alone.
 

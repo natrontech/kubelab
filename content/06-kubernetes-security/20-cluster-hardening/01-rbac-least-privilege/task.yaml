@@ -94,29 +94,35 @@ checks:
     fail: '{{stdout}}'
   - id: nothing-else
     title: '{{sa}} can do nothing else'
+    # An allowlist over `auth can-i --list`: any verb on any resource that is not
+    # read access to pods or to the one ConfigMap counts, in all three namespaces.
+    # Rules that every service account has (an unbound one shows them) do not count.
     command:
       run: |
         as=system:serviceaccount:rbac-{{app}}:{{sa}}
+        list() { kubectl auth can-i --list -n "$1" --as="$2" 2>/dev/null | awk 'NR > 1 && $1 !~ /^\[/ { $1 = $1; print }'; }
         extra=
-        while read -r ns verb res; do
-          kubectl auth can-i $verb $res -n $ns --as=$as >/dev/null 2>&1 && extra="$extra, $verb $res in $ns"
-        done <<'LIST'
-        rbac-{{app}} get secrets
-        rbac-{{app}} list secrets
-        rbac-{{app}} list configmaps
-        rbac-{{app}} get configmaps/legacy-settings
-        rbac-{{app}} update configmaps/{{cm}}
-        rbac-{{app}} create pods
-        rbac-{{app}} delete pods
-        rbac-{{app}} update deployments.apps
-        kube-system list pods
-        kube-system get secrets
-        default list pods
-        LIST
-        kubectl auth can-i create pods --subresource=exec -n rbac-{{app}} --as=$as >/dev/null 2>&1 && extra="$extra, exec into pods in rbac-{{app}}"
-        kubectl auth can-i list nodes --as=$as >/dev/null 2>&1 && extra="$extra, list nodes"
-        kubectl auth can-i create clusterrolebindings --as=$as >/dev/null 2>&1 && extra="$extra, create clusterrolebindings"
-        [ -z "$extra" ] || { echo "{{sa}} can still ${extra#, }. The app needs none of that."; exit 1; }
+        for ns in rbac-{{app}} kube-system default; do
+          rules=$(list $ns $as)
+          base=$(list $ns system:serviceaccount:rbac-{{app}}:kubelab-unbound)
+          [ -n "$rules" ] || { echo "kubectl auth can-i --list failed in $ns."; exit 1; }
+          while read -r res nonres names verbs; do
+            printf '%s\n' "$base" | grep -qxF "$res $nonres $names $verbs" && continue
+            allowed=
+            if [ "$ns" = rbac-{{app}} ]; then
+              case "$res $names" in
+                'pods []') allowed='get list watch' ;;
+                'configmaps [{{cm}}]') allowed='get list watch' ;;
+              esac
+            fi
+            for v in $(echo "$verbs" | tr -d '[]'); do
+              case " $allowed " in *" $v "*) ;; *) extra="$extra, $v $res $names in $ns" ;; esac
+            done
+          done <<EOF
+        $rules
+        EOF
+        done
+        [ -z "$extra" ] || { echo "{{sa}} can still: ${extra#, }. The app needs none of that."; exit 1; }
     fail: '{{stdout}}'
   - id: app-runs
     title: The app {{app}} still runs as {{sa}}

@@ -50,9 +50,16 @@ async function progress(userId: string, ids: string[]) {
 		const daysAgo = Math.max(0, 4 - Math.floor((i * 5) / ids.length));
 		const at = new Date(Date.now() - daysAgo * 86_400_000);
 		const xp = 20 + (i % 3) * 10;
+		// Started a few minutes before the solve, with a failed check first on every other one:
+		// the exercise stats show a believable run.
+		const took = (6 + (i % 4) * 3) * 60_000;
 		await sql`INSERT INTO exercise_progress (user_id, exercise_id, checks_passed, checks_total, created_at, completed_at, xp)
-			VALUES (${userId}, ${id}, 2, 2, ${at}, ${at}, ${xp})
-			ON CONFLICT (user_id, exercise_id) DO UPDATE SET completed_at = EXCLUDED.completed_at, xp = EXCLUDED.xp`;
+			VALUES (${userId}, ${id}, 2, 2, ${new Date(at.getTime() - took)}, ${at}, ${xp})
+			ON CONFLICT (user_id, exercise_id) DO UPDATE SET created_at = EXCLUDED.created_at, completed_at = EXCLUDED.completed_at, xp = EXCLUDED.xp`;
+		await sql`DELETE FROM check_run WHERE user_id = ${userId} AND exercise_id = ${id}`;
+		for (const ok of i % 2 ? [false, true] : [true])
+			await sql`INSERT INTO check_run (user_id, exercise_id, passed, total, results, created_at)
+				VALUES (${userId}, ${id}, ${ok ? 2 : 1}, 2, '[]', ${ok ? at : new Date(at.getTime() - 60_000)})`;
 		await sql`INSERT INTO xp_event (user_id, amount, reason, ref, created_at)
 			VALUES (${userId}, ${xp}, 'exercise', ${id}, ${at})`;
 	}

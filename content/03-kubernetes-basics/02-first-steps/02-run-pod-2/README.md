@@ -4,5 +4,6 @@ Create a pod from a YAML manifest instead of a single command. Manifests are fil
 
 - Pod name: `{{pod}}`
 - Namespace: `{{ns}}` (it exists already)
-- Image: `redis:8.2-alpine`
+- Label: `tier={{tier}}`
+- One container named `{{container}}` with the image `redis:8.2-alpine`
 - The pod is running.

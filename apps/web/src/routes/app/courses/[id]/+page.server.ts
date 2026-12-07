@@ -7,6 +7,7 @@ import { exams } from '#lib/exams.ts';
 import { issueMissingCertificates, stats } from '#lib/server/progress.ts';
 import { planFor } from '#lib/server/lab.ts';
 import { certShort } from '#lib/badge.ts';
+import { track } from '#lib/server/events.ts';
 
 export const load = async ({ params, locals }) => {
 	const c = courseById(params.id);
@@ -20,7 +21,8 @@ export const load = async ({ params, locals }) => {
 			.select({ id: certificate.id, name: certificate.name, issuedAt: certificate.issuedAt })
 			.from(certificate)
 			.where(and(eq(certificate.userId, u.id), eq(certificate.courseId, c.id))),
-		following(u.id, c.id)
+		following(u.id, c.id),
+		track('course_open', u.id, { course: c.id })
 	]);
 	const exam = exams.find((e) => c.track && e.track === c.track);
 	return {

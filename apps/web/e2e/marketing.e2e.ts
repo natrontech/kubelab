@@ -335,8 +335,9 @@ test('an exercise title breaks a long kind between its words, not inside one', a
 	}
 });
 
-test('the landing course cards end on one line, track badge or not', async ({ page }) => {
-	// Six cards in a row: a badge under the meta line pushed it up in three of them.
+test('the landing course cards end on one line per row, track badge or not', async ({ page }) => {
+	// A badge under the meta line pushed it up in some cards. Six cards in one row were 168 px
+	// wide and broke "administration" in two: three a row at most.
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await open(page, '/');
 	const path = page
@@ -347,7 +348,9 @@ test('the landing course cards end on one line, track badge or not', async ({ pa
 	const tops = await metas.evaluateAll((es) =>
 		es.map((e) => Math.round(e.getBoundingClientRect().top))
 	);
-	expect(new Set(tops).size, tops.join(', ')).toBe(1);
+	expect(new Set(tops).size, tops.join(', ')).toBe(2);
+	for (const w of await path.locator('li').evaluateAll((es) => es.map((e) => e.clientWidth)))
+		expect(w).toBeGreaterThan(280);
 	await expect(path.getByText('CKAD', { exact: true })).toBeVisible();
 });
 
