@@ -62,12 +62,13 @@
 		<!-- Trusted repo content. -->
 		<!-- eslint-disable-next-line svelte/no-at-html-tags -->
 		<article class="prose mt-8 max-w-none prose-kubelab">{@html e.html}</article>
-		{#if e.objectives.length}
-			<h2 class="mt-10 text-lg font-semibold">What you practice</h2>
-			<ul class="mt-3 list-disc space-y-1 pl-5 text-fg-2">
-				{#each e.objectives as o (o)}<li>{o}</li>{/each}
-			</ul>
-		{/if}
+		<!-- Prose too, so this h2 and list look like the task's own. -->
+		{#if e.objectives.length}<div class="prose mt-12 max-w-none prose-kubelab">
+				<h2>What you practice</h2>
+				<ul>
+					{#each e.objectives as o (o)}<li>{o}</li>{/each}
+				</ul>
+			</div>{/if}
 	</div>
 	<!-- Phones: task, then the lab, then the next exercise. -->
 	<aside class="lg:sticky lg:top-20 lg:row-span-2 lg:self-start">
