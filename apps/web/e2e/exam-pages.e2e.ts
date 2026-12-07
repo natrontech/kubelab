@@ -113,7 +113,7 @@ for (const [path, title, course, timed] of [
 ] as const) {
 	test(`the ${path} hero shows a mock from its own track`, async ({ page }) => {
 		await open(page, path);
-		const mock = page.locator('section').first().locator('[aria-hidden="true"]').first();
+		const mock = page.locator('section').first().locator('div[aria-hidden="true"]').first();
 		await expect(mock.locator('p.font-semibold').first()).toHaveText(title);
 		await expect(mock).toContainText(`${course} · completed`);
 		// Only a track with a practice exam shows the clock.
