@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Lock } from '@lucide/svelte';
 	import CourseGlyph from '#lib/components/CourseGlyph.svelte';
 	import CourseMark from '#lib/components/CourseMark.svelte';
 	import CourseProgress from '#lib/components/CourseProgress.svelte';
@@ -61,11 +62,17 @@
 						/>{:else}<CourseMark icon={c.icon} color={c.color} />{/if}
 					<!-- Course text stays English (ADR 0013); lang tells screen readers. -->
 					<span
-						class="w-fit rounded-xs bg-subtle px-2 text-xs font-medium text-fg-2 capitalize"
+						class="w-fit rounded-xs bg-surface px-2 text-xs font-medium text-fg-2 capitalize"
 						lang="en"
 					>
 						{c.level}
 					</span>
+					<!-- As on the dashboard: Free opens the beginner courses only (lib/plans.ts). -->
+					{#if c.level !== 'beginner'}<span
+							class="ml-auto inline-flex items-center gap-1 text-xs text-muted"
+						>
+							<Lock class="size-3.5" aria-hidden="true" /> Pro
+						</span>{/if}
 				</div>
 				<h2 class="mt-3 text-lg font-semibold group-hover:text-accent-600" lang="en">{c.title}</h2>
 				<p class="mt-1 text-sm text-fg-2" lang="en">{c.summary}</p>

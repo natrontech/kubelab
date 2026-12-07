@@ -328,3 +328,13 @@ test('the landing plan buttons line up', async ({ page }) => {
 	);
 	expect(Math.max(...bottoms) - Math.min(...bottoms), bottoms.join(', ')).toBeLessThanOrEqual(2);
 });
+
+test('the course list marks the courses that need a paid plan', async ({ page }) => {
+	await page.goto('/courses');
+	const card = (title: string) =>
+		page.getByRole('main').getByRole('link').filter({ hasText: title });
+	await expect(card('Kubernetes security')).toContainText('Pro');
+	await expect(card('Kubernetes advanced')).toContainText('Pro');
+	await expect(card('Linux basics')).not.toContainText('Pro');
+	await expect(card('Kubernetes basics')).not.toContainText('Pro');
+});
