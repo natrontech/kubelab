@@ -380,7 +380,7 @@ async function sessionOrThrow(ctx: Parameters<typeof getSessionFromCtx>[0]) {
 	return s;
 }
 
-const hasPasskey = async (userId: string) =>
+export const hasPasskey = async (userId: string) =>
 	(await db.$count(passkeys, eq(passkeys.userId, userId))) > 0;
 
 /** Admins reach /admin and site-admin power only with a passkey (ADR 0011). */

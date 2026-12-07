@@ -2,14 +2,16 @@ import { exerciseById, openCourses, summarize } from '#lib/server/catalog.ts';
 import { issueMissingCertificates, recentActivity, stats } from '#lib/server/progress.ts';
 import { quota } from '#lib/server/lab.ts';
 import { nextCourse } from '#lib/path.ts';
+import { FRESH_SIGN_IN, hasPasskey } from '#lib/server/auth.ts';
 
 export const load = async ({ locals }) => {
 	const u = locals.user!;
-	const [s, { plan, used, total }, recent, open_] = await Promise.all([
+	const [s, { plan, used, total }, recent, open_, passkey] = await Promise.all([
 		stats(u.id),
 		quota(u.id),
 		recentActivity(u.id, 8),
 		openCourses(u.id),
+		hasPasskey(u.id),
 		// A learner who finished on Free and upgraded gets the certificate here.
 		issueMissingCertificates(u.id)
 	]);
@@ -52,6 +54,9 @@ export const load = async ({ locals }) => {
 				}
 			: null,
 		fresh: recent.length === 0,
+		// Right after a sign-in by code, link or GitHub: adding a passkey needs one anyway.
+		passkeyPrompt:
+			!passkey && Date.now() - new Date(locals.session!.createdAt).getTime() < FRESH_SIGN_IN,
 		// Nothing left on this plan: the dashboard offers the locked courses instead.
 		locked: courses.filter((c) => c.locked && c.completed < c.total).length,
 		badges: s.badges,

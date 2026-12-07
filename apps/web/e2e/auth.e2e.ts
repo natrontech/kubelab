@@ -139,6 +139,40 @@ test('a passkey signs in on its own', async ({ page }) => {
 	await expect(page.getByText('No passkeys yet.')).toBeVisible();
 });
 
+test('right after a sign-in, the dashboard offers a passkey until one exists or "Not now"', async ({
+	page
+}) => {
+	const device = await authenticator(page);
+	const email = unique('prompt');
+	await signUp(page, email);
+	const prompt = page.getByRole('region', { name: 'Sign in with a passkey next time' });
+	await expect(prompt).toBeVisible();
+	await prompt.getByRole('button', { name: 'Not now' }).click();
+	await expect(prompt).toBeHidden();
+	await open(page, '/app');
+	await expect(prompt).toBeHidden();
+
+	// Past the 10 minutes a passkey needs, the offer would only fail.
+	await page.evaluate(() => localStorage.removeItem('kl-passkey-prompt'));
+	const sql = postgres(process.env.DATABASE_URL!);
+	const age = (minutes: number) =>
+		sql`UPDATE session SET created_at = now() - make_interval(mins => ${minutes})
+			WHERE user_id = (SELECT id FROM "user" WHERE email = ${email})`;
+	await age(11);
+	await open(page, '/app');
+	await expect(prompt).toBeHidden();
+	await age(0);
+	await sql.end();
+
+	await open(page, '/app');
+	await prompt.getByRole('button', { name: 'Add a passkey' }).click();
+	await expect(page.getByText('Passkey added. Next time')).toBeVisible();
+	await expect(prompt).toBeHidden();
+	expect(await device.credentials()).toHaveLength(1);
+	await open(page, '/app');
+	await expect(prompt).toBeHidden();
+});
+
 test('a sign-up confirms with the code from the mail, and a scanner confirms nothing', async ({
 	page
 }) => {

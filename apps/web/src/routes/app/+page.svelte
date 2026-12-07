@@ -1,6 +1,9 @@
 <script lang="ts">
-	import { ArrowRight, Award, Flame } from '@lucide/svelte';
+	import { ArrowRight, Award, Flame, KeyRound } from '@lucide/svelte';
+	import { onMount } from 'svelte';
 	import CourseCard from '#lib/components/CourseCard.svelte';
+	import { authClient } from '#lib/auth-client.ts';
+	import { codeOf } from '#lib/mfa.ts';
 	import { badgeLabel, hourPack, xpForLevel } from '#lib/plans.ts';
 
 	let { data } = $props();
@@ -10,6 +13,40 @@
 	const lvlPct = $derived(Math.round(((data.xp - lvlFrom) / (lvlTo - lvlFrom)) * 100));
 	const labLeft = $derived(Math.max(0, data.lab.total - data.lab.used));
 	const labText = $derived(`${Math.floor(labLeft / 60)} h ${labLeft % 60} min`);
+
+	// A passkey instead of a code from the inbox next time. Only where the browser can make
+	// one, and not again on this device after "Not now".
+	const DISMISSED = 'kl-passkey-prompt';
+	let prompt = $state(false);
+	let adding = $state(false);
+	let added = $state(false);
+	let keyError = $state('');
+	onMount(() => {
+		prompt = data.passkeyPrompt && 'PublicKeyCredential' in window && !localStorage[DISMISSED];
+	});
+	function notNow() {
+		localStorage[DISMISSED] = '1';
+		prompt = false;
+	}
+	async function addKey() {
+		adding = true;
+		keyError = '';
+		const { error } = await authClient.passkey.addPasskey();
+		adding = false;
+		if (!error) {
+			prompt = false;
+			added = true;
+			return;
+		}
+		const aborted = [
+			'ERROR_CEREMONY_ABORTED',
+			'AUTH_CANCELLED',
+			'ERROR_PASSTHROUGH_SEE_CAUSE_PROPERTY'
+		].includes(codeOf(error));
+		keyError = aborted
+			? 'Adding the passkey was canceled.'
+			: 'We could not add the passkey. Try again in Settings, Security.';
+	}
 </script>
 
 <svelte:head><title>Home · KubeLab</title></svelte:head>
@@ -44,6 +81,27 @@
 		</div>
 	</dl>
 </div>
+
+{#if prompt}
+	<section class="mt-6 flex flex-wrap items-center gap-4 card p-5" aria-labelledby="passkey-prompt">
+		<KeyRound class="size-5 flex-none text-accent-600" aria-hidden="true" />
+		<div class="min-w-0 flex-1">
+			<h2 id="passkey-prompt" class="font-semibold">Sign in with a passkey next time</h2>
+			<p class="mt-1 text-sm text-fg-2">
+				Your fingerprint, face or device PIN instead of a code from your inbox.
+			</p>
+			{#if keyError}<p class="mt-1 text-sm text-danger-700" role="alert">{keyError}</p>{/if}
+		</div>
+		<div class="flex gap-2">
+			<button class="btn-primary btn-sm" onclick={addKey} disabled={adding}>Add a passkey</button>
+			<button class="btn-ghost btn-sm" onclick={notNow}>Not now</button>
+		</div>
+	</section>
+{/if}
+<!-- In the page from the start, so a screen reader announces the change. -->
+<p class={['text-sm', added && 'mt-6']} role="status">
+	{added ? 'Passkey added. Next time, choose "Sign in with a passkey".' : ''}
+</p>
 
 <div class="mt-6 grid gap-4 lg:grid-cols-3">
 	{#if data.next}
