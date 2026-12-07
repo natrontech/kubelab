@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { MIN_SAMPLE } from '#lib/content-status.ts';
 	import { duration, RANGES } from '#lib/insights.ts';
 
 	let { data } = $props();
@@ -41,6 +42,35 @@
 	// Accent fill up to 60% keeps the text above 4.5:1 in both themes.
 	const heat = (r: number) =>
 		`background: color-mix(in oklab, var(--color-accent-600) ${Math.round(r * 60)}%, transparent)`;
+
+	const use = $derived(data.features);
+	const lists = $derived([
+		{
+			id: 'unfinished',
+			title: 'Not finished',
+			note: 'Share of starters who have not finished it.',
+			rows: data.stuck.unfinished,
+			value: (r: Row) => pct(r.score),
+			detail: (r: Row) => `${r.started - r.completed} of ${r.started}`
+		},
+		{
+			id: 'runs',
+			title: 'Check runs per finish',
+			note: 'Check runs of its starters for each learner who finished it.',
+			rows: data.stuck.runs,
+			value: (r: Row) => (r.completed ? String(Math.round(r.score * 10) / 10) : 'No finish'),
+			detail: (r: Row) => `${r.runs} runs, ${r.completed} finished`
+		},
+		{
+			id: 'abandoned',
+			title: 'Left after a week',
+			note: 'Started more than 7 days ago and not finished.',
+			rows: data.stuck.abandoned,
+			value: (r: Row) => pct(r.score),
+			detail: (r: Row) => `${r.stale} of ${r.aged}`
+		}
+	]);
+	type Row = (typeof data.stuck.unfinished)[number];
 </script>
 
 <svelte:head><title>Insights · Admin · KubeLab</title></svelte:head>
@@ -272,4 +302,83 @@
 			</table>
 		</div>
 	{/if}
+</section>
+
+<section class="mt-6 card p-5" aria-labelledby="use-title">
+	<h2 id="use-title" class="text-base font-semibold">Feature use</h2>
+	<p class="mt-1 text-sm text-muted">
+		In the range, out of {use.active} active learners. For invites, Learners counts the inviters. Certificate
+		shares and invite link copies are Plausible goals.
+	</p>
+	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+	<div class="mt-4 overflow-x-auto" tabindex="0" role="region" aria-label="Feature use table">
+		<table class="w-full text-sm">
+			<thead class="text-xs text-muted">
+				<tr>
+					<th scope="col" class="py-1.5 pr-3 text-left font-medium">Feature</th>
+					<th scope="col" class="py-1.5 pl-3 text-right font-medium">Uses</th>
+					<th scope="col" class="py-1.5 pl-3 text-right font-medium">Learners</th>
+					<th scope="col" class="py-1.5 pl-3 text-left font-medium">Of active learners</th>
+				</tr>
+			</thead>
+			<tbody>
+				{#each use.rows as f (f.key)}
+					<tr class="border-t border-line">
+						<th scope="row" class="py-2 pr-3 text-left font-medium">{f.label}</th>
+						<td class="py-2 pl-3 text-right tabular-nums">{f.uses}</td>
+						<td class="py-2 pl-3 text-right text-fg-2 tabular-nums">{f.learners}</td>
+						<td class="w-[35%] py-2 pl-3">
+							<span class="flex items-center gap-2">
+								<span
+									class="hidden h-3 rounded-xs bg-accent-500 sm:block"
+									style="width: {(f.share ?? 0) * 80}%"
+									aria-hidden="true"
+								></span>
+								<span class="text-fg-2 tabular-nums">{pct(f.share)}</span>
+							</span>
+						</td>
+					</tr>
+				{/each}
+			</tbody>
+		</table>
+	</div>
+</section>
+
+<section class="mt-6" aria-labelledby="stuck-title">
+	<h2 id="stuck-title" class="text-base font-semibold">Where learners get stuck</h2>
+	<p class="mt-1 text-sm text-muted">
+		Exercises started in the range, top 10 each. An exercise counts once {MIN_SAMPLE} learners started
+		it. Each links to its row in Content.
+	</p>
+	<div class="mt-4 grid grid-cols-1 gap-6 lg:grid-cols-3">
+		{#each lists as l (l.id)}
+			<section class="card p-5" aria-labelledby="stuck-{l.id}">
+				<h3 id="stuck-{l.id}" class="text-sm font-semibold">{l.title}</h3>
+				<p class="mt-1 text-sm text-muted">{l.note}</p>
+				{#if l.rows.length}
+					<ol class="mt-3 divide-y divide-line text-sm">
+						{#each l.rows as r (r.exercise)}
+							<li class="flex items-baseline justify-between gap-3 py-2">
+								<span class="min-w-0">
+									<a
+										href="/admin/content#ex-{r.exercise}"
+										class="font-medium text-accent-600 hover:underline"
+									>
+										{r.title}
+									</a>
+									<span class="block text-xs text-muted">{r.course}</span>
+								</span>
+								<span class="shrink-0 text-right">
+									<span class="block font-semibold tabular-nums">{l.value(r)}</span>
+									<span class="block text-xs text-muted tabular-nums">{l.detail(r)}</span>
+								</span>
+							</li>
+						{/each}
+					</ol>
+				{:else}
+					<p class="mt-4 text-sm text-muted">No exercise has enough learners in this range yet.</p>
+				{/if}
+			</section>
+		{/each}
+	</div>
 </section>

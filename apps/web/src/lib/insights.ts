@@ -1,4 +1,5 @@
 // Shaping for /admin/insights. The SQL is in server/insights.ts.
+import { MIN_SAMPLE } from './content-status.ts';
 
 export const RANGES = { '7d': 7, '30d': 30, '90d': 90 } as const;
 export type Range = keyof typeof RANGES;
@@ -68,4 +69,83 @@ export function cohortTable(counts: CohortCount[], to: Date) {
 		};
 	});
 	return { width: Math.max(0, ...rows.map((r) => r.cells.length)), rows };
+}
+
+/**
+ * Per exercise, for learners who started it in the range. aged: started more than 7 days
+ * before the range ended; stale: of those, not completed. runs: their check runs.
+ */
+export type ExerciseCounts = {
+	exercise: string;
+	started: number;
+	completed: number;
+	runs: number;
+	aged: number;
+	stale: number;
+};
+
+/** The ten exercises that lose most learners, take most check runs and are left most. */
+export function stuck(rows: ExerciseCounts[]) {
+	const top = (score: (r: ExerciseCounts) => number, keep: (r: ExerciseCounts) => boolean) =>
+		rows
+			.filter((r) => r.started >= MIN_SAMPLE && keep(r))
+			.map((r) => ({ ...r, score: score(r) }))
+			.sort((a, b) => b.score - a.score || b.started - a.started)
+			.slice(0, 10);
+	return {
+		unfinished: top(
+			(r) => (r.started - r.completed) / r.started,
+			(r) => r.completed < r.started
+		),
+		runs: top(
+			(r) => (r.completed ? r.runs / r.completed : Infinity),
+			(r) => r.runs >= MIN_SAMPLE
+		),
+		abandoned: top(
+			(r) => r.stale / r.aged,
+			(r) => r.aged >= MIN_SAMPLE && r.stale > 0
+		)
+	};
+}
+
+/** Feature rows in page order. Keys are event names, except the last three, which come from tables. */
+export const FEATURES = [
+	['env_start', 'Labs started'],
+	['exercise_start', 'Exercises started'],
+	['check_run', 'Check runs'],
+	['exercise_complete', 'Exercises completed'],
+	['hint_open', 'Hints opened'],
+	['solution_view', 'Solutions viewed'],
+	['course_open', 'Course pages opened'],
+	['search_open', 'Search opened'],
+	['exam_start', 'Practice exams started'],
+	['exam_finish', 'Practice exams ended'],
+	['workshop_create', 'Workshops created'],
+	['workshop_join', 'Workshop joins'],
+	['help_request', 'Help requests in workshops'],
+	['exam_timeout', 'Practice exams that ran out of time'],
+	['certificate', 'Certificates issued'],
+	['invite_signup', 'Sign-ups from an invite']
+] as const;
+
+/** _active: learners with a learning event in the range (uses unused). */
+export type FeatureCount = { key: string; uses: number; learners: number };
+
+export function featureTable(counts: FeatureCount[]) {
+	const by = new Map(counts.map((c) => [c.key, c]));
+	const active = by.get('_active')?.learners ?? 0;
+	return {
+		active,
+		rows: FEATURES.map(([key, label]) => {
+			const { uses = 0, learners = 0 } = by.get(key) ?? {};
+			return {
+				key,
+				label,
+				uses,
+				learners,
+				// Invite sign-ups count inviters, who need not be active learners.
+				share: active && key !== 'invite_signup' ? Math.min(1, learners / active) : null
+			};
+		})
+	};
 }
