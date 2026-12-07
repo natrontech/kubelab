@@ -10,8 +10,9 @@ import {
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { APIError, createAuthMiddleware, getOAuthState, getSessionFromCtx } from 'better-auth/api';
-import { admin, emailOTP, magicLink, organization } from 'better-auth/plugins';
+import { admin, emailOTP, jwt, magicLink, organization } from 'better-auth/plugins';
 import { passkey } from '@better-auth/passkey';
+import { mcp } from '@better-auth/mcp';
 import { sveltekitCookies } from 'better-auth/svelte-kit';
 import { getRequestEvent } from '$app/server';
 import { db } from '#lib/server/db/index.ts';
@@ -25,6 +26,7 @@ import { workshop, workshopMember } from '#lib/server/db/schema.ts';
 import { account, passkey as passkeys, session, user } from '#lib/server/db/auth.schema.ts';
 import { ipAddress } from '#lib/server/client-ip.ts';
 import { client, forgive, inbox, wait } from '#lib/server/limit.ts';
+import { claudeCallback, mcpOAuth } from '#lib/server/mcp/oauth.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type { Locale } from '#lib/paraglide/runtime.js';
 
@@ -76,7 +78,9 @@ export const auth = betterAuth({
 		'/forget-password/email-otp',
 		'/email-otp/reset-password',
 		'/email-otp/request-email-change',
-		'/email-otp/change-email'
+		'/email-otp/change-email',
+		// The JWT plugin signs MCP access tokens only (ADR 0022), never session tokens.
+		'/token'
 	],
 	// Set by our sign-up form and a provider sign-up (databaseHooks), never by a client.
 	user: { additionalFields: { locale: { type: 'string', required: false, input: false } } },
@@ -222,6 +226,15 @@ export const auth = betterAuth({
 					code: 'INVALID_ROLE',
 					message: 'Role is admin or user.'
 				});
+			// Only Claude connects to the admin MCP (ADR 0022).
+			if (ctx.path === '/oauth2/register') {
+				const uris: unknown = ctx.body?.redirect_uris;
+				if (!Array.isArray(uris) || !uris.length || !uris.every(claudeCallback))
+					throw new APIError('BAD_REQUEST', {
+						error: 'invalid_redirect_uri',
+						error_description: 'Only Claude can connect.'
+					});
+			}
 			if (ctx.path === '/email-otp/send-verification-otp') {
 				// Only sign-in codes are mailed. Other types would spend the cap unnoticed.
 				if (ctx.body?.type !== 'sign-in')
@@ -365,6 +378,8 @@ export const auth = betterAuth({
 			}
 		}),
 		admin(),
+		jwt({ disableSettingJwtHeader: true }),
+		mcp(mcpOAuth),
 		sveltekitCookies(getRequestEvent) // must stay last
 	]
 });

@@ -161,9 +161,9 @@ const orgCols = sql`o.id, o.name, (extract(epoch from o.created_at) * 1000)::flo
 	s.plan, s.status, s.seats, coalesce(s.live, false) as live`;
 
 /** Organizations, newest first, with member count and plan. No member names. */
-export async function orgs(limit: number) {
+export async function orgs(limit: number, offset = 0) {
 	return db.execute<OrgRow>(
-		sql`select ${orgCols} from organization o ${orgSub} order by o.created_at desc limit ${limit}`
+		sql`select ${orgCols} from organization o ${orgSub} order by o.created_at desc, o.id limit ${limit} offset ${offset}`
 	);
 }
 
