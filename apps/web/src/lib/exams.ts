@@ -30,10 +30,13 @@ export const exams: ExamDef[] = [
 		minutes: 60,
 		passMark: 66,
 		exclude: [
-			// Its setup deletes the namespace winter, which fix-deploy uses too.
-			'kubernetes-basics/troubleshoot/file-manipulation-init-containers',
-			// Shares the namespace summer with scaling-updating.
-			'kubernetes-basics/deploy-and-scale/revision-history',
+			// One command each, too small for an exam task.
+			'kubernetes-basics/introduction/get-kubectl-version',
+			'kubernetes-basics/introduction/get-clusterinfo',
+			'kubernetes-basics/introduction/get-pod-info',
+			'kubernetes-basics/introduction/create-namespace',
+			'kubernetes-basics/introduction/delete-namespace',
+			'kubernetes-basics/networking/get-service',
 			// Counts every CRD in the cluster, so any task that adds one would break it.
 			'kubernetes-basics/optional/list-crds'
 		]
