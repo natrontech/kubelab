@@ -120,9 +120,15 @@
 			</button>
 		{/if}
 	</div>
-	<!-- The same line for every address: a confirmed one gets no mail, and the page must not tell. -->
-	{#if !isLink}<p class="mt-6 text-sm text-muted">
+	<!-- The same line for every address: a confirmed one gets no sign-up mail, an unknown one
+	     no sign-in link, and the page must not tell which. -->
+	<p class="mt-6 text-sm text-muted">
+		{#if isLink}
+			{m.check_email_unknown()}
+			<a class="underline" href={href(withNext('/signup', next))}>{m.login_create()}</a>.
+		{:else}
 			{m.check_email_known()}
 			<a class="underline" href={href(withNext('/login', next))}>{m.check_email_sign_in()}</a>.
-		</p>{/if}
+		{/if}
+	</p>
 </AuthShell>
