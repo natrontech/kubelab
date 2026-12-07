@@ -354,6 +354,15 @@
 	h3 {
 		font-family: var(--font-display);
 	}
+	/* High contrast drops the fill that marks the selected toggle or tab and the current page. */
+	@media (forced-colors: active) {
+		[aria-pressed='true'],
+		[aria-selected='true'],
+		[aria-current='page'] {
+			outline: 2px solid Highlight;
+			outline-offset: -2px;
+		}
+	}
 	:focus-visible {
 		outline: 2px solid var(--color-accent-600);
 		outline-offset: 2px;
@@ -448,11 +457,12 @@
 		background: var(--color-accent-100);
 	}
 }
+/* forced-colors: Windows high contrast drops backgrounds, so cards and buttons get a line. */
 @utility card {
-	@apply rounded-2xl bg-subtle;
+	@apply rounded-2xl bg-subtle forced-colors:border;
 }
 @utility btn {
-	@apply inline-flex h-9 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold whitespace-nowrap transition-[background-color,border-color,color,transform] duration-(--duration-fast) select-none active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50;
+	@apply inline-flex h-9 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold whitespace-nowrap transition-[background-color,border-color,color,transform] duration-(--duration-fast) select-none active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50 forced-colors:border;
 }
 @utility btn-primary {
 	@apply btn bg-accent-600 text-white hover:bg-accent-700;
@@ -487,17 +497,24 @@
 }
 /* A card that holds a list of rows: hover rows keep the card's round corners. */
 @utility card-list {
-	@apply divide-y divide-line overflow-hidden rounded-2xl bg-subtle;
+	@apply divide-y divide-line overflow-hidden rounded-2xl bg-subtle forced-colors:border;
 	& a:focus-visible {
 		outline-offset: -2px;
 	}
 }
 /* Progress track and fill. The fill grows from the left on first paint. */
 @utility meter {
-	@apply h-2 overflow-hidden rounded-full bg-fg/10;
+	@apply h-2 overflow-hidden rounded-full bg-fg/10 forced-colors:border;
 	& > * {
 		@apply h-full min-w-1.5 origin-left rounded-full transition-[width] duration-(--duration-slow);
 		animation: meter-grow 900ms var(--ease-out) both;
+	}
+	/* High contrast would paint the fill like the track. Its mid-tone colors show on light and
+	   dark themes and keep the warning state. */
+	@media (forced-colors: active) {
+		& > * {
+			forced-color-adjust: none;
+		}
 	}
 }
 @keyframes meter-grow {

@@ -115,7 +115,7 @@
 		{@const Icon = planIcon[p.id as Shown]}
 		<div
 			class="relative flex flex-col rounded-xl p-6 motion-safe:animate-fade-up {featured
-				? 'on-dark bg-accent-600 text-white shadow-lg md:-my-3 md:py-9'
+				? 'on-dark border border-transparent bg-accent-600 text-white shadow-lg md:-my-3 md:py-9'
 				: 'border border-line bg-surface'}"
 			style="animation-delay: {i * 70}ms; animation-fill-mode: both"
 		>
