@@ -15,7 +15,12 @@ import {
 	or,
 	sql
 } from 'drizzle-orm';
-import { LAB_GATEWAY_API, LAB_INTERNAL_TOKEN, LAB_TERMINAL_SECRET } from '$app/env/private';
+import {
+	LAB_GATEWAY_API,
+	LAB_INTERNAL_TOKEN,
+	LAB_TERMINAL_SECRET,
+	STAFF_EMAIL_DOMAINS
+} from '$app/env/private';
 import { db } from '#lib/server/db/index.ts';
 import { settleReferrals } from '#lib/server/referral.ts';
 import {
@@ -24,6 +29,7 @@ import {
 	member,
 	setting,
 	subscription,
+	user,
 	workshop,
 	workshopMember
 } from '#lib/server/db/schema.ts';
@@ -31,6 +37,7 @@ import { signTerminalToken } from '#lib/server/token.ts';
 import {
 	better,
 	hourPack,
+	isStaff,
 	packBalance,
 	plans,
 	type Plan,
@@ -87,6 +94,14 @@ export async function planFor(
 			purchase = s.org ? undefined : s.id;
 		}
 	}
+	// Staff Pro is checked on every call, so it ends with the role or the domain. It replaces
+	// an own Pro or pass (the same hours, never twice) and leaves Stripe alone; Team stays Team.
+	const [u] = await q
+		.select({ role: user.role, email: user.email, emailVerified: user.emailVerified })
+		.from(user)
+		.where(eq(user.id, userId));
+	if (u && isStaff(u, STAFF_EMAIL_DOMAINS) && better('pro', id) === 'pro')
+		[id, source, purchase] = ['pro', 'staff', undefined];
 	const [ws] = await q
 		.select({ id: workshop.id })
 		.from(workshopMember)

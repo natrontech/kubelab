@@ -17,6 +17,7 @@
 		free: 'no paid plan',
 		subscription: 'own subscription',
 		team: 'team plan',
+		staff: 'staff (role or email domain)',
 		workshop: 'workshop'
 	};
 

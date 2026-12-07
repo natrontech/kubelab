@@ -151,7 +151,9 @@
 				>
 					<PlanIcon class="size-4" aria-hidden="true" />
 				</span>
-				<h2 id="plan-h" class="font-semibold">{data.plan.name} plan</h2>
+				<h2 id="plan-h" class="font-semibold">
+					{data.plan.name} plan{data.source === 'staff' ? ' (staff)' : ''}
+				</h2>
 				<span class="badge h-5 px-2">Current</span>
 			</div>
 			<p class="mt-1 text-sm text-fg-2">
@@ -160,6 +162,18 @@
 					{#if data.sub?.plan === 'pro'}
 						{#await data.stripe then s}
 							{s.canceling
+								? `Your own Pro ends on ${day(data.sub.end)}.`
+								: `Your own Pro still renews on ${day(data.sub.end)}. Cancel it under Manage billing so you do not pay twice.`}
+						{:catch}
+							Your own Pro is paid until {day(data.sub.end)}. Check under Manage billing that it
+							does not renew.
+						{/await}
+					{/if}
+				{:else if data.source === 'staff'}
+					Included with your staff account. Nothing to pay.
+					{#if data.sub?.plan === 'pro'}
+						{#await data.stripe then st}
+							{st.canceling
 								? `Your own Pro ends on ${day(data.sub.end)}.`
 								: `Your own Pro still renews on ${day(data.sub.end)}. Cancel it under Manage billing so you do not pay twice.`}
 						{:catch}
@@ -192,7 +206,8 @@
 				</p>
 			{/if}
 		</div>
-		{#if data.hasCustomer || data.plan.id !== 'free'}
+		<!-- Staff Pro has nothing to cancel or change; an own purchase still shows Stripe. -->
+		{#if data.hasCustomer || (data.plan.id !== 'free' && data.source !== 'staff')}
 			<div class="flex flex-wrap items-center justify-end gap-2 border-t border-line px-5 py-3">
 				<a
 					class="mr-auto btn btn-sm bg-surface text-fg hover:bg-accent-100"

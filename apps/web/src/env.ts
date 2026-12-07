@@ -36,6 +36,15 @@ export const variables = defineEnvVars({
 		description:
 			'Comma-separated emails that get the admin role on sign-up and the workshop request alerts.'
 	},
+	STAFF_EMAIL_DOMAINS: {
+		schema: (v) =>
+			(v || '')
+				.split(',')
+				.map((s) => s.trim().toLowerCase().replace(/^@/, ''))
+				.filter(Boolean),
+		description:
+			'Comma-separated email domains whose verified accounts get Pro without paying, like admins. Exact match: subdomains do not count.'
+	},
 
 	LAB_GATEWAY_API: {
 		schema: (v) => v || 'http://localhost:8081',

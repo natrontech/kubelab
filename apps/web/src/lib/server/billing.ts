@@ -348,6 +348,8 @@ export async function checkout(
 		const now = await planFor(u.id);
 		if (now.source === 'team')
 			throw new BillingError(`Your team plan already includes everything in ${p.name}.`);
+		if (now.source === 'staff')
+			throw new BillingError(`Your staff account already includes everything in ${p.name}.`);
 		// The pass starts at once: its days would run out under Pro.
 		if (plan === 'pass' && now.plan.id === 'pro' && now.source === 'subscription')
 			throw new BillingError(passUnderPro);

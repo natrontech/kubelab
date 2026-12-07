@@ -30,6 +30,8 @@ export RESEND_WEBHOOK_SECRET ?= whsec_ZGV2LWluYm91bmQtc2VjcmV0
 export SMTP_URL ?= smtp://127.0.0.1:51025
 # Seeded admin (scripts/seed.ts); gets the workshop request alert in Mailpit.
 export ADMIN_EMAILS ?= admin@example.test
+# Verified emails on these domains get Pro without paying, like admins. Comma list.
+export STAFF_EMAIL_DOMAINS ?=
 export S3_ENDPOINT ?= http://127.0.0.1:59000
 export S3_ACCESS_KEY ?= dev
 export S3_SECRET_KEY ?= dev
