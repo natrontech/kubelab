@@ -178,6 +178,27 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 		}
 	});
 
+	await test.step('a fleet reservation names its workshop', async () => {
+		const sql = postgres(process.env.DATABASE_URL!);
+		try {
+			const [w] = await sql`SELECT id, title, code FROM workshop WHERE code = 'DEMO-2026'`;
+			const [r] =
+				await sql`INSERT INTO pool_reservation (workshop_id, size, count, starts_at, ends_at)
+				VALUES (${w.id}, 'small', 3, now() + interval '1 day', now() + interval '2 days') RETURNING id`;
+			try {
+				await open(page, '/admin/fleet');
+				const list = page.getByRole('region', { name: 'Workshop reservations' });
+				await expect(
+					list.getByRole('listitem').filter({ hasText: '3 × small' })
+				).toContainText(`${w.title} · ${w.code}`);
+			} finally {
+				await sql`DELETE FROM pool_reservation WHERE id = ${r.id}`;
+			}
+		} finally {
+			await sql.end();
+		}
+	});
+
 	await test.step('organizations link to their members', async () => {
 		await open(page, '/admin/orgs');
 		await expect(page.getByRole('heading', { name: 'Organizations', level: 1 })).toBeVisible();

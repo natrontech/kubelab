@@ -1,6 +1,6 @@
-import { asc, gt, ne, sql } from 'drizzle-orm';
+import { asc, eq, gt, ne, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
-import { poolReservation, vm } from '#lib/server/db/schema.ts';
+import { poolReservation, vm, workshop } from '#lib/server/db/schema.ts';
 import { FAILED_START, labCap, labsPaused, requireAdmin } from '#lib/server/admin.ts';
 
 const ms = (d: Date | null) => d?.getTime() ?? null;
@@ -25,9 +25,19 @@ export const load = async ({ locals }) => {
 			.from(vm)
 			.where(ne(vm.state, 'deleted'))
 			.orderBy(asc(vm.size), asc(vm.createdAt)),
+		// Named: two workshops at the same time looked like one reservation listed twice.
 		db
-			.select()
+			.select({
+				id: poolReservation.id,
+				size: poolReservation.size,
+				count: poolReservation.count,
+				startsAt: poolReservation.startsAt,
+				endsAt: poolReservation.endsAt,
+				title: workshop.title,
+				code: workshop.code
+			})
 			.from(poolReservation)
+			.leftJoin(workshop, eq(workshop.id, poolReservation.workshopId))
 			.where(gt(poolReservation.endsAt, now))
 			.orderBy(asc(poolReservation.startsAt)),
 		db.execute<{ error: string; n: number; last: number }>(sql`
@@ -51,7 +61,8 @@ export const load = async ({ locals }) => {
 			size: r.size,
 			count: r.count,
 			startsAt: ms(r.startsAt)!,
-			endsAt: ms(r.endsAt)!
+			endsAt: ms(r.endsAt)!,
+			workshop: r.title && `${r.title} · ${r.code}`
 		})),
 		failures: failures.map((f) => ({ ...f }))
 	};
