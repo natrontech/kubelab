@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a vulnerability
+    url: https://github.com/natrontech/kubelab/security/policy
+    about: Please do not open a public issue. Follow SECURITY.md.
+  - name: Account, billing or a lab on kubelab.ch
+    url: https://kubelab.ch/help
+    about: Questions about your account or plan go to support, not to a public issue.
