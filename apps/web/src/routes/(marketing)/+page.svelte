@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { ArrowRight, Code, MapPin, Pause, Play, ShieldCheck, ChartLine } from '@lucide/svelte';
+	import { ArrowRight, Code, MapPin, ShieldCheck, ChartLine } from '@lucide/svelte';
+	import PauseAnimations from '#lib/components/PauseAnimations.svelte';
 	import NewsletterForm from '#lib/components/NewsletterForm.svelte';
 	import PlanCards from '#lib/components/PlanCards.svelte';
 	import HeroPlayer from '#lib/components/HeroPlayer.svelte';
@@ -16,12 +17,6 @@
 	import { ogImage } from '#lib/og.ts';
 
 	let { data } = $props();
-	// WCAG 2.2.2: the page loops longer than five seconds, so one button pauses every loop.
-	let paused = $state(false);
-	$effect(() => {
-		document.documentElement.toggleAttribute('data-paused', paused);
-		return () => document.documentElement.removeAttribute('data-paused');
-	});
 	const trust: [typeof MapPin, string, string][] = [
 		[MapPin, m.footer_company(), m.landing_swiss_company_text()],
 		[ShieldCheck, 'ISO 27001', m.landing_swiss_iso_text()],
@@ -114,17 +109,7 @@
 			</div>
 			<div class="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-accent-100">
 				<p>{m.landing_free_note({ hours: f.freeHours })}</p>
-				<!-- Under reduced motion nothing moves, so the button would do nothing. -->
-				<button
-					class="inline-flex items-center gap-1.5 hover:text-white hover:underline motion-reduce:hidden"
-					onclick={() => (paused = !paused)}
-				>
-					{#if paused}
-						<Play class="size-3.5" aria-hidden="true" />{m.landing_play_animations()}
-					{:else}
-						<Pause class="size-3.5" aria-hidden="true" />{m.landing_pause_animations()}
-					{/if}
-				</button>
+				<PauseAnimations class="hover:text-white" />
 			</div>
 		</div>
 		<!-- The player runs past the right edge on purpose: the section crops it. Phones get it

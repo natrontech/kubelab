@@ -6,6 +6,7 @@
 	import { money } from '#lib/money.ts';
 	import { ogImage } from '#lib/og.ts';
 	import { breadcrumbs, faqPage } from '#lib/seo.ts';
+	import PauseAnimations from '#lib/components/PauseAnimations.svelte';
 	let { data } = $props();
 	const x = $derived(data.exam);
 	// The hero mock: the track's practice exam, or one exercise where the track has none.
@@ -122,6 +123,7 @@
 			<a href={start} class="btn-primary btn-lg">{data.user ? 'Open course' : 'Start free'}</a>
 			<a href="#curriculum" class="btn-secondary btn-lg">See the curriculum</a>
 		</div>
+		<div class="mt-4"><PauseAnimations class="text-fg-2 hover:text-fg" /></div>
 	</div>
 	<!-- The timed practice exam that comes with Pro and the Exam Pass, or an exercise. -->
 	<div class="lg:col-span-6"><ExamMock {...mock} /></div>
