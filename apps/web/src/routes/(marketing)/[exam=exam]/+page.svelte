@@ -63,7 +63,11 @@
 			...data.courses.filter((c) => !c.free).map((c) => c.title),
 			...(data.practice.length ? ['the practice exam'] : [])
 		];
-		const rest = paid.join(' and ').replace(/^./, (s) => s.toUpperCase());
+		// "A and B", "A, B and C": two courses and the practice exam on /cka.
+		const rest = [paid.slice(0, -1).join(', '), paid.at(-1)]
+			.filter(Boolean)
+			.join(' and ')
+			.replace(/^./, (s) => s.toUpperCase());
 		// The Free plan opens the first exercise of every paid course (plans.ts opens()).
 		const tasters = data.courses.filter((c) => !c.free).length;
 		return [
