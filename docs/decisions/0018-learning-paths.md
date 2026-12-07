@@ -1,6 +1,8 @@
-# 0015: Learning paths from `after` in course.yaml
+# 0018: Learning paths from `after` in course.yaml
 
 Status: accepted (2026-12-05)
+
+Renumbered from 0015 on 2026-12-06: another ADR had the same number.
 
 ## Context
 
