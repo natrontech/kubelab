@@ -9,6 +9,12 @@ import { track } from '#lib/server/events.ts';
 import { hasEnded, isMember, seatsTaken, takeSeat, workshopByCode } from '#lib/server/workshop.ts';
 import { formatCode, isCode } from '#lib/workshop.ts';
 
+// Where the course page's Continue leads: the exercise left open last, else the first unsolved.
+async function nextIn(courseId: string, userId: string) {
+	const c = courseById(courseId);
+	return c ? summarize(c, (await stats(userId)).progress).next : null;
+}
+
 export const load = async ({ params, locals }) => {
 	const code = formatCode(params.code);
 	if (code !== params.code) redirect(308, `/join/${code}`);
@@ -28,9 +34,7 @@ export const load = async ({ params, locals }) => {
 			.orderBy(asc(workshopMember.joinedAt))
 	]);
 	const course = courseById(w.courseId);
-	// A participant who solved some already continues where the course page does.
-	const next =
-		member && me && course ? summarize(course, (await stats(me.id)).progress).next : null;
+	const next = member && me ? await nextIn(w.courseId, me.id) : null;
 	// Trainers are members too, but their place is the console, not the waiting room.
 	const trainer = !!me && trainers.some((t) => t.id === me.id);
 	const state = trainer
@@ -58,7 +62,7 @@ export const load = async ({ params, locals }) => {
 			taken,
 			// The agenda is for participants only.
 			agenda: member ? (course?.exercises ?? []).map((e) => e.title) : [],
-			first: member ? (next ?? course?.exercises[0]?.id ?? null) : null,
+			first: next,
 			resume: !!next && next !== course?.exercises[0]?.id
 		}
 	};
@@ -86,9 +90,9 @@ export const actions = {
 				});
 			await track('workshop_join', u.id, { workshop: w.id });
 		}
-		// Started already: straight to the first exercise. Otherwise the waiting room.
-		const first = courseById(w.courseId)?.exercises[0]?.id;
-		if (first && w.startsAt.getTime() <= Date.now()) redirect(303, `/app/learn/${first}`);
+		// Started already: straight to the next exercise, as the join page's button. Otherwise the waiting room.
+		const next = await nextIn(w.courseId, u.id);
+		if (next && w.startsAt.getTime() <= Date.now()) redirect(303, `/app/learn/${next}`);
 		redirect(303, `/join/${code}`);
 	}
 };
