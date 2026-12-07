@@ -149,6 +149,8 @@ At the cap (`LAB_MAX_VMS`), new learners queue. Raise the cap in the overlay if 
 
 Fewer warm VMs than the target, so the next learners wait for a cold boot. Normal for a few minutes after claims. If it stays for 15 minutes while labs are not paused: the VM cap, provider errors or no capacity in the location. Look for `pool fill stopped` in the orchestrator log.
 
+"Warm pool scaling" below the checks shows why: each create, refusal, rebuild and delete of the last 24 hours with its reason, and the pool against its target over time. A refusal names the cause (`vm_cap`, `cooldown`, `firewall`, `paused`).
+
 ### Failed lab starts
 
 Fleet lists the errors of the last 24 hours. `no capacity`: a learner waited 10 minutes for a VM (see Warm pool and Learner VMs). Other errors: the orchestrator log around that time.
