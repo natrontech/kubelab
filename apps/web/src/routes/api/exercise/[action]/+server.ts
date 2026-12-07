@@ -8,7 +8,7 @@ import { runChecks, startExercise, useHint, viewSolution } from '#lib/server/pro
 export const POST = (event) =>
 	guarded(async () => {
 		const u = requireUser(event);
-		const { id, index, fresh } = await event.request.json();
+		const { id, index, fresh, reset } = await event.request.json();
 		if (typeof id !== 'string' || id.length > 200) error(400, 'Bad exercise id.');
 		// Checks and starts run scripts in the learner's VM; hints and solutions are cheap.
 		const heavy = event.params.action === 'check' || event.params.action === 'start';
@@ -18,7 +18,7 @@ export const POST = (event) =>
 			throw new LabError('Your exam is running. Finish it first.');
 		switch (event.params.action) {
 			case 'start':
-				await startExercise(u.id, id, fresh === true);
+				await startExercise(u.id, id, fresh === true, reset === true);
 				return { ok: true };
 			case 'check':
 				return runChecks(u.id, id);

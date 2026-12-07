@@ -35,6 +35,26 @@ async function fakeLab(page: Page) {
 	await page.routeWebSocket(/e2e-term/, (ws) => ws.send('kubelab:~# '));
 }
 
+test('the breadcrumb opens the whole course and jumps to another module', async ({ page }) => {
+	await fakeLab(page);
+	await login(page, 'learner@example.test', EX);
+	await page.getByRole('button', { name: /course outline/ }).click();
+	const outline = page.getByRole('dialog', { name: 'Kubernetes basics' });
+	// Every module, not only the current one.
+	await expect(outline.getByRole('heading', { name: /First steps/ })).toBeVisible();
+	await expect(outline.getByRole('heading', { level: 3 })).not.toHaveCount(1);
+	const current = outline.locator('[aria-current="page"]');
+	await expect(current).toHaveAttribute('href', EX);
+	await expect(current).toBeFocused();
+	const other = outline
+		.getByRole('region', { name: /Deploy and scale/ })
+		.getByRole('link')
+		.first();
+	const href = await other.getAttribute('href');
+	await other.click();
+	await expect(page).toHaveURL(href!);
+});
+
 test('the session control shows session time and lab hours, and stops the lab', async ({
 	page
 }) => {

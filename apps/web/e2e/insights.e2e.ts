@@ -4,6 +4,8 @@ import postgres from 'postgres';
 import { axe, login } from './helpers.ts';
 
 // The SQL behind the numbers: src/lib/server/insights.test.ts.
+const RUN_POD = 'kubernetes-basics/first-steps/run-pod';
+
 test('an admin reads product insights', async ({ page }) => {
 	// An admin of its own: a seed run elsewhere drops the seeded admin's stand-in passkey.
 	// The seed has no events: one lab start gives the activity chart a day to show.
@@ -15,11 +17,19 @@ test('an admin reads product insights', async ({ page }) => {
 	const [e] = await sql`INSERT INTO event (user_id, name, props)
 		SELECT id, 'env_start', '{"size":"small"}' FROM "user" WHERE email = 'learner@example.test'
 		RETURNING id`;
+	// Five learners who started run-pod 8 days ago and left it: enough for the stuck lists.
+	const left = Array.from({ length: 5 }, () => randomUUID());
+	for (const l of left) {
+		await sql`INSERT INTO "user" (id, name, email, email_verified, created_at, updated_at)
+			VALUES (${l}, 'Insights learner', ${`insights-${l}@example.test`}, true, now(), now())`;
+		await sql`INSERT INTO exercise_progress (user_id, exercise_id, created_at)
+			VALUES (${l}, ${RUN_POD}, now() - interval '8 days')`;
+	}
 	try {
 		await read(page, admin);
 	} finally {
 		await sql`DELETE FROM event WHERE id = ${e.id}`;
-		await sql`DELETE FROM "user" WHERE id = ${id}`;
+		await sql`DELETE FROM "user" WHERE id IN ${sql([id, ...left])}`;
 		await sql.end();
 	}
 });
@@ -54,7 +64,19 @@ async function read(page: Page, admin: string) {
 		).toHaveCount(7);
 	});
 
+	await test.step('feature use and stuck exercises, linked to Content', async () => {
+		await page.goto('/admin/insights?range=30d');
+		await expect(page.getByRole('heading', { name: 'Feature use' })).toBeVisible();
+		await page
+			.getByRole('region', { name: 'Left after a week' })
+			.getByRole('link', { name: 'Run a Pod with kubectl run' })
+			.click();
+		await expect(page).toHaveURL(`/admin/content#ex-${RUN_POD}`);
+		await expect(page.locator(`[id="ex-${RUN_POD}"]`)).toBeInViewport();
+	});
+
 	await test.step('the page fits a phone', async () => {
+		await page.goto('/admin/insights');
 		await page.setViewportSize({ width: 390, height: 800 });
 		await expect
 			.poll(() => page.evaluate(() => document.documentElement.scrollWidth))
