@@ -47,8 +47,10 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: VERSION=${{ github.ref_name }}
-          cache-from: type=gha,scope=${{ matrix.name }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+          # Build from scratch: no release image takes a layer from the CI cache on
+          # main, and each picks up current Debian packages. Caches written on a tag
+          # are unreadable for later releases, so none is exported.
+          no-cache: true
 
   release:
     name: GitHub release
