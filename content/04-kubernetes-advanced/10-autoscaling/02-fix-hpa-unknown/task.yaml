@@ -76,24 +76,19 @@ checks:
       object.status.?replicas.orValue(0) == object.spec.replicas
     fail: 'The container {{object.spec.template.spec.containers.0.name}} requests {{object.spec.template.spec.containers.0.resources.requests}}, and {{object.status.updatedReplicas}} of {{object.spec.replicas}} pods run the new template. The HPA needs a CPU request in every container.'
     within: 90s
-  - id: target-kept
-    title: The HPA {{app}} still targets {{cpu}}% CPU utilization
+  - id: active
+    title: The HPA {{app}} reads the CPU utilization of the pods against its {{cpu}}% target
     k8s: { kind: horizontalpodautoscalers.v2.autoscaling, name: '{{app}}', namespace: '{{ns}}' }
+    # The target must stay a Utilization target: switching to AverageValue would work without requests.
     expect: >-
       exists && object.spec.scaleTargetRef.name == params.app &&
       object.spec.?metrics.orValue([]).exists(m, m.type == 'Resource' &&
         m.resource.name == 'cpu' && m.resource.target.type == 'Utilization' &&
-        m.resource.target.?averageUtilization.orValue(0) == int(params.cpu))
-    fail: 'The HPA {{app}} is missing or has the metrics {{object.spec.metrics}}. Keep the Utilization target of {{cpu}}% and fix the Deployment instead.'
-  - id: active
-    title: The HPA {{app}} reads the CPU utilization of the pods
-    k8s: { kind: horizontalpodautoscalers.v2.autoscaling, name: '{{app}}', namespace: '{{ns}}' }
-    expect: >-
-      exists &&
+        m.resource.target.?averageUtilization.orValue(0) == int(params.cpu)) &&
       object.status.?conditions.orValue([]).exists(c, c.type == 'ScalingActive' && c.status == 'True') &&
       object.status.?currentMetrics.orValue([]).exists(m, m.type == 'Resource' &&
         m.resource.name == 'cpu' && has(m.resource.current.averageUtilization))
-    fail: 'The HPA {{app}} cannot compute the CPU utilization yet: {{object.status.conditions.1.message}}'
+    fail: 'The HPA {{app}} must keep its Utilization target of {{cpu}}% and compute the CPU utilization of the pods. Its metrics: {{object.spec.metrics}}. Its conditions: {{object.status.conditions}}'
     within: 180s
 hints:
   - '`kubectl get hpa -n {{ns}}` shows `<unknown>` in the `TARGETS` column. `kubectl describe hpa {{app}} -n {{ns}}` shows the conditions and events with the reason.'

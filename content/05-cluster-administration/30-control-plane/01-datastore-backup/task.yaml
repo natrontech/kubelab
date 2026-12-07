@@ -1,0 +1,53 @@
+version: 1
+title: Back up the cluster datastore
+difficulty: advanced
+minutes: 12
+xp: 50
+topology: k3s
+objectives:
+  - Find the datastore of a k3s server and compare it to etcd on kubeadm
+  - Take a consistent backup of a live SQLite database
+  - Look up an object in the backup
+concepts:
+  - k8s.control-plane.lifecycle
+params:
+  ns: { pick: [backup-ledger, backup-orders, backup-vault] }
+  cm: { pick: [release-plan, feature-flags, tenant-list] }
+  name: { pick: [before-upgrade, nightly, pre-maintenance] }
+namespaces: ['{{ns}}']
+setup:
+  script: |
+    rm -rf ~/exercise/backup
+    mkdir -p ~/exercise/backup
+    kubectl create configmap {{cm}} -n {{ns}} --from-literal=written="$(date -u +%FT%TZ)" \
+      --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+checks:
+  - id: file
+    title: The backup ~/exercise/backup/{{name}}.db exists
+    file: { path: '/root/exercise/backup/{{name}}.db' }
+    expect: exists
+    fail: 'There is no file ~/exercise/backup/{{name}}.db.'
+  - id: intact
+    title: The backup is a complete SQLite database
+    command:
+      run: sqlite3 -readonly ~/exercise/backup/{{name}}.db 'PRAGMA integrity_check; SELECT count(*) > 100 FROM kine;'
+    expect: exit == 0 && stdout.split('\n')[0] == 'ok' && stdout.split('\n')[1] == '1'
+    fail: 'sqlite3 cannot read the backup as a complete datastore: {{stdout}}{{stderr}} A copy of state.db with cp can miss the data in state.db-wal.'
+  - id: has-configmap
+    title: The backup holds the ConfigMap {{cm}} from {{ns}}
+    command:
+      run: sqlite3 -readonly ~/exercise/backup/{{name}}.db "SELECT count(*) FROM kine WHERE name = '/registry/configmaps/{{ns}}/{{cm}}'"
+    expect: exit == 0 && int(stdout.trim()) > 0
+    fail: 'The backup has no row for /registry/configmaps/{{ns}}/{{cm}}. {{stdout}}{{stderr}}'
+hints:
+  - 'k3s keeps its datastore under `/var/lib/rancher/k3s/server/db`. Next to `state.db` you find `state.db-wal`: SQLite writes new data there first and moves it into the main file later.'
+  - 'Copy the files with `cp` while k3s writes, and the copy can be torn or miss the newest objects. `sqlite3` has a command that copies a live database consistently: `.backup`.'
+  - |
+    ```bash
+    sqlite3 /var/lib/rancher/k3s/server/db/state.db ".backup /root/exercise/backup/{{name}}.db"
+    sqlite3 ~/exercise/backup/{{name}}.db "SELECT name FROM kine WHERE name LIKE '/registry/configmaps/{{ns}}/%'"
+    ```
+solution:
+  run: |
+    sqlite3 /var/lib/rancher/k3s/server/db/state.db ".backup /root/exercise/backup/{{name}}.db"
+    sqlite3 -readonly ~/exercise/backup/{{name}}.db "SELECT name FROM kine WHERE name LIKE '/registry/configmaps/{{ns}}/%'"

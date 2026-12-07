@@ -74,6 +74,21 @@ export const variables = defineEnvVars({
 		description:
 			'Provider price of one VM hour per size, as JSON with a currency key. The admin overview shows a cost estimate only when set. Kept out of the repo.'
 	},
+	HCLOUD_READ_TOKEN: {
+		schema: optional,
+		description:
+			'Read-only Hetzner API token of the platform project. /admin/finance reads prices and the platform servers with it.'
+	},
+	HCLOUD_ENDPOINT: {
+		schema: (v) => v || 'https://api.hetzner.cloud/v1',
+		description: 'Hetzner Cloud API, another URL for tests.'
+	},
+	HCLOUD_TYPES: {
+		schema: optional,
+		description:
+			'Hetzner server type per lab size, shared with the orchestrator: small=cpx12,...'
+	},
+	HCLOUD_LOCATION: { schema: (v) => v || 'fsn1', description: 'Where learner VMs run.' },
 	LAB_INTERNAL_TOKEN: { description: 'Shared with the gateway for /internal calls.' },
 	LAB_TERMINAL_SECRET: { description: 'Shared with the gateway to sign terminal tokens.' },
 

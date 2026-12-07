@@ -933,6 +933,7 @@ func (o *O) Sweep(ctx context.Context) int {
 		// A failed lookup is never "orphan": with the database down, every server would go.
 		if err := o.cfg.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM vm WHERE provider_id = $1 AND state NOT IN ('deleted'))`, s.ID).Scan(&live); err != nil {
 			slog.Error("sweep stopped: vm lookup failed", "server", s.ID, "err", err)
+			st.Partial = true
 			return st.Deleted
 		}
 		if live || time.Since(s.Created) < 2*time.Minute {
@@ -953,6 +954,7 @@ func (o *O) Sweep(ctx context.Context) int {
 	if err := o.cfg.DB.QueryRow(ctx, `SELECT count(*) FROM vm WHERE state IN ('booting','ready','rebuilding')
 		AND provider_id IS NOT NULL AND provider_id <> ALL($1) AND created_at < $2`, ids, listed).Scan(&st.Missing); err != nil {
 		slog.Error("sweep: missing servers lookup failed", "err", err)
+		st.Partial = true
 	}
 	return st.Deleted
 }

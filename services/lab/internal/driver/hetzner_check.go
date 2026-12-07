@@ -26,7 +26,8 @@ func sizeTypes(s string) map[string]string {
 
 // CheckHetzner reports what would stop learner VMs from starting, before it
 // does: a server type that is gone, unavailable or deprecated in the
-// location, or a snapshot that is missing. It only reads, so a read-only
+// location, or a snapshot that is missing. It also flags a snapshot older
+// than 30 days. It only reads, so a read-only
 // token is enough. `lab provider-check` runs it in the weekly maintenance
 // workflow (ADR 0008). cfg: token, location, types, image (optional).
 func CheckHetzner(ctx context.Context, cfg map[string]string) ([]string, error) {
@@ -73,6 +74,11 @@ func CheckHetzner(ctx context.Context, cfg map[string]string) ([]string, error) 
 			problems = append(problems, fmt.Sprintf("image %d is a %s, not a snapshot", id, img.Type))
 		case img.Status != hcloud.ImageStatusAvailable:
 			problems = append(problems, fmt.Sprintf("snapshot %d is %s", id, img.Status))
+		case time.Since(img.Created) > 30*24*time.Hour:
+			// The snapshot's Debian packages are as old as the snapshot: every new learner VM starts unpatched.
+			problems = append(problems, fmt.Sprintf("snapshot %d (kubelab/version %s) was built on %s, more than 30 days ago: "+
+				"learner VMs miss the Debian fixes since then. The next release rebuilds it.",
+				id, img.Labels["kubelab/version"], img.Created.Format(time.DateOnly)))
 		}
 	}
 	return problems, nil

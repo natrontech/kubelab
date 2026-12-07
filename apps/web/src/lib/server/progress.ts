@@ -1,10 +1,11 @@
 // Checks, XP, streaks, badges and certificates.
-import { and, desc, eq, isNotNull, sql } from 'drizzle-orm';
+import { and, count, desc, eq, isNotNull, lte, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import {
 	badge,
 	certificate,
 	checkRun,
+	event,
 	exerciseProgress,
 	user,
 	xpEvent,
@@ -24,7 +25,8 @@ import {
 } from '#lib/server/task.ts';
 import { activeEnv, exec, LabError, planFor } from '#lib/server/lab.ts';
 import { track } from '#lib/server/events.ts';
-import { level, opens } from '#lib/plans.ts';
+import type { ExerciseStats } from '#lib/exercise-stats.ts';
+import { level, milestones, opens } from '#lib/plans.ts';
 import { earnedXp, streakFromDays } from '#lib/streak-xp.ts';
 
 export { earnedXp, streakFromDays };
@@ -70,13 +72,16 @@ export async function stats(userId: string) {
 		.from(exerciseProgress)
 		.where(eq(exerciseProgress.userId, userId));
 	const badges = await db.select().from(badge).where(eq(badge.userId, userId));
+	const today = todayIn(tz);
 	return {
 		xp,
 		level: level(xp),
 		streak: streakFromDays(
 			days.map((d) => d.d),
-			new Date(`${todayIn(tz)}T00:00:00Z`)
+			new Date(`${today}T00:00:00Z`)
 		),
+		// Whether today already counts for the streak.
+		today: days.some((d) => d.d === today),
 		progress: new Map(done.map((p) => [p.id, p])),
 		badges: badges.map((b) => b.badge)
 	};
@@ -97,8 +102,16 @@ async function workable(userId: string, exerciseId: string) {
 	return ex;
 }
 
-/** `fresh` runs the setup even when the restored lab holds this exercise already (Reset). */
-export async function startExercise(userId: string, exerciseId: string, fresh = false) {
+/**
+ * `fresh` runs the setup even when the restored lab holds this exercise already (Reset,
+ * Try again). `reset` marks the learner's own Reset for their stats.
+ */
+export async function startExercise(
+	userId: string,
+	exerciseId: string,
+	fresh = false,
+	reset = false
+) {
 	const ex = await workable(userId, exerciseId);
 	const env = await activeEnv(userId);
 	if (!env || env.state !== 'ready') throw new LabError('Your environment is not ready.');
@@ -118,7 +131,11 @@ export async function startExercise(userId: string, exerciseId: string, fresh = 
 		throw new LabError(
 			'The exercise could not be prepared. Reset your environment and try again.'
 		);
-	await track('exercise_start', userId, { exercise: exerciseId });
+	await track(
+		'exercise_start',
+		userId,
+		reset ? { exercise: exerciseId, reset } : { exercise: exerciseId }
+	);
 }
 
 /** Runs an exercise's checks with one `lab check` call. Exams use it too; the seed picks the params. */
@@ -177,16 +194,76 @@ export async function runChecks(userId: string, exerciseId: string) {
 		certificate?: string;
 		totalXp: number;
 		streak: number;
+		stats: ExerciseStats | null;
 	} | null = null;
 	if (results.length && passed === results.length) {
 		const done = await complete(userId, exerciseId, ex.xp);
 		if (done) {
 			const s = await stats(userId);
-			award = { ...done, totalXp: s.xp, streak: s.streak };
+			award = {
+				...done,
+				totalXp: s.xp,
+				streak: s.streak,
+				stats: await exerciseStats(userId, exerciseId)
+			};
 		}
 	}
 	await track('check_run', userId, { exercise: exerciseId, passed, total: results.length });
 	return { results, passed, total: results.length, award };
+}
+
+/**
+ * The learner's own record on a solved exercise: check runs up to the solve, hints,
+ * the solution, Resets (tracked since 26.12.2). Null while unsolved.
+ */
+export async function exerciseStats(
+	userId: string,
+	exerciseId: string
+): Promise<ExerciseStats | null> {
+	const [p] = await db
+		.select()
+		.from(exerciseProgress)
+		.where(
+			and(eq(exerciseProgress.userId, userId), eq(exerciseProgress.exerciseId, exerciseId))
+		);
+	if (!p?.completedAt) return null;
+	const [[c], [e]] = await Promise.all([
+		db
+			.select({
+				runs: count(),
+				failed: sql<number>`count(*) filter (where ${checkRun.passed} < ${checkRun.total})::int`
+			})
+			.from(checkRun)
+			.where(
+				and(
+					eq(checkRun.userId, userId),
+					eq(checkRun.exerciseId, exerciseId),
+					lte(checkRun.createdAt, p.completedAt)
+				)
+			),
+		db
+			.select({ n: count() })
+			.from(event)
+			.where(
+				and(
+					eq(event.userId, userId),
+					eq(event.name, 'exercise_start'),
+					sql`${event.props}->>'exercise' = ${exerciseId}`,
+					sql`${event.props}->>'reset' = 'true'`,
+					lte(event.createdAt, p.completedAt)
+				)
+			)
+	]);
+	const minutes = Math.round((p.completedAt.getTime() - p.startedAt.getTime()) / 60_000);
+	return {
+		// ponytail: wall time, not lab time; past 3 h it likely spans a break, so it is left out.
+		minutes: minutes <= 180 ? minutes : null,
+		checks: c.runs,
+		failed: c.failed,
+		hints: p.hintsUsed,
+		solution: p.solutionViewed,
+		resets: e.n
+	};
 }
 
 /** First completion only: XP, badges, certificate. Idempotent. */
@@ -230,9 +307,7 @@ async function complete(userId: string, exerciseId: string, baseXp: number) {
 			);
 		const doneIds = new Set(done.map((d) => d.id));
 		const want: string[] = [];
-		if (doneIds.size >= 1) want.push('first-steps');
-		if (doneIds.size >= 10) want.push('ten-exercises');
-		if (doneIds.size >= 50) want.push('fifty-exercises');
+		for (const [n, b] of milestones) if (doneIds.size >= n) want.push(b);
 		for (const c of finished(doneIds)) want.push(`course:${c.id}`);
 		const cert = (await issueCertificates(tx, userId, doneIds)).at(-1)?.id;
 		const added = await tx
@@ -315,6 +390,7 @@ export async function useHint(userId: string, exerciseId: string, index: number)
 			target: [exerciseProgress.userId, exerciseProgress.exerciseId],
 			set: { hintsUsed: sql`greatest(${exerciseProgress.hintsUsed}, ${index + 1})` }
 		});
+	await track('hint_open', userId, { exercise: exerciseId, hint: index });
 	return renderExercise(ex, userId).hints[index];
 }
 
@@ -327,6 +403,7 @@ export async function viewSolution(userId: string, exerciseId: string) {
 			target: [exerciseProgress.userId, exerciseProgress.exerciseId],
 			set: { solutionViewed: true }
 		});
+	await track('solution_view', userId, { exercise: exerciseId });
 	return renderExercise(ex, userId).solution;
 }
 

@@ -44,16 +44,17 @@ setup:
                 - containerPort: 80
 checks:
   - id: running
-    title: The Deployment {{app}} runs {{replicas}} ready replicas
+    title: The Deployment {{app}} runs {{replicas}} ready replicas, fixed in place
     k8s: { kind: deployment, name: '{{app}}', namespace: '{{ns}}' }
+    # Setup creates the Deployment with generation 1. A fix bumps it; delete and recreate resets it.
     expect: >-
-      exists && !object.spec.?paused.orValue(false) &&
+      exists && object.metadata.generation > 1 && !object.spec.?paused.orValue(false) &&
       object.spec.replicas == params.replicas &&
       object.status.?readyReplicas.orValue(0) == params.replicas
-    fail: '{{object.status.readyReplicas}} of {{replicas}} replicas are ready. Find out why the Deployment does not roll out.'
+    fail: '{{object.status.readyReplicas}} of {{replicas}} replicas are ready, at generation {{object.metadata.generation}}. Find out why the Deployment does not roll out, and fix it without deleting it.'
 hints:
   - Run `kubectl describe deployment -n {{ns}}` and read it from top to bottom. Is the Deployment allowed to roll out?
-  - The Deployment is paused. A paused Deployment does not roll out its pod template, so it creates no pods. `kubectl rollout` has a subcommand that ends a pause.
+  - '`kubectl get deployment -n {{ns}} -o yaml` shows the whole spec. One field in it stops every rollout, so the Deployment never creates a ReplicaSet. `kubectl rollout --help` lists the subcommands that manage rollouts.'
   - |
     ```bash
     kubectl rollout resume deployment {{app}} -n {{ns}}

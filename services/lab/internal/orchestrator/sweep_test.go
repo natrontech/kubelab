@@ -85,8 +85,13 @@ func TestSweepKeepsServersWhenTheDatabaseIsDown(t *testing.T) {
 	}
 	defer db.Close()
 	d := &listOnly{}
-	if n := New(Config{DB: db, Driver: d}).Sweep(ctx); n != 0 || len(d.deleted) != 0 {
+	o := New(Config{DB: db, Driver: d})
+	if n := o.Sweep(ctx); n != 0 || len(d.deleted) != 0 {
 		t.Fatalf("swept %d, deleted %v; want nothing deleted", n, d.deleted)
+	}
+	// /admin/system must not call these counts complete.
+	if !o.swept.Partial {
+		t.Error("a sweep stopped by the database is not marked partial")
 	}
 }
 

@@ -30,6 +30,8 @@ type OrchStatus = {
 		orphans: number;
 		deleted: number;
 		missing: number;
+		/** A database lookup failed during the sweep: the counts are incomplete. */
+		partial?: boolean;
 	} | null;
 };
 
@@ -37,7 +39,9 @@ type OrchStatus = {
 function parseStatus(raw: string | null): OrchStatus | null {
 	try {
 		const o = JSON.parse(raw ?? 'null');
-		return o && typeof o.targets === 'object' && o.targets ? o : null;
+		if (!o || typeof o.targets !== 'object' || !o.targets) return null;
+		if (o.sweep && typeof o.sweep.servers !== 'number') o.sweep = null; // from another version
+		return o;
 	} catch {
 		return null;
 	}
@@ -107,6 +111,35 @@ export async function systemChecks(): Promise<Check[]> {
 		runbook: 'web-app'
 	});
 
+	// Gateway and the agents of ready VMs. They need no database row, so they show when Postgres fails too.
+	const gatewayChecks = () => {
+		if (healthr.status === 'rejected') {
+			checks.push({
+				name: 'Gateway',
+				level: 'bad',
+				value: 'Not reachable',
+				detail: 'Terminals, checks, saving and restoring labs all go through the gateway. Look at its pod and logs.',
+				runbook: 'gateway'
+			});
+		} else {
+			checks.push({ name: 'Gateway', level: 'ok', value: 'Healthy', runbook: 'gateway' });
+		}
+		if (readyr.status === 'fulfilled' && agentsr.status === 'fulfilled') {
+			const online = new Set(agentsr.value);
+			const ready = readyr.value.map((r) => r.id);
+			const off = ready.filter((id) => !online.has(id)).length;
+			checks.push({
+				name: 'Agent connections',
+				level: off === 0 ? 'ok' : off === ready.length ? 'bad' : 'warn',
+				value: `${ready.length - off} of ${ready.length} ready VMs connected`,
+				detail: off
+					? 'Learners on an unconnected VM get no terminal and no checks. None connected: VMs cannot reach the gateway (DNS, firewall, certificate). Some: those VMs hang, and the reaper replaces warm ones.'
+					: undefined,
+				runbook: 'agent-connections'
+			});
+		}
+	};
+
 	if (dbr.status === 'rejected') {
 		checks.push({
 			name: 'Postgres',
@@ -115,6 +148,7 @@ export async function systemChecks(): Promise<Check[]> {
 			detail: 'The web app reached Postgres for your session but not for this check. Look at the database pod and its logs.',
 			runbook: 'postgres'
 		});
+		gatewayChecks();
 		return checks;
 	}
 	const d = dbr.value[0];
@@ -223,32 +257,7 @@ export async function systemChecks(): Promise<Check[]> {
 		);
 	}
 
-	// Gateway and the agents of ready VMs.
-	if (healthr.status === 'rejected') {
-		checks.push({
-			name: 'Gateway',
-			level: 'bad',
-			value: 'Not reachable',
-			detail: 'Terminals, checks, saving and restoring labs all go through the gateway. Look at its pod and logs.',
-			runbook: 'gateway'
-		});
-	} else {
-		checks.push({ name: 'Gateway', level: 'ok', value: 'Healthy', runbook: 'gateway' });
-	}
-	if (readyr.status === 'fulfilled' && agentsr.status === 'fulfilled') {
-		const online = new Set(agentsr.value);
-		const ready = readyr.value.map((r) => r.id);
-		const off = ready.filter((id) => !online.has(id)).length;
-		checks.push({
-			name: 'Agent connections',
-			level: off === 0 ? 'ok' : off === ready.length ? 'bad' : 'warn',
-			value: `${ready.length - off} of ${ready.length} ready VMs connected`,
-			detail: off
-				? 'Learners on an unconnected VM get no terminal and no checks. None connected: VMs cannot reach the gateway (DNS, firewall, certificate). Some: those VMs hang, and the reaper replaces warm ones.'
-				: undefined,
-			runbook: 'agent-connections'
-		});
-	}
+	gatewayChecks();
 
 	// Learner VMs against the cap and the pool target.
 	if (vmr.status === 'fulfilled') {
@@ -336,22 +345,30 @@ export async function systemChecks(): Promise<Check[]> {
 							detail: 'Servers without a VM row cost money and nothing uses them. The sweeper tries again every 5 minutes. Look for delete errors in the orchestrator log.',
 							runbook: 'servers-and-rows'
 						}
-					: s.deleted > 0 || s.missing > 0
+					: s.partial
 						? {
 								name: 'Servers and rows',
 								level: 'warn',
-								value:
-									`${s.servers} servers, ${s.deleted} orphan${s.deleted === 1 ? '' : 's'} deleted, ${s.missing} row${s.missing === 1 ? '' : 's'} without a server.` +
-									at,
-								detail: 'An orphan is a server without a VM row: a row was deleted or lost too early. A row without a server means someone deleted it outside KubeLab. Find out why.',
+								value: 'The last sweep stopped early.' + at,
+								detail: 'A database lookup failed during the sweep, so these counts are incomplete and orphans may be left. Look for "sweep stopped" in the orchestrator log.',
 								runbook: 'servers-and-rows'
 							}
-						: {
-								name: 'Servers and rows',
-								level: 'ok',
-								value: `${s.servers} servers, each with a VM row.` + at,
-								runbook: 'servers-and-rows'
-							};
+						: s.deleted > 0 || s.missing > 0
+							? {
+									name: 'Servers and rows',
+									level: 'warn',
+									value:
+										`${s.servers} servers, ${s.deleted} orphan${s.deleted === 1 ? '' : 's'} deleted, ${s.missing} row${s.missing === 1 ? '' : 's'} without a server.` +
+										at,
+									detail: 'An orphan is a server without a VM row: a row was deleted or lost too early. A row without a server means someone deleted it outside KubeLab. Find out why.',
+									runbook: 'servers-and-rows'
+								}
+							: {
+									name: 'Servers and rows',
+									level: 'ok',
+									value: `${s.servers} servers, each with a VM row.` + at,
+									runbook: 'servers-and-rows'
+								};
 		checks.push(c);
 	}
 	return checks;

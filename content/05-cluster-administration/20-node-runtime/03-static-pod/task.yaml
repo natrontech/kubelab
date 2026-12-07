@@ -1,0 +1,60 @@
+version: 1
+title: Run a static pod on the node
+difficulty: intermediate
+minutes: 10
+xp: 40
+topology: k3s
+objectives:
+  - Find the directory the kubelet watches for static pod manifests
+  - Run a pod from a manifest file, without the API server
+  - Tell a mirror pod from a normal pod
+concepts:
+  - k8s.control-plane
+params:
+  app: { pick: [watchdog, heartbeat, sentinel] }
+  ns: { pick: [static-blue, static-amber, static-jade] }
+  port: { pick: ['8080', '9090', '7070'] }
+namespaces: ['{{ns}}']
+setup:
+  script: |
+    for a in watchdog heartbeat sentinel; do
+      rm -f "/var/lib/rancher/k3s/agent/pod-manifests/$a.yaml"
+    done
+    for _ in $(seq 60); do
+      kubectl get pods -A -o name | grep -qE '/(watchdog|heartbeat|sentinel)-kubelab$' || break
+      sleep 1
+    done
+checks:
+  - id: manifest
+    title: The manifest {{app}}.yaml is in the static pod directory
+    file: { path: '/var/lib/rancher/k3s/agent/pod-manifests/{{app}}.yaml' }
+    expect: exists
+    fail: 'There is no file {{app}}.yaml in the directory the kubelet reads static pods from.'
+  - id: mirror
+    title: The mirror pod {{app}}-kubelab runs in {{ns}}
+    k8s: { kind: pod, name: '{{app}}-kubelab', namespace: '{{ns}}' }
+    expect: >-
+      exists && object.metadata.?annotations.orValue({})['kubernetes.io/config.source'] == 'file' &&
+      object.status.?phase.orValue('') == 'Running'
+    fail: 'The pod {{app}}-kubelab in {{ns}} is missing, not running or not a static pod. Phase: {{object.status.phase}}.'
+    within: 60s
+  - id: image-port
+    title: '{{app}} runs nginx:1.29-alpine with the container port {{port}}'
+    k8s: { kind: pod, name: '{{app}}-kubelab', namespace: '{{ns}}' }
+    expect: >-
+      exists && object.spec.containers.exists(c, c.image in ['nginx:1.29-alpine', 'docker.io/library/nginx:1.29-alpine'] &&
+        c.?ports.orValue([]).exists(p, p.containerPort == int(params.port)))
+    fail: 'The containers of {{app}}-kubelab are {{object.spec.containers}}. Expected the image nginx:1.29-alpine and the container port {{port}}.'
+    within: 60s
+hints:
+  - 'The kubelet runs every manifest it finds in its static pod directory. kubeadm uses `/etc/kubernetes/manifests`. k3s uses `/var/lib/rancher/k3s/agent/pod-manifests`. On any node, `staticPodPath` in the kubelet config names it: `/var/lib/kubelet/config.yaml` on kubeadm, `/var/lib/rancher/k3s/agent/etc/kubelet.conf.d/` on k3s.'
+  - 'Write the manifest with `kubectl run {{app}} -n {{ns}} --image=nginx:1.29-alpine --port={{port}} --dry-run=client -o yaml`. The kubelet adds the node name to the pod name, so the API shows `{{app}}-kubelab`.'
+  - |
+    ```bash
+    kubectl run {{app}} -n {{ns}} --image=nginx:1.29-alpine --port={{port}} \
+      --dry-run=client -o yaml > /var/lib/rancher/k3s/agent/pod-manifests/{{app}}.yaml
+    ```
+solution:
+  run: |
+    kubectl run {{app}} -n {{ns}} --image=nginx:1.29-alpine --port={{port}} \
+      --dry-run=client -o yaml > /var/lib/rancher/k3s/agent/pod-manifests/{{app}}.yaml

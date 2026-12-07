@@ -1,0 +1,101 @@
+version: 1
+title: Find the CNI plugin and the pod network of a node
+difficulty: intermediate
+minutes: 8
+xp: 40
+topology: k3s
+objectives:
+  - Find the CNI configuration the container runtime uses and read its plugins
+  - Find the bridge that connects the pods on a node
+  - Read the pod CIDR of a node and match pod IPs to it
+concepts:
+  - k8s.cni
+params:
+  app: { pick: [radar, sonar, lidar] }
+  ns: { pick: [cni-alpha, cni-bravo, cni-charlie] }
+namespaces: ['{{ns}}']
+setup:
+  script: |
+    mkdir -p ~/exercise
+    rm -f ~/exercise/cni.txt
+    kubectl delete pod -n {{ns}} {{app}} --ignore-not-found >/dev/null
+    kubectl run {{app}} -n {{ns}} --image=busybox:1.37 --restart=Never -- sleep 86400 >/dev/null
+    kubectl wait -n {{ns}} pod/{{app}} --for=condition=Ready --timeout=120s >/dev/null
+checks:
+  - id: conf-dir
+    title: Line 1 is the CNI configuration directory of containerd
+    command:
+      run: |
+        want=$(sed -n 's/^ *conf_dir *= *"\(.*\)"/\1/p' /var/lib/rancher/k3s/agent/etc/containerd/config.toml | head -1)
+        got=$(sed -n 1p ~/exercise/cni.txt | tr -d '[:space:]')
+        echo "file: $got, containerd: $want"
+        [ -n "$want" ] && [ "${got%/}" = "${want%/}" ]
+    expect: exit == 0
+    fail: 'Line 1 should hold the directory containerd reads CNI configuration from. {{stdout}}{{stderr}}'
+  - id: plugin
+    title: Line 2 names the main CNI plugin
+    command:
+      run: |
+        conf=$(ls /var/lib/rancher/k3s/agent/etc/cni/net.d/*.conflist | head -1)
+        want=$(jq -r '.plugins[0].type' "$conf")
+        got=$(sed -n 2p ~/exercise/cni.txt | tr -d '[:space:]')
+        echo "file: $got, config: $want"
+        [ "$got" = "$want" ]
+    expect: exit == 0
+    fail: 'Line 2 should hold the type of the first plugin in the CNI configuration. {{stdout}}{{stderr}}'
+  - id: bridge
+    title: Line 3 is the bridge the pod interfaces attach to
+    command:
+      run: |
+        got=$(sed -n 3p ~/exercise/cni.txt | tr -d '[:space:]')
+        echo "file: $got"
+        [ -n "$got" ] && [ -d "/sys/class/net/$got/bridge" ] && ls "/sys/class/net/$got/brif" | grep -q '^veth'
+    expect: exit == 0
+    fail: 'Line 3 should name the Linux bridge that holds the veth interfaces of the pods. {{stdout}}{{stderr}}'
+  - id: cidr
+    title: Line 4 is the pod CIDR of the node kubelab
+    command:
+      run: |
+        want=$(kubectl get node kubelab -o jsonpath='{.spec.podCIDR}')
+        got=$(sed -n 4p ~/exercise/cni.txt | tr -d '[:space:]')
+        echo "file: $got, node: $want"
+        [ "$got" = "$want" ]
+    expect: exit == 0
+    fail: 'Line 4 should hold the pod CIDR of the node. {{stdout}}{{stderr}}'
+  - id: pod-ip
+    title: Line 5 is the IP of the pod {{app}}
+    command:
+      run: |
+        want=$(kubectl get pod -n {{ns}} {{app}} -o jsonpath='{.status.podIP}')
+        got=$(sed -n 5p ~/exercise/cni.txt | tr -d '[:space:]')
+        echo "file: $got, pod: $want"
+        [ "$got" = "$want" ]
+    expect: exit == 0
+    fail: 'Line 5 should hold the IP of the pod {{app}}. {{stdout}}{{stderr}}'
+hints:
+  - 'containerd calls the CNI plugins, so its configuration names the directory. k3s generates that file under `/var/lib/rancher/k3s/agent/etc/containerd/`. Look at the `cni` section of the CRI plugin. On a kubeadm node the file is `/etc/containerd/config.toml`, and the default directory is `/etc/cni/net.d`.'
+  - 'The CNI configuration is JSON: `jq` reads `.plugins[].type`. `ip link show type bridge` lists the bridges on the node, and `ip link show master <bridge>` lists the pod interfaces on one. The node object has `.spec.podCIDR`, and `kubectl get pod -o wide` shows pod IPs.'
+  - |
+    ```bash
+    dir=$(sed -n 's/^ *conf_dir *= *"\(.*\)"/\1/p' /var/lib/rancher/k3s/agent/etc/containerd/config.toml)
+    conf=$(ls $dir/*.conflist | head -1)
+    {
+      echo $dir
+      jq -r '.plugins[0].type' $conf
+      ip -br link show type bridge | awk '{print $1}'
+      kubectl get node kubelab -o jsonpath='{.spec.podCIDR}'; echo
+      kubectl get pod -n {{ns}} {{app}} -o jsonpath='{.status.podIP}'; echo
+    } > ~/exercise/cni.txt
+    ```
+solution:
+  run: |
+    dir=$(sed -n 's/^ *conf_dir *= *"\(.*\)"/\1/p' /var/lib/rancher/k3s/agent/etc/containerd/config.toml)
+    conf=$(ls "$dir"/*.conflist | head -1)
+    {
+      echo "$dir"
+      jq -r '.plugins[0].type' "$conf"
+      ip -br link show type bridge | awk '{print $1}' | head -1
+      kubectl get node kubelab -o jsonpath='{.spec.podCIDR}'; echo
+      kubectl get pod -n {{ns}} {{app}} -o jsonpath='{.status.podIP}'; echo
+    } > ~/exercise/cni.txt
+    cat ~/exercise/cni.txt

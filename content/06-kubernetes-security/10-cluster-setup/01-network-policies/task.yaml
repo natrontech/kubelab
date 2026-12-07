@@ -1,0 +1,330 @@
+version: 1
+title: Lock down a namespace with NetworkPolicies
+difficulty: intermediate
+minutes: 20
+xp: 50
+topology: k3s
+objectives:
+  - Deny all ingress and egress in a namespace with a default-deny NetworkPolicy
+  - Allow DNS to the cluster DNS and exactly the connections an application needs
+concepts:
+  - k8s.networkpolicy.default-deny
+params:
+  app: { pick: [webshop, ledger, booking] }
+  apiPort: { int: [8000, 8099] }
+  dbPort: { pick: ['5432', '3306', '27017'] }
+namespaces: ['netpol-{{app}}', 'netpol-{{app}}-outside']
+setup:
+  # frontend, backend and db answer on their ports. backend also has an admin port, 9090.
+  # outside is a decoy in another namespace on 53 and 443: egress that is too wide reaches it.
+  manifests: |
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: outside
+      namespace: netpol-{{app}}-outside
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+      - name: outside
+        image: busybox:1.37
+        command: ["sh", "-c", "mkdir -p /www && httpd -p 53 -h /www && exec httpd -f -p 443 -h /www"]
+    ---
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: frontend
+      namespace: netpol-{{app}}
+      labels:
+        tier: frontend
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+      - name: frontend
+        image: busybox:1.37
+        command: ["sh", "-c", "mkdir -p /www && exec httpd -f -p 80 -h /www"]
+        ports:
+        - containerPort: 80
+    ---
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: backend
+      namespace: netpol-{{app}}
+      labels:
+        tier: backend
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+      - name: backend
+        image: busybox:1.37
+        command: ["sh", "-c", "mkdir -p /www && httpd -p {{apiPort}} -h /www && exec httpd -f -p 9090 -h /www"]
+        ports:
+        - containerPort: {{apiPort}}
+        - containerPort: 9090
+    ---
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: db
+      namespace: netpol-{{app}}
+      labels:
+        tier: db
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+      - name: db
+        image: busybox:1.37
+        command: ["sh", "-c", "mkdir -p /www && exec httpd -f -p {{dbPort}} -h /www"]
+        ports:
+        - containerPort: {{dbPort}}
+    ---
+    apiVersion: v1
+    kind: Service
+    metadata:
+      name: backend
+      namespace: netpol-{{app}}
+    spec:
+      selector:
+        tier: backend
+      ports:
+      - name: api
+        port: {{apiPort}}
+    ---
+    apiVersion: v1
+    kind: Service
+    metadata:
+      name: db
+      namespace: netpol-{{app}}
+    spec:
+      selector:
+        tier: db
+      ports:
+      - name: db
+        port: {{dbPort}}
+  script: |
+    kubectl -n netpol-{{app}} wait --for=condition=Ready pod --all --timeout=120s >/dev/null
+    kubectl -n netpol-{{app}}-outside wait --for=condition=Ready pod/outside --timeout=120s >/dev/null
+checks:
+  - id: default-deny
+    title: The NetworkPolicy default-deny denies all ingress and egress for every pod
+    k8s: { kind: networkpolicy, name: default-deny, namespace: 'netpol-{{app}}' }
+    expect: >-
+      exists &&
+      object.spec.podSelector.?matchLabels.orValue({}).size() == 0 &&
+      object.spec.podSelector.?matchExpressions.orValue([]).size() == 0 &&
+      'Ingress' in object.spec.?policyTypes.orValue([]) &&
+      'Egress' in object.spec.?policyTypes.orValue([]) &&
+      object.spec.?ingress.orValue([]).size() == 0 &&
+      object.spec.?egress.orValue([]).size() == 0
+    fail: 'The NetworkPolicy default-deny in netpol-{{app}} must exist, with an empty podSelector, the policyTypes Ingress and Egress, and no rules. Found the podSelector {{object.spec.podSelector}}, the policyTypes {{object.spec.policyTypes}}, the ingress rules {{object.spec.ingress}} and the egress rules {{object.spec.egress}}.'
+  - id: dns
+    title: Every pod resolves names through the cluster DNS
+    command:
+      run: |
+        ns=netpol-{{app}}
+        kubectl -n $ns get networkpolicy default-deny >/dev/null 2>&1 || { echo "There is no NetworkPolicy default-deny in $ns yet."; exit 1; }
+        # One wait instead of an exec per pod: each exec costs seconds on a busy node.
+        kubectl -n $ns wait --for=condition=Ready pod/frontend pod/backend pod/db --timeout=5s >/dev/null 2>&1 \
+          || { echo "The pods frontend, backend and db are not all running. Reset the exercise."; exit 1; }
+        for p in frontend backend db; do
+          kubectl -n $ns exec $p -- nslookup -timeout=2 -retry=1 kubernetes.default.svc.cluster.local >/dev/null 2>&1 \
+            || { echo "The pod $p cannot resolve kubernetes.default.svc.cluster.local."; exit 1; }
+        done
+    fail: '{{stdout}}'
+    within: 60s
+  - id: frontend-to-backend
+    title: frontend reaches backend on TCP port {{apiPort}}
+    command:
+      run: |
+        ns=netpol-{{app}}
+        kubectl -n $ns get networkpolicy default-deny >/dev/null 2>&1 || { echo "There is no NetworkPolicy default-deny in $ns yet."; exit 1; }
+        ip=$(kubectl -n $ns get pod backend -o jsonpath='{.status.podIP}' 2>/dev/null)
+        [ -n "$ip" ] || { echo "The pod backend is not running. Reset the exercise."; exit 1; }
+        kubectl -n $ns exec frontend -- nc -z -w 2 "$ip" {{apiPort}} 2>/dev/null || { echo "The pod frontend cannot connect to backend on port {{apiPort}}."; exit 1; }
+    fail: '{{stdout}}'
+    within: 60s
+  - id: backend-to-db
+    title: backend reaches db on TCP port {{dbPort}}
+    command:
+      run: |
+        ns=netpol-{{app}}
+        kubectl -n $ns get networkpolicy default-deny >/dev/null 2>&1 || { echo "There is no NetworkPolicy default-deny in $ns yet."; exit 1; }
+        ip=$(kubectl -n $ns get pod db -o jsonpath='{.status.podIP}' 2>/dev/null)
+        [ -n "$ip" ] || { echo "The pod db is not running. Reset the exercise."; exit 1; }
+        kubectl -n $ns exec backend -- nc -z -w 2 "$ip" {{dbPort}} 2>/dev/null || { echo "The pod backend cannot connect to db on port {{dbPort}}."; exit 1; }
+    fail: '{{stdout}}'
+    within: 60s
+  - id: frontend-not-db
+    title: frontend cannot reach db
+    command:
+      run: |
+        ns=netpol-{{app}}
+        ip=$(kubectl -n $ns get pod db -o jsonpath='{.status.podIP}' 2>/dev/null)
+        # Both pods must be ready, otherwise a failed connection proves nothing.
+        if [ -z "$ip" ] || ! kubectl -n $ns wait --for=condition=Ready pod/frontend pod/db --timeout=5s >/dev/null 2>&1; then
+          echo "The pods frontend and db are not both running. Reset the exercise."; exit 1
+        fi
+        ! kubectl -n $ns exec frontend -- nc -z -w 1 "$ip" {{dbPort}} 2>/dev/null || { echo "The pod frontend can still connect to db on port {{dbPort}}."; exit 1; }
+    fail: '{{stdout}}'
+    within: 60s
+  - id: other-paths-blocked
+    title: Other connections between the pods are blocked
+    command:
+      run: |
+        ns=netpol-{{app}}
+        ip() { kubectl -n $ns get pod "$1" -o jsonpath='{.status.podIP}' 2>/dev/null; }
+        fe=$(ip frontend); be=$(ip backend)
+        if [ -z "$fe" ] || [ -z "$be" ] || ! kubectl -n $ns wait --for=condition=Ready pod/frontend pod/backend pod/db --timeout=5s >/dev/null 2>&1; then
+          echo "The pods frontend, backend and db are not all running. Reset the exercise."; exit 1
+        fi
+        ! kubectl -n $ns exec frontend -- nc -z -w 1 "$be" 9090 2>/dev/null || { echo "The pod frontend can still connect to the admin port 9090 of backend."; exit 1; }
+        ! kubectl -n $ns exec db -- nc -z -w 1 "$be" {{apiPort}} 2>/dev/null || { echo "The pod db can still connect to backend on port {{apiPort}}."; exit 1; }
+        ! kubectl -n $ns exec backend -- nc -z -w 1 "$fe" 80 2>/dev/null || { echo "The pod backend can still connect to frontend on port 80."; exit 1; }
+    fail: '{{stdout}}'
+    within: 60s
+  - id: egress-limited
+    title: frontend and backend reach nothing outside the namespace but the cluster DNS
+    command:
+      run: |
+        ns=netpol-{{app}}
+        out=$(kubectl -n $ns-outside get pod outside -o jsonpath='{.status.podIP}' 2>/dev/null)
+        if [ -z "$out" ] || ! kubectl -n $ns wait --for=condition=Ready pod/frontend pod/backend --timeout=5s >/dev/null 2>&1; then
+          echo "The pods frontend, backend and outside are not all running. Reset the exercise."; exit 1
+        fi
+        for p in frontend backend; do
+          for port in 53 443; do
+            ! kubectl -n $ns exec $p -- nc -z -w 1 "$out" $port 2>/dev/null || { echo "The pod $p can connect to port $port of a pod in $ns-outside. Egress must only reach the cluster DNS pods, and only on port 53."; exit 1; }
+          done
+        done
+    fail: '{{stdout}}'
+    within: 60s
+hints:
+  - 'NetworkPolicies add up. As soon as any policy selects a pod for `Ingress` or `Egress`, only what some policy allows gets through in that direction. Start with `default-deny`: it selects every pod and allows nothing. From then on, the pods cannot even resolve names, so allow DNS next.'
+  - 'Every connection needs two rules: an `egress` rule on the client pod and an `ingress` rule on the server pod. For DNS, one `to` entry with a `namespaceSelector` (`kubernetes.io/metadata.name: kube-system`) and a `podSelector` (`k8s-app: kube-dns`), on port 53 for UDP and TCP. Test a path with `kubectl -n netpol-{{app}} exec frontend -- nc -z -w 2 backend {{apiPort}}`.'
+  - |
+    ```yaml
+    apiVersion: networking.k8s.io/v1
+    kind: NetworkPolicy
+    metadata:
+      name: default-deny
+      namespace: netpol-{{app}}
+    spec:
+      podSelector: {}
+      policyTypes: [Ingress, Egress]
+    ---
+    apiVersion: networking.k8s.io/v1
+    kind: NetworkPolicy
+    metadata:
+      name: allow-dns
+      namespace: netpol-{{app}}
+    spec:
+      podSelector: {}
+      policyTypes: [Egress]
+      egress:
+      - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+        ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+    ```
+
+    Then one policy per tier. `frontend` gets an `egress` rule to `tier: backend` on port {{apiPort}}. `backend` gets an `ingress` rule from `tier: frontend` on port {{apiPort}} and an `egress` rule to `tier: db` on port {{dbPort}}. `db` gets an `ingress` rule from `tier: backend` on port {{dbPort}}.
+solution:
+  run: |
+    kubectl apply -f - <<'YAML'
+    apiVersion: networking.k8s.io/v1
+    kind: NetworkPolicy
+    metadata:
+      name: default-deny
+      namespace: netpol-{{app}}
+    spec:
+      podSelector: {}
+      policyTypes: [Ingress, Egress]
+    ---
+    apiVersion: networking.k8s.io/v1
+    kind: NetworkPolicy
+    metadata:
+      name: allow-dns
+      namespace: netpol-{{app}}
+    spec:
+      podSelector: {}
+      policyTypes: [Egress]
+      egress:
+      - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+        ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+    ---
+    apiVersion: networking.k8s.io/v1
+    kind: NetworkPolicy
+    metadata:
+      name: frontend
+      namespace: netpol-{{app}}
+    spec:
+      podSelector:
+        matchLabels:
+          tier: frontend
+      policyTypes: [Egress]
+      egress:
+      - to:
+        - podSelector:
+            matchLabels:
+              tier: backend
+        ports:
+        - { protocol: TCP, port: {{apiPort}} }
+    ---
+    apiVersion: networking.k8s.io/v1
+    kind: NetworkPolicy
+    metadata:
+      name: backend
+      namespace: netpol-{{app}}
+    spec:
+      podSelector:
+        matchLabels:
+          tier: backend
+      policyTypes: [Ingress, Egress]
+      ingress:
+      - from:
+        - podSelector:
+            matchLabels:
+              tier: frontend
+        ports:
+        - { protocol: TCP, port: {{apiPort}} }
+      egress:
+      - to:
+        - podSelector:
+            matchLabels:
+              tier: db
+        ports:
+        - { protocol: TCP, port: {{dbPort}} }
+    ---
+    apiVersion: networking.k8s.io/v1
+    kind: NetworkPolicy
+    metadata:
+      name: db
+      namespace: netpol-{{app}}
+    spec:
+      podSelector:
+        matchLabels:
+          tier: db
+      policyTypes: [Ingress]
+      ingress:
+      - from:
+        - podSelector:
+            matchLabels:
+              tier: backend
+        ports:
+        - { protocol: TCP, port: {{dbPort}} }
+    YAML
