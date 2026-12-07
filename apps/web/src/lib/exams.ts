@@ -56,7 +56,7 @@ export const exams: ExamDef[] = [
 		id: 'cluster-administration',
 		title: 'Cluster administration practice exam',
 		summary:
-			'Ten tasks from Kubernetes advanced and Cluster administration on your own cluster, against the clock.',
+			'Eight tasks from Kubernetes advanced and Cluster administration on your own cluster, against the clock.',
 		track: 'cka',
 		source: 'Kubernetes advanced and Cluster administration',
 		tasks: 8,
