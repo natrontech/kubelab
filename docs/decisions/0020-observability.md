@@ -46,22 +46,24 @@ Logs stay on stdout for now, with the in-app error groups. Shipping them to the 
 
 ## First alerts
 
-Ordered by harm. "Page" wakes someone, "ticket" opens an `ops` issue (ADR 0019).
+Ordered by harm. "Page" wakes someone, "ticket" opens an `ops` issue (ADR 0019). The last column says what the Operator role of ADR 0019 does, within its allowlisted runbooks. Everything else goes to the owner.
 
-| Alert                                                                                      | For              | Severity |
-| ------------------------------------------------------------------------------------------ | ---------------- | -------- |
-| A scrape target or the `kubelab.ch` probe fails                                            | 3 minutes        | Page     |
-| WAL archiving fails, or nothing archived for 30 minutes                                    | 10 minutes       | Page     |
-| No completed base backup in 26 hours                                                       |                  | Ticket   |
-| `kubelab_learner_firewall_ok == 0`: no VM is created or rebuilt                            | 5 minutes        | Page     |
-| `kubelab_gateway_agents == 0` while VMs are ready: agents cannot reach the gateway         | 5 minutes        | Page     |
-| Node disk above 80 %                                                                       | 15 minutes       | Page     |
-| `kubelab_vms{state="deleting"} > 0`: a delete hangs and the server keeps costing money     | 10 minutes       | Ticket   |
-| Any `no_capacity` failure, or the pool below target while labs are not paused              | 1 h / 15 minutes | Ticket   |
-| `increase(kubelab_provider_errors_total[15m]) > 5`                                         |                  | Ticket   |
-| A certificate expires within 14 days                                                       |                  | Ticket   |
+| Alert | For | Severity | Operator |
+| --- | --- | --- | --- |
+| A scrape target or the `kubelab.ch` probe fails | 3 minutes | Page | Restarts a crash-looping web app, gateway or orchestrator. A dead node goes to the owner |
+| WAL archiving fails, or nothing archived for 30 minutes | 10 minutes | Page | Opens an issue. The storage key is the owner's |
+| No completed base backup in 26 hours | | Ticket | Opens an issue |
+| `kubelab_learner_firewall_ok == 0`: no VM is created or rebuilt | 5 minutes | Page | Restarts the orchestrator once. A provider token problem goes to the owner |
+| `kubelab_gateway_agents == 0` while VMs are ready: agents cannot reach the gateway | 5 minutes | Page | Restarts the gateway once |
+| Node disk above 80 % | 15 minutes | Page | Opens an issue |
+| `kubelab_vms{state="deleting"} > 0`: a delete hangs and the server keeps costing money | 10 minutes | Ticket | Runs the sweep |
+| Any `no_capacity` failure, or the pool below target while labs are not paused | 1 h / 15 minutes | Ticket | Scales the warm pool within the VM cap |
+| `increase(kubelab_provider_errors_total[15m]) > 5` | | Ticket | Pauses new labs if servers leak, then opens an issue |
+| A certificate expires within 14 days | | Ticket | Opens an issue |
 
 The other ideas in the platform runbook (orphans swept, kill switch on for an hour, slow starts, rejected agents) start as tickets and move up only if they ever mattered.
+
+The Operator reads the same state as a person: `/admin/system` and `/admin/errors` answer JSON to `accept: application/json`, behind the same admin check. How the Operator signs in is an open point of ADR 0019.
 
 ## Consequences
 
