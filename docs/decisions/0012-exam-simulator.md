@@ -20,7 +20,7 @@ Most setups reset one namespace of their own. Three exercises in Kubernetes basi
 
 An exam draws its tasks from a pool where no two exercises touch the same namespace, `~/exercise` file or cluster-wide object. Every task can then be set up at the start, and the learner moves between tasks freely and flags the ones to revisit, as in the CKAD. No setup or check can change another task's state.
 
-`src/lib/exams.test.ts` enforces this. It reads the setup, checks and solution of every pool exercise, collects namespaces, files and cluster-wide kinds, and fails when two exercises share one. The exam definition excludes one exercise of each pair above and `list-crds`. 55 of 58 exercises remain.
+`src/lib/exams.test.ts` enforces this. It reads the setup, checks and solution of every pool exercise, collects namespaces, files and cluster-wide kinds, and fails when two exercises share one. The exam definition excluded one exercise of each pair above and `list-crds`, and 55 of 58 exercises remained. Since namespaces became seeded parameters, those pairs no longer collide. The Kubernetes exam now leaves out `list-crds` and six one-command tasks from the introduction and networking modules.
 
 We rejected linear tasks (setup when a task opens, checks when the learner moves on, no way back). That works with any pool but loses flagging, and the pool limit costs only three exercises.
 
