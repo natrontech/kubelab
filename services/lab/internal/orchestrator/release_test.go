@@ -26,6 +26,8 @@ func testDB(t *testing.T) *pgxpool.Pool {
 		t.Fatal(err)
 	}
 	t.Cleanup(db.Close)
+	// Recycle and reap log their decisions: keep test sizes off /admin/system.
+	t.Cleanup(func() { db.Exec(context.Background(), `DELETE FROM pool_log WHERE size LIKE '%-test'`) })
 	return db
 }
 

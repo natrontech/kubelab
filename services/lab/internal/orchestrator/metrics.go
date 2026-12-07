@@ -128,12 +128,12 @@ func (c collector) Collect(ch chan<- prometheus.Metric) {
 	}
 
 	for size := range o.cfg.MinPool {
-		_, target, err := o.poolState(ctx, size)
+		p, err := o.poolState(ctx, size)
 		if err != nil {
 			ch <- prometheus.NewInvalidMetric(descPoolGoal, err)
 			break
 		}
-		ch <- prometheus.MustNewConstMetric(descPoolGoal, prometheus.GaugeValue, float64(target), size)
+		ch <- prometheus.MustNewConstMetric(descPoolGoal, prometheus.GaugeValue, float64(p.target), size)
 	}
 
 	envs := map[string]float64{}

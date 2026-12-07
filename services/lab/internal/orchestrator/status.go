@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"time"
 )
 
@@ -33,7 +34,9 @@ func (o *O) status(ctx context.Context) (status, error) {
 		if err != nil {
 			break
 		}
-		_, s.Targets[size], err = o.poolState(ctx, size)
+		var p poolNow
+		p, err = o.poolState(ctx, size)
+		s.Targets[size] = p.target
 	}
 	return s, err
 }
@@ -48,4 +51,31 @@ func (o *O) report(ctx context.Context) error {
 		VALUES ('orchestrator_status', $1, 'orchestrator', now())
 		ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by, updated_at = now()`, string(b))
 	return err
+}
+
+// log writes one pool decision for /admin/system: what the pool did, a fixed
+// reason code and the pool's numbers before it. Counts and codes only.
+func (o *O) log(ctx context.Context, size, action, reason string, p poolNow) {
+	_, err := o.cfg.DB.Exec(ctx, `INSERT INTO pool_log (size, action, reason, idle, busy, target, lambda, reserved, min_pool)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`, size, action, reason, p.idle, p.busy, p.target, p.lambda, p.reserved, p.min)
+	if err != nil {
+		slog.Warn("pool log failed", "size", size, "action", action, "err", err)
+	}
+}
+
+// sample logs every size's pool for the 24 hour timeline and keeps 30 days.
+func (o *O) sample(ctx context.Context) {
+	if _, err := o.cfg.DB.Exec(ctx, `DELETE FROM pool_log WHERE at < now() - interval '30 days'`); err != nil {
+		slog.Warn("pool log prune failed", "err", err)
+	}
+	sizes, err := o.poolSizes(ctx)
+	if err != nil {
+		slog.Warn("pool sample failed", "err", err)
+		return
+	}
+	for size := range sizes {
+		if p, err := o.poolState(ctx, size); err == nil {
+			o.log(ctx, size, "sample", "", p)
+		}
+	}
 }

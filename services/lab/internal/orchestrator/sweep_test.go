@@ -3,11 +3,13 @@ package orchestrator
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/natrontech/kubelab/services/lab/internal/driver"
@@ -66,9 +68,9 @@ func TestPoolSeesEverySize(t *testing.T) {
 		if minPool {
 			mp[size] = 0
 		}
-		_, target, err := New(Config{DB: db, MinPool: mp, Boot: time.Minute}).poolState(ctx, size)
-		if err != nil || (target > 0) != want {
-			t.Fatalf("listed in LAB_MIN_POOL %v: target %d, %v; want warm %v", minPool, target, err, want)
+		p, err := New(Config{DB: db, MinPool: mp, Boot: time.Minute}).poolState(ctx, size)
+		if err != nil || (p.target > 0) != want {
+			t.Fatalf("listed in LAB_MIN_POOL %v: target %d, %v; want warm %v", minPool, p.target, err, want)
 		}
 	}
 }
@@ -130,5 +132,55 @@ func TestStatusReportsTheSweep(t *testing.T) {
 		if !strings.Contains(string(b), k) {
 			t.Fatalf("status JSON %s lacks %s", b, k)
 		}
+	}
+}
+
+type creator struct {
+	driver.Driver
+	created, deleted int
+}
+
+func (d *creator) Name() string { return "docker" }
+func (d *creator) Create(context.Context, string, driver.Boot) (string, string, error) {
+	d.created++
+	return fmt.Sprintf("pool-log-%d", d.created), "", nil
+}
+func (d *creator) Delete(context.Context, string) error { d.deleted++; return nil }
+
+// TestPoolLogsWhy: every pool decision leaves a row with its reason, and a
+// refusal is logged once, not every tick.
+func TestPoolLogsWhy(t *testing.T) {
+	db := testDB(t)
+	ctx := context.Background()
+	const size = "pool-log-test"
+	defer db.Exec(ctx, `DELETE FROM vm WHERE size = $1`, size)
+	defer db.Exec(ctx, `DELETE FROM pool_log WHERE size = $1`, size)
+	o := New(Config{DB: db, Driver: &creator{}, MinPool: map[string]int{size: 1}, MaxVMs: 1000})
+	if err := o.poolSize(ctx, size); err != nil {
+		t.Fatal(err)
+	}
+	// Two idle VMs reach the end of their paid hour with a target of 1.
+	if _, err := db.Exec(ctx, `INSERT INTO vm (provider, size, state, boot_key_hash, paid_until) VALUES ('docker', $1, 'ready', 'x', now())`, size); err != nil {
+		t.Fatal(err)
+	}
+	db.Exec(ctx, `UPDATE vm SET state = 'ready', last_seen_at = now(), paid_until = now() + interval '1 minute' WHERE size = $1`, size)
+	if err := o.poolSize(ctx, size); err != nil {
+		t.Fatal(err)
+	}
+	db.Exec(ctx, `UPDATE vm SET state = 'deleted' WHERE size = $1`, size)
+	o.cfg.Paused = func() bool { return true }
+	for range 2 {
+		if err := o.poolSize(ctx, size); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows, err := db.Query(ctx, `SELECT action || '/' || reason || ' ' || idle || '/' || target FROM pool_log WHERE size = $1 ORDER BY at`, size)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	want := []string{"target/start 0/1", "create/below_target 0/1", "delete/paid_hour_ending 2/1", "extend/needed 1/1", "refuse/paused 0/1"}
+	if err != nil || strings.Join(got, ", ") != strings.Join(want, ", ") {
+		t.Fatalf("pool_log = %v, %v; want %v", got, err, want)
 	}
 }

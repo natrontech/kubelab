@@ -98,6 +98,39 @@ test('the system page says what is wrong and where the runbook is', async ({ pag
 			expect(anon.status()).toBe(303);
 		});
 
+		await test.step('the warm pool says why it scaled', async () => {
+			await sql`INSERT INTO pool_log (at, size, action, reason, idle, busy, target, lambda, reserved, min_pool) VALUES
+				(now() - interval '3 hours', 'e2e-pool', 'sample', '', 1, 0, 1, 0, 0, 1),
+				(now() - interval '2 hours', 'e2e-pool', 'create', 'below_target', 2, 1, 3, 4.1, 0, 1),
+				(now() - interval '1 hour', 'e2e-pool', 'delete', 'paid_hour_ending', 4, 0, 3, 4.1, 0, 1)`;
+			await page.reload();
+			const pool = page
+				.getByRole('region', { name: 'Warm pool scaling' })
+				.locator('.card')
+				.filter({ has: page.getByRole('heading', { name: 'e2e-pool' }) });
+			await expect(pool).toContainText('0 idle, 0 in use, target 3');
+			await expect(pool.getByRole('img')).toHaveAccessibleName(
+				'Last 24 hours of the e2e-pool pool: up to 4 idle, up to 1 in use, target up to 3.'
+			);
+			const decisions = pool.getByRole('list', { name: 'Decisions for e2e-pool' });
+			await expect(decisions.getByRole('listitem')).toHaveText([
+				/Deleted 1 idle e2e-pool: its paid hour ends and the pool is above target \(4 idle, target 3\)\.$/,
+				/Created 1 e2e-pool: 2 idle, target 3 \(expected 4\.1 lab starts per hour at this hour of the week\)\.$/
+			]);
+			const body = await (
+				await page.request.get('/admin/system', { headers: { accept: 'application/json' } })
+			).json();
+			expect(body.scaling).toContainEqual(
+				expect.objectContaining({
+					size: 'e2e-pool',
+					target: 3,
+					decisions: expect.arrayContaining([
+						expect.objectContaining({ action: 'create', reason: 'below_target' })
+					])
+				})
+			);
+		});
+
 		await test.step('the page is accessible and fits a phone', async () => {
 			await axe(page, '/admin/system');
 			await page.setViewportSize({ width: 390, height: 800 });
@@ -108,6 +141,7 @@ test('the system page says what is wrong and where the runbook is', async ({ pag
 		});
 	} finally {
 		await sql`DELETE FROM setting WHERE key = 'orchestrator_status' AND updated_by = 'e2e'`;
+		await sql`DELETE FROM pool_log WHERE size = 'e2e-pool'`;
 		await sql.end();
 	}
 });
