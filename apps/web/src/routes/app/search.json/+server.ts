@@ -3,6 +3,7 @@ import { openCourses } from '#lib/server/catalog.ts';
 import { stats } from '#lib/server/progress.ts';
 import { planFor } from '#lib/server/lab.ts';
 import { norm, type Hit } from '#lib/search.ts';
+import { track } from '#lib/server/events.ts';
 
 // The search index for the palette (SearchPalette.svelte): every course and exercise
 // this learner may open, with done and locked. About 30 kB for the public catalog.
@@ -11,7 +12,9 @@ export const GET = async ({ locals }) => {
 	const [courses, s, { plan }] = await Promise.all([
 		openCourses(u.id),
 		stats(u.id),
-		planFor(u.id)
+		planFor(u.id),
+		// The palette loads this once per page load, the first time it opens.
+		track('search_open', u.id)
 	]);
 	const hits: Hit[] = courses.flatMap((c) => {
 		const locked = !plan.allCourses && c.level !== 'beginner';
