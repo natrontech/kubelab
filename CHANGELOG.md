@@ -11,6 +11,7 @@ The first release of KubeLab 2.0, rebuilt from scratch.
 - Every learner gets their own VM with k3s, kubectl, Helm, Podman, jq, yq, vim and nano. You are root.
 - Podman also answers to `docker`. Build an image and run it in your cluster on the same VM. The demo web app `kubelab-demo` is on every VM and published as an image.
 - Your shell survives a page reload and a dropped connection.
+- An editor next to the terminal: a file tree, tabs, and file paths in the task that open the file.
 - Stopping a lab saves your cluster and your home directory. The next start restores them. **Start fresh** deletes the saved lab when it is broken.
 - Each lab VM is rebuilt from a clean image before the next learner uses it.
 - Outgoing traffic from a lab goes through an allowlist and a bandwidth cap.
@@ -28,9 +29,9 @@ The first release of KubeLab 2.0, rebuilt from scratch.
 
 ### Accounts and plans
 
-- Sign in with a password, an emailed link or code, a passkey, or GitHub and Google. Two-factor sign-in.
+- Sign in with a password, an emailed link or code, a passkey, or GitHub. Two-factor sign-in.
 - Free, Pro, Exam Pass and Team plans, paid through Stripe.
-- Need more hours? Paid plans add 20 lab hours with one payment. A pack stays valid for 365 days and counts after the plan's monthly hours.
+- Need more hours? Add 20 lab hours with one payment, on every plan and once a month on Free. A pack stays valid for 365 days and counts after the plan's hours.
 - Download all your data, or delete your account, in Settings.
 
 ### Workshops

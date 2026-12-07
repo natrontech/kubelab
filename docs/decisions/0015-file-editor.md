@@ -1,6 +1,6 @@
 # 0015: In-page file editor with CodeMirror
 
-- Status: proposed
+- Status: accepted (built in `55d5db23`)
 - Date: 2026-12-05
 - Replaces: 0009 section 5 (openvscode-server) and the editor parts of its rollout step 3
 - Extends: 0001 (lab plane), 0004 (lab security)

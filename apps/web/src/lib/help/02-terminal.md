@@ -1,6 +1,6 @@
 # The terminal and the editor
 
-The terminal is a root shell on your own Debian VM with k3s. You edit files in it with vim or nano.
+The terminal is a root shell on your own Debian VM with k3s. Edit files in the editor next to it, or with vim or nano.
 
 ## What is installed
 
@@ -8,7 +8,9 @@ kubectl with completion and the alias `k`, Helm, Podman (also as `docker`), jq, 
 
 ## Edit files
 
-There is no separate editor window. Open files in the terminal:
+**Editor** in the bar above the terminal opens a file tree of your home directory and an editor. On a phone, open the **Files** tab. A file path in the task, like `~/exercise/pod.yaml`, opens that file. **Ctrl S** (**⌘ S** on a Mac) saves.
+
+Or open files in the terminal:
 
 - `nano deploy.yaml` is the easier one. **Ctrl O** saves, **Ctrl X** quits.
 - `vim deploy.yaml` if you know vim. `:wq` saves and quits.
