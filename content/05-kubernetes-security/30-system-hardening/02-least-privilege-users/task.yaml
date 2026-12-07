@@ -60,6 +60,7 @@ checks:
     fail: '{{stdout}}'
   - id: dev-can-log-in
     title: '{{dev}} can still log in'
+    guard: true
     command:
       run: |
         e=$(getent passwd {{dev}}) || { echo "The user {{dev}} is gone. Take away the rights, keep the account."; exit 1; }

@@ -10,7 +10,16 @@ import { execChecks } from '#lib/server/progress.ts';
 import { renderExercise } from '#lib/server/content.ts';
 import { forgetSetUp } from '#lib/server/task.ts';
 import { track } from '#lib/server/events.ts';
-import { draw, examById, examPool, newSeed, phase, score, type Phase } from '#lib/exams.ts';
+import {
+	draw,
+	examById,
+	examPool,
+	newSeed,
+	phase,
+	score,
+	taskScore,
+	type Phase
+} from '#lib/exams.ts';
 
 export type Attempt = typeof examAttempt.$inferSelect;
 export type Task = typeof examTask.$inferSelect;
@@ -241,8 +250,7 @@ export async function checkTask(userId: string, attemptId: string, position: num
 		.update(examTask)
 		.set({
 			results,
-			checksPassed: results.filter((r) => r.passed).length,
-			checksTotal: results.length,
+			...taskScore(results, ex.task?.checks.filter((c) => c.guard).map((c) => c.id) ?? []),
 			checkedAt: new Date()
 		})
 		.where(

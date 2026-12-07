@@ -66,6 +66,7 @@ checks:
     fail: 'A ClusterRoleBinding still grants a ClusterRole to system:anonymous or system:unauthenticated. If anonymous authentication is ever turned on again, it applies at once.'
   - id: admin-works
     title: kubectl still works with your admin credentials
+    guard: true
     command:
       run: |
         kubectl get --raw /readyz >/dev/null 2>&1 || { echo "The API server is not ready. Check the k3s log."; exit 1; }

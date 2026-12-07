@@ -75,6 +75,8 @@ Each check has exactly one source. Its CEL `expect` sees these variables:
 
 Prefer `k8s`, `file` and `http` over `command`. Use `script` only when nothing else can express it.
 
+A check that passes before the learner starts, because it proves they broke nothing ("the other Deployments still run"), gets `guard: true`. Exams count a guard only once another check of the task passes, so a blank task scores 0. Every other check fails right after setup, and a task needs at least one check that is no guard.
+
 ## Rules
 
 - One skill per exercise. Goal in the first one or two sentences of README.md.
@@ -91,7 +93,7 @@ Prefer `k8s`, `file` and `http` over `command`. Use `script` only when nothing e
 ## Done means
 
 1. `make content-lint`: the schema holds, every `{{param}}` resolves for three seeds, check ids are unique, fixtures exist.
-2. `make content-test EX=<path>`: for two seeds, setup works, a check fails after setup, the solution works, every check passes. Setup runs again at the end.
+2. `make content-test EX=<path>`: for two seeds, setup works, every check but the guards fails after setup, the solution works, every check passes. Setup runs again at the end.
 
 ## Private packs
 

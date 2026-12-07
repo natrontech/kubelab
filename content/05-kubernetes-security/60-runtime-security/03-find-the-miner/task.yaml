@@ -119,6 +119,7 @@ checks:
     within: 30s
   - id: staging-running
     title: The other Deployments in {{team}}-staging run one ready replica each
+    guard: true
     k8s: { kind: deployment, namespace: '{{team}}-staging' }
     expect: >-
       objects.filter(d, params.env != 'staging' || d.metadata.name != params.app).size() == (params.env == 'staging' ? 2 : 3) &&
@@ -128,6 +129,7 @@ checks:
     within: 60s
   - id: prod-running
     title: The other Deployments in {{team}}-prod run one ready replica each
+    guard: true
     k8s: { kind: deployment, namespace: '{{team}}-prod' }
     expect: >-
       objects.filter(d, params.env != 'prod' || d.metadata.name != params.app).size() == (params.env == 'prod' ? 2 : 3) &&

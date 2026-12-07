@@ -139,6 +139,16 @@ export function phase(a: { state: string; deadlineAt: Date }, now = Date.now()):
 	return now <= d + GRACE_MS ? 'grace' : 'over';
 }
 
+/**
+ * Checks passed for one task. A guard (`guard: true`) passes before the learner
+ * starts, so it counts only once another check passes: a blank task scores 0.
+ */
+export function taskScore(results: { id: string; passed: boolean }[], guards: string[]) {
+	const passed = results.filter((r) => r.passed);
+	const solved = passed.some((r) => !guards.includes(r.id));
+	return { checksPassed: solved ? passed.length : 0, checksTotal: results.length };
+}
+
 /** Percent, rounded down. Each task weighs the same and scores the share of its checks that pass. */
 export function score(tasks: { checksPassed: number; checksTotal: number }[]) {
 	if (!tasks.length) return 0;
