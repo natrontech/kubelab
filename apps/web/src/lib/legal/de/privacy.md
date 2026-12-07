@@ -4,7 +4,7 @@ Die Natron Tech AG, Weissenbühlweg 40a, 3007 Bern, Schweiz («wir»), betreibt 
 
 ## Welche Daten wir erheben
 
-- **Konto:** Name, E-Mail-Adresse, Passwort-Hash und dein GitHub-Konto, wenn du dich mit GitHub anmeldest. Für Passkeys und die Zwei-Faktor-Anmeldung speichern wir, was wir brauchen, um sie zu prüfen. Dein Fingerabdruck oder dein Gesicht verlässt dein Gerät nie.
+- **Konto:** Name, E-Mail-Adresse und dein GitHub-Konto, wenn du dich mit GitHub anmeldest. Für Passkeys speichern wir, was wir brauchen, um sie zu prüfen. Dein Fingerabdruck oder dein Gesicht verlässt dein Gerät nie.
 - **Sessions:** für jede Anmeldung die IP-Adresse, den Browser (User-Agent) und wann die Session zuletzt genutzt wurde.
 - **Lernfortschritt:** begonnene und abgeschlossene Übungen, Ergebnisse der Checks, genutzte Hinweise, XP, Badges und Zertifikate. In einem Workshop auch die Hilfeanfragen, die du an die Kursleitung schickst.
 - **Lab-Nutzung:** wann deine Labs starten und stoppen und wie lange sie laufen. Damit setzen wir die Limits der Pläne durch.

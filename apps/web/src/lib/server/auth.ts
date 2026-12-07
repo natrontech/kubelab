@@ -10,32 +10,25 @@ import {
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { APIError, createAuthMiddleware, getOAuthState, getSessionFromCtx } from 'better-auth/api';
-import { admin, emailOTP, magicLink, organization, twoFactor } from 'better-auth/plugins';
+import { admin, emailOTP, magicLink, organization } from 'better-auth/plugins';
 import { passkey } from '@better-auth/passkey';
 import { sveltekitCookies } from 'better-auth/svelte-kit';
 import { getRequestEvent } from '$app/server';
 import { db } from '#lib/server/db/index.ts';
-import { layout, mailError, send } from '#lib/server/email.ts';
+import { codeBlock, layout, send } from '#lib/server/email.ts';
 import { track } from '#lib/server/events.ts';
 import { welcome } from '#lib/server/mail-jobs.ts';
 import { recordReferral, REF_COOKIE } from '#lib/server/referral.ts';
-import { needsTwoFactorSetup, refusedSession, type Who } from '#lib/mfa.ts';
-import { and, count, eq, gt, inArray, isNull, like, lte, ne } from 'drizzle-orm';
+import { refusedSession } from '#lib/mfa.ts';
+import { and, eq, inArray, isNull, ne } from 'drizzle-orm';
 import { workshop, workshopMember } from '#lib/server/db/schema.ts';
-import {
-	account,
-	passkey as passkeys,
-	session,
-	user,
-	verification
-} from '#lib/server/db/auth.schema.ts';
+import { account, passkey as passkeys, session, user } from '#lib/server/db/auth.schema.ts';
 import { ipAddress } from '#lib/server/client-ip.ts';
-import { takePassword } from '#lib/server/pending-password.ts';
 import { client, inbox, wait } from '#lib/server/limit.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type { Locale } from '#lib/paraglide/runtime.js';
 
-// Sign-in, reset and confirm mails to one inbox: at most 5 an hour per network and 30
+// Sign-in and confirm mails to one inbox: at most 5 an hour per network and 30
 // in all. Better Auth limits per address (IPv6 per /64), which a host with many
 // addresses walks around to flood an inbox and spend the sender's reputation. A cap on
 // the inbox alone would let anyone silence a victim's own sign-in mail with 5 requests.
@@ -48,11 +41,6 @@ const mailable = (email: string) => {
 // /api/auth URLs that send most mails carry no /de, so the request cannot tell.
 const lang = (u: object | null | undefined): Locale =>
 	u && 'locale' in u && u.locale === 'de' ? 'de' : 'en';
-
-// Whether the reset mail of a request went out, for a caller that waits for it. It never
-// rejects: on the public endpoint nobody waits, and an unhandled rejection ends the process.
-const resetMails = new WeakMap<object, Promise<boolean>>();
-export const resetMail = (event: object) => resetMails.get(event);
 
 // Passkeys are bound to the public host, so dev, kind and prod each get their own.
 const site = new URL(ORIGIN);
@@ -68,10 +56,17 @@ export const auth = betterAuth({
 	baseURL: ORIGIN,
 	secret: BETTER_AUTH_SECRET,
 	database: drizzleAdapter(db, { provider: 'pg' }),
-	// Sign-up goes through our form action (ALTCHA, disposable-mail block).
-	// Email codes are for sign-in only; the other email-otp flows stay off.
+	// Sign-up goes through our form action (ALTCHA, disposable-mail block). Nobody has a
+	// password (ADR 0011), so its endpoints stay off. Email codes are for sign-in only.
 	disabledPaths: [
 		'/sign-up/email',
+		'/sign-in/email',
+		'/request-password-reset',
+		'/reset-password',
+		'/change-password',
+		'/set-password',
+		'/verify-password',
+		'/admin/set-user-password',
 		'/email-otp/verify-email',
 		'/email-otp/check-verification-otp',
 		'/email-otp/request-password-reset',
@@ -82,80 +77,17 @@ export const auth = betterAuth({
 	],
 	// Set by our sign-up form and a provider sign-up (databaseHooks), never by a client.
 	user: { additionalFields: { locale: { type: 'string', required: false, input: false } } },
-	emailAndPassword: {
-		enabled: true,
-		requireEmailVerification: true,
-		minPasswordLength: 10,
-		revokeSessionsOnPasswordReset: true,
-		// Not awaited: a known address must answer as fast as an unknown one. The signed-in
-		// "Email me a link" (settings/account) waits for it through resetMail.
-		sendResetPassword: async ({ user, url }) => {
-			const event = getRequestEvent();
-			if (!mailable(user.email)) {
-				resetMails.set(event, Promise.resolve(false));
-				return;
-			}
-			const locale = lang(user);
-			const sent = send({
-				to: user.email,
-				subject: m.mail_reset_subject({}, { locale }),
-				text: m.mail_reset_text({ url }, { locale }),
-				html: layout(
-					m.mail_reset_title({}, { locale }),
-					m.mail_reset_body({}, { locale }),
-					{ label: m.mail_reset_button({}, { locale }), url },
-					{ locale }
-				)
-			});
-			resetMails.set(
-				event,
-				sent.then(
-					() => true,
-					(e) => {
-						console.error('reset mail failed', mailError(e));
-						return false;
-					}
-				)
-			);
-		}
-	},
 	emailVerification: {
-		sendOnSignUp: true,
-		// As long as the held sign-up password (pending-password.ts); the default is an hour.
+		// A day: the default hour is short for a sign-up that waits until the evening.
 		expiresIn: 86_400,
 		autoSignInAfterVerification: true,
-		// The sign-up password joins only from the browser that chose it (pending-password.ts).
-		// Whatever reached the account before the owner's click is unproven: a provider
-		// account, a passkey, sessions. Only what this browser chose at sign-up joins.
-		// A password that exists already stays: sign-up stores none, so it came through a
-		// reset link to the inbox, later than the sign-up.
-		beforeEmailVerification: async (u) => {
-			const { cookies } = getRequestEvent();
-			const held = await takePassword(cookies, u.id);
-			// The invite too: a stranger's sign-up with this address must not bind theirs.
-			await recordReferral(u.id, cookies.get(REF_COOKIE));
-			cookies.delete(REF_COOKIE, { path: '/' });
-			await db
-				.delete(account)
-				.where(and(eq(account.userId, u.id), ne(account.providerId, 'credential')));
-			await db.delete(passkeys).where(eq(passkeys.userId, u.id));
-			await db.delete(session).where(eq(session.userId, u.id));
-			if (!held) return;
-			await db.update(user).set({ name: held.name }).where(eq(user.id, u.id));
-			const { internalAdapter } = await auth.$context;
-			if (!(await internalAdapter.findCredentialAccount(u.id)))
-				await internalAdapter.linkAccount({
-					userId: u.id,
-					providerId: 'credential',
-					accountId: u.id,
-					password: held.hash
-				});
-		},
+		beforeEmailVerification: (u) => claim(u.id),
 		afterEmailVerification: async (u) => {
 			await track('email_verified', u.id, { method: 'email' });
 			welcome(u);
 		},
 		// The link opens a page with a button: mail scanners that open links must not use it up.
+		// The code is a sign-in code: it confirms too, typed on the device that signed up.
 		// Not awaited: a slow or failed send must not tell that an unconfirmed account exists.
 		sendVerificationEmail: async ({ user, url: api }) => {
 			if (!mailable(user.email)) return;
@@ -163,35 +95,35 @@ export const auth = betterAuth({
 			const locale = lang(user);
 			const page = locale === 'de' ? '/de/confirm-email' : '/confirm-email';
 			const url = `${ORIGIN}${page}${new URL(api).search}`;
-			void send({
-				to: user.email,
-				subject: m.mail_confirm_subject({}, { locale }),
-				text: m.mail_confirm_text({ url }, { locale }),
-				html: layout(
-					m.mail_confirm_title({}, { locale }),
-					m.mail_confirm_body({}, { locale }),
-					{ label: m.mail_confirm_button({}, { locale }), url },
-					{ locale }
+			void auth.api
+				.createVerificationOTP({ body: { email: user.email, type: 'sign-in' } })
+				.then((otp) =>
+					send({
+						to: user.email,
+						subject: m.mail_confirm_subject({}, { locale }),
+						text: m.mail_confirm_text({ url, otp }, { locale }),
+						html: layout(
+							m.mail_confirm_title({}, { locale }),
+							m.mail_confirm_body({}, { locale }),
+							{ label: m.mail_confirm_button({}, { locale }), url },
+							{ locale, html: codeBlock(otp, m.mail_confirm_or({}, { locale })) }
+						)
+					})
 				)
-			}).catch((e) => console.error('confirm mail failed', e));
+				.catch((e) => console.error('confirm mail failed', e));
 		}
 	},
 	socialProviders: social,
 	// No trustedProviders: those would link a provider account whose email the
-	// provider has not verified to the KubeLab account with that address.
-	account: { accountLinking: { enabled: true } },
+	// provider has not verified to the KubeLab account with that address. Email codes sign
+	// in every account, so the last provider may go too.
+	account: { accountLinking: { enabled: true, allowUnlinkingAll: true } },
 	rateLimit: {
 		enabled: true,
 		window: 60,
 		max: 30,
 		storage: 'memory',
-		// It checks a two-factor code for accounts that have one (hooks.before).
-		customRules: {
-			'/passkey/verify-registration': { window: 10, max: 3 },
-			// Both take the password: a stolen session must not guess it at 30 a minute.
-			'/two-factor/enable': { window: 60, max: 5 },
-			'/two-factor/disable': { window: 60, max: 5 }
-		}
+		customRules: { '/passkey/verify-registration': { window: 10, max: 3 } }
 	},
 	advanced: { ipAddress },
 	databaseHooks: {
@@ -217,7 +149,7 @@ export const auth = betterAuth({
 					await track('signup', u.id, { method });
 					if (u.emailVerified) {
 						// The provider proved the address: the invite of this browser counts.
-						// An email sign-up records it at confirmation (beforeEmailVerification).
+						// An email sign-up records it at confirmation (claim).
 						const { cookies } = getRequestEvent();
 						await recordReferral(u.id, cookies.get(REF_COOKIE));
 						cookies.delete(REF_COOKIE, { path: '/' });
@@ -227,42 +159,24 @@ export const auth = betterAuth({
 				}
 			},
 			update: {
-				// Only the disable endpoint turns two-factor off, after its code check.
+				// A sign-in code or link to an unconfirmed account confirms it, without
+				// beforeEmailVerification. Only that update sets emailVerified on these paths.
 				before: async (data, ctx) => {
-					if (
-						'twoFactorEnabled' in data &&
-						!data.twoFactorEnabled &&
-						ctx?.path !== '/two-factor/disable'
-					)
-						return false;
+					if (data.emailVerified === true && CONFIRMS.includes(ctx?.path ?? ''))
+						confirming.add(getRequestEvent());
 				},
-				// A new second factor ends every older session and trusted browser: they
-				// proved less. Better Auth creates the caller's new session right after.
 				after: async (u, ctx) => {
-					if (ctx?.path === '/two-factor/verify-totp') {
-						await ctx.context.internalAdapter.deleteUserSessions(u.id);
-						await forgetTrustedBrowsers(u.id);
-					}
-					if (ctx?.path === '/two-factor/disable') await forgetTrustedBrowsers(u.id);
-					// A role change forgets trusted browsers: admins have none. A new admin
-					// without two-factor proves the mailbox again, as older sessions may
-					// rest on a leaked password.
-					if (ctx?.path === '/admin/set-role') {
-						await forgetTrustedBrowsers(u.id);
-						if (needsTwoFactorSetup(u as Who))
-							await ctx.context.internalAdapter.deleteUserSessions(u.id);
-					}
-					// A sign-in code or link to an unconfirmed account confirms it too, without
-					// beforeEmailVerification. Its only update there sets emailVerified.
-					// ponytail: timed bans (cleared at sign-in) would update here too; then check
-					// that this update set emailVerified.
+					// A new admin proves the mailbox or a passkey again: older sessions may
+					// rest on a social account alone.
 					if (
-						u.emailVerified &&
-						(ctx?.path === '/sign-in/email-otp' || ctx?.path === '/magic-link/verify')
-					) {
-						const { cookies } = getRequestEvent();
-						await recordReferral(u.id, cookies.get(REF_COOKIE));
-						cookies.delete(REF_COOKIE, { path: '/' });
+						ctx?.path === '/admin/set-role' &&
+						(u as { role?: string }).role === 'admin'
+					)
+						await ctx.context.internalAdapter.deleteUserSessions(u.id);
+					if (confirming.delete(getRequestEvent())) {
+						await claim(u.id);
+						await track('email_verified', u.id, { method: 'email' });
+						welcome(u);
 					}
 				}
 			}
@@ -272,53 +186,20 @@ export const auth = betterAuth({
 				// A refused social sign-in must not leave its provider linked either.
 				before: async (a, ctx) => {
 					if (!ctx?.path || !/^\/(callback\/|sign-in\/social)/.test(ctx.path)) return;
-					const u = await ctx.context.internalAdapter.findUserById(a.userId);
-					if (u && refusedSession(ctx.path, u as Who)) return false;
-				},
-				after: async (a, ctx) => {
-					if (ctx?.path === '/reset-password') await forgetTrustedBrowsers(a.userId);
-				}
-			},
-			update: {
-				after: async (a, ctx) => {
-					if (ctx?.path === '/reset-password' && a.userId)
-						await forgetTrustedBrowsers(a.userId);
-				}
-			}
-		},
-		verification: {
-			create: {
-				// Admins never skip the code: no "trust this browser" for them.
-				before: async (v, ctx) => {
-					if (!v.identifier.startsWith('trust-device-') || !ctx) return;
-					const u = await ctx.context.internalAdapter.findUserById(v.value);
-					if ((u as Who | null)?.role === 'admin') return false;
+					if (await refused(ctx.path, a.userId)) return false;
 				}
 			}
 		},
 		session: {
 			create: {
 				// Redirect flows (email link, social) land on /login?error=... when refused;
-				// JSON forms get a clear error instead.
+				// the email code form gets a clear error instead.
 				before: async (s, ctx) => {
-					if (!ctx?.path) return;
-					const u = await ctx.context.internalAdapter.findUserById(s.userId);
-					// Runs before the two-factor plugin reads the trust cookie, so an admin's
-					// trusted browser (from before the promotion) never skips the code.
-					if (ctx.path === '/sign-in/email' && (u as Who | null)?.role === 'admin')
-						await forgetTrustedBrowsers(s.userId);
-					const why = u ? refusedSession(ctx.path, u as Who) : '';
-					if (!why) return;
-					if (why === 'admin-email-first' && ctx.path === '/sign-in/email')
-						throw new APIError('FORBIDDEN', {
-							code: 'ADMIN_EMAIL_FIRST',
-							message:
-								'Admins without two-factor sign in with an email code or link first.'
-						});
+					if (!ctx?.path || !(await refused(ctx.path, s.userId))) return;
 					if (ctx.path === '/sign-in/email-otp')
 						throw new APIError('FORBIDDEN', {
-							code: 'TWO_FACTOR_REQUIRED',
-							message: 'This account uses two-factor sign-in.'
+							code: 'ADMIN_PASSKEY',
+							message: 'Admins sign in with their passkey.'
 						});
 					return false;
 				},
@@ -338,51 +219,25 @@ export const auth = betterAuth({
 					code: 'INVALID_ROLE',
 					message: 'Role is admin or user.'
 				});
-			// Admins keep two-factor on. Everyone else turns it off with the password and a
-			// current code, so a stolen session plus password cannot strip it.
-			if (ctx.path === '/two-factor/disable') {
-				const s = await sessionOrThrow(ctx);
-				if ((s.user as Who).role === 'admin')
-					throw new APIError('FORBIDDEN', {
-						code: 'ADMIN_KEEPS_TWO_FACTOR',
-						message: 'Admins keep two-factor sign-in on.'
-					});
-				// The password first: a typo must not use up a backup code.
-				await auth.api.verifyPassword({
-					headers: ctx.headers ?? new Headers(),
-					body: { password: String(ctx.body?.password ?? '') }
+			// The mail cap before the code exists: a code that is never mailed still takes 3 guesses.
+			if (
+				ctx.path === '/email-otp/send-verification-otp' &&
+				!mailable(String(ctx.body?.email ?? ''))
+			)
+				throw new APIError('TOO_MANY_REQUESTS', {
+					code: 'TOO_MANY_CODES',
+					message: 'Too many codes for this address. Try again in an hour.'
 				});
-				await requireCode(ctx.headers, String(ctx.body?.code ?? ''), s.user.id);
-			}
-			// A passkey counts as both factors, so a stolen session alone must not add one:
-			// a current code (allowPasskey), or without two-factor a recent sign-in (as for
-			// account delete). Both are checked before the options: once the browser has created
-			// the credential, a refusal leaves a passkey in the learner's manager that we never stored.
+			// A passkey signs in on its own, so a stolen session alone must not add one: it
+			// needs a recent sign-in, as account delete does. Checked before the options: once
+			// the browser has created the credential, a refusal leaves a passkey in the
+			// learner's manager that we never stored.
 			if (
 				ctx.path === '/passkey/verify-registration' ||
 				ctx.path === '/passkey/generate-register-options'
 			) {
 				const s = await sessionOrThrow(ctx);
-				if ((s.user as Who).twoFactorEnabled) {
-					// The options use the pass up. Better Auth then finishes the registration only
-					// with the signed challenge cookie of that call: the browser that spent the pass.
-					if (ctx.path === '/passkey/generate-register-options') {
-						const [ok] = await db
-							.delete(verification)
-							.where(
-								and(
-									eq(verification.identifier, passkeyPass(s.session.id)),
-									gt(verification.expiresAt, new Date())
-								)
-							)
-							.returning({ id: verification.id });
-						if (!ok)
-							throw new APIError('BAD_REQUEST', {
-								code: 'CODE_REQUIRED',
-								message: 'Type a code from your authenticator app or a backup code.'
-							});
-					}
-				} else if (Date.now() - new Date(s.session.createdAt).getTime() > FRESH_SIGN_IN)
+				if (Date.now() - new Date(s.session.createdAt).getTime() > FRESH_SIGN_IN)
 					throw new APIError('FORBIDDEN', {
 						// Better Auth's own code for this: the security page already explains it.
 						code: 'SESSION_NOT_FRESH',
@@ -390,21 +245,27 @@ export const auth = betterAuth({
 							'Sign out and sign in again, then add the passkey within 10 minutes.'
 					});
 			}
-			// With a session, these only finish enrollment. Once two-factor is on, a session's
-			// code checks go through requireCode and its per-user limit. Our own nested calls
-			// (auth.api, no request) pass.
-			if (
-				ctx.request &&
-				(ctx.path === '/two-factor/verify-totp' ||
-					ctx.path === '/two-factor/verify-backup-code')
-			) {
-				const s = await getSessionFromCtx(ctx);
-				if (s && (s.user as Who).twoFactorEnabled)
+			// An admin without a passkey loses /admin and signs in by email again.
+			if (ctx.path === '/passkey/delete-passkey') {
+				const s = await sessionOrThrow(ctx);
+				if (
+					(s.user as { role?: string }).role === 'admin' &&
+					(await db.$count(passkeys, eq(passkeys.userId, s.user.id))) < 2
+				)
 					throw new APIError('FORBIDDEN', {
-						code: 'ALREADY_SIGNED_IN',
-						message: 'Two-factor is already on for this session.'
+						code: 'ADMIN_KEEPS_PASSKEY',
+						message: 'Admins keep at least one passkey. Add another one first.'
 					});
 			}
+		}),
+		// An admin's passkey ends the admin's other sessions: they proved only the mailbox.
+		after: createAuthMiddleware(async (ctx) => {
+			if (ctx.path !== '/passkey/verify-registration') return;
+			const s = await getSessionFromCtx(ctx);
+			if ((s?.user as { role?: string } | undefined)?.role !== 'admin') return;
+			await db
+				.delete(session)
+				.where(and(eq(session.userId, s!.user.id), ne(session.id, s!.session.id)));
 		})
 	},
 	plugins: [
@@ -438,10 +299,12 @@ export const auth = betterAuth({
 			expiresIn: 300,
 			allowedAttempts: 3,
 			storeOTP: 'hashed',
-			rateLimit: { window: 60, max: 3 },
+			// Per IP: a class behind one NAT signs in at once. Guessing is bounded per address:
+			// a code allows 3 tries, and an address gets at most 30 codes an hour (hooks.before).
+			rateLimit: { window: 60, max: 30 },
 			// Not awaited: a known address must answer as fast as an unknown one.
 			sendVerificationOTP: async ({ email, otp, type }) => {
-				if (type !== 'sign-in' || !mailable(email)) return;
+				if (type !== 'sign-in') return;
 				void (async () => {
 					const { internalAdapter } = await auth.$context;
 					const locale = lang((await internalAdapter.findUserByEmail(email))?.user);
@@ -450,24 +313,21 @@ export const auth = betterAuth({
 						subject: m.mail_code_subject({ otp }, { locale }),
 						text: m.mail_code_text({ otp }, { locale }),
 						html: layout(
-							m.mail_code_title({ otp }, { locale }),
+							m.mail_code_title({}, { locale }),
 							m.mail_code_body({}, { locale }),
 							undefined,
-							{ locale }
+							{ locale, html: codeBlock(otp) }
 						)
 					});
 				})().catch((e) => console.error('sign-in code mail failed', e));
 			}
 		}),
-		// Turning it on needs the password, so passwordless accounts set one first.
-		// Turning it off, or adding a passkey while it is on, needs a code (hooks.before).
-		twoFactor({ issuer: 'KubeLab' }),
 		passkey({
 			rpID: site.hostname,
 			rpName: 'KubeLab',
 			origin: site.origin,
-			// Discoverable and user-verified: the passkey alone signs in and counts
-			// as both factors.
+			// Discoverable and user-verified: the passkey alone signs in, and the device
+			// checks a fingerprint, face or PIN.
 			authenticatorSelection: { residentKey: 'required', userVerification: 'required' }
 		}),
 		organization({
@@ -510,98 +370,43 @@ export function leaveTeamWorkshops(userId: string, orgId: string) {
 	);
 }
 
-/** How recent a sign-in must be to add a passkey or delete an account without a password or code. */
+/** How recent a sign-in must be to add a passkey or delete the account. */
 export const FRESH_SIGN_IN = 10 * 60_000;
 
-const CODE_FAILS = 10;
-const CODE_LOCK_MS = 15 * 60_000;
-
-/** The hooks' session check fails closed: no session, no code check skipped. */
+/** The hooks' session check fails closed: no session, no check skipped. */
 async function sessionOrThrow(ctx: Parameters<typeof getSessionFromCtx>[0]) {
 	const s = await getSessionFromCtx(ctx);
 	if (!s) throw new APIError('UNAUTHORIZED', { code: 'UNAUTHORIZED', message: 'Sign in first.' });
 	return s;
 }
 
-/**
- * Throws unless `code` is a current TOTP code or an unused backup code of the session's
- * user. Better Auth locks only sign-in attempts, so this keeps its own per-user limit:
- * one verification row per attempt, at most 10 within 15 minutes. The row goes in before
- * the check, so parallel requests cannot all see a low count.
- */
-async function requireCode(headers: Headers | undefined, code: string, userId: string) {
-	code = code.trim();
-	if (!code)
-		throw new APIError('BAD_REQUEST', {
-			code: 'CODE_REQUIRED',
-			message: 'Type a code from your authenticator app or a backup code.'
-		});
-	const id = `code-fail-${userId}`;
-	const now = new Date();
-	await db
-		.delete(verification)
-		.where(and(eq(verification.identifier, id), lte(verification.expiresAt, now)));
-	const attempt = crypto.randomUUID();
-	const forget = () => db.delete(verification).where(eq(verification.id, attempt));
-	await db.insert(verification).values({
-		id: attempt,
-		identifier: id,
-		value: userId,
-		expiresAt: new Date(now.getTime() + CODE_LOCK_MS)
-	});
-	const [{ attempts }] = await db
-		.select({ attempts: count() })
-		.from(verification)
-		.where(and(eq(verification.identifier, id), gt(verification.expiresAt, now)));
-	if (attempts > CODE_FAILS) {
-		await forget();
-		throw new APIError('TOO_MANY_REQUESTS', {
-			code: 'ACCOUNT_TEMPORARILY_LOCKED',
-			message: 'Too many wrong codes. Wait 15 minutes, then try again.'
-		});
-	}
-	const opts = { headers: headers ?? new Headers() };
-	try {
-		if (/^\d{6}$/.test(code)) await auth.api.verifyTOTP({ ...opts, body: { code } });
-		else await auth.api.verifyBackupCode({ ...opts, body: { code, disableSession: true } });
-	} catch (e) {
-		// Only a wrong code counts; a conflict or a database error does not.
-		const c = (e as { body?: { code?: string } } | null)?.body?.code;
-		if (c !== 'INVALID_CODE' && c !== 'INVALID_BACKUP_CODE') await forget();
-		throw e;
-	}
-	await db.delete(verification).where(eq(verification.identifier, id));
+const hasPasskey = async (userId: string) =>
+	(await db.$count(passkeys, eq(passkeys.userId, userId))) > 0;
+
+/** Admins reach /admin and site-admin power only with a passkey (ADR 0011). */
+export const needsPasskey = async (u: { id: string; role?: string | null }) =>
+	u.role === 'admin' && !(await hasPasskey(u.id));
+
+/** Whether the session hook refuses this user on this auth path (mfa.ts). */
+async function refused(path: string, userId: string) {
+	const [u] = await db.select({ role: user.role }).from(user).where(eq(user.id, userId));
+	return !!u && !!refusedSession(path, { role: u.role, passkey: await hasPasskey(userId) });
 }
 
-const passkeyPass = (sessionId: string) => `passkey-code-${sessionId}`;
+// Sign-in paths that confirm an unconfirmed address (databaseHooks.user.update).
+const CONFIRMS = ['/sign-in/email-otp', '/magic-link/verify'];
+const confirming = new WeakSet<object>();
 
 /**
- * Checks the two-factor code for a new passkey before the browser makes the credential, and
- * lets this session ask for passkey options once in the next minute (the passkey hook above).
+ * The owner confirmed the address. Whatever reached the account before is unproven, as
+ * anyone can sign up with someone else's address: a provider account, a passkey,
+ * sessions. They go, and the invite of this browser counts.
  */
-export async function allowPasskey(headers: Headers, code: string) {
-	const s = await auth.api.getSession({ headers });
-	if (!s) throw new APIError('UNAUTHORIZED', { code: 'UNAUTHORIZED', message: 'Sign in first.' });
-	await requireCode(headers, code, s.user.id);
-	// One pass per session, and older ones of this user go: unused passes do not pile up.
-	await db
-		.delete(verification)
-		.where(
-			and(eq(verification.value, s.user.id), like(verification.identifier, 'passkey-code-%'))
-		);
-	await db.insert(verification).values({
-		id: crypto.randomUUID(),
-		identifier: passkeyPass(s.session.id),
-		value: s.user.id,
-		expiresAt: new Date(Date.now() + 60_000)
-	});
-}
-
-/** Two-factor's "trust this browser" records: verification rows keyed by user id. */
-export async function forgetTrustedBrowsers(userId: string) {
-	await db
-		.delete(verification)
-		.where(
-			and(eq(verification.value, userId), like(verification.identifier, 'trust-device-%'))
-		);
+async function claim(userId: string) {
+	const { cookies } = getRequestEvent();
+	await recordReferral(userId, cookies.get(REF_COOKIE));
+	cookies.delete(REF_COOKIE, { path: '/' });
+	await db.delete(account).where(eq(account.userId, userId));
+	await db.delete(passkeys).where(eq(passkeys.userId, userId));
+	await db.delete(session).where(eq(session.userId, userId));
 }

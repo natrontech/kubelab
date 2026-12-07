@@ -2,318 +2,107 @@ import { expect, test, type Page } from '@playwright/test';
 import postgres from 'postgres';
 import {
 	MAILPIT,
-	PASSWORD,
 	emailCode,
-	enableTwoFactor,
-	passTwoFactor,
 	fromMail,
 	login,
 	open,
 	signUp,
 	signUpForm,
-	totp,
-	confirmEmail,
 	captchaSolved,
 	verifyLink
 } from './helpers.ts';
 
 const unique = (tag: string) => `e2e-${tag}-${Date.now()}@example.test`;
-const window = () => Math.floor(Date.now() / 30_000);
+
+/** A platform authenticator that says yes by itself, as Touch ID would. */
+async function authenticator(page: Page) {
+	const cdp = await page.context().newCDPSession(page);
+	await cdp.send('WebAuthn.enable');
+	const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', {
+		options: {
+			protocol: 'ctap2',
+			transport: 'internal',
+			hasResidentKey: true,
+			hasUserVerification: true,
+			isUserVerified: true,
+			automaticPresenceSimulation: true
+		}
+	});
+	return {
+		credentials: async () =>
+			(await cdp.send('WebAuthn.getCredentials', { authenticatorId })).credentials,
+		remove: () => cdp.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId })
+	};
+}
 
 test('an email code signs in', async ({ page }) => {
 	await emailCode(page, 'new@example.test');
 	await page.waitForURL('**/app');
 });
 
-test('an admin without two-factor cannot sign in with the password alone', async ({ page }) => {
-	// A fresh admin: admin.e2e.ts turns two-factor on for the seeded one while it runs.
-	const email = unique('admin-pw');
-	const password = `${PASSWORD}-${Date.now()}`;
-	await signUp(page, email, password);
-	const sql = postgres(process.env.DATABASE_URL!);
-	await sql`UPDATE "user" SET role = 'admin' WHERE email = ${email}`;
-	await sql.end();
-	await page.context().clearCookies();
-
-	await open(page, '/login');
-	await page.getByLabel('Email').fill(email);
-	await page.getByLabel('Password').fill(password);
-	// Sign-in allows 3 tries per 10 s; parallel specs share that budget.
-	await expect(async () => {
-		await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-		await expect(page.getByRole('alert')).toContainText('email code or link first', {
-			timeout: 2_000
-		});
-	}).toPass({ intervals: [5_000], timeout: 40_000 });
-	await emailCode(page, email);
-	await page.waitForURL('**/app');
-});
-
-test('an admin turns on two-factor, then needs a code to sign in', async ({ page }) => {
-	const email = unique('admin');
-	const password = `${PASSWORD}-${Date.now()}`;
-	await signUp(page, email, password);
-	const sql = postgres(process.env.DATABASE_URL!);
-	await sql`UPDATE "user" SET role = 'admin' WHERE email = ${email}`;
-	await sql.end();
-
-	// A second browser holds an older one-factor session.
-	const other = await page
-		.context()
-		.browser()!
-		.newContext({ baseURL: test.info().project.use.baseURL });
-	const older = await other.newPage();
-	await emailCode(older, email);
-	await older.waitForURL('**/app');
-
-	await page.goto('/admin');
-	await page.waitForURL('**/app/settings/security?required=admin');
-	await page.waitForLoadState('networkidle');
-	const { secret, backup } = await enableTwoFactor(page, password);
-	const used = window();
-	await page.waitForURL(/\/admin$/);
-	// Turning it on ended the older session.
-	await older.goto('/app');
-	await older.waitForURL('**/login**');
-	await other.close();
-
-	// Password sign-in now asks for the code. Wait for a fresh code window.
-	await page.context().clearCookies();
-	while (window() === used) await page.waitForTimeout(1_000);
-	await login(page, email, password, '**/two-factor**');
-	await page.getByLabel('Authentication code').fill(totp(secret));
-	// Admins get no trusted browser: the box does nothing for them.
-	await page.getByLabel('Trust this browser for 30 days').check();
-	await passTwoFactor(page);
-	expect((await page.context().cookies()).some((c) => c.name.endsWith('trust_device'))).toBe(
-		false
-	);
-	await page.goto('/admin');
-	await expect(page).toHaveURL(/\/admin$/);
-	await page.waitForLoadState('networkidle');
-
-	// A backup code works once in place of the app.
-	await page.context().clearCookies();
-	await login(page, email, password, '**/two-factor**');
-	await page.getByRole('button', { name: 'Use a backup code' }).click();
-	await page.getByLabel('Backup code').fill(backup);
-	await passTwoFactor(page);
-
-	// Admins keep two-factor on: no button, and the API refuses.
-	await open(page, '/app/settings/security');
-	await expect(page.getByText('Admins keep two-factor sign-in on.')).toBeVisible();
-	const status = await page.evaluate(
-		async ([password, code]) =>
-			(
-				await fetch('/api/auth/two-factor/disable', {
-					method: 'POST',
-					headers: { 'content-type': 'application/json' },
-					body: JSON.stringify({ password, code })
-				})
-			).status,
-		[password, totp(secret)]
-	);
-	expect(status).toBe(403);
-	// The admin API is closed over HTTP: /admin form actions call it in-process.
-	const post = (url: string, body: object) =>
-		page.evaluate(
-			async ([url, body]) =>
-				(
-					await fetch(url as string, {
-						method: 'POST',
-						headers: { 'content-type': 'application/json' },
-						body: JSON.stringify(body)
-					})
-				).status,
-			[url, body] as const
-		);
-	expect(
-		await post('/api/auth/admin/update-user', {
-			userId: 'x',
-			data: { twoFactorEnabled: false }
-		})
-	).toBe(404);
-	expect(await post('/api/auth/admin/update-user/', { userId: 'x', data: {} })).toBe(404);
-	// remove-user skips the lab stop and the Stripe cancel of account deletion.
-	expect(await post('/api/auth/admin/remove-user', { userId: 'x' })).toBe(404);
-	expect(await post('/api/auth/admin/set-role', { userId: 'x', role: 'user,admin' })).toBe(404);
-	// It would sign this admin in as the learner with write access, outside impersonation.
-	expect(await post('/api/auth/admin/set-user-password', { userId: 'x', newPassword: 'x' })).toBe(
-		404
-	);
-
-	// One-factor email sign-in no longer works for this account.
-	await page.context().clearCookies();
-	await emailCode(page, email);
-	await expect(page.getByRole('alert')).toContainText('uses two-factor sign-in');
-});
-
-test('turning two-factor off needs a current code, with a per-user limit', async ({ page }) => {
-	const email = unique('tf-off');
-	const password = `${PASSWORD}-${Date.now()}`;
-	await signUp(page, email, password);
-	await open(page, '/app/settings/security');
-	const { secret } = await enableTwoFactor(page, password);
-	const sql = postgres(process.env.DATABASE_URL!);
-	const [{ id }] = await sql`SELECT id FROM "user" WHERE email = ${email}`;
-	const fails = async () =>
-		Number(
-			(
-				await sql`SELECT count(*) AS n FROM verification WHERE identifier = ${'code-fail-' + id}`
-			)[0].n
-		);
-
-	// With two-factor on, a session cannot call the verify endpoints directly.
-	// Enabling just used the /two-factor/* limit (3 calls per 10 s), so retry on it.
-	await expect(async () => {
-		const direct = await page.evaluate(
-			async (code) =>
-				(
-					await fetch('/api/auth/two-factor/verify-totp', {
-						method: 'POST',
-						headers: { 'content-type': 'application/json' },
-						body: JSON.stringify({ code })
-					})
-				).text(),
-			totp(secret)
-		);
-		expect(direct).toContain('ALREADY_SIGNED_IN');
-	}).toPass({ intervals: [5_000], timeout: 30_000 });
-
-	await page.getByRole('button', { name: 'Turn off two-factor sign-in' }).click();
-	await page.getByLabel('Your password').fill(password);
-	const code = page.getByLabel('Code from your authenticator app');
-	const off = page.getByRole('button', { name: 'Turn off', exact: true });
-	// /two-factor/* allows 3 calls per 10 s, so retry on the limit.
-	const expectAlert = (text: string) =>
-		expect(async () => {
-			await off.click();
-			await expect(page.getByRole('alert')).toContainText(text, { timeout: 2_000 });
-		}).toPass({ intervals: [5_000], timeout: 30_000 });
-	// An expired row from an earlier lock is cleaned up on the next check.
-	await sql`INSERT INTO verification (id, identifier, value, expires_at)
-		VALUES (${crypto.randomUUID()}, ${'code-fail-' + id}, ${id}, ${new Date(Date.now() - 1_000)})`;
-	await code.fill('not-a-code');
-	await expectAlert('code is wrong');
-	expect(await fails()).toBe(1);
-
-	// Ten wrong codes in 15 minutes lock the check, also for a valid code.
-	const later = new Date(Date.now() + 15 * 60_000);
-	for (let i = 0; i < 9; i++)
-		await sql`INSERT INTO verification (id, identifier, value, expires_at)
-			VALUES (${crypto.randomUUID()}, ${'code-fail-' + id}, ${id}, ${later})`;
-	await code.fill(totp(secret));
-	await expectAlert('Too many wrong codes');
-	expect(await fails()).toBe(10); // a refused attempt does not count
-
-	await sql`DELETE FROM verification WHERE identifier = ${'code-fail-' + id}`;
-	await expect(async () => {
-		await off.click();
-		await expect(page.getByRole('status')).toContainText('is off', { timeout: 2_000 });
-	}).toPass({ intervals: [5_000], timeout: 30_000 });
-	await sql.end();
-});
-
-test('with two-factor on, a passkey needs a code and trust ends with promotion', async ({
+test('an admin adds a passkey before /admin opens, then signs in only with it', async ({
 	page
 }) => {
-	test.setTimeout(180_000); // several rate-limited steps
-	const cdp = await page.context().newCDPSession(page);
-	await cdp.send('WebAuthn.enable');
-	const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', {
-		options: {
-			protocol: 'ctap2',
-			transport: 'internal',
-			hasResidentKey: true,
-			hasUserVerification: true,
-			isUserVerified: true,
-			automaticPresenceSimulation: true
-		}
-	});
-	const email = unique('tf-trust');
-	const password = `${PASSWORD}-${Date.now()}`;
-	await signUp(page, email, password);
-	await open(page, '/app/settings/security');
-	const { secret } = await enableTwoFactor(page, password);
-
-	// Adding a passkey asks for a code.
-	const code = page.getByLabel('Authenticator code');
-	const add = page.getByRole('button', { name: 'Add a passkey' });
-	await code.fill('000000');
-	await expect(async () => {
-		await add.click();
-		await expect(page.getByRole('alert')).toContainText('code is wrong', { timeout: 3_000 });
-	}).toPass({ intervals: [5_000], timeout: 30_000 });
-	// Refused before the browser prompt: no passkey on the device that the server never stored.
-	expect((await cdp.send('WebAuthn.getCredentials', { authenticatorId })).credentials).toEqual(
-		[]
-	);
-	// The registration itself still wants a checked code: calling it directly is refused.
-	const options = () =>
-		page.evaluate(async () => {
-			const r = await fetch('/api/auth/passkey/generate-register-options');
-			return [r.status, (await r.json()).code];
-		});
-	expect(await options()).toEqual([400, 'CODE_REQUIRED']);
-	await code.fill(totp(secret));
-	await expect(async () => {
-		await add.click();
-		await expect(page.getByText('Passkey added', { exact: true })).toBeVisible({
-			timeout: 3_000
-		});
-	}).toPass({ intervals: [5_000], timeout: 30_000 });
-	// The code let this browser ask for options once: a second ask needs a new code.
-	expect(await options()).toEqual([400, 'CODE_REQUIRED']);
-
-	// Without the authenticator, passkey autofill on /login cannot sign in by itself.
-	await cdp.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId });
-
-	// A trusted browser skips the code, until the account becomes an admin.
-	// A real sign-out: it ends the session on the server and keeps the trust cookie.
-	const signOut = async () => {
-		await page.waitForLoadState('networkidle');
-		await page.evaluate(() =>
-			fetch('/api/auth/sign-out', {
-				method: 'POST',
-				headers: { 'content-type': 'application/json' },
-				body: '{}'
-			})
-		);
-	};
-	await signOut();
-	await login(page, email, password, '**/two-factor**');
-	await page.getByLabel('Authentication code').fill(totp(secret));
-	await page.getByLabel('Trust this browser for 30 days').check();
-	await passTwoFactor(page);
-	await signOut();
-	await login(page, email, password);
+	test.setTimeout(120_000); // rate-limited code steps
+	// A fresh admin: login() gives the seeded one a stand-in passkey.
+	const email = unique('admin-pk');
+	const id = `e2e-admin-pk-${Date.now()}`;
 	const sql = postgres(process.env.DATABASE_URL!);
-	await sql`UPDATE "user" SET role = 'admin' WHERE email = ${email}`;
-	await sql.end();
-	await signOut();
-	await login(page, email, password, '**/two-factor**');
+	await sql`INSERT INTO "user" (id, name, email, email_verified, role, created_at, updated_at)
+		VALUES (${id}, 'E2E Admin', ${email}, true, 'admin', now(), now())`;
+	try {
+		const device = await authenticator(page);
+		// Without a passkey, an admin proves the mailbox first.
+		await emailCode(page, email);
+		await page.waitForURL('**/app');
+		await open(page, '/admin');
+		await page.waitForURL('**/app/settings/security?required=admin');
+		await expect(page.getByRole('alert')).toContainText('Admins need a passkey.');
+		// An older session proved only the mailbox: the passkey ends it.
+		await sql`INSERT INTO session (id, token, user_id, expires_at, created_at, updated_at)
+			VALUES (${`${id}-old`}, ${`${id}-old`}, ${id}, now() + interval '1 day', now(), now())`;
+		await page.getByRole('button', { name: 'Add a passkey' }).click();
+		await page.waitForURL(/\/admin$/);
+		expect(await sql`SELECT 1 FROM session WHERE user_id = ${id}`).toHaveLength(1);
+
+		// The last passkey stays: without it, the admin would lose /admin.
+		await open(page, '/app/settings/security');
+		await page.getByRole('button', { name: 'Remove passkey', exact: true }).click();
+		await page.getByRole('button', { name: 'Yes, remove passkey' }).click();
+		await expect(page.getByRole('alert')).toHaveText(
+			'Admins keep at least one passkey. Add another one first.'
+		);
+
+		// The passkey signs in. Conditional UI may do it from autofill before the button.
+		await page.context().clearCookies();
+		await open(page, '/login');
+		if (!page.url().endsWith('/app'))
+			await page.getByRole('button', { name: 'Sign in with a passkey' }).click();
+		await page.waitForURL('**/app');
+		await open(page, '/admin');
+		await expect(page).toHaveURL(/\/admin$/);
+
+		// A code from the mailbox no longer does.
+		await device.remove();
+		await page.context().clearCookies();
+		await emailCode(page, email);
+		await expect(page.getByRole('alert')).toContainText('Admins sign in with their passkey');
+		await expect(page).toHaveURL(/\/login/);
+	} finally {
+		await sql`DELETE FROM "user" WHERE id = ${id}`;
+		await sql.end();
+	}
 });
 
 test('a passkey signs in on its own', async ({ page }) => {
-	const cdp = await page.context().newCDPSession(page);
-	await cdp.send('WebAuthn.enable');
-	const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', {
-		options: {
-			protocol: 'ctap2',
-			transport: 'internal',
-			hasResidentKey: true,
-			hasUserVerification: true,
-			isUserVerified: true,
-			automaticPresenceSimulation: true
-		}
-	});
+	const device = await authenticator(page);
 
 	const email = unique('passkey');
-	await signUp(page, email, `${PASSWORD}-${Date.now()}`);
+	await signUp(page, email);
 	await open(page, '/app/settings/security');
 	await expect(page.getByText('No passkeys yet.')).toBeVisible();
 	await page.getByLabel(/Name for the new passkey/).fill('Test key');
-	// Without two-factor, a passkey needs a recent sign-in: an old stolen session cannot add one.
+	// A passkey needs a recent sign-in: an old stolen session cannot add one.
 	const sql = postgres(process.env.DATABASE_URL!);
 	const age = (
 		minutes: number
@@ -325,9 +114,7 @@ test('a passkey signs in on its own', async ({ page }) => {
 		'Sign in again first. We ask for a recent sign-in before this change.'
 	);
 	// Refused before the browser made a credential: no orphan passkey in the manager.
-	expect((await cdp.send('WebAuthn.getCredentials', { authenticatorId })).credentials).toEqual(
-		[]
-	);
+	expect(await device.credentials()).toEqual([]);
 	await age(0);
 	await sql.end();
 	await page.getByRole('button', { name: 'Add a passkey' }).click();
@@ -352,44 +139,28 @@ test('a passkey signs in on its own', async ({ page }) => {
 	await expect(page.getByText('No passkeys yet.')).toBeVisible();
 });
 
-test('a sign-up password joins only from the browser that confirms the address', async ({
-	page,
-	browser
+test('a sign-up confirms with the code from the mail, and a scanner confirms nothing', async ({
+	page
 }) => {
-	const t = Date.now();
-	const email = `e2e-squat-${t}@example.test`;
+	const email = unique('signup-code');
+	const since = Date.now() - 1_000;
+	await signUpForm(page, email);
 	const sql = postgres(process.env.DATABASE_URL!);
-	const passwords = () => sql`SELECT 1 FROM account a JOIN "user" u ON u.id = a.user_id
-		WHERE u.email = ${email} AND a.provider_id = 'credential'`;
-	const squatter = await browser.newContext({ baseURL: test.info().project.use.baseURL });
+	const verified = async () =>
+		(await sql`SELECT email_verified FROM "user" WHERE email = ${email}`)[0].email_verified;
 	try {
-		// Someone else signs up with the owner's address. No password exists yet.
-		await signUpForm(await squatter.newPage(), email, `squatter-${t}`);
-		expect(await passwords()).toHaveLength(0);
 		// A mail scanner opening the link confirms nothing: the page needs a button press.
-		const link = await verifyLink(email);
-		expect((await squatter.request.get(link)).ok()).toBe(true);
-		const [u] = await sql`SELECT email_verified FROM "user" WHERE email = ${email}`;
-		expect(u.email_verified).toBe(false);
-		// The owner opens the link in their own browser: signed in, without that password.
-		await confirmEmail(page, email);
+		expect((await page.request.get(await verifyLink(email))).ok()).toBe(true);
+		expect(await verified()).toBe(false);
+		const code = await fromMail(email, /signed up\. It works for 5 minutes\.\s+(\d{6})/, since);
+		await page.getByLabel('Code from the email').fill(code);
+		await page.getByRole('button', { name: 'Confirm email' }).click();
 		await page.waitForURL('**/app**');
-		expect(await passwords()).toHaveLength(0);
-		// A session alone cannot add a password: the link to choose one goes to the mailbox.
-		await open(page, '/app/settings/account');
-		const since = Date.now();
-		await page.getByRole('button', { name: 'Email me a link' }).click();
-		await expect(page.getByText(`We sent a link to ${email}.`)).toBeVisible();
-		// open waits for hydration: a click before it would post the form natively.
-		await open(page, await fromMail(email, /(https?:\/\/\S+reset-password\S+)/, since));
-		await page.getByLabel('New password').fill(`${PASSWORD}-${t}`);
-		await page.getByRole('button', { name: 'Save password' }).click();
-		await page.waitForURL('**/login?reset=1');
-		expect(await passwords()).toHaveLength(1);
-		await login(page, email, `${PASSWORD}-${t}`, '**/app**');
+		expect(await verified()).toBe(true);
+		const events = await sql`SELECT 1 FROM event e JOIN "user" u ON u.id = e.user_id
+			WHERE u.email = ${email} AND e.name = 'email_verified'`;
+		expect(events).toHaveLength(1);
 	} finally {
-		await squatter.close();
-		await sql`DELETE FROM "user" WHERE email = ${email}`;
 		await sql.end();
 	}
 });
@@ -412,24 +183,27 @@ test('auth mail: no sign-in link to unknown addresses, at most 5 an hour per inb
 	const post = (path: string, email: string, ip: string) =>
 		page.request.post(`/api/auth${path}`, {
 			headers: { origin, 'x-forwarded-for': ip },
-			data: { email, callbackURL: '/app' }
+			data: { email, callbackURL: '/app', type: 'sign-in' }
 		});
 
 	const nobody = unique('nobody');
 	expect((await post('/sign-in/magic-link', nobody, other)).ok()).toBe(true);
 
 	const email = unique('mailcap');
-	await signUpForm(page, email, 'e2e-password-123'); // the confirm mail, from loopback
+	await signUpForm(page, email); // the confirm mail, from loopback
+	const answers: number[] = [];
 	for (const path of [
 		'/sign-in/magic-link',
 		'/sign-in/magic-link',
 		'/sign-in/magic-link',
-		'/request-password-reset',
-		'/request-password-reset',
-		'/request-password-reset'
+		'/email-otp/send-verification-otp',
+		'/email-otp/send-verification-otp',
+		'/email-otp/send-verification-otp'
 	])
-		expect((await post(path, email, home)).ok()).toBe(true);
-	// Six from one network: five go out.
+		answers.push((await post(path, email, home)).status());
+	// Six from one network: five go out. A code past the cap is refused before it exists:
+	// each code would allow three guesses.
+	expect(answers).toEqual([200, 200, 200, 200, 200, 429]);
 	await expect.poll(() => mails(email), { timeout: 10_000 }).toBe(6);
 	await page.waitForTimeout(2000);
 	expect(await mails(email)).toBe(6);
@@ -447,7 +221,7 @@ test('an encoded path gets the same sign-in check as the plain one', async ({ pa
 
 test('a confirmation link that failed says so and points to a new one', async ({ page }) => {
 	const email = unique('deadlink');
-	await signUpForm(page, email, `${PASSWORD}-${Date.now()}`);
+	await signUpForm(page, email);
 	// A broken signature takes the same path as an expired token (TOKEN_EXPIRED).
 	const link = new URL(await verifyLink(email));
 	link.searchParams.set('token', link.searchParams.get('token')!.slice(0, -4) + 'AAAA');
@@ -463,46 +237,15 @@ test('a confirmation link that failed says so and points to a new one', async ({
 	await page.waitForURL('**/signup');
 });
 
-test('a password reset before confirming is the password that stays', async ({ page }) => {
-	const t = Date.now();
-	const email = unique('resetfirst');
-	await open(page, '/reset-password?error=INVALID_TOKEN');
-	await expect(page.getByRole('alert')).toContainText(
-		'This link has expired or was already used.'
-	);
-	await signUpForm(page, email, `${PASSWORD}-old-${t}`);
-	const since = Date.now();
-	await open(page, '/forgot-password');
-	await page.getByLabel('Email').fill(email);
-	await page.getByRole('button', { name: 'Send reset link' }).click();
-	// The form goes away: the answer takes the focus, so a screen reader reads it.
-	await expect(page.getByText(/the link is on its way/)).toBeFocused();
-	await open(page, await fromMail(email, /(https?:\/\/\S+reset-password\S+)/, since));
-	await page.getByLabel('New password').fill(`${PASSWORD}-new-${t}`);
-	await page.getByRole('button', { name: 'Save password' }).click();
-	await page.waitForURL('**/login?reset=1');
-	await expect(page.getByText('Password saved. Sign in with your new password.')).toBeVisible();
-	// This browser still holds the sign-up password: confirming must not bring it back.
-	await confirmEmail(page, email);
-	await page.waitForURL('**/app**');
-	await page.context().clearCookies();
-	await login(page, email, `${PASSWORD}-new-${t}`, '**/app**');
-});
-
 test('a suspended account is told so, not asked to confirm', async ({ page }) => {
 	const email = unique('suspended');
-	const password = `${PASSWORD}-${Date.now()}`;
-	await signUp(page, email, password);
+	await signUp(page, email);
 	const sql = postgres(process.env.DATABASE_URL!);
 	await sql`UPDATE "user" SET banned = true WHERE email = ${email}`;
 	await sql.end();
 	await page.context().clearCookies();
-	await open(page, '/login');
-	await page.getByLabel('Email').fill(email);
-	await page.getByLabel('Password').fill(password);
-	await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+	await emailCode(page, email);
 	await expect(page.getByRole('alert')).toContainText('This account is suspended.');
-	await expect(page.getByRole('button', { name: 'Send it again' })).toHaveCount(0);
 });
 
 test('a sign-in link to an address the server refuses says so', async ({ page }) => {
@@ -527,7 +270,6 @@ test('a resent confirmation keeps where the sign-up was going', async ({ page })
 	await open(page, '/signup?plan=pass');
 	await page.getByLabel('Name').fill('E2E Learner');
 	await page.getByLabel('Work or personal email').fill(email);
-	await page.getByLabel('Password').fill(`${PASSWORD}-${Date.now()}`);
 	await page.getByRole('checkbox', { name: /I accept the terms/ }).check();
 	await captchaSolved(page);
 	await page.getByRole('button', { name: 'Create account', exact: true }).click();
@@ -552,7 +294,7 @@ test('a sign-in link survives a mail scanner and works once, on the button', asy
 	request
 }) => {
 	const email = unique('link-scan');
-	await signUp(page, email, `${PASSWORD}-${Date.now()}`);
+	await signUp(page, email);
 	const since = Date.now();
 	const origin = new URL(process.env.ORIGIN ?? 'http://localhost:5173').origin;
 	const sent = await request.post('/api/auth/sign-in/magic-link', {
@@ -596,11 +338,9 @@ test('a sign-in link survives a mail scanner and works once, on the button', asy
 test('keyboard focus follows the login steps, and fields point at the error', async ({ page }) => {
 	await open(page, '/login');
 	// A mode button leaves the page when pressed: focus goes to the next step, not to <body>.
-	await page.getByRole('button', { name: 'Email me a code' }).click();
+	await page.getByRole('button', { name: 'Email me a link' }).click();
 	await expect(page.getByLabel('Email')).toBeFocused();
 	await page.getByLabel('Email').fill(unique('focus'));
-	await page.getByRole('button', { name: 'Use my password' }).click();
-	await expect(page.getByLabel('Password')).toBeFocused();
 	await page.getByRole('button', { name: 'Email me a code' }).click();
 	await expect(page.locator('#login-submit')).toBeFocused();
 	await page.locator('#login-submit').click();
@@ -608,20 +348,19 @@ test('keyboard focus follows the login steps, and fields point at the error', as
 	await page.getByRole('button', { name: 'Send a new code' }).click();
 	await expect(page.locator('#login-submit')).toBeFocused();
 
-	await page.getByRole('button', { name: 'Use my password' }).click();
-	await page.getByLabel('Password').fill('wrong-password-123');
+	// The browser accepts an address without a top-level domain; the server does not.
+	await page.getByRole('button', { name: 'Email me a link' }).click();
+	await page.getByLabel('Email').fill('anna@gmail');
 	await page.locator('#login-submit').click();
 	await expect(page.getByRole('alert')).toBeVisible();
-	await expect(page.getByLabel('Password')).toHaveAttribute('aria-describedby', 'login-error');
+	await expect(page.getByLabel('Email')).toHaveAttribute('aria-describedby', 'login-error');
 });
 
 test('check-email tells someone with an account why no mail comes', async ({ page }) => {
 	await open(page, '/check-email');
-	await expect(page.getByText('Already have an account with this address?')).toBeVisible();
-	await expect(page.getByRole('link', { name: 'reset your password' })).toHaveAttribute(
-		'href',
-		'/forgot-password'
-	);
+	const known = page.getByText('Already have an account with this address?');
+	await expect(known).toBeVisible();
+	await expect(known.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login');
 });
 
 test('on a phone, the passkey name field keeps its width', async ({ page }) => {

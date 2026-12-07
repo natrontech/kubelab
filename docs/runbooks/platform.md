@@ -147,7 +147,7 @@ Alert ideas, for when a scraper exists:
 
 ## Load test
 
-`make load-test` seeds load learners (`load-<n>@example.test`, local databases only) and runs `loadtest/k6.js` against the stack at `ORIGIN`. It uses k6 if installed, else the `grafana/k6` image. Web VUs sign in once, then loop: dashboard, an exercise page, five `/api/env` polls 1.5 s apart. Lab VUs (`LAB_VUS`) start a small lab, poll until it is ready, prepare the exercise, run its checks three times and stop the lab.
+`make load-test` seeds load learners (`load-<n>@example.test`, local databases only) and runs `loadtest/k6.js` against the stack at `ORIGIN`. It uses k6 if installed, else the `grafana/k6` image. Web VUs use a session the seed made for their learner (signed with `BETTER_AUTH_SECRET`), then loop: dashboard, an exercise page, five `/api/env` polls 1.5 s apart. Lab VUs (`LAB_VUS`) start a small lab, poll until it is ready, prepare the exercise, run its checks three times and stop the lab.
 
 Lab VUs need an orchestrator and a gateway of their own. Never start a second orchestrator against a database another one uses: both would claim the same VM rows. A separate database on the local Postgres works:
 
@@ -171,7 +171,7 @@ Run on 2026-12-05 on an M2 Pro laptop (Docker Desktop with 6 CPUs and 12 GB): th
 | `POST /api/exercise/check` | 25 ms | 27 ms |
 | Lab ready, start to ready (polled every 1.5 s) | 14.5 s | 15.2 s |
 
-- Sign-in is the slowest request: Better Auth checks the password with scrypt, and all 22 sign-ins came in the first second.
+- Sign-in was the slowest request: Better Auth checked the password with scrypt, and all 22 sign-ins came in the first second. Passwords are gone since then (ADR 0011), and the load test no longer signs in.
 - One lab claimed the warm pool VM and was ready 0.6 s after the claim. The other got a new container and took 14 s. Hetzner VMs boot slower than containers, so production start times are longer.
 - The checks did not pass (nobody solved the exercise). They measure the round trip from the web app through the gateway to the agent: 4.5 ms per script at the gateway.
 - The gateway refused one agent connect with `bad_key`: the old agent of a VM that was being rebuilt into the pool.

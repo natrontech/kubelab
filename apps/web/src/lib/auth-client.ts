@@ -1,5 +1,5 @@
 import { createAuthClient } from 'better-auth/svelte';
-import { magicLinkClient, emailOTPClient, twoFactorClient } from 'better-auth/client/plugins';
+import { magicLinkClient, emailOTPClient } from 'better-auth/client/plugins';
 import { passkeyClient } from '@better-auth/passkey/client';
 import { noAnswer } from '#lib/net.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -28,5 +28,5 @@ export const authError = (err: { status?: number }) =>
 
 export const authClient = createAuthClient({
 	fetchOptions: { customFetchImpl: softFetch },
-	plugins: [magicLinkClient(), emailOTPClient(), twoFactorClient(), passkeyClient()]
+	plugins: [magicLinkClient(), emailOTPClient(), passkeyClient()]
 });

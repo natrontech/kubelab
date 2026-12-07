@@ -49,7 +49,6 @@ export const load = async ({ locals, params }) => {
 			role: u.role ?? 'user',
 			banned: Boolean(u.banned),
 			verified: u.emailVerified,
-			twoFactor: Boolean(u.twoFactorEnabled),
 			createdAt: ms(u.createdAt)!,
 			lastActive: seen?.last ?? null
 		},

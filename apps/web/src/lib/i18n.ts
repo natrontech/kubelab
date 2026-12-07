@@ -13,7 +13,7 @@ const GERMAN = [
 	/^\/legal\/(terms|privacy|imprint|subprocessors)$/,
 	/^\/mail\/unsubscribe$/,
 	/^\/newsletter\/confirm$/,
-	/^\/(login|signup|check-email|confirm-email|forgot-password|reset-password|two-factor|sign-in-link)$/
+	/^\/(login|signup|check-email|confirm-email|sign-in-link)$/
 ];
 
 const hasGerman = (route: string) => GERMAN.some((r) => r.test(route));

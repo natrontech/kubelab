@@ -57,6 +57,13 @@ export const mailMarkdown = (s: string) =>
  * `locale` sets the lang attribute and the footer; the caller writes the rest in that language.
  * `html` goes after the paragraphs as it is: pass only trusted HTML, such as `mailMarkdown`.
  */
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+
+/** A code on its own line, large enough to read off a phone, and an optional line after it. */
+export const codeBlock = (otp: string, after = '') =>
+	`<p style="font-size:32px;font-weight:700;letter-spacing:6px;font-family:ui-monospace,Menlo,Consolas,monospace;margin:4px 0 12px">${esc(otp)}</p>` +
+	(after ? `<p style="line-height:1.6;margin:0 0 12px">${esc(after)}</p>` : '');
+
 export function layout(
 	title: string,
 	body: string,
@@ -67,7 +74,6 @@ export function layout(
 		html = ''
 	}: { unsubscribe?: string; locale?: Locale; html?: string } = {}
 ) {
-	const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 	// Outlook on Windows ignores padding on a link: the cell carries the fill and, through
 	// mso-padding-alt, the padding there. Other clients pad the link, so all of it is clickable.
 	const button = action

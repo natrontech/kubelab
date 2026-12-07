@@ -157,12 +157,11 @@ test('a network blip during boot does not stall the boot screen', async ({ page 
 test('sign-in offline shows a message instead of hanging', async ({ page }) => {
 	await open(page, '/login');
 	await page.getByLabel('Email').fill('learner@example.test');
-	await page.getByLabel('Password').fill('not-the-password');
 	await network(page, null, false);
 	await expect(page.getByRole('status').getByText('You are offline')).toBeVisible();
-	await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+	await page.locator('#login-submit').click();
 	await expect(page.getByRole('alert')).toContainText('You are offline');
-	await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeEnabled();
+	await expect(page.locator('#login-submit')).toBeEnabled();
 	await network(page, null, true);
 });
 
@@ -179,18 +178,6 @@ test('a slow page shows a progress bar', async ({ page }) => {
 	await expect(page.getByRole('progressbar', { name: 'Loading page' })).toBeVisible();
 	await page.waitForURL('**/app/courses/**');
 	await expect(page.getByRole('progressbar', { name: 'Loading page' })).toBeHidden();
-});
-
-test('a reset link requested offline is not reported as sent', async ({ page }) => {
-	await open(page, '/forgot-password');
-	await page.getByLabel('Email').fill('learner@example.test');
-	await network(page, null, false);
-	await page.getByRole('button', { name: 'Send reset link' }).click();
-	await expect(page.getByRole('alert')).toContainText('You are offline');
-	await expect(page.getByText('the link is on its way')).toBeHidden();
-	await network(page, null, true);
-	await page.getByRole('button', { name: 'Send reset link' }).click();
-	await expect(page.getByText('the link is on its way')).toBeVisible();
 });
 
 test('a server error during boot backs off instead of stopping the boot screen', async ({
@@ -321,7 +308,7 @@ test('a start that waited too long for a VM says so', async ({ page }) => {
 // These forms post through JavaScript; the routes have no form action. A click before the
 // page hydrates would post natively and get a 405 page, so the server sends them disabled.
 test('auth forms arrive with their submit disabled until the page runs', async ({ request }) => {
-	for (const path of ['/login', '/forgot-password', '/reset-password?token=x', '/two-factor']) {
+	for (const path of ['/login', '/de/login']) {
 		const res = await request.get(path, { maxRedirects: 0 });
 		expect(res.status(), path).toBe(200);
 		const html = await res.text();

@@ -22,7 +22,7 @@ for (const path of [
 	'/help/getting-started',
 	'/join',
 	'/join/DEMO-2026',
-	'/forgot-password',
+	'/check-email',
 	'/changelog',
 	'/login',
 	'/signup',

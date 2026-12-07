@@ -1,8 +1,8 @@
 // Demo data for `make demo`. Local databases only; safe to run again.
 //
-// Accounts (password for all: DEMO_PASSWORD, default below):
-//   admin@example.test     admin. Signs in with "Email me a code" (Mailpit) until
-//                          two-factor is on, then sees /admin (ADR 0011)
+// Accounts (no passwords: sign in with "Email me a code", the code is in Mailpit):
+//   admin@example.test     admin. Adds a passkey at the first sign-in, then sees /admin
+//                          (ADR 0011)
 //   learner@example.test   Pro, 5-day streak, Linux basics done with a certificate,
 //                          part of Kubernetes basics done
 //   new@example.test       Free, nothing done yet: empty states and first lab
@@ -11,7 +11,6 @@
 //   load-<n>@example.test  Free, nothing done: SEED_LEARNERS=<count> of them for
 //                          the load test (loadtest/k6.js, `make load-test`)
 import { randomUUID } from 'node:crypto';
-import { hashPassword } from 'better-auth/crypto';
 import postgres from 'postgres';
 import { loadContent } from '../src/lib/server/content.ts';
 
@@ -20,9 +19,6 @@ if (!/@(127\.0\.0\.1|localhost)[:/]/.test(url)) {
 	console.error('seed: refusing to run against a non-local database');
 	process.exit(1);
 }
-const password = process.env.DEMO_PASSWORD ?? 'kubelab-demo-pass';
-// One hash for every account: scrypt per account would make many learners slow.
-const hash = await hashPassword(password);
 const sql = postgres(url, { onnotice: () => {} });
 const courses = loadContent(process.env.CONTENT_DIR ?? '../../content');
 const course = (id: string) => {
@@ -32,22 +28,18 @@ const course = (id: string) => {
 };
 
 async function account(email: string, name: string, role: string | null = null) {
-	// Two-factor goes back to off: e2e/admin.e2e.ts turns it on for the admin.
 	const [u] = await sql<{ id: string }[]>`
 		INSERT INTO "user" (id, name, email, email_verified, role, created_at, updated_at)
 		VALUES (${randomUUID()}, ${name}, ${email}, true, ${role}, now() - interval '20 days', now())
-		ON CONFLICT (email) DO UPDATE SET name = EXCLUDED.name, role = EXCLUDED.role, email_verified = true,
-			two_factor_enabled = false
+		ON CONFLICT (email) DO UPDATE SET name = EXCLUDED.name, role = EXCLUDED.role, email_verified = true
 		RETURNING id`;
-	await sql`DELETE FROM two_factor WHERE user_id = ${u.id}`;
+	// The e2e suite's stand-in passkey (e2e/helpers.ts) would lock a demo admin out.
+	await sql`DELETE FROM passkey WHERE user_id = ${u.id} AND name = 'e2e'`;
 	// Purchases and exams that tests or Stripe sandbox runs left behind: each demo account
 	// starts with only what this script gives it below (new@ really is Free).
 	await sql`DELETE FROM subscription WHERE user_id = ${u.id}`;
 	await sql`DELETE FROM lab_pack WHERE user_id = ${u.id}`;
 	await sql`DELETE FROM exam_attempt WHERE user_id = ${u.id}`;
-	await sql`DELETE FROM account WHERE user_id = ${u.id} AND provider_id = 'credential'`;
-	await sql`INSERT INTO account (id, account_id, provider_id, user_id, password, created_at, updated_at)
-		VALUES (${randomUUID()}, ${u.id}, 'credential', ${u.id}, ${hash}, now(), now())`;
 	return u.id;
 }
 
@@ -114,7 +106,13 @@ await sql`INSERT INTO workshop_member (workshop_id, user_id, role) VALUES
 	(${ws.id}, ${teacher}, 'instructor'), (${ws.id}, ${learner}, 'learner') ON CONFLICT DO NOTHING`;
 
 const load = Number(process.env.SEED_LEARNERS ?? 0);
-for (let i = 1; i <= load; i++) await account(`load-${i}@example.test`, `Load Learner ${i}`);
+// The load test cannot read sign-in codes: it signs the cookie of these sessions (loadtest/k6.js).
+for (let i = 1; i <= load; i++) {
+	const id = await account(`load-${i}@example.test`, `Load Learner ${i}`);
+	await sql`INSERT INTO session (id, token, user_id, expires_at, created_at, updated_at)
+		VALUES (${`load-${i}`}, ${`load-session-${i}`}, ${id}, now() + interval '1 day', now(), now())
+		ON CONFLICT (id) DO UPDATE SET user_id = EXCLUDED.user_id, expires_at = EXCLUDED.expires_at`;
+}
 
 await sql.end();
 console.log(

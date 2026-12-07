@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import postgres from 'postgres';
-import { login, PASSWORD, signUp } from './helpers.ts';
+import { login, signUp } from './helpers.ts';
 
 test('the continue card shows how far its course is', async ({ page }) => {
 	await login(page, 'learner@example.test');
@@ -37,7 +37,7 @@ test('a name without spaces stays inside the page on a phone', async ({ page }) 
 	// People type their address as their name. The greeting shows the first word of it.
 	const email = `e2e-longname-${Date.now()}@example.test`;
 	const name = 'maximiliane.alexandra.vonhohenzollern@verwaltung.example.ch';
-	await signUp(page, email, `${PASSWORD}-${Date.now()}`);
+	await signUp(page, email);
 	const sql = postgres(process.env.DATABASE_URL!);
 	await sql`UPDATE "user" SET name = ${name} WHERE email = ${email}`;
 	await sql.end();

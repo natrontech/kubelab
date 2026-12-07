@@ -4,15 +4,15 @@ Manage your sign-in, download your data or delete your account in Settings.
 
 ## Sign-in and security
 
-- **Settings → Account:** change your password, connect or disconnect GitHub. To change your email address, write to [support@kubelab.ch](mailto:support@kubelab.ch).
-- **Settings → Security:** add passkeys and turn on two-factor sign-in.
+- **Settings → Account:** connect or disconnect GitHub. To change your email address, write to [support@kubelab.ch](mailto:support@kubelab.ch).
+- **Settings → Security:** add or remove passkeys and sign out other devices.
 - **Settings → Notifications:** choose which emails you get.
 
-Forgot your password? [Reset it](/forgot-password) with a link to your email.
+Lost the device with your passkey? Sign in with a code from your email, then remove the old passkey.
 
 ## Download your data
 
-**Download my data** in **Settings → Account** gives you one JSON file with everything we store about you: profile, sign-in methods, progress, check runs, XP, certificates, workshops, plans, labs and support messages. Secrets such as password hashes and sign-in tokens stay out.
+**Download my data** in **Settings → Account** gives you one JSON file with everything we store about you: profile, sign-in methods, progress, check runs, XP, certificates, workshops, plans, labs and support messages. Secrets such as sign-in tokens and passkey keys stay out.
 
 ## Delete your account
 

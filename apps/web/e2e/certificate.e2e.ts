@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import postgres from 'postgres';
 import { loadContent } from '../src/lib/server/content.ts';
-import { PASSWORD, login, open, signUp } from './helpers.ts';
+import { login, open, signUp } from './helpers.ts';
 
 // scripts/seed.ts: the learner holds a Linux basics certificate for "Grace Hopper".
 async function certId() {
@@ -70,7 +70,7 @@ test('anyone gets the badge, without a name, and a visitor gets no share buttons
 
 test('a learner who finished on Free gets the certificate once they upgrade', async ({ page }) => {
 	const email = `e2e-cert-${Date.now()}@example.test`;
-	await signUp(page, email, `${PASSWORD}-${Date.now()}`);
+	await signUp(page, email);
 	const sql = postgres(process.env.DATABASE_URL!);
 	const [u] = await sql`SELECT id FROM "user" WHERE email = ${email}`;
 	const certs = () =>
@@ -101,7 +101,7 @@ test('a learner who finished on Free gets the certificate once they upgrade', as
 test('a certificate keeps its exercise count and follows a name change', async ({ page }) => {
 	const t = Date.now();
 	const email = `e2e-cert-${t}@example.test`;
-	await signUp(page, email, `${PASSWORD}-${t}`);
+	await signUp(page, email);
 	const sql = postgres(process.env.DATABASE_URL!);
 	try {
 		// Issued when the course had 3 exercises: the page must not show today's count.

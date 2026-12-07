@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import postgres from 'postgres';
-import { confirmEmail, emailCode, PASSWORD, signUp, signUpForm } from './helpers.ts';
+import { confirmEmail, emailCode, signUp, signUpForm } from './helpers.ts';
 
 test('an invite gives both accounts lab hours after the first exercise, up to the cap', async ({
 	page,
@@ -8,7 +8,7 @@ test('an invite gives both accounts lab hours after the first exercise, up to th
 }) => {
 	const t = Date.now();
 	const [inviter, invited] = [`inviter-${t}@example.test`, `invited-${t}@example.test`];
-	await signUp(page, inviter, `${PASSWORD}-${t}`);
+	await signUp(page, inviter);
 	await page.goto('/app/settings/billing');
 	const link = await page.getByLabel('Your invite link').inputValue();
 	expect(link).toMatch(/\/r\/[\w-]{8}$/);
@@ -20,7 +20,7 @@ test('an invite gives both accounts lab hours after the first exercise, up to th
 	await expect(friend.getByText('A friend invited you')).toHaveCount(0);
 	await friend.goto(link);
 	await expect(friend.getByText('A friend invited you.')).toBeVisible();
-	await signUp(friend, invited, `${PASSWORD}-${t}`);
+	await signUp(friend, invited);
 
 	// Nothing before the first exercise.
 	await friend.goto('/app/settings/billing');
@@ -56,7 +56,7 @@ test('an alias of an inbox that was already invited brings no second invite', as
 	browser
 }) => {
 	const t = Date.now();
-	await signUp(page, `inviter-alias-${t}@example.test`, `${PASSWORD}-${t}`);
+	await signUp(page, `inviter-alias-${t}@example.test`);
 	await page.goto('/app/settings/billing');
 	const link = await page.getByLabel('Your invite link').inputValue();
 	// me+1@ and me+2@ land in the same mailbox (limit.ts inbox()).
@@ -64,7 +64,7 @@ test('an alias of an inbox that was already invited brings no second invite', as
 	for (const email of aliases) {
 		const friend = await (await browser.newContext()).newPage();
 		await friend.goto(link);
-		await signUp(friend, email, `${PASSWORD}-${t}`);
+		await signUp(friend, email);
 		await friend.context().close();
 	}
 	const sql = postgres(process.env.DATABASE_URL!);
@@ -83,13 +83,13 @@ test("a stranger's sign-up with someone else's address binds no invite", async (
 	browser
 }) => {
 	const t = Date.now();
-	await signUp(page, `inviter-stranger-${t}@example.test`, `${PASSWORD}-${t}`);
+	await signUp(page, `inviter-stranger-${t}@example.test`);
 	await page.goto('/app/settings/billing');
 	const link = await page.getByLabel('Your invite link').inputValue();
 	const owner = `owner-${t}@example.test`;
 	const stranger = await (await browser.newContext()).newPage();
 	await stranger.goto(link);
-	await signUpForm(stranger, owner, `${PASSWORD}-${t}`);
+	await signUpForm(stranger, owner);
 	// The owner confirms in their own browser, which holds no invite.
 	const own = await (await browser.newContext()).newPage();
 	await confirmEmail(own, owner);
@@ -112,13 +112,13 @@ test('an invited learner who signs in with a code instead of the confirm link ke
 	browser
 }) => {
 	const t = Date.now();
-	await signUp(page, `inviter-code-${t}@example.test`, `${PASSWORD}-${t}`);
+	await signUp(page, `inviter-code-${t}@example.test`);
 	await page.goto('/app/settings/billing');
 	const link = await page.getByLabel('Your invite link').inputValue();
 	const invited = `invited-code-${t}@example.test`;
 	const friend = await (await browser.newContext()).newPage();
 	await friend.goto(link);
-	await signUpForm(friend, invited, `${PASSWORD}-${t}`);
+	await signUpForm(friend, invited);
 	// The code proves the inbox, like the confirm link.
 	await emailCode(friend, invited);
 	await friend.waitForURL('**/app**');

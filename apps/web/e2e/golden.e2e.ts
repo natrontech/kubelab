@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import postgres from 'postgres';
 import { loadContent } from '../src/lib/server/content.ts';
-import { captchaSolved, PASSWORD, fromMail, login, open, signUp, verifyLink } from './helpers.ts';
+import { captchaSolved, fromMail, login, open, signUp, verifyLink } from './helpers.ts';
 
 test('public pages render', async ({ page }) => {
 	// open waits out the reload a cold dev server sends once it has bundled its dependencies.
@@ -20,7 +20,6 @@ test('sign up, confirm the email, land on the dashboard', async ({ page }) => {
 	await open(page, '/signup');
 	await page.getByLabel('Name').fill('E2E Learner');
 	await page.getByLabel('Work or personal email').fill(email);
-	await page.getByLabel('Password').fill(`${PASSWORD}-${Date.now()}`);
 	await page.getByRole('checkbox', { name: /I accept the terms/ }).check();
 	await captchaSolved(page);
 	await page.getByRole('button', { name: 'Create account', exact: true }).click();
@@ -68,7 +67,7 @@ test('a course page shows every exercise title in full on a phone', async ({ pag
 
 test('after a course, Up next follows the learning path', async ({ page }) => {
 	const email = `path-${Date.now()}@example.test`;
-	await signUp(page, email, PASSWORD);
+	await signUp(page, email);
 	// Linux basics done and nothing else started: Containers follows it (course.yaml `after`).
 	const linux = loadContent('../../content').find((c) => c.id === 'linux-basics')!;
 	const sql = postgres(process.env.DATABASE_URL!);
@@ -134,16 +133,16 @@ test('a free learner who opens an advanced exercise lands on its course page', a
 	await page.waitForURL('**/app/learn/kubernetes-advanced/autoscaling/create-hpa');
 });
 
-test('an admin without two-factor is sent to set it up', async ({ page }) => {
-	// A fresh admin: admin.e2e.ts turns two-factor on for the seeded one while it runs.
+test('an admin without a passkey is sent to add one', async ({ page }) => {
+	// A fresh admin: login() gives the seeded one a stand-in passkey.
 	const email = `e2e-admin-${Date.now()}@example.test`;
-	await signUp(page, email, `${PASSWORD}-${Date.now()}`);
+	await signUp(page, email);
 	const sql = postgres(process.env.DATABASE_URL!);
 	await sql`UPDATE "user" SET role = 'admin' WHERE email = ${email}`;
 	await sql.end();
 	await page.goto('/admin');
 	await page.waitForURL('**/app/settings/security?required=admin');
-	await expect(page.getByText('Admins need two-factor sign-in')).toBeVisible();
+	await expect(page.getByText('Admins need a passkey')).toBeVisible();
 });
 
 test('a learner downloads their data without secrets', async ({ page }) => {

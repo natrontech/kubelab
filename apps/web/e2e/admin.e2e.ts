@@ -1,42 +1,12 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import postgres from 'postgres';
-import {
-	axe,
-	captchaSolved,
-	PASSWORD,
-	emailCode,
-	enableTwoFactor,
-	fromMail,
-	MAILPIT,
-	open,
-	signUp
-} from './helpers.ts';
+import { axe, captchaSolved, fromMail, login, MAILPIT, open, signUp } from './helpers.ts';
 
-const ADMIN = 'admin@example.test'; // scripts/seed.ts, password from helpers.ts
-
-// The seeded admin starts without two-factor. This spec turns it on and puts it back.
-async function twoFactorOff() {
-	const sql = postgres(process.env.DATABASE_URL!);
-	await sql`DELETE FROM two_factor WHERE user_id = (SELECT id FROM "user" WHERE email = ${ADMIN})`;
-	await sql`UPDATE "user" SET two_factor_enabled = false WHERE email = ${ADMIN}`;
-	await sql.end();
-}
-test.beforeAll(twoFactorOff);
-test.afterAll(twoFactorOff);
-
-async function adminWithTwoFactor(page: Page) {
-	// Without two-factor an admin proves the mailbox first (ADR 0011).
-	await emailCode(page, ADMIN);
-	await page.waitForURL('**/app');
-	await open(page, '/admin');
-	await page.waitForURL('**/app/settings/security?required=admin');
-	await page.waitForLoadState('networkidle');
-	await enableTwoFactor(page, PASSWORD);
-	await page.waitForURL(/\/admin$/);
-}
+// scripts/seed.ts. login() gives it a stand-in passkey; auth.e2e.ts adds a real one.
+const ADMIN = 'admin@example.test';
 
 test('an admin opens the new pages and helps a learner', async ({ page, browser }) => {
-	await adminWithTwoFactor(page);
+	await login(page, ADMIN, '/admin');
 
 	await test.step('overview shows billed machine hours', async () => {
 		await expect(
@@ -109,9 +79,8 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 
 	await test.step('suspend signs a learner out, unsuspend lets them back', async () => {
 		const learner = `e2e-suspend-${Date.now()}@example.test`;
-		const password = `${PASSWORD}-${Date.now()}`;
 		const other = await browser.newPage();
-		await signUp(other, learner, password);
+		await signUp(other, learner);
 		await open(page, `/admin/users?q=${encodeURIComponent(learner)}`);
 		await page.getByRole('button', { name: `Suspend ${learner}` }).click();
 		await page.getByRole('dialog').getByRole('button', { name: 'Suspend' }).click();
@@ -285,7 +254,6 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 	await open(learner, '/signup');
 	await learner.getByLabel('Name').fill('E2E Unconfirmed');
 	await learner.getByLabel('Work or personal email').fill(email);
-	await learner.getByLabel('Password').fill(`${PASSWORD}-${Date.now()}`);
 	await learner.getByRole('checkbox', { name: /I accept the terms/ }).check();
 	await captchaSolved(learner);
 	await learner.getByRole('button', { name: 'Create account', exact: true }).click();
@@ -343,7 +311,6 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 	await test.step('an admin cannot delete their own account', async () => {
 		await open(page, '/app/settings/account');
 		await page.getByLabel(/to confirm/).fill(ADMIN);
-		await page.getByLabel('Your password').fill(PASSWORD);
 		await page.getByRole('button', { name: 'Delete my account' }).click();
 		await expect(page.getByRole('alert')).toHaveText(
 			'Admins cannot delete their account. Ask another admin to remove your admin role first.'
@@ -418,10 +385,10 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 	});
 
 	await test.step('a new admin signs in again', async () => {
-		// A session from before could rest on a leaked password (ADR 0011).
+		// A session from before could rest on a social account alone (ADR 0011).
 		const promoted = `e2e-promoted-${Date.now()}@example.test`;
 		const other = await browser.newPage();
-		await signUp(other, promoted, `${PASSWORD}-${Date.now()}`);
+		await signUp(other, promoted);
 		await open(page, `/admin/users?q=${encodeURIComponent(promoted)}`);
 		await page.getByRole('button', { name: 'Make admin' }).click();
 		await page.getByRole('dialog').getByRole('button', { name: 'Confirm' }).click();
@@ -463,7 +430,7 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 	await test.step('a trainer runs only the workshop an admin assigned', async () => {
 		const email = `e2e-trainer-${Date.now()}@example.test`;
 		const trainer = await browser.newPage();
-		await signUp(trainer, email, `${PASSWORD}-${Date.now()}`);
+		await signUp(trainer, email);
 		const sql = postgres(process.env.DATABASE_URL!);
 		const [{ id }] = await sql`SELECT id FROM "user" WHERE email = ${email}`;
 

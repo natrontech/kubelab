@@ -1,13 +1,13 @@
 import { expect, test } from '@playwright/test';
 import postgres from 'postgres';
-import { MAILPIT, PASSWORD, fromMail, open, signUp } from './helpers.ts';
+import { MAILPIT, fromMail, open, signUp } from './helpers.ts';
 import { signId } from '../src/lib/server/token.ts';
 
 // Lifecycle mail. /api/dev/mail-jobs runs the reminder jobs at a given time (dev only).
 test('streak and workshop reminders go out once', async ({ page, request }) => {
 	const email = `e2e-mail-${Date.now()}@example.test`;
 	const zone = page.waitForResponse((r) => r.url().endsWith('/app/timezone'));
-	await signUp(page, email, `${PASSWORD}-${Date.now()}`);
+	await signUp(page, email);
 	await zone;
 	const at = new Date(Date.now() + 2 * 86400_000);
 	at.setUTCHours(19, 0, 0, 0);
@@ -52,7 +52,7 @@ test.describe('in Tokyo', () => {
 		const email = `e2e-zone-${Date.now()}@example.test`;
 		const sent = () => page.waitForResponse((r) => r.url().endsWith('/app/timezone'));
 		const first = sent();
-		await signUp(page, email, `${PASSWORD}-${Date.now()}`);
+		await signUp(page, email);
 		expect((await first).status()).toBe(204);
 		const sql = postgres(process.env.DATABASE_URL!);
 		const zone = async () =>
@@ -83,7 +83,7 @@ test('a learner who signed up in German gets the reminders in German', async ({
 	request
 }) => {
 	const email = `e2e-mail-de-${Date.now()}@example.test`;
-	await signUp(page, email, `${PASSWORD}-${Date.now()}`);
+	await signUp(page, email);
 	const at = new Date(Date.now() + 3 * 86400_000);
 	at.setUTCHours(19, 0, 0, 0);
 	const day = (n: number) => new Date(at.getTime() - n * 86400_000);
@@ -114,7 +114,7 @@ test('a withdrawal receipt that failed to send goes out from the mail job, once'
 	request
 }) => {
 	const email = `e2e-receipt-${Date.now()}@example.test`;
-	await signUp(page, email, `${PASSWORD}-${Date.now()}`);
+	await signUp(page, email);
 	const sql = postgres(process.env.DATABASE_URL!);
 	const [u] = await sql`SELECT id FROM "user" WHERE email = ${email}`;
 	const purchase = `pass_e2e_${Date.now()}`;
@@ -145,7 +145,7 @@ test('a reminder unsubscribes with one click, without a sign-in', async ({
 }) => {
 	const email = `e2e-unsub-${Date.now()}@example.test`;
 	const zone = page.waitForResponse((r) => r.url().endsWith('/app/timezone'));
-	await signUp(page, email, `${PASSWORD}-${Date.now()}`);
+	await signUp(page, email);
 	await zone;
 	const at = new Date(Date.now() + 4 * 86400_000);
 	at.setUTCHours(19, 0, 0, 0);
