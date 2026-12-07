@@ -108,6 +108,9 @@ func (o *O) Run(ctx context.Context) error {
 			if !o.firewallOK() && time.Since(o.fwTried) > 30*time.Second {
 				o.guard(ctx)
 			}
+			if o.sweepAsked(ctx) {
+				slog.Info("sweep asked by an admin", "swept", o.Sweep(ctx))
+			}
 			o.Tick(ctx)
 		}
 	}
@@ -684,6 +687,7 @@ type poolNow struct {
 
 // poolState returns idle and busy VMs and the target for one size.
 func (o *O) poolState(ctx context.Context, size string) (p poolNow, err error) {
+	var override *int
 	err = o.cfg.DB.QueryRow(ctx, `SELECT
 		(SELECT count(*) FROM vm WHERE size = $1 AND env_id IS NULL AND state IN ('creating','booting','ready')),
 		(SELECT count(*) FROM vm WHERE size = $1 AND env_id IS NOT NULL AND state IN ('creating','booting','ready','rebuilding')),
@@ -695,13 +699,19 @@ func (o *O) poolState(ctx context.Context, size string) (p poolNow, err error) {
 				JOIN workshop_member m ON m.user_id = e.user_id AND m.workshop_id = r.workshop_id
 				WHERE e.size = r.size AND e.state IN ('requested','provisioning','ready')), 0)), 0)
 			FROM pool_reservation r WHERE r.size = $1
-			AND r.starts_at - interval '10 minutes' < now() AND r.ends_at > now())`, size).Scan(&p.idle, &p.busy, &p.lambda, &p.reserved)
+			AND r.starts_at - interval '10 minutes' < now() AND r.ends_at > now()),
+		-- An admin's minimum for this size (pool_scale in the admin MCP) replaces LAB_MIN_POOL's.
+		(SELECT CASE WHEN value ~ '^[0-9]{1,3}$' THEN value::int END FROM setting WHERE key = 'lab_min_pool:' || $1)`,
+		size).Scan(&p.idle, &p.busy, &p.lambda, &p.reserved, &override)
 	// Demand warms only the sizes in LAB_MIN_POOL. Others get VMs on request and
 	// for workshop reservations: an idle medium or large VM costs too much.
 	if _, ok := o.cfg.MinPool[size]; !ok {
 		p.lambda = 0
 	}
 	p.min = o.cfg.MinPool[size]
+	if override != nil {
+		p.min = *override
+	}
 	p.target = sched.Target(p.lambda, o.cfg.Boot, p.min) + p.reserved
 	return p, err
 }
@@ -715,7 +725,8 @@ func (o *O) poolSizes(ctx context.Context) (map[string]bool, error) {
 		sizes[s] = true
 	}
 	rows, err := o.cfg.DB.Query(ctx, `SELECT size FROM vm WHERE state IN ('creating','booting','ready','rebuilding')
-		UNION SELECT size FROM pool_reservation WHERE ends_at > now()`)
+		UNION SELECT size FROM pool_reservation WHERE ends_at > now()
+		UNION SELECT substr(key, 14) FROM setting WHERE key LIKE 'lab_min_pool:%'`)
 	if err != nil {
 		return nil, err
 	}
@@ -956,6 +967,13 @@ func (o *O) reap(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// sweepAsked takes an admin's sweep request (fleet_sweep_orphans in the admin MCP),
+// so one request runs one sweep. The sweep itself runs every 5 minutes anyway.
+func (o *O) sweepAsked(ctx context.Context) bool {
+	tag, err := o.cfg.DB.Exec(ctx, `DELETE FROM setting WHERE key = 'sweep_requested'`)
+	return err == nil && tag.RowsAffected() > 0
 }
 
 // Sweep deletes provider servers without a live VM row. They cost money and

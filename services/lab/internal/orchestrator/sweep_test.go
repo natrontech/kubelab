@@ -75,6 +75,43 @@ func TestPoolSeesEverySize(t *testing.T) {
 	}
 }
 
+// TestAdminPoolMinimum: an admin's minimum (setting lab_min_pool:<size>) replaces
+// LAB_MIN_POOL's, a malformed one is ignored, and the size joins the pool loop.
+func TestAdminPoolMinimum(t *testing.T) {
+	dsn := os.Getenv("DATABASE_URL")
+	if dsn == "" {
+		t.Skip("DATABASE_URL not set")
+	}
+	ctx := context.Background()
+	db, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	// Minimums of 0 only: a local orchestrator on the same database must not warm this size.
+	const size = "pool-minimum-test"
+	defer db.Exec(ctx, `DELETE FROM setting WHERE key = 'lab_min_pool:' || $1`, size)
+	o := New(Config{DB: db, MinPool: map[string]int{size: 2}, Boot: time.Minute})
+	for _, c := range []struct {
+		value string
+		want  int
+	}{{"", 2}, {"0", 0}, {"x", 2}} {
+		db.Exec(ctx, `DELETE FROM setting WHERE key = 'lab_min_pool:' || $1`, size)
+		if c.value != "" {
+			if _, err := db.Exec(ctx, `INSERT INTO setting (key, value) VALUES ('lab_min_pool:' || $1, $2)`, size, c.value); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if p, err := o.poolState(ctx, size); err != nil || p.target != c.want {
+			t.Fatalf("setting %q: target %d, %v; want %d", c.value, p.target, err, c.want)
+		}
+	}
+	got, err := New(Config{DB: db, MinPool: map[string]int{}}).poolSizes(ctx)
+	if err != nil || !got[size] {
+		t.Fatalf("poolSizes = %v, %v; want %s from its setting", got, err, size)
+	}
+}
+
 // TestSweepKeepsServersWhenTheDatabaseIsDown: an unreachable database must not
 // make every server look like an orphan.
 func TestSweepKeepsServersWhenTheDatabaseIsDown(t *testing.T) {

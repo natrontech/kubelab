@@ -17,7 +17,9 @@ const CALLBACK = 'http://localhost:39871/callback';
 const ACT_TOOLS = [
 	'fleet_pause',
 	'fleet_resume',
+	'fleet_sweep_orphans',
 	'lab_stop',
+	'pool_scale',
 	'support_draft_reply',
 	'support_set_status',
 	'user_add_hours',
@@ -321,6 +323,7 @@ test('with the act scopes ticked, Claude acts, and each call is audited', async 
 			for (const n of ACT_TOOLS) expect(hint(n)?.readOnlyHint, n).toBe(false);
 			expect(hint('lab_stop')?.destructiveHint).toBe(true);
 			expect(hint('fleet_pause')?.destructiveHint).toBe(true);
+			expect(hint('fleet_sweep_orphans')?.destructiveHint).toBe(true);
 			expect(hint('support_set_status')?.destructiveHint).toBe(false);
 		});
 
@@ -380,7 +383,7 @@ test('with the act scopes ticked, Claude acts, and each call is audited', async 
 			});
 		});
 
-		await test.step('fleet: the kill switch, audited with the client', async () => {
+		await test.step('fleet: the kill switch, the warm pool and the sweep, audited with the client', async () => {
 			await call('fleet_pause');
 			expect((await sql`SELECT value FROM setting WHERE key = 'labs_paused'`)[0].value).toBe(
 				'true'
@@ -393,6 +396,16 @@ test('with the act scopes ticked, Claude acts, and each call is audited', async 
 				via: 'mcp',
 				client: claude.info!.client_id
 			});
+			// 1 is the default for small: other servers on this database see no change.
+			await call('pool_scale', { size: 'small', warm: 1 });
+			expect(json(await call('fleet_status')).minimums).toEqual({ small: 1 });
+			await call('pool_scale', { size: 'small' });
+			expect(json(await call('fleet_status')).minimums).toEqual({});
+			expect(json(await call('pool_scale', { size: 'small', warm: 999 })).error).toMatch(
+				/cap/
+			);
+			await call('fleet_sweep_orphans');
+			expect(await audited('admin_sweep_requested')).toHaveLength(1);
 			const tools = (await audited('admin_mcp_call')).map((r) => r.props.tool);
 			expect(tools).toEqual(
 				expect.arrayContaining(['fleet_pause', 'fleet_resume', 'lab_stop'])
@@ -408,6 +421,8 @@ test('with the act scopes ticked, Claude acts, and each call is audited', async 
 		if (paused) await sql`UPDATE setting SET value = ${paused.value} WHERE key = 'labs_paused'`;
 		else await sql`DELETE FROM setting WHERE key = 'labs_paused'`;
 		await sql`DELETE FROM setting WHERE key LIKE ${`lab_bonus:${learner}:%`}`;
+		await sql`DELETE FROM setting WHERE key = 'sweep_requested' AND updated_by = ${id}`;
+		await sql`DELETE FROM setting WHERE key = 'lab_min_pool:small' AND updated_by = ${id}`;
 		await sql`DELETE FROM support_message WHERE id = ${msg.id}`;
 		await sql`DELETE FROM oauth_client WHERE client_id = ${claude.info?.client_id ?? ''}`;
 		await sql`DELETE FROM event WHERE user_id = ${id}`;
