@@ -50,7 +50,8 @@
 			{#each data.messages as m (m.id)}
 				<li class="px-5 py-4">
 					<div class="flex flex-wrap items-start gap-x-4 gap-y-2">
-						<div class="min-w-0 flex-1">
+						<!-- At least 14rem: on a phone the status form wraps below instead of squeezing the subject. -->
+						<div class="min-w-56 flex-1">
 							<p class="font-medium break-words">{m.subject || '(no subject)'}</p>
 							<p class="text-sm text-muted">
 								{m.fromAddress} (sender not verified) · {when(m.createdAt)}

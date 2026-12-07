@@ -90,7 +90,7 @@
 	</p>
 {/if}
 
-<dl class="mt-6 grid gap-4 sm:grid-cols-2 md:grid-cols-3">
+<dl class="mt-6 grid grid-cols-2 gap-4 md:grid-cols-3">
 	{#each cards as c (c.label)}
 		<div class="card p-5">
 			<dt class="text-sm text-muted">{c.label}</dt>
