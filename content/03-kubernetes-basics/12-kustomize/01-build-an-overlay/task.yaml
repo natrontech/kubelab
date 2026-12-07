@@ -90,6 +90,7 @@ checks:
     fail: 'The Service {{env}}-{{app}} in kustomize-{{env}} is missing or has the env label {{object.metadata.labels.env}}. Expected env={{env}}.'
   - id: base
     title: The base still renders the Deployment {{app}} with 1 replica and no namespace
+    guard: true
     command:
       run: >-
         kubectl kustomize /root/exercise/kustomize-{{app}}/base |

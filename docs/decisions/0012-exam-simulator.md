@@ -49,7 +49,9 @@ Each attempt gets a random seed. A seeded shuffle (mulberry32, partial Fisher-Ya
 
 ### Score and result
 
-Every task weighs the same. A task scores the share of its checks that pass. The exam score is the mean in percent, rounded down. The result page shows, per task, which checks passed with their output, and links to the exercise for review.
+Every task weighs the same. A task scores the share of its checks that pass. The exam score is the mean in percent, rounded down.
+
+Some checks pass before the learner starts, because they prove the learner broke nothing: "the other Deployments still run". A check marks this with `guard: true`. Guards count only once another check of the task passes, so a blank task scores 0. Before guards, a blank security task scored about 21 %, and six solved tasks with four blank ones reached about 68 %, over the pass mark. With guards that attempt scores 60 %. Content tests fail when a check that is no guard passes right after setup. Finished attempts keep the score they got. The result page shows, per task, which checks passed with their output, and links to the exercise for review.
 
 ### During an exam
 

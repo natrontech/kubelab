@@ -101,7 +101,7 @@ The guest already runs the `lab` binary. A new `lab check` reads a check spec as
 1. **Lint:** schema, ids, concepts known, profile exists, no untagged image.
 2. **Render:** three seeds, every template resolves, every parameter fits its rule.
 3. **Prove, in a real environment, per seed:**
-   - after setup, the checks fail;
+   - after setup, the checks fail, except guards (`guard: true`), which prove the learner broke nothing;
    - after the solution, the checks pass within their timeouts;
    - after setup again, the checks fail again.
    Nightly runs every task three times. A task that flips gets quarantined: hidden from the catalog and an issue opened.

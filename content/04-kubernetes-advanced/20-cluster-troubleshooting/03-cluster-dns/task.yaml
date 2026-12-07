@@ -113,6 +113,7 @@ checks:
     within: 120s
   - id: corefile-kept
     title: The ConfigMap coredns still holds the Corefile k3s deployed
+    guard: true
     command:
       run: |
         m=/var/lib/rancher/k3s/server/manifests/coredns.yaml

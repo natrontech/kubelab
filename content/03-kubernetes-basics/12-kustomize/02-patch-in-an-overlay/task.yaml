@@ -84,6 +84,7 @@ checks:
     fail: '{{object.status.updatedReplicas}} of {{object.spec.replicas}} pods of {{app}} run the current template and {{object.status.availableReplicas}} are available. Wait for the rollout with kubectl rollout status.'
   - id: base
     title: The base still renders the container without resources
+    guard: true
     command:
       run: >-
         kubectl kustomize /root/exercise/kustomize-{{app}}/base |
