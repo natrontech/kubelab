@@ -99,21 +99,13 @@ checks:
         echo "/root/exercise/api-ip holds '$got', but api has the address $ips."; exit 1
     fail: '{{stdout}}'
   - id: connected
-    title: probe in {{client}} connects to api on TCP port {{port}}
+    title: probe in {{client}} connects to api on TCP port {{port}}, and scanner in {{server}} still cannot
     command:
       run: |
         ip=$(kubectl get pod api -n {{server}} -o jsonpath='{.status.podIP}' 2>/dev/null)
         [ -n "$ip" ] || { echo "The pod api in {{server}} is not running. Run the setup again."; exit 1; }
         kubectl exec probe -n {{client}} -- true 2>/dev/null || { echo "The pod probe in {{client}} is not running. Run the setup again."; exit 1; }
         kubectl exec probe -n {{client}} -- nc -z -w 2 "$ip" {{port}} 2>/dev/null || { echo "probe in {{client}} cannot connect to api at $ip on port {{port}}."; exit 1; }
-    fail: '{{stdout}}'
-    within: 90s
-  - id: still-protected
-    title: scanner in {{server}} still cannot connect to api
-    command:
-      run: |
-        ip=$(kubectl get pod api -n {{server}} -o jsonpath='{.status.podIP}' 2>/dev/null)
-        [ -n "$ip" ] || { echo "The pod api in {{server}} is not running. Run the setup again."; exit 1; }
         kubectl exec scanner -n {{server}} -- true 2>/dev/null || { echo "The pod scanner in {{server}} is not running. Run the setup again."; exit 1; }
         ! kubectl exec scanner -n {{server}} -- nc -z -w 1 "$ip" {{port}} 2>/dev/null || { echo "scanner connects to api as well. Keep the NetworkPolicy api-ingress and only let {{client}} in."; exit 1; }
     fail: '{{stdout}}'
