@@ -54,3 +54,26 @@ test('the breadcrumb opens the whole course and jumps to another module', async 
 	await other.click();
 	await expect(page).toHaveURL(href!);
 });
+
+test('the session control shows session time and lab hours, and stops the lab', async ({
+	page
+}) => {
+	await fakeLab(page);
+	let stopped = false;
+	await page.route('**/api/env', (r) => {
+		if (r.request().method() === 'DELETE') stopped = true;
+		return r.fallback();
+	});
+	await login(page, 'learner@example.test', EX);
+	const control = page.getByRole('button', { name: /^Lab: Running/ });
+	await expect(control).toContainText(/\d+ min left/);
+	await control.click();
+	const panel = page.getByRole('dialog', { name: 'Lab running' });
+	await expect(panel.getByText('This session')).toBeVisible();
+	await expect(panel.getByText('Lab hours this month')).toBeVisible();
+	await expect(panel.getByText('100 h 0 min left')).toBeVisible();
+	await expect(panel.getByText(/count only while a lab runs/)).toBeVisible();
+	await panel.getByRole('button', { name: 'Stop and save' }).click();
+	await expect(panel).toBeHidden();
+	await expect.poll(() => stopped).toBe(true);
+});

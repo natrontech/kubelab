@@ -13,6 +13,7 @@
 	} from '@lucide/svelte';
 	import Logo from '#lib/components/Logo.svelte';
 	import SearchPalette from '#lib/components/SearchPalette.svelte';
+	import WhatsNew from '#lib/components/WhatsNew.svelte';
 	import { authClient } from '#lib/auth-client.ts';
 	import { xpForLevel } from '#lib/plans.ts';
 
@@ -114,6 +115,7 @@
 					</span>
 				</a>
 			{/if}
+			<WhatsNew items={data.whatsNew.items} unseen={data.whatsNew.unseen} />
 			<div class="relative">
 				<button
 					class="flex size-9 items-center justify-center rounded-full border border-line bg-canvas font-semibold"
