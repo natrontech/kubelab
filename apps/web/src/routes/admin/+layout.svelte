@@ -7,6 +7,7 @@
 		Banknote,
 		BookOpen,
 		Building2,
+		Bug,
 		ChartLine,
 		Inbox,
 		LayoutDashboard,
@@ -36,6 +37,7 @@
 		{ href: '/admin/finance', label: 'Finance', icon: Banknote },
 		{ heading: 'Platform' },
 		{ href: '/admin/fleet', label: 'Fleet', icon: Server },
+		{ href: '/admin/errors', label: 'Errors', icon: Bug },
 		{ href: '/admin/content', label: 'Content', icon: BookOpen },
 		{ href: '/admin/newsletter', label: 'Newsletter', icon: Mail }
 	];
