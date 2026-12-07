@@ -1,6 +1,8 @@
-# 0014: Functional Source License for code, CC BY-NC-SA for content
+# 0017: Functional Source License for code, CC BY-NC-SA for content
 
 Status: accepted (2026-12-05)
+
+Renumbered from 0014 on 2026-12-06: another ADR had the same number.
 
 ## Context
 
