@@ -5,7 +5,7 @@ minutes: 8
 xp: 40
 topology: k3s
 objectives:
-  - Find the container of a pod in the container runtime with crictl
+  - Find the sandbox and the container of a pod in the container runtime with crictl
   - Stop a container below Kubernetes and watch the kubelet restart it
 concepts:
   - k8s.cri
@@ -16,7 +16,7 @@ namespaces: ['{{ns}}']
 setup:
   script: |
     mkdir -p ~/exercise
-    rm -f ~/exercise/container-id.txt
+    rm -f ~/exercise/container-id.txt ~/exercise/sandbox-id.txt
     kubectl delete pod -n {{ns}} {{app}} --ignore-not-found >/dev/null
     kubectl apply -f - >/dev/null <<'YAML'
     apiVersion: v1
@@ -51,16 +51,28 @@ checks:
         [ -n "$got" ] && [ "${#got}" -ge 12 ] && case "${want#containerd://}" in "$got"*) true ;; *) false ;; esac
     expect: exit == 0
     fail: 'The file must hold the ID (or its first 12 or more characters) of the container you stopped. {{stdout}}{{stderr}}'
+  - id: sandbox-id
+    title: ~/exercise/sandbox-id.txt holds the ID of the pod sandbox of {{app}}
+    command:
+      run: |
+        want=$(crictl pods --name '^{{app}}$' --namespace '^{{ns}}$' --state ready -q | head -1)
+        got=$(tr -d '[:space:]' < ~/exercise/sandbox-id.txt)
+        echo "file: $got, sandbox: $want"
+        [ -n "$want" ] && [ "${#got}" -ge 12 ] && case "$want" in "$got"*) true ;; *) false ;; esac
+    expect: exit == 0
+    fail: 'The file must hold the ID (or its first 12 or more characters) of the pod sandbox of {{app}}. {{stdout}}{{stderr}}'
 hints:
-  - '`crictl` talks to containerd like kubectl talks to the API server. `crictl ps --name {{app}}` lists the running container, and `crictl pods --namespace {{ns}}` lists the pod sandboxes.'
+  - '`crictl` talks to containerd like kubectl talks to the API server. `crictl pods --namespace {{ns}}` lists the pod sandboxes, and `crictl ps --name {{app}}` lists the running container with the ID of its pod.'
   - 'Write the ID before you stop the container: the kubelet starts a new container with a new ID. `crictl ps --name {{app}} -q` prints the full ID.'
   - |
     ```bash
+    crictl pods --name {{app}} --namespace {{ns}} -q > ~/exercise/sandbox-id.txt
     crictl ps --name {{app}} -q > ~/exercise/container-id.txt
     crictl stop $(cat ~/exercise/container-id.txt)
     kubectl get pod -n {{ns}} {{app}} -w
     ```
 solution:
   run: |
+    crictl pods --name '^{{app}}$' --namespace '^{{ns}}$' --state ready -q > ~/exercise/sandbox-id.txt
     crictl ps --name {{app}} --namespace {{ns}} -q > ~/exercise/container-id.txt
     crictl stop "$(cat ~/exercise/container-id.txt)"
