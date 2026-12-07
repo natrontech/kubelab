@@ -7,7 +7,7 @@ name: Maintenance
 # requests.
 #
 # GitHub runs schedule and workflow_dispatch triggers only for workflows on
-# the default branch. Nothing here runs until v2 is the default branch.
+# the default branch, main.
 on:
   schedule:
     - cron: '0 5 * * 2' # Tuesday: Dependabot's Monday pull requests have had CI
