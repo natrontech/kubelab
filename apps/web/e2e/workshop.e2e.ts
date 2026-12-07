@@ -352,6 +352,28 @@ test('a participant reaches no trainer endpoint, and asks only once per kind', a
 	}
 });
 
+test('the CSV export opens in Excel with umlauts intact and no formulas', async ({ page }) => {
+	const id = `e2e-csv-${Date.now()}`;
+	const sql = postgres(process.env.DATABASE_URL!);
+	try {
+		const [ws] = await sql`SELECT id FROM workshop WHERE code = 'DEMO-2026'`;
+		await sql`INSERT INTO "user" (id, name, email, email_verified, created_at, updated_at)
+			VALUES (${id}, '=Jürg Müller', ${`${id}@example.test`}, true, now(), now())`;
+		await sql`INSERT INTO workshop_member (workshop_id, user_id) VALUES (${ws.id}, ${id})`;
+		await login(page, 'teacher@example.test');
+		const res = await page.request.get(`/app/teach/${ws.id}/export`);
+		const body = await res.body();
+		// Excel reads a CSV without a byte order mark as ANSI: "Müller" became "MÃ¼ller".
+		expect([...body.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+		const text = body.toString('utf8');
+		expect(text).toContain("\n'=Jürg Müller,1,");
+		expect(text).not.toMatch(/\n=/);
+	} finally {
+		await sql`DELETE FROM "user" WHERE id = ${id}`;
+		await sql.end();
+	}
+});
+
 test('the console lists live workshops first, then the next ones, then ended ones', async ({
 	page
 }) => {
