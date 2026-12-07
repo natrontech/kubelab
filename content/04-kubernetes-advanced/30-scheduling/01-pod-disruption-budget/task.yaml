@@ -1,0 +1,79 @@
+version: 1
+title: Protect a Deployment with a PodDisruptionBudget
+difficulty: intermediate
+minutes: 8
+xp: 40
+topology: k3s
+objectives:
+  - Create a PodDisruptionBudget for the pods of a Deployment
+  - Read how many voluntary disruptions the budget allows
+concepts:
+  - k8s.scheduling
+  - k8s.replicaset
+params:
+  app: { pick: [checkout, search, catalog] }
+  ns: { pick: [pdb-shop, pdb-store, pdb-market] }
+  replicas: { int: [3, 5] }
+namespaces: ['{{ns}}']
+setup:
+  script: |
+    kubectl apply -f - >/dev/null <<'YAML'
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: {{app}}
+      namespace: {{ns}}
+    spec:
+      replicas: {{replicas}}
+      selector:
+        matchLabels:
+          app: {{app}}
+      template:
+        metadata:
+          labels:
+            app: {{app}}
+            tier: web
+        spec:
+          terminationGracePeriodSeconds: 1
+          containers:
+          - name: {{app}}
+            image: nginx:1.29-alpine
+            resources:
+              requests: { cpu: 10m, memory: 16Mi }
+    YAML
+    kubectl delete pdb -n {{ns}} --all >/dev/null
+    kubectl -n {{ns}} rollout status deployment {{app}} --timeout=120s >/dev/null
+checks:
+  - id: pdb
+    title: The PodDisruptionBudget {{app}} keeps at least 2 pods of {{app}}
+    k8s: { kind: poddisruptionbudget, name: '{{app}}', namespace: '{{ns}}' }
+    expect: >-
+      exists && object.spec.?minAvailable.orValue(0) == 2 &&
+      object.spec.selector.?matchLabels.orValue({}).exists(k, k == 'app') &&
+      object.spec.selector.matchLabels['app'] == params.app
+    fail: 'The PodDisruptionBudget {{app}} is missing or does not keep 2 pods with the label app={{app}}. Its spec: {{object.spec}}.'
+  - id: covers
+    title: The budget covers all {{replicas}} pods and allows {{replicas}} minus 2 disruptions
+    k8s: { kind: poddisruptionbudget, name: '{{app}}', namespace: '{{ns}}' }
+    expect: >-
+      exists && object.status.?expectedPods.orValue(0) == params.replicas &&
+      object.status.?disruptionsAllowed.orValue(-1) == params.replicas - 2
+    fail: 'The budget sees {{object.status.expectedPods}} pods and allows {{object.status.disruptionsAllowed}} disruptions. Expected {{replicas}} pods.'
+    within: 30s
+  - id: deployment
+    title: The Deployment {{app}} still runs {{replicas}} replicas
+    k8s: { kind: deployment, name: '{{app}}', namespace: '{{ns}}' }
+    expect: exists && object.spec.replicas == params.replicas && object.status.?readyReplicas.orValue(0) == params.replicas
+    fail: '{{object.status.readyReplicas}} of {{object.spec.replicas}} pods are ready. Leave the Deployment at {{replicas}} replicas.'
+hints:
+  - '`kubectl create poddisruptionbudget` (short `pdb`) takes `--selector` and either `--min-available` or `--max-unavailable`.'
+  - 'The selector must match the pod labels, not the Deployment name. `kubectl get pods -n {{ns}} --show-labels` shows them. After you create it, `kubectl get pdb -n {{ns}}` shows `ALLOWED DISRUPTIONS`.'
+  - |
+    ```bash
+    kubectl create pdb {{app}} -n {{ns}} --selector=app={{app}} --min-available=2
+    kubectl get pdb -n {{ns}}
+    ```
+solution:
+  run: |
+    kubectl create pdb {{app}} -n {{ns}} --selector=app={{app}} --min-available=2
+    kubectl get pdb -n {{ns}}
