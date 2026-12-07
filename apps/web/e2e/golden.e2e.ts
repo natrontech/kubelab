@@ -181,3 +181,15 @@ test('organizations change only through the team page, which counts seats', asyn
 	});
 	expect(r.status()).toBe(404);
 });
+
+test('offline, a link keeps the working page and says why', async ({ page, context }) => {
+	await open(page, '/pricing');
+	await context.setOffline(true);
+	const banner = page.getByText('You are offline. KubeLab reconnects when your network is back.');
+	await expect(banner).toBeVisible();
+	await page.getByRole('banner').getByRole('link', { name: 'Courses' }).click();
+	await page.waitForTimeout(1000);
+	await context.setOffline(false);
+	expect(new URL(page.url()).pathname).toBe('/pricing');
+	await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+});
