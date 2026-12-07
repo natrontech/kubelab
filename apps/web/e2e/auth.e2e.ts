@@ -214,10 +214,10 @@ test('auth mail: no sign-in link to unknown addresses, at most 5 an hour per inb
 	const n = 1 + (Date.now() % 250);
 	const [home, away, other] = [`198.51.100.${n}`, `203.0.113.${n}`, `192.0.2.${n}`];
 	const origin = new URL(process.env.ORIGIN ?? 'http://localhost:5173').origin;
-	const post = (path: string, email: string, ip: string) =>
+	const post = (path: string, email: string, ip: string, type = 'sign-in') =>
 		page.request.post(`/api/auth${path}`, {
 			headers: { origin, 'x-forwarded-for': ip },
-			data: { email, callbackURL: '/app', type: 'sign-in' }
+			data: { email, callbackURL: '/app', type }
 		});
 
 	const nobody = unique('nobody');
@@ -225,6 +225,12 @@ test('auth mail: no sign-in link to unknown addresses, at most 5 an hour per inb
 
 	const email = unique('mailcap');
 	await signUpForm(page, email); // the confirm mail, from loopback
+	// Only sign-in codes are mailed. Other types must not spend the cap without a mail the
+	// owner would notice.
+	for (const type of ['email-verification', 'forget-password'])
+		expect((await post('/email-otp/send-verification-otp', email, home, type)).status()).toBe(
+			400
+		);
 	const answers: number[] = [];
 	for (const path of [
 		'/sign-in/magic-link',
@@ -246,6 +252,26 @@ test('auth mail: no sign-in link to unknown addresses, at most 5 an hour per inb
 	// The cap counts per network: requests from elsewhere cannot silence the owner's mail.
 	expect((await post('/sign-in/magic-link', email, away)).ok()).toBe(true);
 	await expect.poll(() => mails(email), { timeout: 10_000 }).toBe(7);
+});
+
+test('an address takes at most 10 wrong codes an hour, from any network', async ({ page }) => {
+	// A new code resets the 3 tries, so without this an inbox's 30 codes allow 90 guesses.
+	const n = 1 + (Date.now() % 250);
+	const origin = new URL(process.env.ORIGIN ?? 'http://localhost:5173').origin;
+	const email = unique('guess');
+	await signUp(page, email);
+	const answers: number[] = [];
+	for (let i = 1; i <= 11; i++)
+		answers.push(
+			(
+				await page.request.post('/api/auth/sign-in/email-otp', {
+					headers: { origin, 'x-forwarded-for': `203.0.113.${(n + i) % 250}` },
+					data: { email, otp: '000000' }
+				})
+			).status()
+		);
+	expect(answers.slice(0, 10)).not.toContain(429);
+	expect(answers[10]).toBe(429);
 });
 
 test('an encoded path gets the same sign-in check as the plain one', async ({ page }) => {

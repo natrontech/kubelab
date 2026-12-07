@@ -24,7 +24,7 @@ import { and, eq, inArray, isNull, ne } from 'drizzle-orm';
 import { workshop, workshopMember } from '#lib/server/db/schema.ts';
 import { account, passkey as passkeys, session, user } from '#lib/server/db/auth.schema.ts';
 import { ipAddress } from '#lib/server/client-ip.ts';
-import { client, inbox, wait } from '#lib/server/limit.ts';
+import { client, forgive, inbox, wait } from '#lib/server/limit.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type { Locale } from '#lib/paraglide/runtime.js';
 
@@ -36,6 +36,9 @@ const mailable = (email: string) => {
 	const key = `auth-mail:${inbox(email)}`;
 	return wait(`${key}:${client(getRequestEvent())}`, 5) === 0 && wait(key, 30) === 0;
 };
+// A new code resets its 3 tries, so the guesses on one inbox need their own cap. It counts
+// every try and forgives a right one: only wrong codes add up, from any network.
+const guesses = (email: string) => `auth-guess:${inbox(email)}`;
 
 // A mail goes out in the language the user signed up in (user.locale, ADR 0013). The
 // /api/auth URLs that send most mails carry no /de, so the request cannot tell.
@@ -219,14 +222,27 @@ export const auth = betterAuth({
 					code: 'INVALID_ROLE',
 					message: 'Role is admin or user.'
 				});
-			// The mail cap before the code exists: a code that is never mailed still takes 3 guesses.
+			if (ctx.path === '/email-otp/send-verification-otp') {
+				// Only sign-in codes are mailed. Other types would spend the cap unnoticed.
+				if (ctx.body?.type !== 'sign-in')
+					throw new APIError('BAD_REQUEST', {
+						code: 'SIGN_IN_CODES_ONLY',
+						message: 'Only sign-in codes are sent.'
+					});
+				// The mail cap before the code exists: a code that is never mailed still takes 3 guesses.
+				if (!mailable(String(ctx.body?.email ?? '')))
+					throw new APIError('TOO_MANY_REQUESTS', {
+						code: 'TOO_MANY_CODES',
+						message: 'Too many codes for this address. Try again in an hour.'
+					});
+			}
 			if (
-				ctx.path === '/email-otp/send-verification-otp' &&
-				!mailable(String(ctx.body?.email ?? ''))
+				ctx.path === '/sign-in/email-otp' &&
+				wait(guesses(String(ctx.body?.email ?? '')), 10)
 			)
 				throw new APIError('TOO_MANY_REQUESTS', {
 					code: 'TOO_MANY_CODES',
-					message: 'Too many codes for this address. Try again in an hour.'
+					message: 'Too many wrong codes for this address. Try again in an hour.'
 				});
 			// A passkey signs in on its own, so a stolen session alone must not add one: it
 			// needs a recent sign-in, as account delete does. Checked before the options: once
@@ -260,6 +276,8 @@ export const auth = betterAuth({
 		}),
 		// An admin's passkey ends the admin's other sessions: they proved only the mailbox.
 		after: createAuthMiddleware(async (ctx) => {
+			if (ctx.path === '/sign-in/email-otp' && ctx.context.newSession)
+				forgive(guesses(String(ctx.body?.email ?? '')));
 			if (ctx.path !== '/passkey/verify-registration') return;
 			const s = await getSessionFromCtx(ctx);
 			if ((s?.user as { role?: string } | undefined)?.role !== 'admin') return;
