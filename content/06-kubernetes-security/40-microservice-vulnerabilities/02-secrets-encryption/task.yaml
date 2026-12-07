@@ -110,6 +110,7 @@ checks:
     within: 30s
   - id: value-intact
     title: The API server still returns the password in {{secret}}
+    guard: true
     command:
       run: |
         v=$(kubectl -n secrets-{{team}} get secret {{secret}} -o jsonpath='{.data.password}' 2>&1) || { echo "kubectl cannot read the Secret {{secret}}: $v"; exit 1; }
@@ -118,6 +119,7 @@ checks:
     within: 30s
   - id: cluster-readable
     title: The API server can read every Secret in the cluster
+    guard: true
     command:
       run: |
         out=$(kubectl get secrets -A -o name 2>&1 >/dev/null) || { echo "Listing all Secrets fails: $out"; exit 1; }

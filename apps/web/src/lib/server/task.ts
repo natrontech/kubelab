@@ -70,7 +70,10 @@ const check = z
 		script: z.string().optional(),
 		expect: z.string().optional(),
 		fail: z.string().optional(),
-		within: duration.optional()
+		within: duration.optional(),
+		// Passes before the learner starts and proves they broke nothing ("the other
+		// Deployments still run"). Exams count it only once another check passes.
+		guard: z.boolean().optional()
 	})
 	.strict()
 	.refine(
@@ -109,7 +112,10 @@ export const taskSchema = z
 			})
 			.strict()
 			.default({ fixtures: [] }),
-		checks: z.array(check).min(1),
+		checks: z
+			.array(check)
+			.min(1)
+			.refine((cs) => cs.some((c) => !c.guard), 'at least one check is no guard'),
 		hints: z.array(z.string().min(1)).default([]),
 		solution: z.object({ run: z.string().min(1) }).strict()
 	})

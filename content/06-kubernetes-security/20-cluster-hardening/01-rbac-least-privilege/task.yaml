@@ -83,6 +83,7 @@ checks:
     fail: 'A ClusterRoleBinding still names the ServiceAccount {{sa}}, so it holds a ClusterRole in every namespace.'
   - id: allowed
     title: '{{sa}} can read Pods and the ConfigMap {{cm}} in rbac-{{app}}'
+    guard: true
     command:
       run: |
         as=system:serviceaccount:rbac-{{app}}:{{sa}}

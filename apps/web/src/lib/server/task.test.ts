@@ -46,6 +46,14 @@ describe('task format v3', () => {
 		expect(taskSchema.parse({ ...rest, vm: true }).vm).toBe(true);
 	});
 
+	it('needs one check that is no guard', () => {
+		const guarded = (guard: boolean) =>
+			taskSchema.safeParse({ ...task, checks: task.checks.map((c) => ({ ...c, guard })) })
+				.success;
+		expect(guarded(true)).toBe(false);
+		expect(guarded(false)).toBe(true);
+	});
+
 	it('rejects unsafe params and ranges', () => {
 		const bad = (params: unknown) => !taskSchema.safeParse({ ...task, params }).success;
 		expect(bad({ x: { pick: ['a b'] } })).toBe(true);

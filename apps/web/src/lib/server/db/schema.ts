@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import {
 	boolean,
+	date,
 	index,
 	integer,
 	jsonb,
@@ -422,6 +423,8 @@ export const userPref = pgTable('user_pref', {
 	productMail: boolean('product_mail').notNull().default(false),
 	workshopMail: boolean('workshop_mail').notNull().default(true),
 	onboarding: jsonb('onboarding'), // answers from /app/welcome
+	// The newest "What's new" highlight the learner opened or dismissed (highlights.ts).
+	whatsNewSeen: date('whats_new_seen', { mode: 'string' }),
 	updatedAt: ts('updated_at').notNull().defaultNow()
 });
 

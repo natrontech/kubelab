@@ -187,8 +187,22 @@
     {
       "idx": 26,
       "version": "7",
-      "when": 1796685261163,
-      "tag": "0026_wide_bug",
+      "when": 1796684957752,
+      "tag": "0026_whats_new_seen",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796686268131,
+      "tag": "0027_admin_mcp",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1796687917559,
+      "tag": "0028_huge_korath",
       "breakpoints": true
     }
   ]

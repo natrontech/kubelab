@@ -1,5 +1,5 @@
 {
-  "id": "4fe160f1-7335-4fc6-b08b-fe80e492756a",
+  "id": "4b4cfc73-795c-4fe8-a2cd-12d03b5840ed",
   "prevId": "fa6a653a-629c-4aa9-b4cc-5caae901a59e",
   "version": "7",
   "dialect": "postgresql",
@@ -1254,104 +1254,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.pool_log": {
-      "name": "pool_log",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "at": {
-          "name": "at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "size": {
-          "name": "size",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "action": {
-          "name": "action",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "reason": {
-          "name": "reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "idle": {
-          "name": "idle",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "busy": {
-          "name": "busy",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "target": {
-          "name": "target",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "lambda": {
-          "name": "lambda",
-          "type": "real",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "reserved": {
-          "name": "reserved",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "min_pool": {
-          "name": "min_pool",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "pool_log_at": {
-          "name": "pool_log_at",
-          "columns": [
-            {
-              "expression": "at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.pool_reservation": {
       "name": "pool_reservation",
       "schema": "",
@@ -1988,6 +1890,12 @@
         "onboarding": {
           "name": "onboarding",
           "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "whats_new_seen": {
+          "name": "whats_new_seen",
+          "type": "date",
           "primaryKey": false,
           "notNull": false
         },
