@@ -1,4 +1,9 @@
-import { sequence, type Handle, type ServerInit } from '@sveltejs/kit/hooks';
+import {
+	sequence,
+	type Handle,
+	type HandleServerError,
+	type ServerInit
+} from '@sveltejs/kit/hooks';
 import { paraglideMiddleware } from '#lib/paraglide/server.js';
 import { redirect } from '@sveltejs/kit';
 import { building, dev } from '$app/env';
@@ -8,6 +13,7 @@ import { svelteKitHandler } from 'better-auth/svelte-kit';
 import { startMailJobs } from '#lib/server/mail-jobs.ts';
 import { startRetentionJob } from '#lib/server/account.ts';
 import { crossSiteForm } from '#lib/server/csrf.ts';
+import { recordError } from '#lib/server/errors.ts';
 import { track } from '#lib/server/events.ts';
 import { germanRoute, href } from '#lib/i18n.ts';
 
@@ -159,3 +165,11 @@ const app: Handle = async ({ event, resolve }) => {
 };
 
 export const handle = sequence(origin, language, app);
+
+// Unknown errors only: always a 500. error(), SvelteKit's own errors (404s from probing
+// bots) and redirects are no fault of ours. /admin/errors groups the rest.
+export const handleError: HandleServerError = async ({ kind, error, event }) => {
+	if (kind !== 'unknown') return;
+	console.error(error);
+	await recordError(event.route.id, 500, error);
+};

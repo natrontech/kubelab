@@ -180,8 +180,15 @@
     {
       "idx": 25,
       "version": "7",
-      "when": 1796683338652,
-      "tag": "0025_admin_mcp",
+      "when": 1796683205865,
+      "tag": "0025_classy_ravenous",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796685014893,
+      "tag": "0026_admin_mcp",
       "breakpoints": true
     }
   ]
