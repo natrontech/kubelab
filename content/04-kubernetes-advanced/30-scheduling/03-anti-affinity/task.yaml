@@ -59,14 +59,18 @@ checks:
   - id: preferred
     title: The pods still prefer to run on different nodes
     k8s: { kind: deployment, name: '{{app}}', namespace: '{{ns}}' }
+    # Either a preferred anti-affinity or a spread constraint that may be broken (ScheduleAnyway).
     expect: >-
       exists && object.spec.template.spec.?affinity.?podAntiAffinity
         .?requiredDuringSchedulingIgnoredDuringExecution.orValue([]).size() == 0 &&
-      object.spec.template.spec.?affinity.?podAntiAffinity
+      (object.spec.template.spec.?affinity.?podAntiAffinity
         .?preferredDuringSchedulingIgnoredDuringExecution.orValue([]).exists(w,
           w.podAffinityTerm.topologyKey == 'kubernetes.io/hostname' &&
-          w.podAffinityTerm.?labelSelector.?matchLabels.orValue({}).exists(k, k == 'app'))
-    fail: 'The pod template still requires separate nodes, or no longer prefers them. Its podAntiAffinity: {{object.spec.template.spec.affinity.podAntiAffinity}}.'
+          w.podAffinityTerm.?labelSelector.?matchLabels.orValue({}).?app.orValue('') == params.app) ||
+       object.spec.template.spec.?topologySpreadConstraints.orValue([]).exists(t,
+          t.topologyKey == 'kubernetes.io/hostname' && t.whenUnsatisfiable == 'ScheduleAnyway' &&
+          t.?labelSelector.?matchLabels.orValue({}).?app.orValue('') == params.app))
+    fail: 'The pod template still requires separate nodes, or no longer asks to spread the pods of {{app}} across nodes. podAntiAffinity: {{object.spec.template.spec.affinity.podAntiAffinity}}, topologySpreadConstraints: {{object.spec.template.spec.topologySpreadConstraints}}.'
 hints:
   - '`kubectl describe pod` on a Pending pod of `{{app}}` shows a `FailedScheduling` event. Read which rule the node fails.'
   - 'The rule is `requiredDuringSchedulingIgnoredDuringExecution` with the topology key `kubernetes.io/hostname`: at most one pod of `{{app}}` per node. This cluster has one node. The `preferred` form keeps the wish but lets the scheduler break it. It takes a `weight` and wraps the term in `podAffinityTerm`.'
