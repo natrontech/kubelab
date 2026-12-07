@@ -2,15 +2,16 @@ name: Maintenance
 # Weekly upkeep checks (ADR 0008, 0014, playbook docs/runbooks/maintenance.md).
 # Plain scripts find what is stale, vulnerable or about to break, and file
 # their findings as the issue "Maintenance report". A daily run scans only the
-# release images for critical CVEs and comments only on findings that are new. No model runs here: a
-# Claude Code session of the owner reads the issue and opens pull requests.
+# release images for critical CVEs and comments only on new findings. No model
+# runs here: a Claude Code session of the owner reads the issue and opens pull
+# requests.
 #
 # GitHub runs schedule and workflow_dispatch triggers only for workflows on
 # the default branch. Nothing here runs until v2 is the default branch.
 on:
   schedule:
     - cron: '0 5 * * 2' # Tuesday: Dependabot's Monday pull requests have had CI
-    - cron: '30 5 * * *' # Daily: critical image CVEs. Must match DAILY below.
+    - cron: '30 5 * * *' # Daily: critical image CVEs. Same string in DAILY and in detect's if.
   workflow_dispatch:
 
 permissions:
@@ -26,6 +27,7 @@ concurrency:
 jobs:
   detect:
     name: Detect
+    if: github.event.schedule != '30 5 * * *'
     runs-on: ubuntu-latest
     # The tools here are downloaded code: no write rights. A runner's steps share one user,
     # so a token in a later step of this job would be in reach too.
@@ -41,7 +43,6 @@ jobs:
       # Before any downloaded tool runs, so the read-only token stays out of its reach.
       # pins.sh downloads Falco archives to check their signatures: here, not in the job that writes.
       - name: Pins
-        if: env.DAILY != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -49,23 +50,19 @@ jobs:
           scripts/pins.sh >out 2>&1 ||
             { printf '## %s\n\n~~~\n' 'Pins Dependabot does not see (scripts/pins.sh)'; head -c 20000 out; printf '\n~~~\n\n'; } >>maintenance/report.md
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        if: env.DAILY != 'true'
         with:
           go-version-file: services/lab/go.mod
           cache-dependency-path: services/lab/go.sum
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        if: env.DAILY != 'true'
       # Each detector exits non-zero when it finds something. Its output
       # becomes a section of the report; an empty report means all clear.
       - name: Dependencies
-        if: env.DAILY != 'true'
         run: |
           mkdir -p maintenance
           add() { { printf '## %s\n\n~~~\n' "$1"; head -c 20000 out; printf '\n~~~\n\n'; } >>maintenance/report.md; }
           (cd services/lab && go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...) >out 2>&1 || add 'Go vulnerabilities (govulncheck)'
           pnpm audit --prod --audit-level high >out 2>&1 || add 'npm advisories, high and critical (pnpm audit --prod)'
       - name: Hetzner server types and snapshot
-        if: env.DAILY != 'true'
         env:
           # Read-only token of the lab project. Without it the check is skipped.
           HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN_READONLY }}
@@ -74,20 +71,6 @@ jobs:
           [ -n "$HCLOUD_TOKEN" ] || { echo 'no HCLOUD_TOKEN_READONLY secret: skipped'; exit 0; }
           (cd services/lab && go run . provider-check) >out 2>&1 ||
             { printf '## %s\n\n~~~\n%s\n~~~\n\n' 'Hetzner (lab provider-check)' "$(head -c 20000 out)" >>maintenance/report.md; }
-      # Last, after the step with the Hetzner token. Trivy is the version and amd64 sum
-      # pinned in images/env/install.sh, which scripts/pins.sh keeps current.
-      - name: Release images
-        env:
-          SEVERITY: ${{ env.DAILY == 'true' && 'CRITICAL' || 'HIGH,CRITICAL' }}
-        run: |
-          mkdir -p maintenance
-          v=$(sed -n 's/^TRIVY_VERSION="${TRIVY_VERSION:-\(.*\)}"$/\1/p' images/env/install.sh)
-          sum=$(sed -n '/^amd64)/,/;;/s/^ *TRIVY_SHA256=//p' images/env/install.sh)
-          curl -fsSL -o "$RUNNER_TEMP/trivy.tgz" "https://github.com/aquasecurity/trivy/releases/download/$v/trivy_${v#v}_Linux-64bit.tar.gz"
-          echo "$sum  $RUNNER_TEMP/trivy.tgz" | sha256sum -c -
-          tar -xzf "$RUNNER_TEMP/trivy.tgz" -C "$RUNNER_TEMP" trivy
-          PATH="$RUNNER_TEMP:$PATH" scripts/image-scan.sh "$SEVERITY" >out 2>&1 ||
-            { printf '## %s\n\n~~~\n%s\n~~~\n\n' 'Release images (scripts/image-scan.sh)' "$(head -c 20000 out)" >>maintenance/report.md; }
       - id: report
         name: Report
         run: |
@@ -95,9 +78,47 @@ jobs:
           # base64 keeps it on one line: report text cannot end the output early.
           echo "report=$(head -c 60000 maintenance/report.md | base64 -w0)" >>"$GITHUB_OUTPUT"
 
+  images:
+    name: Release images
+    runs-on: ubuntu-latest
+    # Trivy is downloaded code. Its own job keeps every secret out of the runner it runs on.
+    permissions:
+      contents: read
+    timeout-minutes: 20
+    outputs:
+      report: ${{ steps.scan.outputs.report }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Trivy is the version and amd64 sum pinned in images/env/install.sh, which
+      # scripts/pins.sh keeps current. Exit 1 of the scan means findings. 2 or more
+      # means it failed, and the run turns red: a daily run does not pass on an error.
+      - id: scan
+        name: Scan
+        env:
+          SEVERITY: ${{ env.DAILY == 'true' && 'CRITICAL' || 'HIGH,CRITICAL' }}
+          TRIVY_SKIP_VERSION_CHECK: 'true'
+          TRIVY_DISABLE_TELEMETRY: 'true'
+        run: |
+          v=$(sed -n 's/^TRIVY_VERSION="${TRIVY_VERSION:-\(.*\)}"$/\1/p' images/env/install.sh)
+          sum=$(sed -n '/^amd64)/,/;;/s/^ *TRIVY_SHA256=//p' images/env/install.sh)
+          curl -fsSL -o "$RUNNER_TEMP/trivy.tgz" "https://github.com/aquasecurity/trivy/releases/download/$v/trivy_${v#v}_Linux-64bit.tar.gz"
+          echo "$sum  $RUNNER_TEMP/trivy.tgz" | sha256sum --strict -c -
+          tar -xzf "$RUNNER_TEMP/trivy.tgz" -C "$RUNNER_TEMP" trivy
+          rc=0
+          PATH="$RUNNER_TEMP:$PATH" scripts/image-scan.sh "$SEVERITY" >out 2>&1 || rc=$?
+          cat out
+          [ "$rc" -le 1 ] || exit "$rc"
+          [ "$rc" = 0 ] || printf '## %s\n\n~~~\n%s\n~~~\n\n' 'Release images (scripts/image-scan.sh)' "$(head -c 20000 out)" >report.md
+          touch report.md
+          echo "report=$(head -c 60000 report.md | base64 -w0)" >>"$GITHUB_OUTPUT"
+
   file:
     name: File
-    needs: detect
+    needs: [detect, images]
+    # Also when the other job was skipped (the daily run) or failed.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     # The only job with a write right. It runs gh and nothing downloaded.
     permissions:
@@ -113,10 +134,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          REPORT: ${{ needs.detect.outputs.report }}
+          DETECT: ${{ needs.detect.outputs.report }}
+          IMAGES: ${{ needs.images.outputs.report }}
         run: |
           mkdir -p maintenance
-          printf %s "$REPORT" | base64 -d >maintenance/report.md
+          { printf %s "$DETECT" | base64 -d; printf %s "$IMAGES" | base64 -d; } >maintenance/report.md
           cat maintenance/report.md
           [ -s maintenance/report.md ] || exit 0
           # Daily run: post only if a finding line is in none of the last five report issues.
