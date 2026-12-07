@@ -1,6 +1,6 @@
 # Learner environment as a container, for local development, the demo and
 # content CI. Build from the repository root: docker build -f images/env/Dockerfile .
-FROM golang:1.26@sha256:dd1390438221f8eeb6ac8d2c298a22a55a7212a09d2e66bee100f6103e036d62 AS lab
+FROM golang:1.27@sha256:6c84d962396dfb090cedb41e7ec9e9f979888641bb159a317a2bcb11c4f99bd5 AS lab
 WORKDIR /src
 COPY services/lab/go.mod services/lab/go.sum ./
 RUN go mod download
