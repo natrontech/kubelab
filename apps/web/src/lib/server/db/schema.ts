@@ -469,3 +469,25 @@ export const setting = pgTable('setting', {
 	updatedBy: text('updated_by'),
 	updatedAt: ts('updated_at').notNull().defaultNow()
 });
+
+// Unexpected server errors (status 500 and up) from handleError, one row per kind.
+// No user, address, body, query string or stack: the message is scrubbed (errors.ts).
+// Rows go 30 days after they were last seen.
+export const serverError = pgTable(
+	'server_error',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		route: text('route').notNull(), // SvelteKit route id, '(none)' without one
+		status: integer('status').notNull(),
+		name: text('name').notNull(), // error code if any, else its class name
+		message: text('message').notNull(),
+		count: integer('count').notNull().default(1),
+		firstSeen: ts('first_seen').notNull().defaultNow(),
+		lastSeen: ts('last_seen').notNull().defaultNow(),
+		resolvedAt: ts('resolved_at') // cleared when the error comes back
+	},
+	(t) => [
+		uniqueIndex('server_error_kind').on(t.route, t.status, t.name, t.message),
+		index('server_error_last_seen').on(t.lastSeen)
+	]
+);
