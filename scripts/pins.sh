@@ -61,7 +61,8 @@ while read -r repo prefix file regex; do
 	latest=$(gh api "repos/$repo/releases?per_page=100" \
 		--jq ".[] | select(.draft or .prerelease | not) | select(.published_at < (now - 604800 | todate)) | .tag_name | select(startswith(\"$prefix\")) | ltrimstr(\"$prefix\")" |
 		grep -vE -- '-(rc|alpha|beta)' | sort -V | tail -1)
-	if [ "$have" != "$latest" ]; then
+	# Only an upgrade counts: a pin newer than the 7-day window is not drift.
+	if [ "$have" != "$latest" ] && [ "$(printf '%s\n' "$have" "$latest" | sort -V | tail -1)" = "$latest" ]; then
 		echo "$file: $repo $prefix$have -> $prefix$latest"
 		sums "$repo" "$file" "$prefix$latest"
 		drift=1

@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { cohortTable, duration, funnelSteps, parseRange, rangeWindow } from './insights.ts';
+import {
+	cohortTable,
+	duration,
+	FEATURES,
+	featureTable,
+	funnelSteps,
+	parseRange,
+	rangeWindow,
+	stuck
+} from './insights.ts';
 
 describe('parseRange', () => {
 	it('keeps a known range', () => expect(parseRange('90d')).toBe('90d'));
@@ -60,4 +69,78 @@ describe('cohortTable', () => {
 
 	it('is empty without cohorts', () =>
 		expect(cohortTable([], new Date())).toEqual({ width: 0, rows: [] }));
+});
+
+describe('stuck', () => {
+	const row = (
+		exercise: string,
+		started: number,
+		completed: number,
+		runs = 0,
+		aged = 0,
+		stale = 0
+	) => ({
+		exercise,
+		started,
+		completed,
+		runs,
+		aged,
+		stale
+	});
+
+	it('ranks low completion, many check runs per completion and abandonment', () => {
+		const s = stuck([
+			row('a', 10, 9, 18, 10, 1),
+			row('b', 10, 2, 40, 10, 6),
+			row('c', 8, 0, 12, 8, 8),
+			row('small', 4, 0, 30, 4, 4)
+		]);
+		expect(s.unfinished.map((r) => [r.exercise, r.score])).toEqual([
+			['c', 1],
+			['b', 0.8],
+			['a', 0.1]
+		]);
+		// No completion yet ranks first.
+		expect(s.runs.map((r) => [r.exercise, r.score])).toEqual([
+			['c', Infinity],
+			['b', 20],
+			['a', 2]
+		]);
+		expect(s.abandoned.map((r) => r.exercise)).toEqual(['c', 'b', 'a']);
+	});
+
+	it('keeps ten and leaves out exercises without enough learners or abandonment data', () => {
+		const many = Array.from({ length: 12 }, (_, i) => row(`e${i}`, 5 + i, i, 0, 0, 0));
+		const s = stuck(many);
+		expect(s.unfinished).toHaveLength(10);
+		expect(s.runs).toEqual([]);
+		expect(s.abandoned).toEqual([]);
+	});
+});
+
+describe('featureTable', () => {
+	it('lists every feature in order with its share of active learners', () => {
+		const t = featureTable([
+			{ key: '_active', uses: 0, learners: 4 },
+			{ key: 'hint_open', uses: 9, learners: 2 },
+			{ key: 'workshop_create', uses: 1, learners: 1 }
+		]);
+		expect(t.active).toBe(4);
+		expect(t.rows.map((r) => r.key)).toEqual(FEATURES.map(([k]) => k));
+		expect(t.rows.find((r) => r.key === 'hint_open')).toMatchObject({ uses: 9, share: 0.5 });
+		expect(t.rows.find((r) => r.key === 'env_start')).toMatchObject({ uses: 0, share: 0 });
+	});
+
+	it('has no shares without active learners', () =>
+		expect(featureTable([]).rows.every((r) => r.share === null)).toBe(true));
+	it('gives invite sign-ups no share: inviters need not be active', () => {
+		const t = featureTable([
+			{ key: '_active', uses: 0, learners: 4 },
+			{ key: 'invite_signup', uses: 9, learners: 9 }
+		]);
+		expect(t.rows.find((r) => r.key === 'invite_signup')).toMatchObject({
+			learners: 9,
+			share: null
+		});
+	});
 });

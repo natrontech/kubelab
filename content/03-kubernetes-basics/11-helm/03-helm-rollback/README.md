@@ -2,4 +2,4 @@ Bring a failed Helm release back to a working state with a rollback. The release
 
 - Release: `{{release}}`
 - Namespace: `{{ns}}`
-- After the rollback, the release has the status `deployed` and runs the configuration of revision 1.
+- After the rollback, `helm history` shows a new revision with the status `deployed`, and the release runs the configuration of revision 1. Uninstalling and installing again does not count: it starts a new history.

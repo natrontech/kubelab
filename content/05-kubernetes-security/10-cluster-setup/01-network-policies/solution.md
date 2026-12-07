@@ -106,3 +106,5 @@ A connection between two isolated pods needs two rules: `egress` on the client a
 The DNS rule puts `namespaceSelector` and `podSelector` into one `to` entry, so a peer must match both: the CoreDNS pods in `kube-system`. As two separate entries (two dashes), the rule would allow every pod in `kube-system` and every pod in `netpol-{{app}}` on port 53. The label `kubernetes.io/metadata.name` is set on every namespace by the API server. DNS uses TCP for large answers, so allow both protocols.
 
 The names `backend` and `db` work in `nc` because the pods can reach the cluster DNS. The connection itself goes to the Service IP, and kube-proxy translates it to the pod IP before the policy is checked. That is why the rules select pods, never Services.
+
+Two shortcuts look right in `kubectl get networkpolicy` and open the network again. `egress: [{}]` is one rule with no restriction: the pod may send anything anywhere. A DNS rule with `ports` but no `to` lets the pod reach port 53 on every address, inside and outside the cluster, which is a classic exfiltration path. The test pod in `netpol-{{app}}-outside` listens on 53 and 443 and catches both.

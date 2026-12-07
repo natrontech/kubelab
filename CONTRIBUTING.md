@@ -4,7 +4,7 @@ Fixes to exercises, new exercises and bug reports are welcome. For larger change
 
 ## Pull requests
 
-- Branch from `v2` and open the pull request against `v2`.
+- Branch from `main` and open the pull request against `main`.
 - Use [conventional commits](https://www.conventionalcommits.org): `feat(content): ...`, `fix(web): ...`. Release notes are generated from them.
 - Keep a pull request small and say how you tested it: test output or a screenshot.
 - `make check` must pass. For content changes, also run `make content-test EX=<exercise id>`.

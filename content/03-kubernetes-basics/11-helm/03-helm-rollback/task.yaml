@@ -25,11 +25,12 @@ setup:
     rm -rf "$tmp"
 checks:
   - id: deployed
-    title: The release {{release}} has the status deployed
+    title: The latest revision of {{release}} is a deployed rollback to revision 1
+    # A rollback adds a revision. Uninstall and install again would start over at revision 1.
     command:
-      run: helm status {{release}} -n {{ns}} -o json | jq -j '.info.status'
-    expect: stdout == 'deployed'
-    fail: 'The latest revision of {{release}} has the status "{{stdout}}". Expected deployed.'
+      run: helm history {{release}} -n {{ns}} -o json | jq -j 'last | "\(.revision) \(.status) \(.description)"'
+    expect: stdout.matches('^[3-9][0-9]* deployed Rollback to 1$')
+    fail: 'The latest revision of {{release}} reads "{{stdout}}" in helm history. Expected a deployed rollback to revision 1, at revision 3 or later.'
   - id: revision-1
     title: The release {{release}} runs the configuration of revision 1
     command:
