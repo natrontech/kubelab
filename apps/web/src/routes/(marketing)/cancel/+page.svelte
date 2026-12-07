@@ -135,7 +135,7 @@
 					</div>
 				</fieldset>
 			{/if}
-			<div>
+			<div class={data.contracts.length ? 'if-other' : ''}>
 				<label class="label" for="other">{m.cancel_other()}</label>
 				<input
 					class="field"
@@ -166,16 +166,14 @@
 					{/each}
 				</div>
 			</fieldset>
-			<div>
+			<div class="if-extra">
 				<label class="label" for="reason">{m.cancel_reason()}</label>
 				<textarea
 					class="field min-h-24"
 					id="reason"
 					name="reason"
 					maxlength="2000"
-					aria-describedby="reason-hint"
 					value={form?.reason ?? ''}></textarea>
-				<p id="reason-hint" class="mt-1 text-xs text-muted">{m.cancel_reason_hint()}</p>
 			</div>
 
 			<fieldset>
@@ -203,7 +201,7 @@
 							{m.cancel_on()}
 						</label>
 						<input
-							class="field w-auto"
+							class="if-date field w-auto"
 							type="date"
 							name="date"
 							aria-label={m.cancel_date()}
@@ -227,3 +225,12 @@
 		</form>
 	{/if}
 </section>
+
+<style>
+	/* A field shows once its choice is checked. CSS, so the page works before hydration too. */
+	form:not(:has([name='contract'][value='other']:checked)) .if-other,
+	form:not(:has([name='type'][value='extraordinary']:checked)) .if-extra,
+	form:not(:has([name='when'][value='date']:checked)) .if-date {
+		display: none;
+	}
+</style>

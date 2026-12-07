@@ -56,6 +56,21 @@ test('a signed-in learner cancels Pro on the spot', async ({ page }) => {
 		await page.getByRole('link', { name: 'Cancel contracts here' }).click();
 		await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
 		await expect(page.getByRole('radio', { name: /^Pro, paid until/ })).toBeChecked();
+		// A field that only one choice needs shows once that choice is checked.
+		const radio = (name: string) => page.getByRole('radio', { name, exact: true });
+		const fields = [
+			page.getByLabel('Which contract?'),
+			page.getByLabel('Reason', { exact: true }),
+			page.getByLabel('Date', { exact: true })
+		];
+		for (const f of fields) await expect(f).toBeHidden();
+		for (const r of ['Another contract', 'Extraordinary, for good cause', 'On this date'])
+			await radio(r).check();
+		for (const f of fields) await expect(f).toBeVisible();
+		await page.getByRole('radio', { name: /^Pro, paid until/ }).check();
+		await radio('Ordinary').check();
+		await radio('As early as possible').check();
+		for (const f of fields) await expect(f).toBeHidden();
 		await page.getByLabel('Your name').fill('E2E Learner');
 		await page.getByRole('button', { name: 'Cancel now' }).click();
 		await expect(page.getByRole('heading', { name: 'Cancellation received' })).toBeVisible();
