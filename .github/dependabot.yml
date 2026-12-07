@@ -29,6 +29,10 @@ updates:
     commit-message: { prefix: chore }
     groups:
       docker: { patterns: ['*'] }
+    # The Go image moves with the `go` line in services/lab/go.mod, which CI tests
+    # against. A new Go minor goes in by hand, both places in one PR.
+    ignore:
+      - { dependency-name: golang, update-types: ['version-update:semver-minor', 'version-update:semver-major'] }
 
   - package-ecosystem: github-actions
     directory: /
