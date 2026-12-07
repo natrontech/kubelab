@@ -500,8 +500,9 @@
 		animation: none;
 	}
 }
+/* accent-100, not 50: accent-50 is the subtle card fill to the eye, and the pill vanished. */
 @utility badge {
-	@apply inline-flex h-6 items-center gap-1 rounded-full bg-accent-50 px-2.5 text-xs font-semibold text-accent-700;
+	@apply inline-flex h-6 items-center gap-1 rounded-full bg-accent-100 px-2.5 text-xs font-semibold text-accent-700;
 }
 @utility xp-count {
 	animation: xp-count 900ms var(--ease-out) both;
