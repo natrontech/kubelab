@@ -68,15 +68,13 @@
 		return months * 30 <= (plans.pass.passDays ?? 0) ? months : 0;
 	});
 
-	/** Signed in: the review page asks for the start at once, then opens Stripe. */
-	function buy(plan: 'pro' | 'pass') {
+	/** A link, so a tap before hydration or a middle-click still works. Signed in, the review page asks for the start at once, then opens Stripe. */
+	function checkout(plan: string) {
 		// The card shows the monthly price when no yearly one is set: buy what it shows.
 		const interval =
 			plan === 'pro' ? ((yearly || !pro?.monthly) && pro?.yearly ? 'year' : 'month') : undefined;
 		const q = `plan=${plan}${interval ? `-${interval}` : ''}`;
-		location.href = signedIn
-			? `/app/checkout?${q.replace('-', '&interval=')}`
-			: href(`/signup?${q}`);
+		return signedIn ? `/app/checkout?${q.replace('-', '&interval=')}` : href(`/signup?${q}`);
 	}
 </script>
 
@@ -197,15 +195,16 @@
 					</a>
 				{:else}
 					<!-- Plausible tagged event: the class carries the plan as a custom property. -->
-					<button
+					<svelte:element
+						this={price ? 'a' : 'button'}
 						class="w-full {featured
 							? 'btn bg-white text-accent-700 hover:bg-accent-50'
 							: 'btn-secondary'} plausible-event-name=Choose+plan plausible-event-plan={p.id}"
-						disabled={!price}
-						onclick={() => buy(p.id as 'pro' | 'pass')}
+						href={price ? checkout(p.id) : undefined}
+						disabled={price ? undefined : true}
 					>
 						{p.id === 'pro' ? m.plan_get_pro() : m.plan_buy_pass()}
-					</button>
+					</svelte:element>
 				{/if}
 			</div>
 			{#if !compact}

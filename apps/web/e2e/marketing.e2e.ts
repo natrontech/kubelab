@@ -3,15 +3,26 @@ import { open } from './helpers.ts';
 
 const phone = { viewport: { width: 375, height: 800 }, hasTouch: true, isMobile: true };
 
-test.describe('the mobile menu before the page script runs', () => {
+test.describe('before the page script runs', () => {
 	test.use({ ...phone, javaScriptEnabled: false });
 
-	test('opens with a tap', async ({ page }) => {
+	test('the mobile menu opens with a tap', async ({ page }) => {
 		await page.goto('/');
 		await page.getByRole('button', { name: 'Menu' }).tap();
 		await expect(
 			page.getByRole('navigation', { name: 'Mobile' }).getByRole('link', { name: 'Pricing' })
 		).toBeVisible();
+	});
+
+	test('a paid plan card leads to sign-up with its plan', async ({ page }) => {
+		await page.goto('/pricing');
+		const off = page.getByRole('button', { name: 'Get Pro', disabled: true });
+		test.skip(!!(await off.count()), 'no PRICING in this environment');
+		await page.getByRole('link', { name: 'Get Pro' }).tap();
+		await page.waitForURL(/\/signup\?plan=pro-(month|year)$/);
+		await page.goto('/pricing');
+		await page.getByRole('link', { name: 'Buy Exam Pass' }).tap();
+		await page.waitForURL(/\/signup\?plan=pass$/);
 	});
 });
 
