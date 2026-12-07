@@ -13,7 +13,7 @@ spec:
     spec:
       containers:
         - name: postgres
-          image: postgres:18-alpine
+          image: postgres:19-alpine
           env:
             - { name: POSTGRES_USER, value: kubelab }
             - { name: POSTGRES_PASSWORD, value: kubelab }
