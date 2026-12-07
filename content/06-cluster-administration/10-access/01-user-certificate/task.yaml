@@ -45,10 +45,10 @@ checks:
     command:
       run: |
         kubectl auth can-i list pods -n {{ns}} --as={{user}} || true
-        kubectl auth can-i list pods -n kube-system --as={{user}} || true
+        kubectl auth can-i list pods -n default --as={{user}} || true
         kubectl auth can-i delete pods -n {{ns}} --as={{user}} || true
     expect: stdout.split('\n').map(l, l.trim()).filter(l, l != '') == ['yes', 'no', 'no']
-    fail: 'Expected list pods in {{ns}}: yes, in kube-system: no, delete pods in {{ns}}: no. kubectl auth can-i answered: {{stdout}}'
+    fail: 'Expected list pods in {{ns}}: yes, in default: no, delete pods in {{ns}}: no. kubectl auth can-i answered: {{stdout}}'
 hints:
   - 'Start with the key and the request: `openssl req -new -newkey rsa:2048 -nodes` writes both. The subject `/CN={{user}}` becomes the user name.'
   - 'The CertificateSigningRequest takes the request base64 encoded on one line (`base64 -w0`), the signer `kubernetes.io/kube-apiserver-client` and the usage `client auth`. Approve it with `kubectl certificate approve {{user}}`, then decode `.status.certificate` into `{{user}}.crt`.'
