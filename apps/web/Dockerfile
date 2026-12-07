@@ -8,8 +8,8 @@ COPY apps/web/package.json apps/web/
 FROM base AS build
 RUN pnpm install --frozen-lockfile --filter web
 COPY apps/web apps/web
-# /changelog renders it; the build inlines it.
-COPY CHANGELOG.md ./
+# /changelog and "What's new" render them; the build inlines them.
+COPY CHANGELOG.md HIGHLIGHTS.yaml ./
 # The build runs the server once to analyse routes. It needs values that
 # parse; none of them end up in the output. ORIGIN must be https: the MCP
 # plugin refuses a plain-http resource URL that is not localhost.

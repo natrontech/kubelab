@@ -82,6 +82,7 @@ checks:
     fail: '{{stdout}}'
   - id: local-open
     title: Programs on the node still reach 127.0.0.1:{{port}}
+    guard: true
     command:
       run: |
         ss -Htln 'sport = :{{port}}' | grep -Eq '(\*|0\.0\.0\.0|\[::\]):{{port}}[[:space:]]' || { echo "{{agent}} no longer listens on every address of the node. Leave the service as it is and block the port with nftables."; exit 1; }
@@ -101,6 +102,7 @@ checks:
     fail: '{{stdout}}'
   - id: cluster-works
     title: Pods still reach the API server and cluster DNS
+    guard: true
     command:
       run: |
         out=$(kubectl -n fw-{{table}} exec probe -- sh -c 'nslookup kubernetes.default.svc.cluster.local >/dev/null 2>&1 || { echo dns; exit 0; }; nc -z -w 3 kubernetes.default.svc.cluster.local 443 2>/dev/null || { echo api; exit 0; }; echo ok' 2>/dev/null)

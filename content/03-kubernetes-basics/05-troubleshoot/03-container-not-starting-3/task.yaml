@@ -40,6 +40,7 @@ checks:
     fail: 'The pod {{pod}} is missing, or it has the memory limit {{object.spec.containers.0.resources.limits.memory}} and is {{object.status.phase}}. Expected a ready pod with 400Mi.'
   - id: policy-kept
     title: The namespace {{ns}} keeps its LimitRange min-max-mem-policy
+    guard: true
     k8s: { kind: limitrange, name: min-max-mem-policy, namespace: '{{ns}}' }
     fail: 'The LimitRange min-max-mem-policy is gone from {{ns}}. Change the policy instead of deleting it.'
   - id: policy-allows

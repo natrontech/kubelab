@@ -40,8 +40,9 @@
 	<p class="min-w-0 flex-1">
 		<span class="font-semibold">{completed} of {data.tasks.length} tasks completed.</span>
 		<span class="text-fg-2">
-			Each task counts the same, and partly solved tasks earn their share of passing checks. This
-			practice result does not issue a certificate.
+			Each task counts the same, and partly solved tasks earn their share of passing checks. Checks
+			that only show you broke nothing count once another check of the task passes. This practice
+			result does not issue a certificate.
 		</span>
 	</p>
 	<a href="/app/exams/{data.exam.id}" class="btn-primary">

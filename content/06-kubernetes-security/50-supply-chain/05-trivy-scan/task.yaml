@@ -101,6 +101,7 @@ checks:
     fail: '{{stdout}}'
   - id: clean-kept
     title: Deployments without a CRITICAL vulnerability still run
+    guard: true
     command:
       run: |
         r=$(kubectl -n vuln-{{team}} get deployment headroom -o jsonpath='{.status.readyReplicas}' 2>/dev/null) || { echo "You deleted a Deployment whose image has no CRITICAL vulnerability."; exit 1; }
