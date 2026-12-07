@@ -1,6 +1,6 @@
 # KubeLab 2.0
 
-Hands-on Kubernetes and Linux labs in the browser. Every learner gets a disposable VM. Owner: Natron Tech AG. Branch `v2` holds the rewrite; `main` keeps the legacy code until launch.
+Hands-on Kubernetes and Linux labs in the browser. Every learner gets a disposable VM. Owner: Natron Tech AG. The legacy code is the tag `legacy-final`.
 
 Intent, scope and what needs the owner: the private brief in `$KUBELAB_OPS_DIR/brief/BRIEF.md` (default `~/code/github.com/natrontech/kubelab-ops`). Decisions: `$KUBELAB_OPS_DIR/decisions.md`. Status: `$KUBELAB_OPS_DIR/STATUS.md`. Public technical decisions: `docs/decisions/`.
 
@@ -28,7 +28,7 @@ Intent, scope and what needs the owner: the private brief in `$KUBELAB_OPS_DIR/b
 
 # Conventions
 
-- Conventional commits. Small PRs into `v2`, auto-merged when CI is green. Every PR states its evidence (test output, screenshot).
+- Conventional commits. Small PRs into `main`, auto-merged when CI is green. Every PR states its evidence (test output, screenshot).
 - Never edit a committed migration. Generate a new one with `pnpm --filter web db:generate`.
 - Nothing internal in this public repo: no prices, budgets, costs, people, internal hostnames, customer data. Those go to kubelab-ops.
 - Writing: short sentences, no em dashes, no filler words. Sentence-case headings.

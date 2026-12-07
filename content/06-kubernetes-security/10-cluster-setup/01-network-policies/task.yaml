@@ -13,10 +13,23 @@ params:
   app: { pick: [webshop, ledger, booking] }
   apiPort: { int: [8000, 8099] }
   dbPort: { pick: ['5432', '3306', '27017'] }
-namespaces: ['netpol-{{app}}']
+namespaces: ['netpol-{{app}}', 'netpol-{{app}}-outside']
 setup:
   # frontend, backend and db answer on their ports. backend also has an admin port, 9090.
+  # outside is a decoy in another namespace on 53 and 443: egress that is too wide reaches it.
   manifests: |
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: outside
+      namespace: netpol-{{app}}-outside
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+      - name: outside
+        image: busybox:1.37
+        command: ["sh", "-c", "mkdir -p /www && httpd -p 53 -h /www && exec httpd -f -p 443 -h /www"]
+    ---
     apiVersion: v1
     kind: Pod
     metadata:
@@ -91,6 +104,7 @@ setup:
         port: {{dbPort}}
   script: |
     kubectl -n netpol-{{app}} wait --for=condition=Ready pod --all --timeout=120s >/dev/null
+    kubectl -n netpol-{{app}}-outside wait --for=condition=Ready pod/outside --timeout=120s >/dev/null
 checks:
   - id: default-deny
     title: The NetworkPolicy default-deny denies all ingress and egress for every pod
@@ -167,6 +181,22 @@ checks:
         ! kubectl -n $ns exec frontend -- nc -z -w 1 "$be" 9090 2>/dev/null || { echo "The pod frontend can still connect to the admin port 9090 of backend."; exit 1; }
         ! kubectl -n $ns exec db -- nc -z -w 1 "$be" {{apiPort}} 2>/dev/null || { echo "The pod db can still connect to backend on port {{apiPort}}."; exit 1; }
         ! kubectl -n $ns exec backend -- nc -z -w 1 "$fe" 80 2>/dev/null || { echo "The pod backend can still connect to frontend on port 80."; exit 1; }
+    fail: '{{stdout}}'
+    within: 60s
+  - id: egress-limited
+    title: frontend and backend reach nothing outside the namespace but the cluster DNS
+    command:
+      run: |
+        ns=netpol-{{app}}
+        out=$(kubectl -n $ns-outside get pod outside -o jsonpath='{.status.podIP}' 2>/dev/null)
+        if [ -z "$out" ] || ! kubectl -n $ns wait --for=condition=Ready pod/frontend pod/backend --timeout=5s >/dev/null 2>&1; then
+          echo "The pods frontend, backend and outside are not all running. Reset the exercise."; exit 1
+        fi
+        for p in frontend backend; do
+          for port in 53 443; do
+            ! kubectl -n $ns exec $p -- nc -z -w 1 "$out" $port 2>/dev/null || { echo "The pod $p can connect to port $port of a pod in $ns-outside. Egress must only reach the cluster DNS pods, and only on port 53."; exit 1; }
+          done
+        done
     fail: '{{stdout}}'
     within: 60s
 hints:

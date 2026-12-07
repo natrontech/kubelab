@@ -162,6 +162,13 @@
       "when": 1796619199332,
       "tag": "0022_passwordless",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796678508452,
+      "tag": "0023_event_name_user",
+      "breakpoints": true
     }
   ]
 }
