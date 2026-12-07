@@ -423,6 +423,29 @@ test('check-email tells someone with an account why no mail comes', async ({ pag
 	await expect(known.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login');
 });
 
+test('sign-in tells an address without an account why no mail comes', async ({ page }) => {
+	// Sign-in mails only addresses with an account, and the page must not tell which.
+	const nobody = unique('nobody');
+	await open(page, '/login');
+	await page.getByLabel('Email').fill(nobody);
+	await page.locator('#login-submit').click();
+	await expect(page.locator('#otp-help')).toContainText(
+		`If ${nobody} has an account, we sent it 6 digits.`
+	);
+
+	await open(page, '/login');
+	await page.getByRole('button', { name: 'Email me a link' }).click();
+	await page.getByLabel('Email').fill(nobody);
+	await page.locator('#login-submit').click();
+	await expect(page).toHaveURL(/\/check-email\?link=1/);
+	const unknown = page.getByText('No account with this address yet?');
+	await expect(unknown).toBeVisible();
+	await expect(unknown.getByRole('link', { name: 'Create a free account' })).toHaveAttribute(
+		'href',
+		'/signup'
+	);
+});
+
 test('on a phone, the passkey name field keeps its width', async ({ page }) => {
 	await page.setViewportSize({ width: 375, height: 800 });
 	await login(page, 'learner@example.test');
