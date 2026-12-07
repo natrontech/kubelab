@@ -141,7 +141,9 @@ test('a revoked certificate says so in its title and link preview', async ({ pag
 			await sql`INSERT INTO certificate (user_id, course_id, name, exercises, revoked_at)
 			VALUES (${id}, 'linux-basics', 'Ada', 11, now()) RETURNING id`;
 		await open(page, `/c/${c.id}`);
-		await expect(page.getByRole('alert')).toContainText('This certificate was revoked');
+		await expect(page.getByRole('alert')).toContainText(
+			/This certificate was revoked on \d{1,2} [A-Z][a-z]+ \d{4}\./
+		);
 		// A chat or LinkedIn preview must not claim the course was completed.
 		await expect(page).toHaveTitle(/revoked/);
 		await expect(page.locator('meta[property="og:description"]')).toHaveAttribute(

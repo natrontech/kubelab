@@ -8,14 +8,15 @@
 	const c = $derived(data.cert);
 	// Swiss time, on the server and in every browser: the date must not move by viewer.
 	const TZ = 'Europe/Zurich';
-	const date = $derived(
-		new Date(c.issuedAt).toLocaleDateString('en-GB', {
+	// "7 December 2026": a numeric 07/12/2026 reads as July 12 in the US.
+	const long = (d: Date | string) =>
+		new Date(d).toLocaleDateString('en-GB', {
 			day: 'numeric',
 			month: 'long',
 			year: 'numeric',
 			timeZone: TZ
-		})
-	);
+		});
+	const date = $derived(long(c.issuedAt));
 	const [issueYear, issueMonth] = $derived(
 		new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date(c.issuedAt)).split('-')
 	);
@@ -70,9 +71,7 @@
 			class="mb-6 rounded-md border border-danger-200 bg-danger-50 p-3 text-sm text-danger-700"
 			role="alert"
 		>
-			This certificate was revoked on {new Date(c.revokedAt).toLocaleDateString('en-GB', {
-				timeZone: TZ
-			})}.
+			This certificate was revoked on {long(c.revokedAt)}.
 		</p>
 	{/if}
 	<div class="print:hidden">
