@@ -15,6 +15,7 @@ import { playerWorkshop } from '#lib/server/workshop.ts';
 import { renderExercise } from '#lib/server/content.ts';
 import { runningAttempt } from '#lib/server/exam.ts';
 import { planFor } from '#lib/server/lab.ts';
+import { exerciseStats } from '#lib/server/progress.ts';
 import { opens } from '#lib/plans.ts';
 
 export const load = async ({ params, locals }) => {
@@ -66,6 +67,7 @@ export const load = async ({ params, locals }) => {
 			} as const;
 		}),
 		nav: neighbours(ex),
+		stats: progress?.completedAt ? await exerciseStats(locals.user!.id, ex.id) : null,
 		// The last exercise points to the next course on the learning path.
 		nextCourse: neighbours(ex).next
 			? null

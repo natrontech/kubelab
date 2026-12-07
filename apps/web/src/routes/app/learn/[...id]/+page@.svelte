@@ -38,6 +38,7 @@
 	import Splitter from '#lib/components/Splitter.svelte';
 	import { Popover } from 'bits-ui';
 	import { Env } from '#lib/env.svelte.ts';
+	import { statsLine, type ExerciseStats } from '#lib/exercise-stats.ts';
 	import { net, request } from '#lib/net.svelte.ts';
 	import { ask } from '#lib/confirm.svelte.ts';
 	import type { RequestKind } from '#lib/workshop.ts';
@@ -54,6 +55,7 @@
 		certificate?: string;
 		totalXp: number;
 		streak: number;
+		stats: ExerciseStats | null;
 	};
 
 	const env = new Env();
@@ -313,7 +315,7 @@
 	// other tabs which exercise this lab holds.
 	const setupKey = (envId: string) => `kubelab:setup:${envId}`;
 
-	async function prepare(force = false) {
+	async function prepare(force = false, reset = false) {
 		const k = want;
 		const envId = env.status?.env?.id;
 		const id = ex.id;
@@ -332,7 +334,7 @@
 		prepError = '';
 		moved = false;
 		// Reset and Try again set up anew; otherwise a restored lab keeps its work.
-		const r = await post('start', force ? { fresh: true } : {});
+		const r = await post('start', force ? { fresh: true, reset } : {});
 		preparing = false;
 		if (!r.ok) {
 			prepFor = k;
@@ -926,6 +928,9 @@
 							<Check class="size-3.5" /> Done
 						</span>{/if}
 				</p>
+				{#if completed && !award && data.stats}<p class="mt-1 text-xs text-muted">
+						Your run: {statsLine(data.stats)}
+					</p>{/if}
 				{#if data.firstLab && !completed}
 					<p class="mt-4 rounded-lg bg-accent-50 px-4 py-3 text-sm text-accent-700">
 						This is your own cluster. Type commands in the terminal, then press Check.
@@ -992,6 +997,9 @@
 						class="mt-4 animate-fade-up rounded-lg border border-line p-4 text-sm [animation-delay:var(--settle)]"
 						style="--settle: {settle}ms"
 					>
+						{#if award.stats}<p class="mb-3 border-b border-line pb-3 text-fg-2">
+								{statsLine(award.stats)}
+							</p>{/if}
 						<div class="flex items-baseline gap-2">
 							<p class="font-semibold">Level {lvl}</p>
 							{#if lvlBar.up}<span
@@ -1415,7 +1423,7 @@
 					{#if ready}
 						<button
 							class="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-term-muted hover:bg-white/5 hover:text-term-fg"
-							onclick={() => prepare(true)}
+							onclick={() => prepare(true, true)}
 						>
 							<RotateCcw class="size-3.5" /> Reset exercise
 						</button>
