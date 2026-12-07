@@ -53,6 +53,30 @@ test('subscribe in the footer, confirm, unsubscribe', async ({ page }) => {
 	await sql.end();
 });
 
+test('a sign-up on a German page gets a German mail and confirms in German', async ({ page }) => {
+	const since = Date.now();
+	const email = `news-de-${since}@example.test`;
+	await open(page, '/de');
+	await page.getByLabel('E-Mail für den Newsletter').fill(email);
+	await captchaSolved(page);
+	await page.getByRole('button', { name: 'Abonnieren' }).click();
+	await expect(page.getByText('Schau in dein Postfach')).toBeVisible();
+	const link = await fromMail(
+		email,
+		/KubeLab-Newsletter willst: (https?:\/\/\S+\/de\/newsletter\/confirm\?t=\S+)/,
+		since
+	);
+	await open(page, link);
+	await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+	await page.getByRole('button', { name: 'Bestätigen' }).click();
+	await expect(page.getByRole('heading', { name: 'Du bist angemeldet' })).toBeVisible();
+	await open(
+		page,
+		link.replace(/t=(.)/, (_, c) => `t=${c === '0' ? '1' : '0'}`)
+	);
+	await expect(page.getByRole('alert')).toHaveText('Dieser Link ist ungültig.');
+});
+
 test('a submit the server refused gets a new spam check', async ({ page }) => {
 	await open(page, '/pricing');
 	const footer = page.getByRole('contentinfo');

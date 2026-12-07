@@ -7,6 +7,8 @@ import { and, desc, eq, gt, isNotNull, isNull, lt, lte, notExists, sql } from 'd
 import { db } from '#lib/server/db/index.ts';
 import { newsletterDelivery, newsletterIssue, subscriber } from '#lib/server/db/schema.ts';
 import { layout, mailError, send } from '#lib/server/email.ts';
+import { m } from '#lib/paraglide/messages.js';
+import type { Locale } from '#lib/paraglide/runtime.js';
 import { signId, verifyId } from '#lib/server/token.ts';
 
 const DAYS = 7;
@@ -15,14 +17,15 @@ const expiry = sql.raw(`interval '${DAYS} days'`);
 type Purpose = 'confirm' | 'unsubscribe';
 export const idFrom = (purpose: Purpose, token: string) =>
 	verifyId(NEWSLETTER_SECRET, `newsletter-${purpose}`, token);
-const link = (purpose: Purpose, id: string) =>
-	`${ORIGIN}/newsletter/${purpose}?t=${signId(NEWSLETTER_SECRET, `newsletter-${purpose}`, id)}`;
+const link = (purpose: Purpose, id: string, locale: Locale = 'en') =>
+	`${ORIGIN}${locale === 'de' ? '/de' : ''}/newsletter/${purpose}?t=${signId(NEWSLETTER_SECRET, `newsletter-${purpose}`, id)}`;
 
 /**
  * Sends a confirmation unless the address is confirmed or got one in the last 10 minutes.
  * Not awaited by the caller: a known address must answer as fast as a new one.
+ * The mail and its page speak the language of the page the form was on.
  */
-export async function subscribe(email: string) {
+export async function subscribe(email: string, locale: Locale = 'en') {
 	const [row] = await db
 		.insert(subscriber)
 		.values({ email })
@@ -33,15 +36,17 @@ export async function subscribe(email: string) {
 		})
 		.returning({ id: subscriber.id });
 	if (!row) return;
-	const url = link('confirm', row.id);
+	const url = link('confirm', row.id, locale);
+	const days = String(DAYS);
 	await send({
 		to: email,
-		subject: 'Confirm your KubeLab newsletter',
-		text: `Confirm that you want the KubeLab newsletter: ${url}\n\nThe link works for ${DAYS} days. If you did not ask for it, ignore this mail and you get nothing.`,
+		subject: m.newsletter_mail_subject({}, { locale }),
+		text: m.newsletter_mail_text({ url, days }, { locale }),
 		html: layout(
-			'Confirm your newsletter',
-			`Confirm that you want the KubeLab newsletter. The link works for ${DAYS} days. If you did not ask for it, ignore this mail and you get nothing.`,
-			{ label: 'Confirm', url }
+			m.newsletter_confirm_title({}, { locale }),
+			m.newsletter_mail_body({ days }, { locale }),
+			{ label: m.newsletter_confirm_button({}, { locale }), url },
+			{ locale }
 		)
 	});
 }
