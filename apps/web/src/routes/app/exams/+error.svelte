@@ -3,6 +3,10 @@
 	import { CircleAlert } from '@lucide/svelte';
 </script>
 
+<svelte:head>
+	<title>{page.status === 404 ? 'Exam not found' : 'Error'} · KubeLab</title>
+</svelte:head>
+
 <div class="card p-6" role="alert">
 	<div class="flex items-start gap-3">
 		<CircleAlert class="mt-0.5 size-5 shrink-0 text-danger-600" aria-hidden="true" />
