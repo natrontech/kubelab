@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { getLocale, overwriteGetLocale } from '#lib/paraglide/runtime.js';
 import { germanRoute, href, versions } from './i18n.ts';
@@ -88,4 +88,17 @@ test('English copy spells canceled the US way, as the rest of the app does', () 
 	for (const f of files) expect(readFileSync(`src/${f}`, 'utf8'), f).not.toMatch(us);
 	const en = Object.values(JSON.parse(readFileSync('messages/en.json', 'utf8'))).join('\n');
 	expect(en).not.toMatch(us);
+});
+
+test('no em dash anywhere, and Swiss German writes ss, never the sharp s', () => {
+	const walk = (dir: string) =>
+		readdirSync(dir, { recursive: true, encoding: 'utf8' })
+			.filter(
+				(f) => /\.(svelte|md|ts|json|ya?ml|sh)$/.test(f) && !/(^|\/)paraglide\//.test(f)
+			)
+			.map((f) => `${dir}/${f}`)
+			.filter((f) => statSync(f).isFile());
+	const files = [...walk('src'), ...walk('messages'), ...walk('../../content')];
+	expect(files.length).toBeGreaterThan(500);
+	for (const f of files) expect(readFileSync(f, 'utf8'), f).not.toMatch(/[\u2014\u00df]/);
 });
