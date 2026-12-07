@@ -37,6 +37,7 @@ The first release of KubeLab 2.0, rebuilt from scratch.
 
 - Trainers run a course for a group. Participants join with a code.
 - A live progress board, a help queue and broadcast messages for the trainer.
+- Participants get a mail when the trainer cancels a workshop before it starts.
 
 ### Website
 
