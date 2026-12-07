@@ -8,6 +8,7 @@
 	let linkError = $state('');
 	let confirm = $state('');
 	const connectFailed = $derived(page.url.searchParams.get('connect') === 'failed');
+	const otherEmail = $derived(page.url.searchParams.get('error') === 'email_does_not_match');
 
 	const names: Record<string, string> = { github: 'GitHub', google: 'Google' };
 
@@ -82,6 +83,13 @@
 			</ul>
 			{#if form?.social?.error || linkError}
 				<p class="mt-2 text-sm text-danger-700" role="alert">{form?.social?.error || linkError}</p>
+			{:else if connectFailed && otherEmail}
+				<!-- Better Auth takes GitHub's public profile email, else the primary one. A learner
+				     whose KubeLab address is only a secondary GitHub email cannot tell that. -->
+				<p class="mt-2 text-sm text-danger-700" role="alert">
+					The account was not connected: its email is not {data.email}. GitHub sends the public
+					email of your profile, or your primary email if none is public.
+				</p>
 			{:else if connectFailed}
 				<p class="mt-2 text-sm text-danger-700" role="alert">
 					The account was not connected. Its email must match yours, and admins cannot connect one.
