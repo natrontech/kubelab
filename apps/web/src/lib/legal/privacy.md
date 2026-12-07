@@ -29,7 +29,7 @@ Without a name and an email address we cannot create an account. Everything else
 - **To answer support and workshop requests and carry out cancellations** (contract, legal obligation or legitimate interest). An AI assistant (Claude by Anthropic) drafts answers to support mail. It reads only the mail and the account data needed to answer it.
 - **To improve KubeLab** (legitimate interest): page views through Plausible and product events, to learn which pages and exercises work.
 - **To keep accounting records** (legal obligation, Art. 6(1)(c)): Swiss law requires us to keep invoices and payment records.
-- **Newsletter and product updates** (consent, Art. 6(1)(a)): we send the newsletter only after you confirmed your address. Every newsletter has a link to unsubscribe. Product updates by email stay off until you turn them on in Settings, Notifications.
+- **Newsletter** (consent, Art. 6(1)(a)): we send the newsletter only after you confirmed your address. Every newsletter has a link to unsubscribe.
 
 We do not sell data and we do not show ads. We make no automated decisions that have legal effects on you.
 
