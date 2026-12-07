@@ -36,6 +36,18 @@ test.describe('the mobile menu', () => {
 test.describe('public pages on a phone', () => {
 	test.use(phone);
 
+	test('the footer link groups sit two a row', async ({ page }) => {
+		await page.goto('/pricing');
+		const footer = page.getByRole('contentinfo');
+		const [product, company] = await Promise.all(
+			['Product', 'Company'].map(
+				async (t) => (await footer.getByText(t, { exact: true }).boundingBox())!
+			)
+		);
+		expect(company.y).toBe(product.y);
+		expect(company.x).toBeGreaterThan(product.x);
+	});
+
 	// Sections crop on purpose, so a page can cut text without any horizontal scroll.
 	test('no text runs past the right edge', async ({ page }) => {
 		for (const path of ['/', '/courses', '/pricing', '/workshops', '/cka', '/ckad', '/de']) {

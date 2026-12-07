@@ -167,11 +167,12 @@
 <main id="main">{@render children()}</main>
 
 <footer class="mt-24 border-t border-line bg-surface">
-	<!-- Six columns only from lg: on a tablet the newsletter gets its own row, else its field shrinks to 105 px. -->
+	<!-- Six columns only from lg: on a tablet the newsletter gets its own row, else its field shrinks to 105 px.
+	     Two link groups a row on a phone: one column made the footer taller than the screen. -->
 	<div
-		class="mx-auto grid max-w-page gap-8 px-4 py-12 sm:grid-cols-2 md:grid-cols-4 md:px-8 lg:grid-cols-6"
+		class="mx-auto grid max-w-page grid-cols-2 gap-8 px-4 py-12 md:grid-cols-4 md:px-8 lg:grid-cols-6"
 	>
-		<div class="sm:col-span-2 md:col-span-4 lg:col-span-2">
+		<div class="col-span-2 md:col-span-4 lg:col-span-2">
 			<Logo href={href('/')} />
 			{#if !ownForm}
 				<p class="mt-6 text-sm font-medium">{m.footer_newsletter()}</p>
@@ -182,7 +183,7 @@
 		{#each footer as [title, items] (title)}
 			<div>
 				<p class="text-xs font-medium text-muted">{title}</p>
-				<ul class="mt-3 space-y-2 text-sm">
+				<ul class="mt-3 space-y-2 text-sm hyphens-auto">
 					{#each items as [label, href] (label)}<li>
 							<a {href} class="text-fg-2 hover:text-fg">{label}</a>
 						</li>{/each}
