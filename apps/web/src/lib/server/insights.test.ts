@@ -16,7 +16,9 @@ const up =
 		() => true,
 		() => false
 	));
-const { activity, cohorts, funnel } = up ? await import('./insights.ts') : ({} as never);
+const { activity, cohorts, exercises, features, funnel } = up
+	? await import('./insights.ts')
+	: ({} as never);
 
 const year = 1900 + Math.floor(Math.random() * 60);
 const at = (day: number, hour = 0) => new Date(Date.UTC(year, 0, day, hour));
@@ -57,7 +59,7 @@ describe.skipIf(!up && !process.env.CI)('insights SQL', () => {
 		await ev(b, 'email_verified', at(9, 2));
 		await lab(b, at(10));
 		await check(b, at(10, 1), 0);
-		await learner(at(9, 5), { verified: false });
+		const c = await learner(at(9, 5), { verified: false });
 		const admin = await learner(at(3), { role: 'admin' });
 		const late = await learner(at(30));
 
@@ -67,6 +69,28 @@ describe.skipIf(!up && !process.env.CI)('insights SQL', () => {
 		await ev(b, 'env_start', at(10));
 		await ev(admin, 'env_start', at(10));
 		await ev(late, 'upgrade', at(31));
+
+		// Feature use: hints, a practice exam left to run out, a certificate, an invite.
+		await ev(a, 'hint_open', at(3), { exercise: 'x/y/z', hint: 0 });
+		await ev(a, 'hint_open', at(3, 1), { exercise: 'x/y/z', hint: 1 });
+		await ev(b, 'hint_open', at(10), { exercise: 'x/y/z', hint: 0 });
+		await ev(admin, 'hint_open', at(10), { exercise: 'x/y/z', hint: 0 });
+		const exam = (userId: string, state: string, day: number) =>
+			sql`INSERT INTO exam_attempt (user_id, exam_id, seed, state, started_at, deadline_at)
+				VALUES (${userId}, 'ckad', 1, ${state}, ${at(day)}, ${at(day, 2)})`;
+		await exam(a, 'active', 4);
+		await exam(b, 'expired', 11);
+		await exam(c, 'finished', 12);
+		await sql`INSERT INTO certificate (user_id, course_id, name, created_at)
+			VALUES (${a}, 'x', 'A', ${at(5)})`;
+		await sql`INSERT INTO certificate (user_id, course_id, name, created_at, revoked_at)
+			VALUES (${b}, 'x', 'B', ${at(11)}, ${at(12)})`;
+		await sql`INSERT INTO referral (user_id, code, referred_by, created_at) VALUES
+			(${a}, ${a.slice(0, 8)}, null, ${at(3)}), (${b}, ${b.slice(0, 8)}, ${a}, ${at(9)})`;
+
+		// Exercises: b started x/y/z on day 10 and left it, c started x/y/w on day 25.
+		await sql`INSERT INTO exercise_progress (user_id, exercise_id, created_at) VALUES
+			(${b}, 'x/y/z', ${at(10)}), (${c}, 'x/y/w', ${at(25)})`;
 	});
 	afterAll(async () => {
 		await sql`DELETE FROM event WHERE user_id IN ${sql(ids)}`;
@@ -107,5 +131,25 @@ describe.skipIf(!up && !process.env.CI)('insights SQL', () => {
 		]);
 		expect(cells(at(9))).toEqual([[2, 0, 1]]);
 		expect(rows).toHaveLength(3);
+	});
+
+	it('counts feature use and the learners behind it', async () => {
+		const f = await features(from, to);
+		const get = (key: string) => f.find((r) => r.key === key);
+		expect(get('hint_open')).toEqual({ key: 'hint_open', uses: 3, learners: 2 });
+		expect(get('env_start')).toMatchObject({ uses: 1, learners: 1 });
+		// a's attempt is past its deadline and never settled; b's expired; c finished in time.
+		expect(get('exam_timeout')).toMatchObject({ uses: 2, learners: 2 });
+		expect(get('certificate')).toMatchObject({ uses: 1, learners: 1 });
+		expect(get('invite_signup')).toMatchObject({ uses: 1, learners: 1 });
+		expect(get('_active')).toMatchObject({ learners: 2 });
+	});
+
+	it('counts per exercise who started, finished, left it and how often they checked', async () => {
+		const rows = await exercises(from, to);
+		expect(rows.toSorted((x, y) => x.exercise.localeCompare(y.exercise))).toEqual([
+			{ exercise: 'x/y/w', started: 1, completed: 0, runs: 0, aged: 0, stale: 0 },
+			{ exercise: 'x/y/z', started: 2, completed: 1, runs: 3, aged: 2, stale: 1 }
+		]);
 	});
 });
