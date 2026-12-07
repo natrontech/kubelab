@@ -1,11 +1,12 @@
 version: 1
 title: Expose a Pod through an Ingress
 difficulty: beginner
-minutes: 5
-xp: 20
+minutes: 10
+xp: 30
 topology: k3s
 objectives:
-  - Run a pod and expose it with a Service that an existing Ingress uses
+  - Run a pod and expose it with a Service
+  - Write an Ingress rule for a host name
   - Test an Ingress rule with curl and a Host header
 concepts:
   - k8s.service.expose
@@ -14,26 +15,6 @@ params:
   ns: { pick: [portal-north, portal-south, portal-west] }
   svc: { pick: [webserver, website, homepage] }
 namespaces: ['{{ns}}']
-setup:
-  manifests: |
-    apiVersion: networking.k8s.io/v1
-    kind: Ingress
-    metadata:
-      name: {{svc}}
-      namespace: {{ns}}
-    spec:
-      ingressClassName: traefik
-      rules:
-        - host: {{ns}}.kubelab.local
-          http:
-            paths:
-              - path: /
-                pathType: Prefix
-                backend:
-                  service:
-                    name: {{svc}}
-                    port:
-                      number: 80
 checks:
   - id: pod
     title: A pod in {{ns}} runs nginx:1.29-alpine
@@ -48,22 +29,34 @@ checks:
     http: { service: '{{svc}}', namespace: '{{ns}}', port: 80, path: / }
     fail: 'Port 80 of the Service {{svc}} answers with status {{status}}, expected 200. Compare its selector with the pod labels, and check port and targetPort.'
   - id: ingress
-    title: http://{{ns}}.kubelab.local/ returns HTTP 200
+    title: http://{{ns}}.kubelab.local/ reaches nginx through the Ingress {{svc}}, other hosts do not
     command:
       run: |
-        curl -s -o /dev/null -m 3 -w '%{http_code}' -H 'Host: {{ns}}.kubelab.local' http://127.0.0.1/
-    expect: stdout.trim() == '200'
-    fail: 'http://{{ns}}.kubelab.local/ returns HTTP {{stdout}}, expected 200.'
+        kubectl get ingress {{svc}} -n {{ns}} >/dev/null 2>&1 || { echo "There is no Ingress {{svc}} in {{ns}}."; exit 1; }
+        ip=$(kubectl -n kube-system get svc traefik -o jsonpath='{.spec.clusterIP}')
+        code=$(curl -s -o /dev/null -m 3 -w '%{http_code}' -H 'Host: {{ns}}.kubelab.local' http://$ip/some/page)
+        [ "$code" = 404 ] || [ "$code" = 200 ] || { echo "http://{{ns}}.kubelab.local/some/page returns HTTP $code. Every path should reach nginx, which answers 404 for a missing page."; exit 1; }
+        code=$(curl -s -o /dev/null -m 3 -w '%{http_code}' -H 'Host: {{ns}}.kubelab.local' http://$ip/)
+        [ "$code" = 200 ] || { echo "http://{{ns}}.kubelab.local/ returns HTTP $code, expected 200."; exit 1; }
+        server=$(curl -s -o /dev/null -m 3 -D - -H 'Host: {{ns}}.kubelab.local' http://$ip/some/page | tr -d '\r' | sed -n 's/^[Ss]erver: //p')
+        case "$server" in nginx*) ;; *) echo "http://{{ns}}.kubelab.local/some/page is not answered by nginx. Use the path type Prefix with the path /."; exit 1 ;; esac
+        code=$(curl -s -o /dev/null -m 3 -w '%{http_code}' -H 'Host: other.kubelab.local' http://$ip/)
+        [ "$code" = 404 ] || { echo "http://other.kubelab.local/ returns HTTP $code. Only {{ns}}.kubelab.local may reach {{svc}}: set the host in the rule."; exit 1; }
+    fail: '{{stdout}}'
+    within: 60s
 hints:
-  - 'Create the pod first. `kubectl run` creates a single pod and gives it a label that a Service can select. Look at the Ingress with `kubectl describe ingress -n {{ns}}` to see which Service and port it expects.'
-  - '`kubectl expose pod <pod-name>` creates a Service that selects the pod by its labels. Use `--name` to choose the Service name and `--port` for the port.'
+  - 'Work from the pod outward. `kubectl run` creates a single pod and gives it a label that a Service can select. `kubectl expose` creates the Service. `kubectl create ingress --help` shows how a rule names a host, a path and a backend.'
+  - 'In `kubectl create ingress`, a rule reads `host/path=service:port`. A path that ends in `*` becomes the path type `Prefix`, so `/*` matches every path. `--class` sets the Ingress class.'
   - |
     ```bash
     kubectl run web -n {{ns}} --image=nginx:1.29-alpine --port=80
     kubectl expose pod web -n {{ns}} --name={{svc}} --port=80
+    kubectl create ingress {{svc}} -n {{ns}} --class=traefik --rule='{{ns}}.kubelab.local/*={{svc}}:80'
+    kubectl create ingress {{svc}} -n {{ns}} --class=traefik --rule='{{ns}}.kubelab.local/*={{svc}}:80'
     curl -H 'Host: {{ns}}.kubelab.local' http://localhost/
     ```
 solution:
   run: |
     kubectl run web -n {{ns}} --image=nginx:1.29-alpine --port=80
     kubectl expose pod web -n {{ns}} --name={{svc}} --port=80
+    kubectl create ingress {{svc}} -n {{ns}} --class=traefik --rule='{{ns}}.kubelab.local/*={{svc}}:80'
