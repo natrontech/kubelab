@@ -2,7 +2,7 @@
 
 What changed in KubeLab, newest first.
 
-## Unreleased
+## 26.12.1 (2026-12-07)
 
 The first release of KubeLab 2.0, rebuilt from scratch.
 
