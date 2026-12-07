@@ -24,6 +24,7 @@ type sweepStat struct {
 	Orphans    int       `json:"orphans"` // of those, without a live row
 	Deleted    int       `json:"deleted"` // orphans the sweep deleted
 	Missing    int       `json:"missing"` // rows that should have a server and have none
+	Partial    bool      `json:"partial"` // a database lookup failed: the counts are incomplete
 }
 
 func (o *O) status(ctx context.Context) (status, error) {

@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import postgres from 'postgres';
 import { axe, login, open } from './helpers.ts';
 
-const status = (ago: string) => ({
+const status = (ago: string, sweep: Record<string, unknown> = {}) => ({
 	value: JSON.stringify({
 		firewallOk: true,
 		paused: false,
@@ -13,7 +13,8 @@ const status = (ago: string) => ({
 			servers: 3,
 			orphans: 1,
 			deleted: 0,
-			missing: 0
+			missing: 0,
+			...sweep
 		}
 	}),
 	ago
@@ -62,6 +63,19 @@ test('the system page says what is wrong and where the runbook is', async ({ pag
 				await expect(page.getByRole('status').filter({ hasText: 'Not OK:' })).toContainText(
 					'Servers and rows'
 				);
+			});
+		});
+
+		await test.step('a sweep the database stopped does not count as clean', async () => {
+			await seeded(status('0 seconds', { orphans: 0, partial: true }), async () => {
+				const row = check('Servers and rows');
+				await expect(row.getByRole('heading')).toHaveText(
+					'Servers and rows (Needs a look)',
+					{
+						timeout: 1000
+					}
+				);
+				await expect(row).toContainText('The last sweep stopped early.');
 			});
 		});
 
