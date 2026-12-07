@@ -37,6 +37,17 @@ test('the course page continues where the dashboard does', async ({ page }) => {
 	await expect(hero.getByText(`Up next: ${title}`)).toBeVisible();
 });
 
+test('the passkey prompt keeps its text readable on a phone', async ({ page }) => {
+	await page.setViewportSize({ width: 375, height: 800 });
+	await signUp(page, `e2e-prompt-phone-${Date.now()}@example.test`);
+	const heading = page
+		.getByRole('region', { name: 'Sign in with a passkey next time' })
+		.getByRole('heading');
+	await expect(heading).toBeVisible();
+	// One or two lines. The buttons wrap below instead of squeezing the text to a word per line.
+	expect((await heading.boundingBox())!.height).toBeLessThanOrEqual(48);
+});
+
 test('a name without spaces stays inside the page on a phone', async ({ page }) => {
 	// People type their address as their name. The greeting shows the first word of it.
 	const email = `e2e-longname-${Date.now()}@example.test`;
