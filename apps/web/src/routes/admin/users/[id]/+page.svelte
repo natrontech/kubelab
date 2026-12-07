@@ -43,7 +43,8 @@
 </a>
 
 <div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
-	<h1 class="text-2xl font-semibold">{u.name}</h1>
+	<!-- min-w-0: a flex item is as wide as its longest word, and a name can be one. -->
+	<h1 class="min-w-0 text-2xl font-semibold">{u.name}</h1>
 	<span class="flex flex-wrap gap-1">
 		{#if u.role === 'admin'}<span
 				class="rounded-xs bg-accent-50 px-2 py-0.5 text-xs font-medium text-accent-700"

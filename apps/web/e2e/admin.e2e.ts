@@ -222,6 +222,29 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 		}
 	});
 
+	await test.step('the user table and a long name fit a phone', async () => {
+		const t = Date.now();
+		const id = `e2e-longname-${t}`;
+		const sql = postgres(process.env.DATABASE_URL!);
+		const vp = page.viewportSize()!;
+		await sql`INSERT INTO "user" (id, name, email, email_verified, created_at, updated_at)
+			VALUES (${id}, ${`Maximiliane-Alexandra-Wolfeschlegelsteinhausenberger-${t}`}, ${`e2e-longname-${t}@example.test`}, true, now(), now())`;
+		await page.setViewportSize({ width: 390, height: 800 });
+		try {
+			// The buttons' hidden labels sat outside the card and widened the page to 1012 px.
+			await open(page, '/admin/users?q=example.test');
+			await expect(page.getByRole('button', { name: /^Suspend / }).first()).toBeAttached();
+			expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+			await open(page, `/admin/users/${id}`);
+			await expect(page.getByRole('heading', { level: 1 })).toContainText(String(t));
+			expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+		} finally {
+			await page.setViewportSize(vp);
+			await sql`DELETE FROM "user" WHERE id = ${id}`;
+			await sql.end();
+		}
+	});
+
 	await test.step('organizations link to their members', async () => {
 		await open(page, '/admin/orgs');
 		await expect(page.getByRole('heading', { name: 'Organizations', level: 1 })).toBeVisible();
