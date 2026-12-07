@@ -1,5 +1,5 @@
 version: 1
-title: Find out why replicas with anti-affinity stay Pending
+title: Fix replicas that anti-affinity keeps Pending
 difficulty: advanced
 minutes: 10
 xp: 50
