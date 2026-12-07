@@ -33,6 +33,16 @@ type OrchStatus = {
 	} | null;
 };
 
+/** A row this page cannot read counts as no status, so the other checks still show. */
+function parseStatus(raw: string | null): OrchStatus | null {
+	try {
+		const o = JSON.parse(raw ?? 'null');
+		return o && typeof o.targets === 'object' && o.targets ? o : null;
+	} catch {
+		return null;
+	}
+}
+
 const STALE_S = 180; // the orchestrator writes every 60 s
 const fleet = { href: '/admin/fleet', label: 'Open Fleet' };
 
@@ -159,7 +169,7 @@ export async function systemChecks(): Promise<Check[]> {
 	});
 
 	// Orchestrator heartbeat and what it reports.
-	const o: OrchStatus | null = d.orch ? JSON.parse(d.orch) : null;
+	const o = parseStatus(d.orch);
 	if (!o || d.orchAge === null) {
 		checks.push({
 			name: 'Orchestrator',
