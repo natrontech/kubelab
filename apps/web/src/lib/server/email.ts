@@ -71,16 +71,22 @@ export function layout(
 	const button = action
 		? `<p style="margin:28px 0"><a href="${esc(action.url)}" style="background:#0f172a;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600">${esc(action.label)}</a></p>`
 		: '';
-	return `<!doctype html><html lang="${locale}"><body style="margin:0;background:#f6f7f9;font-family:-apple-system,Segoe UI,Inter,sans-serif;color:#0f172a">
-<div style="max-width:520px;margin:0 auto;padding:40px 24px">
+	// Many clients drop <body> styles, so a wrapper carries them. Outlook ignores max-width and
+	// falls back to Times for a font stack it does not know: its conditional table and font.
+	return `<!doctype html><html lang="${locale}"><head><meta name="viewport" content="width=device-width"><!--[if mso]><style>*{font-family:Arial,sans-serif!important}</style><![endif]--></head><body style="margin:0;background:#f6f7f9">
+<div style="background:#f6f7f9;font-family:-apple-system,'Segoe UI',Inter,Helvetica,Arial,sans-serif;color:#0f172a;padding:40px 24px">
+<!--[if mso]><table role="presentation" width="520" align="center"><tr><td><![endif]-->
+<div style="max-width:520px;margin:0 auto">
 <p style="font-weight:700;font-size:18px;margin:0 0 24px">KubeLab</p>
 <div style="background:#fff;border-radius:12px;padding:28px;border:1px solid #e5e7eb">
 <h1 style="font-size:20px;margin:0 0 12px">${esc(title)}</h1>
 ${body
 	.split(/\n{2,}/)
-	.map((p) => `<p style="line-height:1.6;margin:0 0 12px;white-space:pre-line">${esc(p)}</p>`)
+	.map((p) => `<p style="line-height:1.6;margin:0 0 12px">${esc(p).replace(/\n/g, '<br>')}</p>`)
 	.join('')}${html}${button}
 </div>
 <p style="font-size:12px;color:#64748b;margin-top:24px">${esc(m.mail_footer({}, { locale }))}${unsubscribe ? ` <a href="${esc(unsubscribe)}" style="color:#64748b">${esc(m.mail_unsubscribe({}, { locale }))}</a>` : ''}</p>
+</div>
+<!--[if mso]></td></tr></table><![endif]-->
 </div></body></html>`;
 }
