@@ -2,3 +2,9 @@ packages:
   - apps/*
 allowBuilds:
   esbuild: true
+# Build-time packages with advisories, until their parents move on:
+# drizzle-kit's @esbuild-kit pins esbuild 0.18 (GHSA-67mh-4wv8-2f99), and
+# @tailwindcss/typography pins postcss-selector-parser 6.0 (GHSA-rj75-hqrm-r3gf).
+overrides:
+  '@esbuild-kit/core-utils>esbuild': ^0.25.0
+  postcss-selector-parser@<6.1.5: ^6.1.5
