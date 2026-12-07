@@ -30,7 +30,8 @@
 </p>
 
 <div class="mt-8 grid gap-8 {data.create ? 'lg:grid-cols-[1fr_360px]' : ''}">
-	<section aria-labelledby="mine">
+	<!-- min-w-0: a grid item is as wide as its longest line, and a truncated title is one. -->
+	<section aria-labelledby="mine" class="min-w-0">
 		<h2 id="mine" class="text-base font-semibold">Your workshops</h2>
 		{#if data.workshops.length}
 			<ul class="mt-3 card-list">

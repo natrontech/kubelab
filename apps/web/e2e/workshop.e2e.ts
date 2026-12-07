@@ -451,3 +451,24 @@ test('a participant with progress continues from the join page where the course 
 	});
 	expect(await res.json()).toMatchObject({ type: 'redirect', location: next });
 });
+
+test('a long workshop title stays inside the page on a phone', async ({ page }) => {
+	const t = Date.now();
+	const sql = postgres(process.env.DATABASE_URL!);
+	try {
+		await sql`INSERT INTO workshop (organization_id, owner_id, title, code, course_id, seats, starts_at, ends_at, ended_at)
+			SELECT organization_id, owner_id, ${`Kubernetes-Grundlagen für das Plattformteam ${t} `.padEnd(100, 'x')},
+				${`LONG${t}`}, course_id, 5, now() - interval '3 hours', now() - interval '1 hour', now() - interval '1 hour'
+			FROM workshop WHERE code = 'DEMO-2026'`;
+		await page.setViewportSize({ width: 375, height: 800 });
+		await login(page, 'teacher@example.test');
+		await open(page, '/app/teach');
+		await expect(page.getByText(`Plattformteam ${t}`)).toBeVisible();
+		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+			375
+		);
+	} finally {
+		await sql`DELETE FROM workshop WHERE code = ${`LONG${t}`}`;
+		await sql.end();
+	}
+});
