@@ -75,8 +75,10 @@ export const exams: ExamDef[] = [
 			// A long puzzle that also creates PersistentVolumes.
 			'kubernetes-advanced/pro/cluster-management-and-troubleshooting'
 		],
-		// The tasks bind the built-in ClusterRoles view and edit and create none.
-		shared: ['cluster-wide clusterrole']
+		// The tasks bind the built-in ClusterRoles view and edit and create none. In
+		// kube-system, the etcd task adds its own static pod and the Gateway task
+		// configures Traefik: different objects.
+		shared: ['cluster-wide clusterrole', 'namespace kube-system']
 	}
 ];
 
