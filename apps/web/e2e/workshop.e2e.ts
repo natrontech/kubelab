@@ -45,9 +45,9 @@ test.describe('in New York', () => {
 	test('the workshop form names the time zone its times are in', async ({ page }) => {
 		await login(page, 'teacher@example.test');
 		await open(page, '/app/teach');
-		await expect(
-			page.getByText('Times are in your time zone, America/New York.')
-		).toBeVisible();
+		await expect(page.locator('#ends-help')).toHaveText(
+			'Up to 12 hours after the start. Times are in your time zone, America/New York.'
+		);
 	});
 });
 

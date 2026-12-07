@@ -138,8 +138,9 @@
 				aria-describedby="ends-help {invalid('ends') ? 'create-error' : ''}"
 			/>
 			<p id="ends-help" class="mt-1.5 text-sm text-muted">
-				Up to 12 hours after the start.{#if zone}
-					Times are in your time zone, {zone}.{/if}
+				<!-- The if block drops its leading whitespace, so the space stays out here. -->
+				Up to 12 hours after the start.
+				{#if zone}Times are in your time zone, {zone}.{/if}
 			</p>
 		</div>
 	</div>
