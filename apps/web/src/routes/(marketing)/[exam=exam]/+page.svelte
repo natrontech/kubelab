@@ -13,15 +13,15 @@
 	// Tasks are short versions of real exercises on the track.
 	const TASKS: Record<string, { label: string; task: string[] }> = {
 		cka: {
-			label: 'Cluster troubleshooting',
+			label: 'Users and kubeconfigs',
 			task: [
-				'All pods of the Deployment ',
-				'shop',
-				' stay ',
-				'Pending',
-				'. Find out why the node ',
-				'kubelab',
-				' refuses them and fix the node.'
+				'Issue a client certificate for the user ',
+				'mara',
+				' through the CertificateSigningRequest API and let ',
+				'mara',
+				' read pods in ',
+				'user-cert-nova',
+				'.'
 			]
 		},
 		cks: {
@@ -51,7 +51,8 @@
 		...TASKS[x.id],
 		title: data.practice[0]?.title ?? first?.title,
 		course: first?.title,
-		timed: data.practice.length > 0
+		timed: data.practice.length > 0,
+		tasks: data.practice[0]?.tasks
 	});
 	const target = $derived(first ? `/app/courses/${first.id}` : '/app');
 	const start = $derived(data.user ? target : `/signup?next=${encodeURIComponent(target)}`);

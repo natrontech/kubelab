@@ -18,13 +18,16 @@
 			'/etc/app',
 			'.'
 		],
-		timed = true
+		timed = true,
+		// One tile per task of the exam.
+		tasks = 10
 	}: {
 		title?: string;
 		course?: string;
 		label?: string;
 		task?: string[];
 		timed?: boolean;
+		tasks?: number;
 	} = $props();
 </script>
 
@@ -38,8 +41,11 @@
 					<Timer class="size-4 text-accent-600" /><span>42:<span class="clock"></span></span>
 				</span>{/if}
 		</div>
-		{#if timed}<div class="mt-5 grid grid-cols-10 gap-1.5">
-				{#each Array.from({ length: 10 }, (_, n) => n + 1) as n (n)}
+		{#if timed}<div
+				class="mt-5 grid gap-1.5"
+				style:grid-template-columns="repeat({tasks}, minmax(0, 1fr))"
+			>
+				{#each Array.from({ length: tasks }, (_, n) => n + 1) as n (n)}
 					<span
 						class="relative grid aspect-square place-items-center rounded-lg text-xs font-semibold tabular-nums {n <
 						4
