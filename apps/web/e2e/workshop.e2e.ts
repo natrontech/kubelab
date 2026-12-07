@@ -40,6 +40,17 @@ test('a participant asks the trainer a question, the trainer sees and resolves i
 	await expect(screen.getByText('Top score')).toBeVisible();
 });
 
+test.describe('in New York', () => {
+	test.use({ timezoneId: 'America/New_York' });
+	test('the workshop form names the time zone its times are in', async ({ page }) => {
+		await login(page, 'teacher@example.test');
+		await open(page, '/app/teach');
+		await expect(
+			page.getByText('Times are in your time zone, America/New York.')
+		).toBeVisible();
+	});
+});
+
 test('a workshop has at most as many seats as the team pays for', async ({ page }) => {
 	// scripts/seed.ts: the teacher's team has 12 seats.
 	await login(page, 'teacher@example.test');
