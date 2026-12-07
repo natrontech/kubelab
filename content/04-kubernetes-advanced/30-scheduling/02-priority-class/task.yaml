@@ -1,0 +1,80 @@
+version: 1
+title: Give a workload a higher priority
+difficulty: intermediate
+minutes: 8
+xp: 40
+topology: k3s
+objectives:
+  - Create a PriorityClass with a value and a description
+  - Run the pods of a Deployment with that priority
+concepts:
+  - k8s.scheduling
+params:
+  app: { pick: [payments, ledger, alerts] }
+  ns: { pick: [priority-core, priority-main, priority-prime] }
+  class: { pick: [business-critical, tier-one, keep-running] }
+  value: { pick: ['100000', '250000', '500000'] }
+namespaces: ['{{ns}}']
+setup:
+  script: |
+    kubectl delete priorityclass business-critical tier-one keep-running --ignore-not-found >/dev/null
+    kubectl apply -f - >/dev/null <<'YAML'
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: {{app}}
+      namespace: {{ns}}
+    spec:
+      replicas: 2
+      selector:
+        matchLabels:
+          app: {{app}}
+      template:
+        metadata:
+          labels:
+            app: {{app}}
+        spec:
+          terminationGracePeriodSeconds: 1
+          containers:
+          - name: {{app}}
+            image: nginx:1.29-alpine
+            resources:
+              requests: { cpu: 10m, memory: 16Mi }
+    YAML
+    kubectl -n {{ns}} rollout status deployment {{app}} --timeout=120s >/dev/null
+checks:
+  - id: class
+    title: The PriorityClass {{class}} has the value {{value}} and is not the default
+    k8s: { kind: priorityclass, name: '{{class}}' }
+    expect: >-
+      exists && object.value == int(params.value) &&
+      !object.?globalDefault.orValue(false) && object.?description.orValue('') != ''
+    fail: 'The PriorityClass {{class}} is missing, has the value {{object.value}} instead of {{value}}, is the global default ({{object.globalDefault}}) or has no description.'
+  - id: template
+    title: The Deployment {{app}} uses the PriorityClass {{class}}
+    k8s: { kind: deployment, name: '{{app}}', namespace: '{{ns}}' }
+    expect: exists && object.spec.template.spec.?priorityClassName.orValue('') == params.class
+    fail: 'The pod template of {{app}} has the priorityClassName "{{object.spec.template.spec.priorityClassName}}".'
+  - id: pods
+    title: Both pods of {{app}} run with the priority {{value}}
+    k8s: { kind: pod, namespace: '{{ns}}', selector: 'app={{app}}' }
+    expect: >-
+      objects.filter(p, !has(p.metadata.deletionTimestamp)).size() == 2 &&
+      objects.filter(p, !has(p.metadata.deletionTimestamp)).all(p,
+        p.spec.?priority.orValue(0) == int(params.value) && p.status.?phase.orValue('') == 'Running')
+    fail: 'Expected 2 running pods of {{app}} with the priority {{value}}. Restart the rollout if the pods are older than your change.'
+    within: 60s
+hints:
+  - '`kubectl create priorityclass` takes `--value` and `--description`. A PriorityClass is cluster-wide: it has no namespace.'
+  - 'The Deployment refers to the class by name in `spec.template.spec.priorityClassName`. The admission controller turns that name into the number `spec.priority` when it creates each pod, so only new pods get it.'
+  - |
+    ```bash
+    kubectl create priorityclass {{class}} --value={{value}} --description="Pods that must keep running"
+    kubectl patch deployment {{app}} -n {{ns}} \
+      -p '{"spec":{"template":{"spec":{"priorityClassName":"{{class}}"}}}}'
+    ```
+solution:
+  run: |
+    kubectl create priorityclass {{class}} --value={{value}} --description="Pods that must keep running"
+    kubectl patch deployment {{app}} -n {{ns}} -p '{"spec":{"template":{"spec":{"priorityClassName":"{{class}}"}}}}'
+    kubectl -n {{ns}} rollout status deployment {{app}} --timeout=120s

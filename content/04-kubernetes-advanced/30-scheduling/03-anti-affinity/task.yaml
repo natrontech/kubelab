@@ -1,0 +1,101 @@
+version: 1
+title: Fix replicas that anti-affinity keeps Pending
+difficulty: advanced
+minutes: 10
+xp: 50
+topology: k3s
+objectives:
+  - Read a FailedScheduling event about pod anti-affinity
+  - Tell required from preferred affinity rules
+  - Relax a rule without removing it
+concepts:
+  - k8s.scheduling
+  - k8s.troubleshoot.node
+params:
+  app: { pick: [cache, broker, gateway] }
+  ns: { pick: [affinity-east, affinity-north, affinity-south] }
+  replicas: { int: [3, 4] }
+namespaces: ['{{ns}}']
+setup:
+  script: |
+    kubectl delete deployment -n {{ns}} {{app}} --ignore-not-found --wait >/dev/null
+    kubectl apply -f - >/dev/null <<'YAML'
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: {{app}}
+      namespace: {{ns}}
+    spec:
+      replicas: {{replicas}}
+      selector:
+        matchLabels:
+          app: {{app}}
+      template:
+        metadata:
+          labels:
+            app: {{app}}
+        spec:
+          terminationGracePeriodSeconds: 1
+          affinity:
+            podAntiAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+              - labelSelector:
+                  matchLabels:
+                    app: {{app}}
+                topologyKey: kubernetes.io/hostname
+          containers:
+          - name: {{app}}
+            image: nginx:1.29-alpine
+            resources:
+              requests: { cpu: 10m, memory: 16Mi }
+    YAML
+checks:
+  - id: ready
+    title: All {{replicas}} pods of {{app}} are ready
+    k8s: { kind: deployment, name: '{{app}}', namespace: '{{ns}}' }
+    expect: exists && object.spec.replicas == params.replicas && object.status.?readyReplicas.orValue(0) == params.replicas
+    fail: '{{object.status.readyReplicas}} of {{object.spec.replicas}} pods are ready. Expected {{replicas}}.'
+    within: 90s
+  - id: preferred
+    title: The pods still prefer to run on different nodes
+    k8s: { kind: deployment, name: '{{app}}', namespace: '{{ns}}' }
+    expect: >-
+      exists && object.spec.template.spec.?affinity.?podAntiAffinity
+        .?requiredDuringSchedulingIgnoredDuringExecution.orValue([]).size() == 0 &&
+      object.spec.template.spec.?affinity.?podAntiAffinity
+        .?preferredDuringSchedulingIgnoredDuringExecution.orValue([]).exists(w,
+          w.podAffinityTerm.topologyKey == 'kubernetes.io/hostname' &&
+          w.podAffinityTerm.?labelSelector.?matchLabels.orValue({}).exists(k, k == 'app'))
+    fail: 'The pod template still requires separate nodes, or no longer prefers them. Its podAntiAffinity: {{object.spec.template.spec.affinity.podAntiAffinity}}.'
+hints:
+  - '`kubectl describe pod` on a Pending pod of `{{app}}` shows a `FailedScheduling` event. Read which rule the node fails.'
+  - 'The rule is `requiredDuringSchedulingIgnoredDuringExecution` with the topology key `kubernetes.io/hostname`: at most one pod of `{{app}}` per node. This cluster has one node. The `preferred` form keeps the wish but lets the scheduler break it. It takes a `weight` and wraps the term in `podAffinityTerm`.'
+  - |
+    ```bash
+    kubectl edit deployment {{app}} -n {{ns}}
+    ```
+
+    ```yaml
+          affinity:
+            podAntiAffinity:
+              preferredDuringSchedulingIgnoredDuringExecution:
+              - weight: 100
+                podAffinityTerm:
+                  labelSelector:
+                    matchLabels:
+                      app: {{app}}
+                  topologyKey: kubernetes.io/hostname
+    ```
+
+    If the new pods stay Pending too, look at the old pod that still runs: its required rule keeps every pod of `{{app}}` off its node. Delete the pods with `kubectl delete pods -n {{ns}} -l app={{app}}`.
+solution:
+  run: |
+    kubectl patch deployment {{app}} -n {{ns}} --type=json -p '[
+      {"op": "replace", "path": "/spec/template/spec/affinity/podAntiAffinity", "value": {
+        "preferredDuringSchedulingIgnoredDuringExecution": [{"weight": 100, "podAffinityTerm": {
+          "labelSelector": {"matchLabels": {"app": "{{app}}"}},
+          "topologyKey": "kubernetes.io/hostname"}}]}}]'
+    # The old running pod still requires to be alone and blocks the new pods.
+    sleep 2
+    kubectl delete pods -n {{ns}} -l app={{app}} --wait=false
+    kubectl -n {{ns}} rollout status deployment {{app}} --timeout=120s
