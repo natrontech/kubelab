@@ -8,7 +8,7 @@ domains:
     competencies:
       - { name: 'Role-based access control', concepts: [k8s.rbac] }
       - { name: 'Prepare the underlying infrastructure for a cluster', concepts: [k8s.node.prepare] }
-      - { name: 'Create and manage clusters with kubeadm', concepts: [k8s.kubeadm, k8s.control-plane] }
+      - { name: 'Create and manage clusters with kubeadm', concepts: [k8s.kubeadm] }
       - { name: 'Manage the lifecycle of clusters (upgrades, backups)', concepts: [k8s.control-plane.lifecycle] }
       # A single-node lab cannot show an HA control plane, so no task claims it.
       - { name: 'Highly available control plane', concepts: [k8s.control-plane.ha] }
@@ -42,7 +42,7 @@ domains:
     weight: 30
     competencies:
       - { name: 'Clusters and nodes', concepts: [k8s.troubleshoot.node] }
-      - { name: 'Cluster components', concepts: [k8s.troubleshoot.control-plane] }
+      - { name: 'Cluster components', concepts: [k8s.troubleshoot.control-plane, k8s.control-plane] }
       - { name: 'Resource usage of clusters and applications', concepts: [k8s.metrics] }
       - { name: 'Container output streams', concepts: [k8s.pod.logs] }
       - { name: 'Services and networking', concepts: [k8s.troubleshoot.network, k8s.troubleshoot.endpoints, k8s.troubleshoot.ingress] }
