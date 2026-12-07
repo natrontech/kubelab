@@ -1,12 +1,20 @@
 <script lang="ts">
-	import { ArrowRight, Award, Flame, KeyRound, Square } from '@lucide/svelte';
+	import {
+		ArrowRight,
+		Award,
+		ChevronRight,
+		CircleCheck,
+		Flame,
+		KeyRound,
+		Square
+	} from '@lucide/svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { request } from '#lib/net.svelte.ts';
 	import { onMount } from 'svelte';
 	import CourseCard from '#lib/components/CourseCard.svelte';
 	import { authClient } from '#lib/auth-client.ts';
 	import { codeOf } from '#lib/mfa.ts';
-	import { badgeLabel, hourPack, xpForLevel } from '#lib/plans.ts';
+	import { badgeLabel, hourPack, milestones, xpForLevel } from '#lib/plans.ts';
 
 	let { data } = $props();
 	const first = $derived(data.me.name?.split(' ')[0] || 'there');
@@ -15,6 +23,21 @@
 	const lvlPct = $derived(Math.round(((data.xp - lvlFrom) / (lvlTo - lvlFrom)) * 100));
 	const labLeft = $derived(Math.max(0, data.lab.total - data.lab.used));
 	const labText = $derived(`${Math.floor(labLeft / 60)} h ${labLeft % 60} min`);
+	const solved = $derived(data.courses.reduce((n, c) => n + c.completed, 0));
+	const exercises = $derived(data.courses.reduce((n, c) => n + c.total, 0));
+	const streakHint = $derived(
+		data.streak && data.streakToday
+			? 'Today counts. Solve one tomorrow to keep it.'
+			: `A day counts when you solve an exercise. Solve one today to ${data.streak ? 'keep it' : 'start'}.`
+	);
+	// The next count badge; past 50, the badge for finishing the course in the continue card.
+	const nextBadge = $derived.by(() => {
+		const m = milestones.find(([n]) => n > data.done);
+		if (m) return `${badgeLabel(m[1])}, ${m[0] - data.done} to go`;
+		if (data.next?.total)
+			return `Finished ${data.next.course}, ${data.next.total - data.next.done} to go`;
+		return '';
+	});
 
 	// A passkey instead of a code from the inbox next time. Only where the browser can make
 	// one, and not again on this device after "Not now".
@@ -60,35 +83,12 @@
 
 <svelte:head><title>Home · KubeLab</title></svelte:head>
 
-<div class="flex flex-wrap items-end justify-between gap-4">
-	<!-- min-w-0: a name without spaces (an email address, often) breaks instead of widening the page. -->
-	<div class="min-w-0">
-		<p class="eyebrow">Home</p>
-		<h1 class="mt-1 text-2xl font-semibold">
-			{data.fresh ? `Welcome, ${first}` : `Welcome back, ${first}`}
-		</h1>
-	</div>
-	<dl class="flex gap-6 text-sm">
-		<div>
-			<dt class="eyebrow">Solved</dt>
-			<dd class="mt-1 text-2xl leading-none font-semibold tabular-nums">{data.done}</dd>
-		</div>
-		<div>
-			<dt class="eyebrow">Streak</dt>
-			<dd class="mt-1 flex items-center gap-1 text-2xl leading-none font-semibold tabular-nums">
-				<Flame
-					class="size-6 text-warning-500 {data.streak ? 'origin-bottom animate-flame' : ''}"
-					aria-hidden="true"
-				/>
-				{data.streak}
-				{data.streak === 1 ? 'day' : 'days'}
-			</dd>
-		</div>
-		<div>
-			<dt class="eyebrow">Badges</dt>
-			<dd class="mt-1 text-2xl leading-none font-semibold tabular-nums">{data.badges.length}</dd>
-		</div>
-	</dl>
+<!-- min-w-0: a name without spaces (an email address, often) breaks instead of widening the page. -->
+<div class="min-w-0">
+	<p class="eyebrow">Home</p>
+	<h1 class="mt-1 text-2xl font-semibold">
+		{data.fresh ? `Welcome, ${first}` : `Welcome back, ${first}`}
+	</h1>
 </div>
 
 {#if data.running}
@@ -134,7 +134,8 @@
 	{added ? 'Passkey added. Next time, choose "Sign in with a passkey".' : ''}
 </p>
 
-<div class="mt-6 grid gap-4 lg:grid-cols-3">
+<!-- Desktop: the progress card spans the hero and the lab time card; extra height goes to the hero. -->
+<div class="mt-6 grid gap-4 lg:grid-cols-3 lg:grid-rows-[1fr_auto]">
 	{#if data.next}
 		<a
 			href="/app/learn/{data.next.id}"
@@ -196,7 +197,11 @@
 		</div>
 	{/if}
 
-	<div id="progress" class="relative flex scroll-mt-24 flex-col card">
+	<section
+		id="progress"
+		class="relative flex scroll-mt-24 flex-col card lg:row-span-2"
+		aria-label="Your progress"
+	>
 		<div class="p-5">
 			<p class="eyebrow">Level {data.level}</p>
 			<p class="mt-2 flex items-baseline gap-1.5">
@@ -217,51 +222,109 @@
 			>
 				<div class="bg-accent-500" style="width: {lvlPct}%"></div>
 			</div>
-			<p class="mt-2 text-xs text-muted">{lvlTo - data.xp} XP to level {data.level + 1}</p>
-		</div>
-		<div class="border-t border-white p-5">
-			<div class="flex items-baseline justify-between">
-				<p class="eyebrow">Lab time</p>
-				<p class="font-mono text-xs text-muted tabular-nums">{labText} left</p>
-			</div>
-			<div
-				class="mt-3 meter"
-				role="progressbar"
-				aria-label="Lab time left"
-				aria-valuenow={labLeft}
-				aria-valuemin={0}
-				aria-valuemax={data.lab.total}
-				aria-valuetext="{labText} left"
-			>
-				<div
-					class={labLeft < 60 ? 'bg-warning-500' : 'bg-success-600'}
-					style="width: {Math.round((labLeft / data.lab.total) * 100)}%"
-				></div>
-			</div>
 			<p class="mt-2 text-xs text-muted">
-				{data.planName} plan. {data.planId === 'free'
-					? 'These hours do not reset.'
-					: 'Resets on the 1st.'}
-				{#if data.planId === 'free'}<a
-						href="/pricing"
-						class="font-medium text-accent-600 underline underline-offset-2"
-					>
-						Get more hours
-					</a>{:else if hourPack.plans.includes(data.planId)}<a
-						href="/app/settings/billing#hours-h"
-						class="font-medium text-accent-600 underline underline-offset-2"
-					>
-						Add hours
-					</a>{/if}
+				Each solved exercise earns XP. {lvlTo - data.xp} XP to level {data.level + 1}.
 			</p>
 		</div>
-		{#if data.badges.length}
-			<div class="mt-auto flex flex-wrap gap-1.5 border-t border-white p-5">
-				{#each data.badges as b (b)}
-					<span class="badge"><Award class="size-3 text-warning-500" />{badgeLabel(b)}</span>
-				{/each}
-			</div>
-		{/if}
+		<!-- Each number with what it means and what to do next. Values line up on the right. When
+		     the hero column is taller, the rows share the spare height instead of leaving a gap. -->
+		<ul class="flex flex-1 flex-col border-t border-white text-sm">
+			<li class="flex flex-1 basis-0 flex-col">
+				<a
+					href="#courses"
+					class="group flex flex-1 flex-col justify-center px-5 py-3 transition-colors hover:bg-accent-50 focus-visible:-outline-offset-2"
+				>
+					<span class="flex gap-3">
+						<CircleCheck class="mt-0.5 size-4 flex-none text-accent-600" aria-hidden="true" />
+						<span class="min-w-0 flex-1">
+							<span class="flex justify-between gap-3">
+								<span class="font-medium">Solved</span>
+								<span class="tabular-nums">{solved} of {exercises} exercises</span>
+							</span>
+							<span
+								class="mt-0.5 flex items-center gap-0.5 text-xs font-medium text-accent-600 group-hover:text-accent-700"
+							>
+								See your courses<ChevronRight class="size-3.5" aria-hidden="true" />
+							</span>
+						</span>
+					</span>
+				</a>
+			</li>
+			<li class="flex flex-1 basis-0 flex-col justify-center border-t border-white">
+				<div class="flex gap-3 px-5 py-3">
+					<Flame
+						class="mt-0.5 size-4 flex-none {data.streak
+							? 'origin-bottom animate-flame text-warning-500'
+							: 'text-faint'}"
+						aria-hidden="true"
+					/>
+					<div class="min-w-0 flex-1">
+						<p class="flex justify-between gap-3">
+							<span class="font-medium">Streak</span>
+							<span class="tabular-nums">{data.streak} {data.streak === 1 ? 'day' : 'days'}</span>
+						</p>
+						<p class="mt-0.5 text-xs text-muted">{streakHint}</p>
+					</div>
+				</div>
+			</li>
+			<li class="flex flex-1 basis-0 flex-col justify-center border-t border-white">
+				<div class="flex gap-3 px-5 py-3">
+					<Award
+						class="mt-0.5 size-4 flex-none {data.badges.length ? 'text-warning-500' : 'text-faint'}"
+						aria-hidden="true"
+					/>
+					<div class="min-w-0 flex-1">
+						<p class="flex justify-between gap-3">
+							<span class="font-medium">Badges</span>
+							<span class="tabular-nums">{data.badges.length}</span>
+						</p>
+						{#if data.badges.length}
+							<ul class="mt-2 flex flex-wrap gap-1.5" aria-label="Earned badges">
+								{#each data.badges as b (b)}<li class="badge">{badgeLabel(b)}</li>{/each}
+							</ul>
+						{/if}
+						{#if nextBadge}<p class="mt-1.5 text-xs text-muted">Next badge: {nextBadge}.</p>{/if}
+					</div>
+				</div>
+			</li>
+		</ul>
+	</section>
+	<!-- Lab hours are a budget, not progress: they sit under the lab they pay for. -->
+	<div class="card p-5 lg:col-span-2">
+		<div class="flex items-baseline justify-between">
+			<p class="eyebrow">Lab time</p>
+			<p class="font-mono text-xs text-muted tabular-nums">{labText} left</p>
+		</div>
+		<div
+			class="mt-3 meter"
+			role="progressbar"
+			aria-label="Lab time left"
+			aria-valuenow={labLeft}
+			aria-valuemin={0}
+			aria-valuemax={data.lab.total}
+			aria-valuetext="{labText} left"
+		>
+			<div
+				class={labLeft < 60 ? 'bg-warning-500' : 'bg-success-600'}
+				style="width: {Math.round((labLeft / data.lab.total) * 100)}%"
+			></div>
+		</div>
+		<p class="mt-2 text-xs text-muted">
+			{data.planName} plan. {data.planId === 'free'
+				? 'These hours do not reset.'
+				: 'Resets on the 1st.'}
+			{#if data.planId === 'free'}<a
+					href="/pricing"
+					class="font-medium text-accent-600 underline underline-offset-2"
+				>
+					Get more hours
+				</a>{:else if hourPack.plans.includes(data.planId)}<a
+					href="/app/settings/billing#hours-h"
+					class="font-medium text-accent-600 underline underline-offset-2"
+				>
+					Add hours
+				</a>{/if}
+		</p>
 	</div>
 </div>
 

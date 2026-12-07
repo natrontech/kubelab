@@ -15,6 +15,47 @@ test('the continue card shows how far its course is', async ({ page }) => {
 	await expect(page.getByText(`${done}/${total} solved`)).toHaveCount(2);
 });
 
+test('a new learner reads what each progress number means and what comes next', async ({
+	page
+}) => {
+	await signUp(page, `e2e-progress-${Date.now()}@example.test`);
+	const progress = page.getByRole('region', { name: 'Your progress' });
+	// One place for the numbers: no bare row of them next to the greeting.
+	for (const label of ['Solved', 'Streak', 'Badges']) {
+		await expect(page.getByText(label, { exact: true })).toHaveCount(1);
+		await expect(progress.getByText(label, { exact: true })).toBeVisible();
+	}
+	await expect(progress.getByText('Each solved exercise earns XP.')).toBeVisible();
+	await expect(
+		progress.getByText('A day counts when you solve an exercise. Solve one today to start.')
+	).toBeVisible();
+	await expect(progress.getByText('Next badge: First steps, 1 to go.')).toBeVisible();
+	const solved = progress.getByRole('link', {
+		name: /^Solved 0 of \d+ exercises See your courses$/
+	});
+	await solved.click();
+	await expect(page).toHaveURL(/\/app#courses$/);
+	await page.setViewportSize({ width: 375, height: 800 });
+	await expect(progress.getByText('Next badge: First steps, 1 to go.')).toBeVisible();
+	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+});
+
+test('the next badge counts down from the solved exercises', async ({ page }) => {
+	await login(page, 'learner@example.test');
+	const progress = page.getByRole('region', { name: 'Your progress' });
+	const name = await progress
+		.getByRole('link', { name: /^Solved \d+ of \d+ exercises/ })
+		.textContent();
+	const solved = Number(name!.match(/(\d+) of/)![1]);
+	// The seed solves 20: past 10 exercises, not yet at 50.
+	expect(solved).toBeGreaterThanOrEqual(10);
+	await expect(
+		progress.getByText(`Next badge: 50 exercises, ${50 - solved} to go.`)
+	).toBeVisible();
+	for (const b of ['First steps', '10 exercises', 'Finished Linux basics'])
+		await expect(progress.getByText(b, { exact: true })).toBeVisible();
+});
+
 test('the course page continues where the dashboard does', async ({ page }) => {
 	await login(page, 'learner@example.test');
 	// The learner left an exercise open further down the course than the first unsolved one.
