@@ -248,7 +248,7 @@
 		<div>
 			<h3 class="text-sm font-medium">Quarantine the machine</h3>
 			<p class="mt-1 max-w-prose text-sm text-muted">
-				For abuse. Stops the lab and cuts the machine off the network at once. The machine is
+				For abuse. Stops the lab and cuts the machine off the internet at once. The machine is
 				archived as evidence and deleted after 24 h. The learner's saved lab stays as it was.
 			</p>
 		</div>
