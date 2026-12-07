@@ -66,9 +66,6 @@
 			</span>{:else}<span class="rounded-xs bg-subtle px-2 py-0.5 text-xs font-medium text-fg-2">
 				Active
 			</span>{/if}
-		{#if u.twoFactor}<span class="rounded-xs bg-subtle px-2 py-0.5 text-xs font-medium text-fg-2">
-				Two-factor on
-			</span>{/if}
 	</span>
 </div>
 <p class="mt-1 text-fg-2">{u.email}</p>

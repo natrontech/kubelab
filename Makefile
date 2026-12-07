@@ -129,7 +129,7 @@ load-test: ## k6 against the running stack at ORIGIN, local only (VUS=20 DURATIO
 	SEED_LEARNERS=$$(($(VUS) + $(LAB_VUS))) pnpm --filter web exec node scripts/seed.ts
 	@opts="-e VUS=$(VUS) -e LAB_VUS=$(LAB_VUS) -e DURATION=$(DURATION) -e ORIGIN=$(ORIGIN)"; \
 	if command -v k6 >/dev/null; then k6 run $$opts -e BASE_URL=$(ORIGIN) loadtest/k6.js; \
-	else docker run --rm -e DEMO_PASSWORD -v "$(CURDIR)/loadtest:/loadtest:ro" $(K6_IMAGE) run $$opts \
+	else docker run --rm -e BETTER_AUTH_SECRET -v "$(CURDIR)/loadtest:/loadtest:ro" $(K6_IMAGE) run $$opts \
 		-e BASE_URL=$(subst 127.0.0.1,host.docker.internal,$(subst localhost,host.docker.internal,$(ORIGIN))) /loadtest/k6.js; fi
 
 .PHONY: demo

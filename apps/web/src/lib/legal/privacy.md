@@ -4,7 +4,7 @@ KubeLab is run by Natron Tech AG, Weissenbühlweg 40a, 3007 Bern, Switzerland ("
 
 ## What we collect
 
-- **Account:** name, email address, password hash, and your GitHub account if you sign in with GitHub. For passkeys and two-factor authentication we store what we need to check them. Your fingerprint or face never leaves your device.
+- **Account:** name, email address, and your GitHub account if you sign in with GitHub. For passkeys we store what we need to check them. Your fingerprint or face never leaves your device.
 - **Sessions:** for each sign-in, the IP address, the browser (user agent) and when the session was last used.
 - **Learning progress:** exercises started and completed, check results, hints used, XP, badges and certificates. In a workshop, also the help requests you send to the trainer.
 - **Lab usage:** when your labs start and stop, and how long they run. We use this to enforce plan limits.

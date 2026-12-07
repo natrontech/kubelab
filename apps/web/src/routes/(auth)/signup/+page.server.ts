@@ -4,7 +4,6 @@ import { eq } from 'drizzle-orm';
 import { auth } from '#lib/server/auth.ts';
 import { db } from '#lib/server/db/index.ts';
 import { user } from '#lib/server/db/schema.ts';
-import { holdPassword } from '#lib/server/pending-password.ts';
 import { hasEnded, workshopByCode } from '#lib/server/workshop.ts';
 import { isCode } from '#lib/workshop.ts';
 import { captchaEnabled, captchaPassed } from '#lib/server/altcha.ts';
@@ -37,12 +36,9 @@ export const actions = {
 		const email = String(f.get('email') ?? '')
 			.trim()
 			.toLowerCase();
-		const password = String(f.get('password') ?? '');
 		const values = { name, email };
 		if (!name || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))
 			return fail(400, { ...values, error: m.signup_err_contact() });
-		if (password.length < 10 || password.length > 128)
-			return fail(400, { ...values, error: m.signup_err_password() });
 		if (!f.get('terms')) return fail(400, { ...values, error: m.signup_err_terms() });
 		if (isDisposable(email)) return fail(400, { ...values, error: m.signup_err_disposable() });
 		if (!(await captchaPassed(f)))
@@ -63,11 +59,9 @@ export const actions = {
 			? `/app/checkout?plan=${plan.replace('-', '&interval=')}`
 			: next;
 		const callbackURL = mark(target, 'welcome', 'email');
-		// The password waits until this browser confirms the address (pending-password.ts).
-		// A confirmed address gets no mail; the answer must not tell it apart, so the hash
-		// runs and the cookie goes out either way, and the mail is not awaited.
+		// A confirmed address gets no mail. The answer must not tell it apart, so the mail is
+		// not awaited.
 		const ctx = await auth.$context;
-		const hash = await ctx.password.hash(password);
 		const [known] = await db
 			.select({ id: user.id, verified: user.emailVerified })
 			.from(user)
@@ -77,19 +71,18 @@ export const actions = {
 			// A parallel sign-up may create the address first: then this one is the known case.
 			id = (
 				await ctx.internalAdapter
-					.createUser({ name, email, emailVerified: false }, { method: 'email-password' })
+					.createUser({ name, email, emailVerified: false }, { method: 'email' })
 					.catch((e) => {
 						if (!duplicate(e)) throw e;
 					})
 			)?.id;
-		// The name joins with the password, at confirmation: a stranger's sign-up must not rename it.
-		await holdPassword(event.cookies, id, { hash, name });
 		// Mails go out in the language of the latest sign-up page (ADR 0013), this one first.
-		// null is English. Not awaited either, so this path takes no longer than the others.
+		// null is English. The latest name counts too: the owner sees it after confirming and
+		// can change it. Not awaited either, so this path takes no longer than the others.
 		const locale = getLocale() === 'de' ? 'de' : null;
 		if (id)
 			db.update(user)
-				.set({ locale })
+				.set({ locale, name })
 				.where(eq(user.id, id))
 				.then(() => auth.api.sendVerificationEmail({ body: { email, callbackURL } }))
 				.catch((e) => console.error('verification mail failed', e));

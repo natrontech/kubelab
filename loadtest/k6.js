@@ -1,14 +1,16 @@
 // Load test: `make load-test` (docs/runbooks/platform.md, "Load test").
 //
 // Web VUs sign in as seeded learners (load-<vu>@example.test) and loop like a
-// learner reading: dashboard, an exercise page, /api/env polls.
+// learner reading: dashboard, an exercise page, /api/env polls. Nobody has a
+// password (ADR 0011): each VU signs the cookie of the session the seed made.
 // Lab VUs (LAB_VUS, default 0) each start a lab, wait until it is ready, run
 // the exercise's checks a few times and stop the lab. They need an orchestrator
 // and a gateway with the docker driver, against a database no other
 // orchestrator uses.
 //
 // Options (k6 -e or environment): BASE_URL, ORIGIN (when BASE_URL is not the
-// app's ORIGIN), VUS, DURATION, LAB_VUS, CHECKS, EXERCISE, DEMO_PASSWORD.
+// app's ORIGIN), VUS, DURATION, LAB_VUS, CHECKS, EXERCISE, BETTER_AUTH_SECRET.
+import crypto from 'k6/crypto';
 import http from 'k6/http';
 import { check, fail, sleep } from 'k6';
 import { Counter, Trend } from 'k6/metrics';
@@ -19,8 +21,8 @@ const VUS = Number(__ENV.VUS || 20);
 const LAB_VUS = Number(__ENV.LAB_VUS || 0);
 const CHECKS = Number(__ENV.CHECKS || 3);
 const EXERCISE = __ENV.EXERCISE || 'kubernetes-basics/introduction/get-kubectl-version';
-// The seed's development default (apps/web/scripts/seed.ts). Never logged.
-const PASSWORD = __ENV.DEMO_PASSWORD || 'kubelab-demo-pass';
+// The Makefile's development default. Never logged.
+const SECRET = __ENV.BETTER_AUTH_SECRET || 'dev-only-secret-not-for-production-0000';
 
 const labReady = new Trend('lab_ready', true);
 const labFailed = new Counter('lab_failed');
@@ -53,7 +55,6 @@ export const options = {
 	thresholds: {
 		http_req_failed: ['rate<0.01'],
 		checks: ['rate>0.99'],
-		'http_req_duration{name:sign_in}': p95(3000),
 		'http_req_duration{name:dashboard}': p95(2000),
 		'http_req_duration{name:exercise}': p95(2000),
 		'http_req_duration{name:env}': p95(1000),
@@ -71,23 +72,14 @@ let signedIn = false;
 
 function signIn() {
 	if (signedIn) return;
-	// One address per learner, as behind Traefik in production. Better Auth
-	// allows 3 sign-ins per 10 s per address. TEST-NET-2, never routed.
-	const xff = `198.51.100.${(__VU % 254) + 1}`;
-	const r = http.post(
-		`${BASE}/api/auth/sign-in/email`,
-		JSON.stringify({
-			email: `load-${__VU}@example.test`,
-			password: PASSWORD
-		}),
-		{
-			headers: { ...json, 'X-Forwarded-For': xff },
-			tags: { name: 'sign_in' }
-		}
+	// The cookie Better Auth sets: token, a dot and its HMAC-SHA256 (better-call signCookieValue).
+	const token = `load-session-${__VU}`;
+	const signature = crypto.hmac('sha256', SECRET, token, 'base64');
+	http.cookieJar().set(
+		BASE,
+		'better-auth.session_token',
+		encodeURIComponent(`${token}.${signature}`)
 	);
-	if (!check(r, { 'signed in': (x) => x.status === 200 })) {
-		fail(`VU ${__VU}: sign-in returned ${r.status}. Seed load learners: SEED_LEARNERS=<n>`);
-	}
 	signedIn = true;
 }
 

@@ -157,7 +157,7 @@ test('icons are files, sign-in steps and join links stay out of search', async (
 	await page.goto('/');
 	await expect(page.locator('link[rel="icon"]')).toHaveAttribute('href', '/favicon.svg');
 
-	for (const p of ['/signup?next=%2Fapp', '/de/login', '/two-factor'])
+	for (const p of ['/signup?next=%2Fapp', '/de/login', '/check-email'])
 		expect((await request.get(p)).headers()['x-robots-tag'], p).toBe('noindex');
 	await page.goto('/join/NOSUCHCODE');
 	await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex');

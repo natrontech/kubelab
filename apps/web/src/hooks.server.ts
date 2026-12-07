@@ -3,9 +3,8 @@ import { paraglideMiddleware } from '#lib/paraglide/server.js';
 import { redirect } from '@sveltejs/kit';
 import { building, dev } from '$app/env';
 import { ORIGIN } from '$app/env/private';
-import { auth } from '#lib/server/auth.ts';
+import { auth, needsPasskey } from '#lib/server/auth.ts';
 import { svelteKitHandler } from 'better-auth/svelte-kit';
-import { needsTwoFactorSetup } from '#lib/mfa.ts';
 import { startMailJobs } from '#lib/server/mail-jobs.ts';
 import { startRetentionJob } from '#lib/server/account.ts';
 import { crossSiteForm } from '#lib/server/csrf.ts';
@@ -14,9 +13,8 @@ import { germanRoute, href } from '#lib/i18n.ts';
 
 // Better Auth's codes for a confirmation token that is expired, wrong or for a gone account.
 const LINK_ERRORS = ['TOKEN_EXPIRED', 'INVALID_TOKEN', 'USER_NOT_FOUND', 'INVALID_USER'];
-// Pages that read ?error= themselves (sign-in links, password resets).
-const AUTH_PAGE =
-	/^\/(login|signup|check-email|confirm-email|forgot-password|reset-password|two-factor|sign-in-link)$/;
+// Pages that read ?error= themselves (sign-in links).
+const AUTH_PAGE = /^\/(login|signup|check-email|confirm-email|sign-in-link)$/;
 
 const LINK_PAGES: Record<string, string> = {
 	'/api/auth/verify-email': '/confirm-email',
@@ -78,25 +76,10 @@ const app: Handle = async ({ event, resolve }) => {
 	// Organizations change only through our form actions: they enforce seats.
 	if (path.startsWith('/api/auth/organization/'))
 		return new Response('Not Found', { status: 404 });
-	// Two-factor changes only through its own endpoints.
 	const bare = path.replace(/\/+$/, ''); // a trailing slash must not slip past
 	// Admin actions run in-process (auth.api) from /admin form actions, which add the lab stop,
-	// the audit event and the checks. Over HTTP, set-user-password would sign an admin in as a
-	// learner with write access, and remove-user would skip purgeAccount.
+	// the audit event and the checks. Over HTTP, remove-user would skip purgeAccount.
 	if (path.startsWith('/api/auth/admin/')) return new Response('Not Found', { status: 404 });
-	// With a session and the password, these hand out the TOTP secret or fresh backup codes,
-	// which would let a thief keep two-factor for good (ADR 0011). The rest are password
-	// checks our form actions do themselves, with a per-user limit.
-	if (
-		[
-			'/api/auth/two-factor/get-totp-uri',
-			'/api/auth/two-factor/generate-backup-codes',
-			'/api/auth/verify-password',
-			'/api/auth/change-password',
-			'/api/auth/set-password'
-		].includes(bare)
-	)
-		return new Response('Not Found', { status: 404 });
 
 	// The mails link to pages with a button (confirm-email, sign-in-link). A token request from
 	// elsewhere (another site, a mail client, a scanner) goes to that page instead: a link on
@@ -122,6 +105,9 @@ const app: Handle = async ({ event, resolve }) => {
 	if (session) {
 		event.locals.session = session.session;
 		event.locals.user = session.user;
+		// Admins reach /admin and site-admin power only with a passkey (ADR 0011).
+		if (session.user.role === 'admin')
+			event.locals.passkeyMissing = await needsPasskey(session.user);
 	}
 
 	// A confirmation link that failed comes back as ?error= on its callback URL (/app,
@@ -140,8 +126,7 @@ const app: Handle = async ({ event, resolve }) => {
 	if (page.startsWith('/admin') && event.locals.user?.role !== 'admin') {
 		redirect(303, '/app');
 	}
-	// Admins need two-factor on for the console.
-	if (page.startsWith('/admin') && event.locals.user && needsTwoFactorSetup(event.locals.user))
+	if (page.startsWith('/admin') && event.locals.passkeyMissing)
 		redirect(303, '/app/settings/security?required=admin');
 
 	// An impersonating admin looks, nothing more: no writes and no auth API besides

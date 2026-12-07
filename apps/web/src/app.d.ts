@@ -5,6 +5,8 @@ declare global {
 		interface Locals {
 			user?: Session['user'];
 			session?: Session['session'];
+			/** An admin without a passkey: no /admin, no site-admin power (ADR 0011). */
+			passkeyMissing?: boolean;
 		}
 	}
 }

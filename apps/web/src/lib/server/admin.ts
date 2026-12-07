@@ -4,7 +4,6 @@ import { error } from '@sveltejs/kit';
 import { sql } from 'drizzle-orm';
 import { LAB_MAX_VMS } from '$app/env/private';
 import { db } from '#lib/server/db/index.ts';
-import { needsTwoFactorSetup } from '#lib/mfa.ts';
 
 /**
  * A lab start that never got ready and ended with an error. Only "no capacity" ends
@@ -15,7 +14,7 @@ export const FAILED_START = sql`(ready_at is null and error is not null and erro
 export function requireAdmin(locals: App.Locals) {
 	const u = locals.user;
 	if (!u || u.role !== 'admin') error(403, 'This page is for admins.');
-	if (needsTwoFactorSetup(u)) error(403, 'Turn on two-factor sign-in first.');
+	if (locals.passkeyMissing) error(403, 'Add a passkey first.');
 	return u;
 }
 

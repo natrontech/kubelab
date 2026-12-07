@@ -7,15 +7,14 @@
 	let busy = $state('');
 	let linkError = $state('');
 	let confirm = $state('');
-	let delPassword = $state('');
 	const connectFailed = $derived(page.url.searchParams.get('connect') === 'failed');
 
 	const names: Record<string, string> = { github: 'GitHub', google: 'Google' };
 
 	const submit = (name: string) => () => {
 		busy = name;
-		return async ({ update }: { update: (o?: { reset?: boolean }) => Promise<void> }) => {
-			await update({ reset: name === 'password' });
+		return async ({ update }: { update: () => Promise<void> }) => {
+			await update();
 			busy = '';
 		};
 	};
@@ -40,7 +39,7 @@
 <div class="space-y-6">
 	<section class="card p-5" aria-labelledby="email-h">
 		<h2 id="email-h" class="font-semibold">Email</h2>
-		<p class="mt-0.5 text-sm text-muted">We send sign-in links and receipts here.</p>
+		<p class="mt-0.5 text-sm text-muted">We send sign-in codes, links and receipts here.</p>
 		<p class="mt-4 font-mono text-sm break-all">{data.email}</p>
 		<p class="mt-2 text-sm text-muted">
 			To change it, write to <a
@@ -50,84 +49,6 @@
 				support@kubelab.ch
 			</a>.
 		</p>
-	</section>
-
-	<section class="card" aria-labelledby="pw-h">
-		{#if data.hasPassword}
-			<form method="POST" action="?/password" use:enhance={submit('password')}>
-				<div class="space-y-4 p-5">
-					<div>
-						<h2 id="pw-h" class="font-semibold">Password</h2>
-						<p class="mt-0.5 text-sm text-muted">Changing it signs you out on other devices.</p>
-					</div>
-					<div>
-						<label class="label" for="current">Current password</label>
-						<input
-							class="field"
-							id="current"
-							name="current"
-							type="password"
-							autocomplete="current-password"
-							required
-						/>
-					</div>
-					<div>
-						<label class="label" for="new">New password</label>
-						<input
-							class="field"
-							id="new"
-							name="new"
-							type="password"
-							autocomplete="new-password"
-							minlength="10"
-							required
-							aria-describedby="new-help"
-						/>
-						<p id="new-help" class="mt-1.5 text-sm text-muted">At least 10 characters.</p>
-					</div>
-				</div>
-				<div class="flex items-center justify-end gap-3 border-t border-line px-5 py-3">
-					{#if form?.password?.error}
-						<p class="mr-auto text-sm text-danger-700" role="alert">{form.password.error}</p>
-					{:else if form?.password?.saved}
-						<p class="mr-auto text-sm text-success-600" role="status">Password changed</p>
-					{/if}
-					<button
-						class="btn-primary btn-sm"
-						disabled={busy === 'password'}
-						aria-busy={busy === 'password'}
-					>
-						{busy === 'password' ? 'Saving' : 'Change password'}
-					</button>
-				</div>
-			</form>
-		{:else}
-			<form method="POST" action="?/setPassword" use:enhance={submit('password')}>
-				<div class="p-5">
-					<h2 id="pw-h" class="font-semibold">Password</h2>
-					<p class="mt-0.5 text-sm text-muted">
-						You sign in with an email link or a connected account. To add a password, we email you a
-						link to choose one.
-					</p>
-				</div>
-				<div class="flex items-center justify-end gap-3 border-t border-line px-5 py-3">
-					{#if form?.password?.error}
-						<p class="mr-auto text-sm text-danger-700" role="alert">{form.password.error}</p>
-					{:else if form?.password?.saved}
-						<p class="mr-auto text-sm text-success-600" role="status">
-							We sent a link to {data.email}.
-						</p>
-					{/if}
-					<button
-						class="btn-primary btn-sm"
-						disabled={busy === 'password' || !!form?.password?.saved}
-						aria-busy={busy === 'password'}
-					>
-						{busy === 'password' ? 'Sending' : 'Email me a link'}
-					</button>
-				</div>
-			</form>
-		{/if}
 	</section>
 
 	<section class="card p-5" aria-labelledby="social-h">
@@ -144,15 +65,7 @@
 						{#if s.account}
 							<form method="POST" action="?/unlink" use:enhance={submit(s.id)}>
 								<input type="hidden" name="account" value={s.account} />
-								{#if data.signInMethods < 2}
-									<span class="mr-3 text-sm text-muted">Your only way to sign in</span>
-								{/if}
-								<button
-									class="btn-secondary btn-sm"
-									disabled={busy === s.id || data.signInMethods < 2}
-								>
-									Disconnect
-								</button>
+								<button class="btn-secondary btn-sm" disabled={busy === s.id}> Disconnect </button>
 							</form>
 						{:else}
 							<button
@@ -171,13 +84,12 @@
 				<p class="mt-2 text-sm text-danger-700" role="alert">{form?.social?.error || linkError}</p>
 			{:else if connectFailed}
 				<p class="mt-2 text-sm text-danger-700" role="alert">
-					The account was not connected. Its email must match yours, and accounts with two-factor
-					sign-in cannot connect one.
+					The account was not connected. Its email must match yours, and admins cannot connect one.
 				</p>
 			{/if}
 		{:else}
 			<p class="mt-4 rounded-md bg-subtle px-3 py-2 text-sm text-muted">
-				No sign-in providers are available yet. Email links and passwords work.
+				No sign-in providers are available yet. Email codes, links and passkeys work.
 			</p>
 		{/if}
 	</section>
@@ -228,24 +140,7 @@
 						aria-invalid={form?.del?.error ? 'true' : undefined}
 					/>
 				</div>
-				{#if !data.hasPassword}
-					<p class="text-sm text-muted">
-						Without a password, deleting needs a sign-in from the last 10 minutes.
-					</p>
-				{:else}
-					<div>
-						<label class="label" for="del-password">Your password</label>
-						<input
-							class="field"
-							id="del-password"
-							name="password"
-							type="password"
-							autocomplete="current-password"
-							required
-							bind:value={delPassword}
-						/>
-					</div>
-				{/if}
+				<p class="text-sm text-muted">Deleting needs a sign-in from the last 10 minutes.</p>
 			</div>
 			<div class="flex items-center justify-end gap-3 border-t border-line px-5 py-3">
 				{#if form?.del?.error}
@@ -255,9 +150,7 @@
 				{/if}
 				<button
 					class="btn-danger btn-sm"
-					disabled={busy === 'delete' ||
-						confirm.trim().toLowerCase() !== data.email.toLowerCase() ||
-						(data.hasPassword && !delPassword)}
+					disabled={busy === 'delete' || confirm.trim().toLowerCase() !== data.email.toLowerCase()}
 					aria-busy={busy === 'delete'}
 				>
 					{busy === 'delete' ? 'Deleting' : 'Delete my account'}

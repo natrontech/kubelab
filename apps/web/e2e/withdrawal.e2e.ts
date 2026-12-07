@@ -1,13 +1,13 @@
 import { expect, test } from '@playwright/test';
 import postgres from 'postgres';
-import { PASSWORD, fromMail, open, signUp } from './helpers.ts';
+import { fromMail, open, signUp } from './helpers.ts';
 
 test('a learner withdraws an hour pack in its first 14 days', async ({ page }) => {
 	test.skip(!process.env.STRIPE_SECRET_KEY, 'needs the Stripe env of make e2e');
 	const t = Date.now();
 	const email = `e2e-withdraw-${t}@example.test`;
 	const pack = `cs_withdraw_${t}`;
-	await signUp(page, email, `${PASSWORD}-${t}`);
+	await signUp(page, email);
 	const sql = postgres(process.env.DATABASE_URL!);
 	const [u] = await sql`SELECT id FROM "user" WHERE email = ${email}`;
 	try {
@@ -54,7 +54,7 @@ test('a pass bought ahead counts only from its own start', async ({ page }) => {
 	const t = Date.now();
 	const email = `e2e-pass-ahead-${t}@example.test`;
 	const pass = `pass_cs_ahead_${t}`;
-	await signUp(page, email, `${PASSWORD}-${t}`);
+	await signUp(page, email);
 	const sql = postgres(process.env.DATABASE_URL!);
 	const [u] = await sql`SELECT id FROM "user" WHERE email = ${email}`;
 	try {
@@ -77,7 +77,7 @@ test('a learner who signed up in German sees the withdrawal in German', async ({
 	test.skip(!process.env.STRIPE_SECRET_KEY, 'needs the Stripe env of make e2e');
 	const t = Date.now();
 	const email = `e2e-withdraw-de-${t}@example.test`;
-	await signUp(page, email, `${PASSWORD}-${t}`);
+	await signUp(page, email);
 	const sql = postgres(process.env.DATABASE_URL!);
 	const [u] = await sql`SELECT id FROM "user" WHERE email = ${email}`;
 	try {

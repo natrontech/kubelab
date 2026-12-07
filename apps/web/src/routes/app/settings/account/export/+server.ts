@@ -16,7 +16,7 @@ import * as t from '#lib/server/db/schema.ts';
 import { bonusPrefix } from '#lib/server/lab.ts';
 
 // Everything we hold about the signed-in user, as JSON (nFADP and GDPR access right).
-// Secrets stay out: password hashes, OAuth and session tokens, passkey keys, 2FA secrets.
+// Secrets stay out: OAuth and session tokens, passkey keys.
 export const GET = async (ev) => {
 	// Support sees the app as the learner does, not a bulk copy of their data.
 	if (ev.locals.session?.impersonatedBy) error(403, 'Not while impersonating.');
@@ -35,7 +35,6 @@ export const GET = async (ev) => {
 					email: user.email,
 					emailVerified: user.emailVerified,
 					createdAt: user.createdAt,
-					twoFactorEnabled: user.twoFactorEnabled,
 					locale: user.locale
 				})
 				.from(user)

@@ -1,11 +1,10 @@
 import { expect, test } from '@playwright/test';
 import postgres from 'postgres';
-import { PASSWORD, emailCode, fromMail, login, open, signUp } from './helpers.ts';
+import { fromMail, login, open, signUp } from './helpers.ts';
 
 test('a learner deletes their account in Settings', async ({ page }) => {
 	const email = `e2e-delete-${Date.now()}@example.test`;
-	const password = `${PASSWORD}-${Date.now()}`;
-	await signUp(page, email, password);
+	await signUp(page, email);
 	const sql = postgres(process.env.DATABASE_URL!);
 	const [u] = await sql`SELECT id FROM "user" WHERE email = ${email}`;
 	// The sign-in after verification counts as activity for the retention job.
@@ -27,11 +26,13 @@ test('a learner deletes their account in Settings', async ({ page }) => {
 
 	await open(page, '/app/settings/account');
 	await page.getByLabel(/to confirm/).fill(email);
-	// A session alone is not enough: a wrong password stops it.
-	await page.getByLabel('Your password').fill('not-the-password');
+	// A session alone is not enough: it must come from a sign-in in the last 10 minutes.
+	await sql`UPDATE session SET created_at = now() - interval '11 minutes' WHERE user_id = ${u.id}`;
 	await page.getByRole('button', { name: 'Delete my account' }).click();
-	await expect(page.getByRole('alert')).toHaveText('Your password is not correct.');
-	await page.getByLabel('Your password').fill(password);
+	await expect(page.getByRole('alert')).toHaveText(
+		'Sign out and sign in again, then delete within 10 minutes.'
+	);
+	await sql`UPDATE session SET created_at = now() WHERE user_id = ${u.id}`;
 	await page.getByRole('button', { name: 'Delete my account' }).click();
 	await page.waitForURL((url) => url.pathname === '/');
 	expect(await sql`SELECT 1 FROM "user" WHERE id = ${u.id}`).toHaveLength(0);
@@ -43,7 +44,7 @@ test('a learner deletes their account in Settings', async ({ page }) => {
 
 test('a team member sees their team in Settings and leaves it', async ({ page }) => {
 	const email = `e2e-leave-${Date.now()}@example.test`;
-	await signUp(page, email, `${PASSWORD}-${Date.now()}`);
+	await signUp(page, email);
 	const sql = postgres(process.env.DATABASE_URL!);
 	const [u] = await sql`SELECT id FROM "user" WHERE email = ${email}`;
 	const [org] = await sql`SELECT id FROM organization WHERE slug = 'demo-corp'`;
@@ -69,32 +70,6 @@ test('a team member sees their team in Settings and leaves it', async ({ page })
 		expect(await sql`SELECT 1 FROM workshop_member WHERE user_id = ${u.id}`).toHaveLength(0);
 	} finally {
 		await sql`DELETE FROM workshop WHERE id = ${ws.id}`;
-		await sql.end();
-	}
-});
-
-test('an account without a password is deleted only right after a sign-in', async ({ page }) => {
-	const id = `e2e-nopw-${Date.now()}`;
-	const email = `${id}@example.test`;
-	const sql = postgres(process.env.DATABASE_URL!);
-	await sql`INSERT INTO "user" (id, name, email, email_verified, created_at, updated_at)
-		VALUES (${id}, 'No password', ${email}, true, now(), now())`;
-	try {
-		await emailCode(page, email);
-		await page.waitForURL(/\/app/);
-		await sql`UPDATE session SET created_at = now() - interval '11 minutes' WHERE user_id = ${id}`;
-		await open(page, '/app/settings/account');
-		await page.getByLabel(/to confirm/).fill(email);
-		await page.getByRole('button', { name: 'Delete my account' }).click();
-		await expect(page.getByRole('alert')).toHaveText(
-			'Sign out and sign in again, then delete within 10 minutes.'
-		);
-		await sql`UPDATE session SET created_at = now() WHERE user_id = ${id}`;
-		await page.getByRole('button', { name: 'Delete my account' }).click();
-		await page.waitForURL((url) => url.pathname === '/');
-		expect(await sql`SELECT 1 FROM "user" WHERE id = ${id}`).toHaveLength(0);
-	} finally {
-		await sql`DELETE FROM "user" WHERE id = ${id}`;
 		await sql.end();
 	}
 });
@@ -176,7 +151,7 @@ test('inactive accounts get a warning, then are deleted after 30 days; unconfirm
 test('a team plan covers as many members as it has seats, earliest first', async ({ page }) => {
 	const t = Date.now();
 	const email = `e2e-seat-${t}@example.test`;
-	await signUp(page, email, `${PASSWORD}-${t}`);
+	await signUp(page, email);
 	const sql = postgres(process.env.DATABASE_URL!);
 	const [me] = await sql`SELECT id FROM "user" WHERE email = ${email}`;
 	const org = `e2e-seat-${t}`;
@@ -212,7 +187,7 @@ test('hour packs count after the plan, expire after a year and show what is left
 }) => {
 	const t = Date.now();
 	const email = `e2e-pack-${t}@example.test`;
-	await signUp(page, email, `${PASSWORD}-${t}`);
+	await signUp(page, email);
 	const sql = postgres(process.env.DATABASE_URL!);
 	const [me] = await sql`SELECT id FROM "user" WHERE email = ${email}`;
 	const day = 86400_000;
@@ -244,7 +219,7 @@ test('a Pro subscriber cannot buy Exam Pass on top', async ({ page }) => {
 	const email = `e2e-pro-pass-${Date.now()}@example.test`;
 	const sql = postgres(process.env.DATABASE_URL!);
 	try {
-		await signUp(page, email, `${PASSWORD}-${Date.now()}`);
+		await signUp(page, email);
 		const [u] = await sql`SELECT id FROM "user" WHERE email = ${email}`;
 		await sql`INSERT INTO subscription (id, user_id, stripe_customer_id, plan, status, seats, current_period_end)
 			VALUES (${'sub_' + u.id}, ${u.id}, 'cus_e2e', 'pro', 'active', 1, ${new Date(Date.now() + 20 * 86400_000)})`;
@@ -268,7 +243,7 @@ test('Pro and hour pack checkouts open through Stripe', async ({ page }) => {
 	const email = `e2e-checkout-${Date.now()}@example.test`;
 	const sql = postgres(process.env.DATABASE_URL!);
 	try {
-		await signUp(page, email, `${PASSWORD}-${Date.now()}`);
+		await signUp(page, email);
 		// The review page asks for the start at once before Stripe opens.
 		await page.goto('/app/checkout?plan=pro&interval=month');
 		await expect(page.getByRole('heading', { name: 'Check your purchase' })).toBeVisible();

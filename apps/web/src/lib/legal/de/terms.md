@@ -14,7 +14,7 @@ KubeLab gibt dir eine Lab-VM mit Linux, Containern und Kubernetes, dazu Übungen
 
 ## Dein Konto
 
-Bewahre dein Passwort sicher auf. Ein Konto ist für eine Person. Du musst mindestens 16 Jahre alt sein.
+Schütze den Zugang zu deiner E-Mail und deinen Passkeys. Ein Konto ist für eine Person. Du musst mindestens 16 Jahre alt sein.
 
 Ein Konto, das 24 Monate lang niemand genutzt hat, löschen wir. Wir schreiben dir 30 Tage vorher eine E-Mail. Solange ein bezahlter Plan läuft, löschen wir kein Konto. Du kannst dein Konto unter Einstellungen selbst löschen. Ein laufender Plan endet dann sofort und ohne Rückerstattung.
 

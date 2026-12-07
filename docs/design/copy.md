@@ -73,10 +73,8 @@ Rules are in the voice section of `docs/design/system.md`. Rows marked **done** 
 | ----------------- | ------------------------------------------------- | ------------------------------------------- | ------ |
 | Login title       | Welcome back                                      | Sign in                                     | done   |
 | Login subtitle    | Sign in to continue where you left off.           | Your lab is where you left it.              | done   |
-| Login error       | Email or password is wrong.                       | That email and password do not match.       | done   |
 | Rate limit        | Too many attempts. Wait 10 seconds and try again. | Too many attempts. Try again in 10 seconds. | done   |
 | Magic link toggle | Sign in with an email link instead                | Email me a sign-in link                     | done   |
 | Signup title      | Start learning for free                           | Create your account                         | done   |
 | Signup subtitle   | 2 free lab hours to try. No credit card. | 2 free lab hours to try. No credit card.  | done   |
 | Signup button     | Create free account                               | Create account                              | done   |
-| Password hint     | At least 10 characters.                           | 10 characters or more.                      | done   |

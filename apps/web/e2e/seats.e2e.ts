@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import postgres from 'postgres';
-import { login, open, PASSWORD, signUp } from './helpers.ts';
+import { login, open, signUp } from './helpers.ts';
 
 const DAY = 86400_000;
 
@@ -8,7 +8,7 @@ test('a team past 100 members still invites and seats people', async ({ page, br
 	test.setTimeout(90_000);
 	const t = Date.now();
 	const owner = `e2e-big-${t}@example.test`;
-	await signUp(page, owner, `${PASSWORD}-${t}`);
+	await signUp(page, owner);
 	const sql = postgres(process.env.DATABASE_URL!);
 	const [me] = await sql`SELECT id FROM "user" WHERE email = ${owner}`;
 	const org = `e2e-big-${t}`;
@@ -62,7 +62,7 @@ test('a team past 100 members still invites and seats people', async ({ page, br
 		const [inv] = await sql`SELECT id FROM invitation WHERE email = ${guest}`;
 		const other = await browser.newContext();
 		const p2 = await other.newPage();
-		await signUp(p2, guest, `${PASSWORD}-${t}`);
+		await signUp(p2, guest);
 		await open(p2, `/app/team/accept/${inv.id}`);
 		await p2.getByRole('button', { name: 'Accept invite' }).click();
 		await p2.waitForURL('**/app');
@@ -84,7 +84,7 @@ test('a member who also owns an empty team still sees and leaves the team they a
 }) => {
 	const t = Date.now();
 	const email = `e2e-two-teams-${t}@example.test`;
-	await signUp(page, email, `${PASSWORD}-${t}`);
+	await signUp(page, email);
 	const sql = postgres(process.env.DATABASE_URL!);
 	const [me] = await sql`SELECT id FROM "user" WHERE email = ${email}`;
 	const [demo] = await sql`SELECT id FROM organization WHERE slug = 'demo-corp'`;
@@ -116,7 +116,7 @@ test('a member who also owns an empty team still sees and leaves the team they a
 test('a team member who still pays for Pro is told so', async ({ page }) => {
 	const t = Date.now();
 	const email = `e2e-pro-team-${t}@example.test`;
-	await signUp(page, email, `${PASSWORD}-${t}`);
+	await signUp(page, email);
 	const sql = postgres(process.env.DATABASE_URL!);
 	const [me] = await sql`SELECT id FROM "user" WHERE email = ${email}`;
 	const org = `e2e-pro-team-${t}`;
@@ -144,7 +144,7 @@ test('a team member who still pays for Pro is told so', async ({ page }) => {
 test('an hour pack bought without a plan of its own opens Manage billing', async ({ page }) => {
 	const t = Date.now();
 	const email = `e2e-pack-only-${t}@example.test`;
-	await signUp(page, email, `${PASSWORD}-${t}`);
+	await signUp(page, email);
 	const sql = postgres(process.env.DATABASE_URL!);
 	const [me] = await sql`SELECT id FROM "user" WHERE email = ${email}`;
 	await sql`INSERT INTO lab_pack (id, user_id, minutes, bought_at, expires_at, payment_intent, customer)
@@ -157,7 +157,7 @@ test('an hour pack bought without a plan of its own opens Manage billing', async
 test('back from an hour-pack checkout, the page shows the pack once it lands', async ({ page }) => {
 	const t = Date.now();
 	const email = `e2e-pack-back-${t}@example.test`;
-	await signUp(page, email, `${PASSWORD}-${t}`);
+	await signUp(page, email);
 	const sql = postgres(process.env.DATABASE_URL!);
 	const [me] = await sql`SELECT id FROM "user" WHERE email = ${email}`;
 	const session = `cs_back_${t}`;
@@ -186,7 +186,7 @@ test('the team card says whether that team covers you, not another team you run'
 }) => {
 	const t = Date.now();
 	const email = `e2e-cover-${t}@example.test`;
-	await signUp(page, email, `${PASSWORD}-${t}`);
+	await signUp(page, email);
 	const sql = postgres(process.env.DATABASE_URL!);
 	const [me] = await sql`SELECT id FROM "user" WHERE email = ${email}`;
 	const [own, other] = [`e2e-cover-own-${t}`, `e2e-cover-other-${t}`];

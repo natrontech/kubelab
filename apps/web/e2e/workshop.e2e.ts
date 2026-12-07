@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import postgres from 'postgres';
 import { loadContent } from '../src/lib/server/content.ts';
-import { fromMail, login, open, PASSWORD, signUp } from './helpers.ts';
+import { fromMail, login, open, signUp } from './helpers.ts';
 
 // scripts/seed.ts: Grace (learner@) is in the teacher's running workshop on Kubernetes basics.
 const exercise = loadContent('../../content').find((c) => c.id === 'kubernetes-basics')!
@@ -271,7 +271,7 @@ test('a trainer stops only the labs their workshop pays for', async ({ browser }
 
 		// A free learner starts a lab that the later workshop grants: the lab records it.
 		const learner = await browser.newPage();
-		await signUp(learner, email, `${PASSWORD}-${t}`);
+		await signUp(learner, email);
 		await member(ws.id);
 		const start = await learner.request.post('/api/env', {
 			data: { size: 'small' },

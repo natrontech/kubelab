@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import postgres from 'postgres';
-import { PASSWORD, captchaSolved, fromMail, open, signUp } from './helpers.ts';
+import { captchaSolved, fromMail, open, signUp } from './helpers.ts';
 
 test('anyone can cancel from the footer without signing in, and gets a confirmation', async ({
 	page
@@ -46,7 +46,7 @@ test('a signed-in learner cancels Pro on the spot', async ({ page }) => {
 	const t = Date.now();
 	const email = `e2e-cancel-${t}@example.test`;
 	const sub = `sub_cancel_${t}`;
-	await signUp(page, email, `${PASSWORD}-${t}`);
+	await signUp(page, email);
 	const sql = postgres(process.env.DATABASE_URL!);
 	const [u] = await sql`SELECT id FROM "user" WHERE email = ${email}`;
 	try {

@@ -1,9 +1,14 @@
 import AxeBuilder from '@axe-core/playwright';
-import { createHmac } from 'node:crypto';
-import { expect, type Page } from '@playwright/test';
+import { createHmac, randomBytes, randomUUID } from 'node:crypto';
+import { expect, test, type Page } from '@playwright/test';
+import postgres from 'postgres';
 
 export const MAILPIT = process.env.MAILPIT_URL ?? 'http://127.0.0.1:58025';
-export const PASSWORD = process.env.DEMO_PASSWORD ?? 'kubelab-demo-pass'; // scripts/seed.ts
+const sql = postgres(
+	process.env.DATABASE_URL ?? 'postgres://kubelab:kubelab@127.0.0.1:55433/kubelab',
+	{ onnotice: () => {}, max: 2 }
+);
+const SECRET = process.env.BETTER_AUTH_SECRET ?? 'dev-only-secret-not-for-production-0000';
 
 /** Dev pages hydrate late; a click before that submits the form natively. */
 export async function open(page: Page, path: string) {
@@ -11,24 +16,37 @@ export async function open(page: Page, path: string) {
 	await page.waitForLoadState('networkidle');
 }
 
-/** Password sign-in, retried while rate limited. Waits for `landing`. */
-export async function login(page: Page, email: string, password = PASSWORD, landing = '**/app') {
-	await open(page, '/login');
-	await page.getByLabel('Email').fill(email);
-	await page.getByLabel('Password').fill(password);
-	const submit = page.getByRole('button', { name: 'Sign in', exact: true });
-	const limited = page.getByText('Too many attempts');
-	// Sign-in allows 3 tries per 10 s per address; the suite logs in more often.
-	for (let i = 0; i < 4; i++) {
-		await submit.click();
-		const done = await Promise.race([
-			page.waitForURL(landing).then(() => true),
-			limited.waitFor().then(() => false)
-		]);
-		if (done) return;
-		await page.waitForTimeout(10_000);
-	}
-	throw new Error('sign-in stayed rate limited');
+/**
+ * Signs in as `email` without the sign-in pages, then opens `landing`: a session row and the
+ * cookie Better Auth would set, signed the same way (better-call's signCookieValue). The sign-in
+ * pages have rate limits the suite would hit; auth.e2e.ts tests them for real. An admin also
+ * gets a stand-in passkey, which /admin needs (ADR 0011).
+ */
+export async function login(page: Page, email: string, landing = '/app') {
+	const [u] = await sql<{ id: string; role: string | null }[]>`
+		SELECT id, role FROM "user" WHERE email = ${email.toLowerCase()}`;
+	if (!u) throw new Error(`no account ${email}`);
+	if (u.role === 'admin') await adminPasskey(u.id);
+	const token = randomBytes(24).toString('base64url');
+	await sql`INSERT INTO session (id, token, user_id, expires_at, created_at, updated_at, user_agent)
+		VALUES (${randomUUID()}, ${token}, ${u.id}, now() + interval '1 day', now(), now(), 'e2e')`;
+	const signature = createHmac('sha256', SECRET).update(token).digest('base64');
+	const { baseURL } = test.info().project.use;
+	await page.context().addCookies([
+		{
+			name: 'better-auth.session_token',
+			value: encodeURIComponent(`${token}.${signature}`),
+			url: baseURL!
+		}
+	]);
+	await open(page, landing);
+}
+
+/** A passkey row that no device holds: it lets an admin through, it cannot sign in. */
+export async function adminPasskey(userId: string) {
+	await sql`INSERT INTO passkey (id, name, public_key, user_id, credential_id, counter, device_type, backed_up, created_at)
+		SELECT ${randomUUID()}, 'e2e', 'e2e', ${userId}, ${`e2e-${userId}`}, 0, 'singleDevice', false, now()
+		WHERE NOT EXISTS (SELECT 1 FROM passkey WHERE user_id = ${userId})`;
 }
 
 /**
@@ -65,42 +83,26 @@ export async function captchaSolved(page: Page) {
 }
 
 /** Signs up through the form and confirms the email. Ends on /app. */
-export async function signUp(page: Page, email: string, password: string) {
-	await signUpForm(page, email, password);
+export async function signUp(page: Page, email: string) {
+	await signUpForm(page, email);
 	await confirmEmail(page, email);
 	await page.waitForURL('**/app**');
 }
 
 /** Sends the sign-up form. Ends on /check-email, the address not confirmed. */
-export async function signUpForm(page: Page, email: string, password: string) {
+export async function signUpForm(page: Page, email: string) {
 	await open(page, '/signup');
 	await page.getByLabel('Name').fill('E2E Learner');
 	await page.getByLabel('Work or personal email').fill(email);
-	await page.getByLabel('Password').fill(password);
 	await page.getByRole('checkbox', { name: /I accept the terms/ }).check();
 	await captchaSolved(page);
 	await page.getByRole('button', { name: 'Create account', exact: true }).click();
 	await page.waitForURL(/\/check-email(\?|$)/);
 }
 
-/** RFC 6238 code (SHA-1, 30 s, 6 digits) for a base32 secret. */
-export function totp(secret: string, at = Date.now()) {
-	const abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-	const bits = [...secret.replace(/=+$/, '').toUpperCase()]
-		.map((c) => abc.indexOf(c).toString(2).padStart(5, '0'))
-		.join('');
-	const key = Buffer.from(bits.match(/.{8}/g)!.map((b) => parseInt(b, 2)));
-	const counter = Buffer.alloc(8);
-	counter.writeBigUInt64BE(BigInt(Math.floor(at / 30_000)));
-	const h = createHmac('sha1', key).update(counter).digest();
-	const code = h.readUInt32BE(h[19] & 15) & 0x7fffffff;
-	return String(code % 1_000_000).padStart(6, '0');
-}
-
 /** Signs in with a code from the email (proves the mailbox). */
 export async function emailCode(page: Page, email: string) {
 	await open(page, '/login');
-	await page.getByRole('button', { name: 'Email me a code' }).click();
 	await page.getByLabel('Email').fill(email);
 	const send = page.getByRole('button', { name: 'Email me a code' });
 	const sent = page.getByLabel('Code from the email');
@@ -117,7 +119,7 @@ export async function emailCode(page: Page, email: string) {
 		if (ok) break;
 		await page.waitForTimeout(15_000);
 	}
-	const code = await fromMail(email, /sign-in code: (\d{6})/, since);
+	const code = await fromMail(email, /sign-in code:\s+(\d{6})/, since);
 	await page.getByLabel('Code from the email').fill(code);
 	// Code sign-ins allow 3 a minute per address, and every worker signs in from 127.0.0.1.
 	const alert = page.getByRole('alert');
@@ -130,35 +132,6 @@ export async function emailCode(page: Page, email: string) {
 		if (left || !(await alert.textContent())?.includes('Too many attempts')) return;
 		await page.waitForTimeout(15_000);
 	}
-}
-
-/**
- * Turns on two-factor on /app/settings/security and saves the backup codes.
- * /two-factor/* allows 3 calls per 10 s per address, which parallel specs share, so each call retries.
- */
-export async function enableTwoFactor(page: Page, password: string) {
-	await page.getByRole('button', { name: 'Turn on two-factor sign-in' }).click();
-	await page.getByLabel('Your password').fill(password);
-	const retry = async (button: string, next: ReturnType<Page['getByTestId']>) =>
-		expect(async () => {
-			await page.getByRole('button', { name: button, exact: true }).click();
-			await expect(next).toBeVisible({ timeout: 3_000 });
-		}).toPass({ intervals: [5_000], timeout: 40_000 });
-	await retry('Continue', page.getByTestId('totp-secret'));
-	const secret = (await page.getByTestId('totp-secret').textContent())!.trim();
-	await page.getByLabel(/6-digit code/).fill(totp(secret));
-	await retry('Turn on', page.getByTestId('backup-codes'));
-	const backup = (await page.getByTestId('backup-codes').locator('li').first().textContent())!;
-	await page.getByRole('button', { name: 'I saved them' }).click();
-	return { secret, backup };
-}
-
-/** Submits the /two-factor form, retrying while /two-factor/* is rate limited, until the app opens. */
-export async function passTwoFactor(page: Page) {
-	await expect(async () => {
-		await page.getByRole('button', { name: 'Continue' }).click();
-		await page.waitForURL('**/app', { timeout: 3_000 });
-	}).toPass({ intervals: [5_000], timeout: 40_000 });
 }
 
 /** WCAG 2.2 A and AA rules that axe can decide on its own. */

@@ -14,7 +14,7 @@ KubeLab gives you a lab VM with Linux, containers and Kubernetes, exercises and 
 
 ## Your account
 
-Keep your password safe. One person per account. You must be at least 16 years old.
+Keep access to your email and passkeys safe. One person per account. You must be at least 16 years old.
 
 We delete an account that nobody used for 24 months. We email you 30 days before. We never delete an account while a paid plan runs. You can delete your account yourself in Settings. A running plan then ends at once, without a refund.
 

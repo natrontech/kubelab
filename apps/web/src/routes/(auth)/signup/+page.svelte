@@ -77,20 +77,6 @@
 				value={form?.email ?? ''}
 			/>
 		</div>
-		<div>
-			<label class="label" for="password">{m.auth_password()}</label>
-			<input
-				class="field"
-				id="password"
-				name="password"
-				type="password"
-				autocomplete="new-password"
-				minlength="10"
-				required
-				aria-describedby="pw-help"
-			/>
-			<p id="pw-help" class="mt-1.5 text-xs text-muted">{m.signup_password_help()}</p>
-		</div>
 		<label class="flex items-start gap-2.5 text-sm text-muted">
 			<input
 				type="checkbox"

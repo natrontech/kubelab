@@ -26,7 +26,7 @@ test('only pages with a German version exist under /de', () => {
 	expect(germanRoute('/de/pricing/')).toBe('/pricing');
 	expect(germanRoute('/de/courses/linux-basics')).toBe('/courses/linux-basics');
 	expect(germanRoute('/de/login')).toBe('/login');
-	expect(germanRoute('/de/two-factor')).toBe('/two-factor');
+	expect(germanRoute('/de/check-email')).toBe('/check-email');
 	for (const p of [
 		'/courses',
 		'/de/api/progress',

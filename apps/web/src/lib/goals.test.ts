@@ -9,8 +9,7 @@ it('keeps pages whose links carry a token off Plausible', () => {
 		'/de/mail/unsubscribe',
 		'/confirm-email',
 		'/sign-in-link',
-		'/reset-password',
-		'/de/reset-password'
+		'/de/sign-in-link'
 	])
 		expect(tracked(p), p).toBe(false);
 	for (const p of ['/', '/de', '/newsletter', '/courses', '/de/pricing', '/app'])

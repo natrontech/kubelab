@@ -1,6 +1,5 @@
 // Workshops: who may teach, join codes, seats, the instructor console and the
 // player's view of the workshop a learner attends.
-import { needsTwoFactorSetup } from '#lib/mfa.ts';
 import { randomInt } from 'node:crypto';
 import { error, fail } from '@sveltejs/kit';
 import { and, asc, count, eq, gt, inArray, isNull, max, sql } from 'drizzle-orm';
@@ -11,6 +10,7 @@ import {
 	exerciseProgress,
 	helpRequest,
 	member,
+	passkey,
 	poolReservation,
 	subscription,
 	user,
@@ -21,7 +21,7 @@ import { allCourses, courseById, exerciseById } from '#lib/server/catalog.ts';
 import { ACTIVE } from '#lib/server/lab.ts';
 import { CODE_ALPHABET, mayManage } from '#lib/workshop.ts';
 
-type Who = { id: string; role?: string | null; twoFactorEnabled?: boolean | null };
+type Who = { id: string; role?: string | null };
 export const MAX_SEATS = 30;
 export type Workshop = typeof workshop.$inferSelect;
 
@@ -47,8 +47,8 @@ export async function teachScope(u: Who) {
 		)
 		// The create form and its action pick orgIds[0]: the same one both times.
 		.orderBy(member.createdAt, member.organizationId);
-	// Site-admin power needs two-factor, like /admin.
-	const admin = u.role === 'admin' && !needsTwoFactorSetup(u);
+	// Site-admin power needs a passkey, like /admin (ADR 0011).
+	const admin = u.role === 'admin' && (await db.$count(passkey, eq(passkey.userId, u.id))) > 0;
 	const orgIds = orgs.map((o) => o.id);
 	const create = admin || orgIds.length > 0;
 	// A trainer (set by a site admin) runs only the workshops assigned to them.
@@ -66,7 +66,7 @@ export const mayTeach = async (u: Who) => (await teachScope(u)).allowed;
 export const owned = (userId: string) =>
 	sql`(${workshop.ownerId} = ${userId} and (${workshop.organizationId} is null and exists (
 		select 1 from ${user} where ${user.id} = ${userId} and ${user.role} = 'admin'
-		and ${user.twoFactorEnabled}) or exists (
+		and exists (select 1 from ${passkey} where ${passkey.userId} = ${userId})) or exists (
 		select 1 from ${member} where ${member.organizationId} = ${workshop.organizationId}
 		and ${member.userId} = ${userId} and string_to_array(${member.role}, ',') && array['owner', 'admin'])))`;
 
@@ -135,7 +135,7 @@ export async function clampWorkshops(orgId: string, ex: Ex = db) {
 				gt(workshop.endsAt, new Date()),
 				gt(workshop.seats, limit),
 				sql`not exists (select 1 from ${user} u where u.id = ${workshop.ownerId}
-					and u.role = 'admin' and u.two_factor_enabled)`
+					and u.role = 'admin' and exists (select 1 from passkey p where p.user_id = u.id))`
 			)
 		)
 		.returning({ id: workshop.id });

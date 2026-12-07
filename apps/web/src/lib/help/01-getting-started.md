@@ -4,11 +4,11 @@ Create an account, confirm your email and start your first lab.
 
 ## Create an account
 
-Sign up on the [sign-up page](/signup) with your name, your email and a password of 10 characters or more. If the page shows GitHub, you can use it instead. The {{free.name}} plan needs no credit card.
+Sign up on the [sign-up page](/signup) with your name and your email. We email you a code and a link, and either one confirms the address. If the page shows GitHub, you can use it instead. The {{free.name}} plan needs no credit card.
 
 We send you a link to confirm your email. Labs start only after you confirm it. If the email does not arrive within a few minutes, check your spam folder. The page after sign-up can send the link again.
 
-Later you can sign in with your password, an emailed link or code, a passkey, or GitHub if you connected it.
+Later you sign in with an emailed code or link, a passkey, or GitHub if you connected it. There are no passwords.
 
 ## Start your first lab
 

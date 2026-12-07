@@ -4,9 +4,7 @@ type Props = Record<string, string>;
 
 /** Pages whose links carry a token in the query stay off Plausible, in both languages. */
 export const tracked = (path: string) =>
-	!/^(\/de)?\/(newsletter\/.|mail\/unsubscribe|confirm-email|sign-in-link|reset-password)/.test(
-		path
-	);
+	!/^(\/de)?\/(newsletter\/.|mail\/unsubscribe|confirm-email|sign-in-link)/.test(path);
 type Plausible = ((name: string, opts?: { props: Props }) => void) & { q?: unknown[][] };
 
 export function goal(name: string, props?: Props) {

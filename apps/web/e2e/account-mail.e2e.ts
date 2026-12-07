@@ -1,13 +1,13 @@
 import { expect, test } from '@playwright/test';
 import postgres from 'postgres';
-import { PASSWORD, fromMail, open, signUp } from './helpers.ts';
+import { fromMail, open, signUp } from './helpers.ts';
 
 test('a German learner gets the withdrawal receipt in German', async ({ page }) => {
 	test.skip(!process.env.STRIPE_SECRET_KEY, 'needs the Stripe env of make e2e');
 	const t = Date.now();
 	const email = `e2e-widerruf-${t}@example.test`;
 	const pack = `cs_widerruf_${t}`;
-	await signUp(page, email, `${PASSWORD}-${t}`);
+	await signUp(page, email);
 	const sql = postgres(process.env.DATABASE_URL!);
 	const [u] = await sql`UPDATE "user" SET locale = 'de' WHERE email = ${email} RETURNING id`;
 	try {
@@ -38,7 +38,7 @@ test('a team invite goes out in the language of the invited account', async ({ p
 	const t = Date.now();
 	const owner = `e2e-inv-owner-${t}@example.test`;
 	const guest = `e2e-inv-guest-${t}@example.test`;
-	await signUp(page, owner, `${PASSWORD}-${t}`);
+	await signUp(page, owner);
 	const sql = postgres(process.env.DATABASE_URL!);
 	const [me] = await sql`SELECT id FROM "user" WHERE email = ${owner}`;
 	const org = `e2e-inv-${t}`;
@@ -79,7 +79,7 @@ test('the only sign-in method says why it cannot be disconnected', async ({ page
 	test.skip(!process.env.GITHUB_CLIENT_ID, 'needs GitHub sign-in configured');
 	const t = Date.now();
 	const email = `e2e-only-gh-${t}@example.test`;
-	await signUp(page, email, `${PASSWORD}-${t}`);
+	await signUp(page, email);
 	const sql = postgres(process.env.DATABASE_URL!);
 	const [u] = await sql`SELECT id FROM "user" WHERE email = ${email}`;
 	// GitHub is now the only way in.
