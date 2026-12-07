@@ -144,7 +144,10 @@ test('help pages render with plan numbers filled in', async ({ page }) => {
 test('changelog renders CHANGELOG.md', async ({ page }) => {
 	await page.goto('/changelog');
 	await expect(page.getByRole('heading', { level: 1, name: 'Changelog' })).toBeVisible();
-	await expect(page.getByRole('heading', { level: 2, name: 'Unreleased' })).toBeVisible();
+	// The newest section: a release, or what is not released yet.
+	await expect(
+		page.getByRole('heading', { level: 2, name: /^(Unreleased|\d+\.\d+\.\d+)/ }).first()
+	).toBeVisible();
 });
 
 test('icons are files, sign-in steps and join links stay out of search', async ({
