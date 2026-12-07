@@ -2,6 +2,32 @@
 
 What changed in KubeLab, newest first.
 
+## Unreleased
+
+### Learning
+
+- A timed practice exam for the CKA: 8 random tasks from the CKA track in one lab, 100 minutes, no hints. The CKA page shows it.
+
+## 26.12.2 (2026-12-07)
+
+### Learning
+
+- A new course for the CKA, Cluster administration: issue a client certificate for a new user, write a kubeconfig, inspect containers with crictl, find the CNI plugin and the pod network, run a static pod, and back up the cluster datastore.
+- Three scheduling exercises in Kubernetes advanced: a PodDisruptionBudget, a PriorityClass, and replicas that anti-affinity keeps Pending.
+- 129 exercises in six courses: Linux basics, Containers, Kubernetes basics, Kubernetes advanced, Kubernetes security and Cluster administration.
+
+### Labs
+
+- The lab view explains how saving works, how lab hours count, and which VM size you get.
+- Values in a task, such as names and paths, copy with one click.
+
+### Accounts and plans
+
+- The checkout page is an order summary: what you get, and the total.
+- The cancel form shows a field only when your choice needs it. On Billing, "Cancel contracts here" is a button.
+- Sign-in no longer says it sent a code to an address without an account. It says when no mail comes and points to sign-up.
+- Team shows in the menu only for team admins.
+
 ## 26.12.1 (2026-12-07)
 
 The first release of KubeLab 2.0, rebuilt from scratch.
@@ -18,7 +44,7 @@ The first release of KubeLab 2.0, rebuilt from scratch.
 
 ### Learning
 
-- 129 exercises in six courses: Linux basics, Containers, Kubernetes basics, Kubernetes advanced, Kubernetes security and Cluster administration. CI runs every exercise's setup, checks and solution.
+- 120 exercises in five courses: Linux basics, Containers, Kubernetes basics, Kubernetes advanced and Kubernetes security. CI runs every exercise's setup, checks and solution.
 - Every exercise links the documentation page it needs, as in the real exam.
 - Named checks that show the cluster's own output when they fail.
 - Hints one at a time, and a solution that explains why it works.

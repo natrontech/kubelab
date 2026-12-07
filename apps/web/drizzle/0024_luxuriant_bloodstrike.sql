@@ -1,1 +1,0 @@
-ALTER TABLE "vm" ADD COLUMN "traffic" jsonb;

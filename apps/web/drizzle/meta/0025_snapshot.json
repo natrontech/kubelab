@@ -1,6 +1,6 @@
 {
-  "id": "47285507-0fbc-4527-92ec-3fc99da45fa1",
-  "prevId": "78e1aba9-38ea-40c5-841b-8c65e07b03b9",
+  "id": "05e763bb-e973-42b3-9926-fb6d76e887ef",
+  "prevId": "0ca71356-00c5-464d-8e97-357d88c43346",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -539,6 +539,33 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "event_name_user": {
+          "name": "event_name_user",
+          "columns": [
+            {
+              "expression": "name",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {},
@@ -1053,6 +1080,20 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "names": {
+          "name": "names",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'"
+        },
+        "n": {
+          "name": "n",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
         },
         "first_seen": {
           "name": "first_seen",

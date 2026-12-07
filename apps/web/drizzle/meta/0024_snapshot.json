@@ -1,6 +1,6 @@
 {
-  "id": "78e1aba9-38ea-40c5-841b-8c65e07b03b9",
-  "prevId": "d6ee23db-9acd-4209-b3e8-572db1a2771d",
+  "id": "0ca71356-00c5-464d-8e97-357d88c43346",
+  "prevId": "a89878d4-e577-41ae-a080-edee412c29b9",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -522,6 +522,33 @@
         "event_user": {
           "name": "event_user",
           "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "event_name_user": {
+          "name": "event_name_user",
+          "columns": [
+            {
+              "expression": "name",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
             {
               "expression": "user_id",
               "isExpression": false,
@@ -1874,12 +1901,6 @@
         "quarantine_until": {
           "name": "quarantine_until",
           "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "traffic": {
-          "name": "traffic",
-          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         }
