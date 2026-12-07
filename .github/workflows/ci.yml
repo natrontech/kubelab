@@ -10,8 +10,10 @@ on:
 permissions:
   contents: read
 
+# Per event: a push to main supersedes a queued push, never the nightly run, so
+# the nightly badge in the README always reports a finished run.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }} # let main runs finish
 
 # Throwaway values for builds and tests. Production secrets come from OpenBao.
