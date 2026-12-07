@@ -51,11 +51,13 @@
 			noAnswerError(err) ??
 			(codeOf(err) === 'BANNED_USER'
 				? m.auth_err_banned()
-				: err.status === 429
-					? m.login_err_attempts_minute()
-					: codeOf(err) === 'TOO_MANY_ATTEMPTS'
-						? m.login_err_wrong_codes()
-						: m.login_err_code());
+				: codeOf(err) === 'TOO_MANY_CODES'
+					? m.login_err_codes_hour()
+					: err.status === 429
+						? m.login_err_attempts_minute()
+						: codeOf(err) === 'TOO_MANY_ATTEMPTS'
+							? m.login_err_wrong_codes()
+							: m.login_err_code());
 	}
 </script>
 
