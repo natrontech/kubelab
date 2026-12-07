@@ -2,7 +2,7 @@
 // Every mail is logged as an event, so a run that repeats sends nothing twice.
 // Preferences: Settings, Notifications, or the signed one-click link in each reminder.
 import { NEWSLETTER_SECRET, ORIGIN } from '$app/env/private';
-import { eq, sql } from 'drizzle-orm';
+import { eq, inArray, sql } from 'drizzle-orm';
 import { alone, db } from '#lib/server/db/index.ts';
 import { user, userPref } from '#lib/server/db/schema.ts';
 import { layout, mailError, send } from '#lib/server/email.ts';
@@ -181,6 +181,50 @@ export async function withdrawalReceipts(now = new Date()) {
 	);
 }
 
+/** A workshop start in the participant's language and time zone. */
+const startIn = (locale: Locale, tz: string, at: Date) =>
+	new Intl.DateTimeFormat(locale === 'de' ? 'de-CH' : 'en-GB', {
+		dateStyle: 'full',
+		timeStyle: 'short',
+		timeZone: tz
+	}).format(at);
+
+/** Participants of a workshop canceled before its start, who would otherwise find out on the day. */
+export async function workshopCanceled(w: { title: string; startsAt: Date }, userIds: string[]) {
+	if (!userIds.length) return 0;
+	const rows = await db
+		.select({
+			email: user.email,
+			locale: user.locale,
+			banned: user.banned,
+			tz: userPref.timezone
+		})
+		.from(user)
+		.leftJoin(userPref, eq(userPref.userId, user.id))
+		.where(inArray(user.id, userIds));
+	const title = w.title;
+	return each(
+		rows.filter((r) => !r.banned),
+		'workshop canceled',
+		(r) => {
+			const locale = lang(r.locale);
+			const tz = String(r.tz ?? 'UTC');
+			return mail(
+				String(r.email),
+				locale,
+				m.mail_workshop_canceled_subject({ title }, { locale }),
+				m.mail_workshop_canceled_title({ title }, { locale }),
+				m.mail_workshop_canceled_body(
+					{ when: startIn(locale, tz, w.startsAt), tz: tz.replace(/_/g, ' ') },
+					{ locale }
+				),
+				`${ORIGIN}/app`,
+				m.mail_workshop_canceled_button({}, { locale })
+			);
+		}
+	);
+}
+
 /** Participants of workshops that start within a day, once per workshop. */
 export async function workshopReminders(now = new Date()) {
 	const from = now.toISOString();
@@ -198,11 +242,7 @@ export async function workshopReminders(now = new Date()) {
 		LIMIT 1000`)) as unknown as Row[];
 	return each(rows, 'workshop', async (r) => {
 		const locale = lang(r.locale);
-		const when = new Intl.DateTimeFormat(locale === 'de' ? 'de-CH' : 'en-GB', {
-			dateStyle: 'full',
-			timeStyle: 'short',
-			timeZone: String(r.tz)
-		}).format(new Date(String(r.starts_at)));
+		const when = startIn(locale, String(r.tz), new Date(String(r.starts_at)));
 		const title = String(r.title);
 		await mail(
 			String(r.email),

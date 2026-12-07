@@ -5,6 +5,7 @@ import { db } from '#lib/server/db/index.ts';
 import { helpRequest, poolReservation, workshop, workshopMember } from '#lib/server/db/schema.ts';
 import { requireUser } from '#lib/server/api.ts';
 import { track } from '#lib/server/events.ts';
+import { workshopCanceled } from '#lib/server/mail-jobs.ts';
 import { planFor, stopEnv } from '#lib/server/lab.ts';
 import { consoleData, hasEnded, managedWorkshop } from '#lib/server/workshop.ts';
 
@@ -119,6 +120,12 @@ export const actions = {
 			w.id,
 			ended.map((m) => m.userId)
 		);
+		// Canceled before its start: the participants hear now, not on the day.
+		if (w.startsAt > now)
+			workshopCanceled(
+				w,
+				ended.map((m) => m.userId)
+			).catch((e) => console.error('cancel mail failed', e));
 		await track('workshop_end', u.id, { workshop: w.id, participants: ended.length });
 		return { ended: true };
 	}

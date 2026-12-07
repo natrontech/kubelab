@@ -693,7 +693,7 @@
 			<h2 id="end-title" class="text-lg font-semibold">Cancel this workshop?</h2>
 			<p class="mt-2 text-sm text-fg-2">
 				Nobody can join it, its reserved lab machines are released, and labs on the workshop plan
-				stop now. You cannot undo this.
+				stop now. Participants who joined get an email. You cannot undo this.
 			</p>
 		{:else}
 			<h2 id="end-title" class="text-lg font-semibold">End this workshop?</h2>
