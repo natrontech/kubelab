@@ -131,6 +131,30 @@ test('a certificate keeps its exercise count and follows a name change', async (
 	}
 });
 
+test('a revoked certificate says so in its title and link preview', async ({ page }) => {
+	const id = `e2e-revoked-${Date.now()}`;
+	const sql = postgres(process.env.DATABASE_URL!);
+	try {
+		await sql`INSERT INTO "user" (id, name, email, email_verified, created_at, updated_at)
+			VALUES (${id}, 'Ada', ${`${id}@example.test`}, true, now(), now())`;
+		const [c] =
+			await sql`INSERT INTO certificate (user_id, course_id, name, exercises, revoked_at)
+			VALUES (${id}, 'linux-basics', 'Ada', 11, now()) RETURNING id`;
+		await open(page, `/c/${c.id}`);
+		await expect(page.getByRole('alert')).toContainText('This certificate was revoked');
+		// A chat or LinkedIn preview must not claim the course was completed.
+		await expect(page).toHaveTitle(/revoked/);
+		await expect(page.locator('meta[property="og:description"]')).toHaveAttribute(
+			'content',
+			/^This certificate was revoked\./
+		);
+	} finally {
+		await sql`DELETE FROM certificate WHERE user_id = ${id}`;
+		await sql`DELETE FROM "user" WHERE id = ${id}`;
+		await sql.end();
+	}
+});
+
 test.describe('before the page script runs', () => {
 	test.use({ javaScriptEnabled: false, viewport: { width: 375, height: 800 } });
 
