@@ -113,7 +113,13 @@
 					</thead>
 					<tbody>
 						{#each c.exercises as e (e.id)}
-							<tr class="border-t border-line {e.reasons.length ? 'bg-warning-50' : ''}">
+							<!-- ex-<id>: /admin/insights links here. -->
+							<tr
+								id="ex-{e.id}"
+								class="border-t border-line target:bg-accent-50 {e.reasons.length
+									? 'bg-warning-50'
+									: ''}"
+							>
 								<th scope="row" class="px-4 py-2.5 text-left font-normal">
 									{e.title}
 									{#if e.reasons.length}
