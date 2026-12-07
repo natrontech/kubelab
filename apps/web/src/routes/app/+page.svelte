@@ -12,6 +12,8 @@
 	import { request } from '#lib/net.svelte.ts';
 	import { onMount } from 'svelte';
 	import CourseCard from '#lib/components/CourseCard.svelte';
+	import CourseGlyph from '#lib/components/CourseGlyph.svelte';
+	import { hue } from '#lib/course-look.ts';
 	import { authClient } from '#lib/auth-client.ts';
 	import { codeOf } from '#lib/mfa.ts';
 	import { badgeLabel, hourPack, milestones, xpForLevel } from '#lib/plans.ts';
@@ -29,6 +31,12 @@
 		data.streak && data.streakToday
 			? 'Today counts. Solve one tomorrow to keep it.'
 			: `A day counts when you solve an exercise. Solve one today to ${data.streak ? 'keep it' : 'start'}.`
+	);
+	// One medal per finished course, in the course's own icon and color.
+	const courseBadges = $derived(
+		data.badges
+			.filter((b) => b.startsWith('course:'))
+			.map((b) => ({ id: b, course: data.courses.find((c) => `course:${c.id}` === b) }))
 	);
 	// The next count badge; past 50, the badge for finishing the course in the continue card.
 	const nextBadge = $derived.by(() => {
@@ -278,12 +286,54 @@
 							<span class="font-medium">Badges</span>
 							<span class="tabular-nums">{data.badges.length}</span>
 						</p>
-						{#if data.badges.length}
-							<ul class="mt-2 flex flex-wrap gap-1.5" aria-label="Earned badges">
-								{#each data.badges as b (b)}<li class="badge">{badgeLabel(b)}</li>{/each}
-							</ul>
-						{/if}
-						{#if nextBadge}<p class="mt-1.5 text-xs text-muted">Next badge: {nextBadge}.</p>{/if}
+						<!-- The count badges show before they are earned, so the next one is in view. -->
+						<ul class="mt-2.5 flex flex-wrap gap-x-1.5 gap-y-2.5" aria-label="Badges">
+							{#each milestones as [n, id] (id)}
+								{@const earned = data.badges.includes(id)}
+								<li class="flex min-w-15 flex-col items-center gap-1 text-center">
+									<span
+										class={[
+											'grid size-10 place-items-center rounded-full font-display text-base font-extrabold tabular-nums',
+											earned
+												? 'bg-pop-yellow text-fg shadow-[inset_0_-3px_0_rgb(0_0_0/0.12)]'
+												: 'border-2 border-dashed border-line-strong text-muted'
+										]}
+										aria-hidden="true"
+									>
+										{n}
+									</span>
+									<span
+										class={[
+											'text-2xs leading-tight whitespace-nowrap',
+											earned ? 'text-fg-2' : 'text-muted'
+										]}
+									>
+										{badgeLabel(id)}{#if !earned}<span class="sr-only">, not earned yet</span>{/if}
+									</span>
+								</li>
+							{/each}
+							{#each courseBadges as { id, course } (id)}
+								<li class="flex w-15 flex-col items-center gap-1 text-center">
+									{#if course}<span
+											class="grid size-10 place-items-center rounded-full bg-(--hue) text-(--hue-glyph) shadow-[inset_0_-3px_0_rgb(0_0_0/0.15)]"
+											style={hue(course.color)}
+											aria-hidden="true"
+										>
+											<CourseGlyph icon={course.icon} class="size-5" />
+										</span>{:else}<span
+											class="grid size-10 place-items-center rounded-full bg-pop-yellow text-fg"
+											aria-hidden="true"
+										>
+											<Award class="size-5" />
+										</span>{/if}
+									<span class="text-2xs leading-tight text-fg-2">
+										{#if course}<span class="sr-only">Finished</span>
+											{course.title}{:else}{badgeLabel(id)}{/if}
+									</span>
+								</li>
+							{/each}
+						</ul>
+						{#if nextBadge}<p class="mt-2.5 text-xs text-muted">Next badge: {nextBadge}.</p>{/if}
 					</div>
 				</div>
 			</li>

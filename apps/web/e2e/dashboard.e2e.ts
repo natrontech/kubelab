@@ -30,6 +30,10 @@ test('a new learner reads what each progress number means and what comes next', 
 		progress.getByText('A day counts when you solve an exercise. Solve one today to start.')
 	).toBeVisible();
 	await expect(progress.getByText('Next badge: First steps, 1 to go.')).toBeVisible();
+	// Every count badge is in view before it is earned.
+	await expect(
+		progress.getByRole('list', { name: 'Badges' }).getByText('not earned yet')
+	).toHaveCount(3);
 	const solved = progress.getByRole('link', {
 		name: /^Solved 0 of \d+ exercises See your courses$/
 	});
@@ -52,8 +56,10 @@ test('the next badge counts down from the solved exercises', async ({ page }) =>
 	await expect(
 		progress.getByText(`Next badge: 50 exercises, ${50 - solved} to go.`)
 	).toBeVisible();
+	const badges = progress.getByRole('list', { name: 'Badges' }).getByRole('listitem');
 	for (const b of ['First steps', '10 exercises', 'Finished Linux basics'])
-		await expect(progress.getByText(b, { exact: true })).toBeVisible();
+		await expect(badges.filter({ hasText: b })).not.toContainText('not earned');
+	await expect(badges.filter({ hasText: '50 exercises' })).toContainText('not earned yet');
 });
 
 test('the course page continues where the dashboard does', async ({ page }) => {
