@@ -21,6 +21,23 @@ test('an admin reads customers and money on the finance page', async ({ page }) 
 		else await expect(page.getByText('Money is missing: Stripe did not answer')).toBeVisible();
 	});
 
+	await test.step('costs say what is not connected instead of guessing', async () => {
+		const costs = page.getByRole('region', { name: 'Costs and margin per month' });
+		await expect(
+			costs.getByText("not connected: Hetzner's API has no Object Storage")
+		).toBeVisible();
+		// make e2e and CI have no Hetzner token.
+		await expect(costs.getByText(/HCLOUD_READ_TOKEN is not set/)).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Per plan, last 30 days' })).toBeVisible();
+	});
+
+	await test.step('the admin nav leads here', async () => {
+		const link = page
+			.getByRole('navigation', { name: 'Admin' })
+			.getByRole('link', { name: 'Finance' });
+		await expect(link).toHaveAttribute('aria-current', 'page');
+	});
+
 	await test.step('the page fits a phone', async () => {
 		const vp = page.viewportSize()!;
 		await page.setViewportSize({ width: 390, height: 800 });
