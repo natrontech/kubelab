@@ -1,18 +1,24 @@
 name: Maintenance
 # Weekly upkeep checks (ADR 0008, 0014, playbook docs/runbooks/maintenance.md).
 # Plain scripts find what is stale, vulnerable or about to break, and file
-# their findings as the issue "Maintenance report". No model runs here: a
-# Claude Code session of the owner reads the issue and opens pull requests.
+# their findings as the issue "Maintenance report". A daily run scans only the
+# release images for critical CVEs and comments only on new findings. No model
+# runs here: a Claude Code session of the owner reads the issue and opens pull
+# requests.
 #
 # GitHub runs schedule and workflow_dispatch triggers only for workflows on
 # the default branch. Nothing here runs until v2 is the default branch.
 on:
   schedule:
     - cron: '0 5 * * 2' # Tuesday: Dependabot's Monday pull requests have had CI
+    - cron: '30 5 * * *' # Daily: critical image CVEs. Same string in DAILY and in detect's if.
   workflow_dispatch:
 
 permissions:
   contents: read
+
+env:
+  DAILY: ${{ github.event.schedule == '30 5 * * *' }}
 
 concurrency:
   group: maintenance
@@ -21,6 +27,7 @@ concurrency:
 jobs:
   detect:
     name: Detect
+    if: github.event.schedule != '30 5 * * *'
     runs-on: ubuntu-latest
     # The tools here are downloaded code: no write rights. A runner's steps share one user,
     # so a token in a later step of this job would be in reach too.
@@ -71,9 +78,47 @@ jobs:
           # base64 keeps it on one line: report text cannot end the output early.
           echo "report=$(head -c 60000 maintenance/report.md | base64 -w0)" >>"$GITHUB_OUTPUT"
 
+  images:
+    name: Release images
+    runs-on: ubuntu-latest
+    # Trivy is downloaded code. Its own job keeps every secret out of the runner it runs on.
+    permissions:
+      contents: read
+    timeout-minutes: 20
+    outputs:
+      report: ${{ steps.scan.outputs.report }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Trivy is the version and amd64 sum pinned in images/env/install.sh, which
+      # scripts/pins.sh keeps current. Exit 1 of the scan means findings. 2 or more
+      # means it failed, and the run turns red: a daily run does not pass on an error.
+      - id: scan
+        name: Scan
+        env:
+          SEVERITY: ${{ env.DAILY == 'true' && 'CRITICAL' || 'HIGH,CRITICAL' }}
+          TRIVY_SKIP_VERSION_CHECK: 'true'
+          TRIVY_DISABLE_TELEMETRY: 'true'
+        run: |
+          v=$(sed -n 's/^TRIVY_VERSION="${TRIVY_VERSION:-\(.*\)}"$/\1/p' images/env/install.sh)
+          sum=$(sed -n '/^amd64)/,/;;/s/^ *TRIVY_SHA256=//p' images/env/install.sh)
+          curl -fsSL -o "$RUNNER_TEMP/trivy.tgz" "https://github.com/aquasecurity/trivy/releases/download/$v/trivy_${v#v}_Linux-64bit.tar.gz"
+          echo "$sum  $RUNNER_TEMP/trivy.tgz" | sha256sum --strict -c -
+          tar -xzf "$RUNNER_TEMP/trivy.tgz" -C "$RUNNER_TEMP" trivy
+          rc=0
+          PATH="$RUNNER_TEMP:$PATH" scripts/image-scan.sh "$SEVERITY" >out 2>&1 || rc=$?
+          cat out
+          [ "$rc" -le 1 ] || exit "$rc"
+          [ "$rc" = 0 ] || printf '## %s\n\n~~~\n%s\n~~~\n\n' 'Release images (scripts/image-scan.sh)' "$(head -c 20000 out)" >report.md
+          touch report.md
+          echo "report=$(head -c 60000 report.md | base64 -w0)" >>"$GITHUB_OUTPUT"
+
   file:
     name: File
-    needs: detect
+    needs: [detect, images]
+    # Also when the other job was skipped (the daily run) or failed.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     # The only job with a write right. It runs gh and nothing downloaded.
     permissions:
@@ -89,12 +134,22 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          REPORT: ${{ needs.detect.outputs.report }}
+          DETECT: ${{ needs.detect.outputs.report }}
+          IMAGES: ${{ needs.images.outputs.report }}
         run: |
           mkdir -p maintenance
-          printf %s "$REPORT" | base64 -d >maintenance/report.md
+          { printf %s "$DETECT" | base64 -d; printf %s "$IMAGES" | base64 -d; } >maintenance/report.md
           cat maintenance/report.md
           [ -s maintenance/report.md ] || exit 0
+          # Daily run: post only if a finding line is in none of the last five report issues.
+          # Not grep -q: under pipefail its early exit can fail the pipe.
+          if [ "$DAILY" = true ]; then
+            for i in $(gh issue list --label maintenance --state all --search 'Maintenance report in:title' -L 5 --json number --jq '.[].number'); do
+              gh api "repos/$GH_REPO/issues/$i" --jq .body
+              gh api --paginate "repos/$GH_REPO/issues/$i/comments" --jq '.[].body'
+            done | tr -d '\r' >seen
+            [ -n "$(grep '^kubelab-' maintenance/report.md | grep -vxFf seen)" ] || { echo 'no new finding'; exit 0; }
+          fi
           body=$(head -c 60000 maintenance/report.md)
           n=$(gh issue list --label maintenance --state open --search 'Maintenance report in:title' --json number --jq '.[0].number // empty')
           if [ -n "$n" ]; then gh issue comment "$n" --body "$body"
