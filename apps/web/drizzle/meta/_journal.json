@@ -169,6 +169,27 @@
       "when": 1796678645502,
       "tag": "0023_milky_shadowcat",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796680995299,
+      "tag": "0024_luxuriant_bloodstrike",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796681473608,
+      "tag": "0025_lovely_nightcrawler",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796682587459,
+      "tag": "0026_chemical_centennial",
+      "breakpoints": true
     }
   ]
 }

@@ -1,6 +1,6 @@
 #!/bin/sh
-# Runs resolver, proxy and mirror in Docker the way the platform pod does
-# (one network namespace) and checks the allowlist from a client container.
+# Runs resolver, proxy, mirror and meter in Docker the way the platform pod
+# does (one network namespace) and checks the allowlist from a client container.
 # Needs Docker and internet access. IPv4 here; production answers AAAA.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -13,7 +13,7 @@ NGINX=nginx:1.30-alpine
 ZOT=ghcr.io/project-zot/zot:v2.1.23
 
 cleanup() {
-	docker rm -f egress-dns egress-proxy egress-mirror >/dev/null 2>&1 || true
+	docker rm -f egress-dns egress-proxy egress-mirror egress-meter >/dev/null 2>&1 || true
 	docker network rm $net >/dev/null 2>&1 || true
 	rm -rf "$work"
 }
@@ -33,6 +33,9 @@ docker network create --subnet 172.31.53.0/24 $net >/dev/null
 hard="--read-only --tmpfs /tmp --security-opt no-new-privileges --cap-drop ALL"
 docker run -d --name egress-dns --network $net --ip $addr -v "$work/conf:$work/conf:ro" \
 	$hard --cap-add NET_BIND_SERVICE --user 0 $COREDNS -conf "$work/conf/Corefile" >/dev/null
+# The meter is `lab meter` from the lab image, as in the pod.
+docker build -q -f "$here/../../services/lab/Dockerfile" -t kubelab-lab:egress-test "$here/../.." >/dev/null
+docker run -d --name egress-meter --network container:egress-dns $hard --user 65532 -e LAB_METER_TOKEN=egress-test kubelab-lab:egress-test meter >/dev/null
 docker run -d --name egress-proxy --network container:egress-dns -v "$work/conf:$work/conf:ro" \
 	$hard --cap-add NET_BIND_SERVICE --cap-add SETUID --cap-add SETGID --cap-add CHOWN $NGINX nginx -c "$work/conf/nginx.conf" -g 'daemon off;' >/dev/null
 docker run -d --name egress-mirror --network container:egress-dns -v "$work/conf:$work/conf:ro" -v "$work/tls:/tls:ro" \
@@ -62,6 +65,18 @@ check "mirror pulls on demand" "200" "curl -s -o /dev/null -w '%{http_code}' --c
 # k3s's own images on Docker Hub still use Docker media types.
 check "mirror pulls Docker media types" "200" "curl -s -o /dev/null -w '%{http_code}' --cacert /tls/tls.crt -H 'Accept: application/vnd.docker.distribution.manifest.list.v2+json' https://$mirror/v2/docker.io/rancher/mirrored-pause/manifests/3.10.2"
 check "mirror refuses pushes" "40" "curl -s -o /dev/null -w '%{http_code}' --cacert /tls/tls.crt -X POST https://$mirror/v2/docker.io/library/evil/blobs/uploads/"
+# The meter counts per VM: a /64 in production, one address here. One client with a fixed address.
+docker run --rm --network $net --ip 172.31.53.200 --dns $addr kubelab-egress-client sh -c "
+	dig +short github.com @$addr; dig refused.example @$addr
+	curl -s https://dl.k8s.io/release/stable.txt
+	curl -s --resolve evil.example:443:$addr https://evil.example
+	curl -s -H 'Host: 10.43.0.1' http://$addr/" >/dev/null 2>&1 || true
+sleep 1
+meter="curl -s -H 'Authorization: Bearer egress-test' 'http://$addr:9180/vm?prefix=172.31.53.200/32&since=0"
+check "meter counts denied connects, internal targets and refused lookups" '"proxyDenied":2,"internal":1,"dnsRefused":1' "$meter'"
+check "meter gives refused names only when asked" '"denied":["10.43.0.1","evil.example"],"refused":["refused.example"]' "$meter&names=1'"
+check "meter keeps names out of the counts" '"refusedNames":3}' "$meter'"
+check "meter answers only the orchestrator's token" "401" "curl -s -o /dev/null -w '%{http_code}' 'http://$addr:9180/vm?prefix=172.31.53.200/32&since=0&names=1'"
 # Docker Hub images come from Google's cache first, so no Docker Hub account is needed.
 jq -e '.extensions.sync.registries[] | select(.content[0].destination == "/docker.io") | .urls | index("https://mirror.gcr.io") == 1' "$work/conf/zot.json" >/dev/null &&
 	echo "ok   Docker Hub images come from mirror.gcr.io first" || { echo "FAIL zot has no mirror.gcr.io for docker.io"; fail=1; }
@@ -85,5 +100,5 @@ case "$hub $(grep -c credentialsFile "$work/hub/conf/zot.json")" in
 "0 1") echo "ok   zot logs in to Docker Hub only with the credentials file" ;;
 *) echo "FAIL zot credentials: want '0 1', got '$hub $(grep -c credentialsFile "$work/hub/conf/zot.json")'"; fail=1 ;;
 esac
-[ $fail = 0 ] || { docker logs egress-mirror 2>&1 | tail -5; docker logs egress-proxy 2>&1 | tail -5; }
+[ $fail = 0 ] || { docker logs egress-mirror 2>&1 | tail -5; docker logs egress-proxy 2>&1 | tail -5; docker logs egress-meter 2>&1 | tail -5; }
 exit $fail

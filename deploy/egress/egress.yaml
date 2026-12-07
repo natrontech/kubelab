@@ -1,5 +1,5 @@
 # Egress for learner VMs (ADR 0004): resolver, SNI proxy and registry mirror
-# in one pod. A Service maps the node's egress address to it, and a
+# in one pod, with the meter that counts their use per VM (ADR 0021). A Service maps the node's egress address to it, and a
 # NetworkPolicy keeps the proxy away from the cluster and private ranges. The
 # container settings match deploy/egress/test.sh, which runs the same images
 # the same way. @EGRESS6@, @GATEWAY6@ and @HOST@ are filled by deploy/platform.sh.
@@ -86,6 +86,26 @@ spec:
           volumeMounts:
             - { name: run, mountPath: /run/egress, readOnly: true }
             - { name: tmp, mountPath: /tmp }
+        # Counts per learner VM for the orchestrator's flags (ADR 0021). nginx
+        # and CoreDNS report to it over loopback and never wait for it. Its
+        # image is the release that last changed the meter (deploy/platform.sh):
+        # a new image restarts this pod and every lab's egress with it.
+        - name: meter
+          image: ghcr.io/natrontech/kubelab-lab:METER-TAG
+          args: [meter]
+          env:
+            - name: LAB_METER_TOKEN # without it the meter counts but answers no one
+              valueFrom: { secretKeyRef: { name: kubelab-meter, key: LAB_METER_TOKEN, optional: true } }
+          securityContext:
+            runAsUser: 65532
+            runAsGroup: 65532
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { memory: 64Mi }
         - name: mirror
           image: ghcr.io/project-zot/zot:v2.1.23
           args: [serve, /run/egress/zot.json]
@@ -141,6 +161,18 @@ spec:
     - { name: dns-tcp, port: 53, protocol: TCP }
     - { name: http, port: 80, protocol: TCP }
     - { name: https, port: 443, protocol: TCP }
+---
+# The orchestrator reads the meter's counts here (LAB_METER_URL) with
+# LAB_METER_TOKEN. Only inside the cluster: the egress address above does not
+# carry this port. Every pod reaches it, hence the token.
+apiVersion: v1
+kind: Service
+metadata:
+  name: kubelab-meter
+spec:
+  selector: { app.kubernetes.io/name: kubelab-egress }
+  ports:
+    - { name: http, port: 9180 }
 ---
 # The proxy follows public DNS answers. An allowlisted name that resolves to a
 # cluster, private or node address must not reach Postgres, the gateway's

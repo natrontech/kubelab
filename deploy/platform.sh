@@ -118,17 +118,23 @@ up() {
 
 deploy() {
 	addresses
-	local fw image tag
+	local fw image tag meter
 	fw=$(lab firewall describe "$name-labs" -o json | jq -r .id)
 	if [ "$env" = dev ]; then
 		image=${HCLOUD_IMAGE:-$(lab image list -t snapshot -l kubelab/image=env -o json | jq -r 'sort_by(.created) | last | .id // empty')}
 		tag=dev-$(git rev-parse --short HEAD)-$(date +%s)
+		meter=$tag
 	else
 		: "${VERSION:?prod deploys a release: VERSION=26.12.1}" "${HCLOUD_IMAGE:?prod pins the release snapshot: HCLOUD_IMAGE=<id>}"
 		# Only a release tag: no latest, no month tag, nothing that breaks the sed below.
 		[[ $VERSION =~ ^[0-9]{2}\.([1-9]|1[0-2])\.[0-9]+$ ]] || { echo "VERSION must be a release like 26.12.1" >&2; exit 2; }
 		image=$HCLOUD_IMAGE
 		tag=$VERSION
+		# The meter restarts the egress pod and every lab's egress with it: run
+		# it from the release that last changed it, not from each release.
+		meter=$(git tag --contains "$(git log -1 --format=%H "$VERSION" -- services/lab/internal/meter)" --sort=version:refname |
+			grep -xE '[0-9]{2}\.[0-9]+\.[0-9]+' | head -1)
+		[ -n "$meter" ] || { echo "no release holds the meter of $VERSION: git fetch --tags" >&2; exit 1; }
 		# The agent in the snapshot must match the release: checks and file ops change with it.
 		built=$(lab image describe "$image" -o json | jq -r '.labels["kubelab/version"] // empty')
 		[ "$built" = "$VERSION" ] || { echo "snapshot $image is for '$built', not $VERSION: make snapshot VERSION=$VERSION" >&2; exit 1; }
@@ -154,8 +160,8 @@ deploy() {
 	trap 'rm -f "$out" "$out.log"' EXIT
 	kustomize build "deploy/$( [ "$env" = dev ] && echo dev || echo platform )" |
 		sed -e "s/@HOST@/$host/g" -e "s/@IPV4@/$IPV4/g" -e "s/@GATEWAY6@/$GATEWAY6/g" -e "s/@EGRESS6@/$EGRESS6/g" \
-			-e "s/@HCLOUD_IMAGE@/$image/g" -e "s/@HCLOUD_FIREWALL@/$fw/g" -e "s/TAG-PLACEHOLDER/$tag/g" -e "s/@MIN_POOL@/$pool/g" -e "s/@MAX_VMS@/$max/g" -e "s/@PLAUSIBLE@/$plausible/g" >"$out"
-	if grep -nE '@[A-Z0-9_]+@|TAG-PLACEHOLDER' "$out"; then echo "unfilled placeholders" >&2; exit 1; fi
+			-e "s/@HCLOUD_IMAGE@/$image/g" -e "s/@HCLOUD_FIREWALL@/$fw/g" -e "s/TAG-PLACEHOLDER/$tag/g" -e "s/METER-TAG/$meter/g" -e "s/@MIN_POOL@/$pool/g" -e "s/@MAX_VMS@/$max/g" -e "s/@PLAUSIBLE@/$plausible/g" >"$out"
+	if grep -nE '@[A-Z0-9_]+@|TAG-PLACEHOLDER|METER-TAG' "$out"; then echo "unfilled placeholders" >&2; exit 1; fi
 
 	if [ "$env" = dev ]; then
 		echo "== build $tag on the node"
@@ -192,8 +198,8 @@ deploy() {
 		[ "$env" = dev ] || { echo "Secrets missing: apply them from sops first (docs/runbooks/platform.md)" >&2; exit 1; }
 		echo "== dev secrets"
 		# One manifest on stdin: no secret on a command line, all three or none.
-		local internal terminal
-		internal=$(openssl rand -hex 32) terminal=$(openssl rand -hex 32)
+		local internal terminal meter
+		internal=$(openssl rand -hex 32) terminal=$(openssl rand -hex 32) meter=$(openssl rand -hex 32)
 		# Server-side apply: no plaintext copy in a last-applied annotation.
 		k apply --server-side -f - >/dev/null <<EOF
 apiVersion: v1
@@ -220,10 +226,18 @@ kind: Secret
 metadata: { name: kubelab-orchestrator, namespace: kubelab }
 stringData:
   LAB_INTERNAL_TOKEN: $internal
+  LAB_METER_TOKEN: $meter
   HCLOUD_TOKEN: '$(token "$lab_ctx")'
+---
+apiVersion: v1
+kind: Secret
+metadata: { name: kubelab-meter, namespace: kubelab-egress }
+stringData:
+  LAB_METER_TOKEN: $meter
 EOF
 		# Pods that started before their Secrets existed pick them up on restart.
 		k -n kubelab rollout restart deploy/kubelab-web deploy/kubelab-gateway deploy/kubelab-orchestrator >/dev/null
+		k -n kubelab-egress rollout restart deploy/kubelab-egress >/dev/null
 	fi
 	echo "== wait"
 	local ok=1

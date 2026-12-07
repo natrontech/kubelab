@@ -35,6 +35,8 @@ type Config struct {
 	MaxVMs        int                   // hard cap across all sizes
 	Boot          time.Duration         // expected cold boot time, for the pool target
 	Paused        func() bool           // kill switch: no new VMs while true
+	MeterURL      string                // the egress meter (ADR 0021); empty: no traffic counts
+	MeterToken    string                // its bearer token; empty: no traffic counts
 	Metrics       prometheus.Registerer // nil: metrics are kept but never served
 }
 
@@ -50,6 +52,7 @@ type O struct {
 	upSince    time.Time            // since when an agent proves the gateway up; Run's goroutine only
 	upChecked  time.Time            // last successful gatewaySteady check; Run's goroutine only
 	cooldown   map[string]backoff   // size -> wait after failed creates; Run's goroutine only
+	trafficAt  time.Time            // last meter read; Run's goroutine only
 	m          *meters
 }
 
@@ -131,6 +134,7 @@ func (o *O) Tick(ctx context.Context) {
 		{"pool", o.pool},
 		{"reap", o.reap},
 		{"quarantine", o.endQuarantine},
+		{"traffic", o.traffic},
 	} {
 		if err := step.fn(ctx); err != nil {
 			o.m.reconcileErrors.WithLabelValues(step.name).Inc()
@@ -856,6 +860,8 @@ func (o *O) Sweep(ctx context.Context) int {
 		AND NOT EXISTS (SELECT 1 FROM environment e WHERE e.id = a.environment_id)`)
 	o.cfg.DB.Exec(ctx, `DELETE FROM vm_assignment WHERE coalesce(ended_at, started_at) < now() - interval '90 days'`)
 	o.cfg.DB.Exec(ctx, `DELETE FROM vm WHERE state = 'deleted' AND deleted_at < now() - interval '90 days'`)
+	// Flags (ADR 0021): abuse evidence 90 days, a dismissed flag 30 days after an admin cleared it.
+	o.cfg.DB.Exec(ctx, `DELETE FROM lab_flag WHERE last_seen < now() - interval '90 days' OR dismissed_at < now() - interval '30 days'`)
 	servers, err := o.cfg.Driver.List(ctx)
 	if err != nil {
 		o.m.providerErrors.WithLabelValues("list").Inc()

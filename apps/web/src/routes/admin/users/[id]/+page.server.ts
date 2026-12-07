@@ -6,6 +6,7 @@ import { member, organization, setting, user } from '#lib/server/db/schema.ts';
 import { auth } from '#lib/server/auth.ts';
 import { activeEnv, bonusKey, bonusPrefix, lastEnv, quota } from '#lib/server/lab.ts';
 import { quarantine, stopLab } from '#lib/server/moderation.ts';
+import { labFlags } from '#lib/server/fleet.ts';
 import { requireAdmin } from '#lib/server/admin.ts';
 import { audit } from '#lib/server/events.ts';
 import { dropAssignments } from '#lib/server/workshop.ts';
@@ -25,7 +26,7 @@ export const load = async ({ locals, params }) => {
 	const me = requireAdmin(locals);
 	const u = await find(params.id);
 	if (!u) error(404, 'No account with this ID.');
-	const [q, env, last, orgs, [seen]] = await Promise.all([
+	const [q, env, last, orgs, [seen], flags] = await Promise.all([
 		quota(u.id),
 		activeEnv(u.id),
 		lastEnv(u.id),
@@ -39,7 +40,8 @@ export const load = async ({ locals, params }) => {
 			(select max(c.created_at) from check_run c where c.user_id = ${u.id}),
 			(select max(e.requested_at) from environment e where e.user_id = ${u.id}),
 			(select max(s.updated_at) from session s where s.user_id = ${u.id} and s.impersonated_by is null)
-		)) * 1000)::float8 as last`)
+		)) * 1000)::float8 as last`),
+		labFlags(u.id)
 	]);
 	return {
 		self: u.id === me.id,
@@ -65,6 +67,7 @@ export const load = async ({ locals, params }) => {
 		lastError:
 			!env && last && !last.readyAt && last.error !== 'account suspended' ? last.error : null,
 		orgs,
+		flags,
 		maxHours: MAX_HOURS
 	};
 };

@@ -35,6 +35,7 @@ async function fakeLab(sql: postgres.Sql, size = 'medium') {
 		env,
 		ip,
 		async drop() {
+			await sql`DELETE FROM lab_flag WHERE user_id = ${u.id}`;
 			await sql`DELETE FROM vm WHERE id = ${vm}`;
 			await sql`DELETE FROM "user" WHERE id = ${u.id}`;
 		}
@@ -58,7 +59,7 @@ test('the fleet shows who runs which lab, as a page and as JSON', async ({ page,
 			await expect(row).toContainText('Run a Pod with kubectl run');
 			await expect(row).toContainText('Kubernetes basics');
 			await expect(row).toContainText('Running');
-			await expect(row.getByRole('cell').nth(-2)).toHaveText('2');
+			await expect(row.getByRole('cell').nth(-3)).toHaveText('2');
 		});
 
 		await test.step('the size filter hides other sizes and stays in the URL', async () => {
@@ -72,7 +73,27 @@ test('the fleet shows who runs which lab, as a page and as JSON', async ({ page,
 		await test.step('the table refreshes on its own', async () => {
 			await sql`INSERT INTO check_run (user_id, env_id, exercise_id, passed, total, results)
 				SELECT user_id, env_id, exercise_id, 2, 2, '[]' FROM check_run WHERE env_id = ${lab.env} LIMIT 1`;
-			await expect(row.getByRole('cell').nth(-2)).toHaveText('3', { timeout: 15_000 });
+			await expect(row.getByRole('cell').nth(-3)).toHaveText('3', { timeout: 15_000 });
+		});
+
+		await test.step('traffic counted for this lab shows, a count from before it does not', async () => {
+			const cell = row.getByRole('cell').nth(-2);
+			await expect(cell).toHaveText('Not counted');
+			const t = {
+				at: Date.now(),
+				out: 1_200_000,
+				in: 34_000_000,
+				requests: 40,
+				proxyDenied: 1
+			};
+			const counts = { ...t, internal: 0, dnsRefused: 2, destinations: 5, refusedNames: 3 };
+			// What the orchestrator wrote for the learner before, on the same machine.
+			await sql`UPDATE vm SET traffic = ${sql.json({ ...counts, env: randomUUID() })} WHERE id = ${lab.vm}`;
+			await page.reload();
+			await expect(cell).toHaveText('Not counted');
+			await sql`UPDATE vm SET traffic = ${sql.json({ ...counts, env: lab.env })} WHERE id = ${lab.vm}`;
+			await expect(cell).toContainText(/1\.2 MB out\s*34 MB in/, { timeout: 15_000 });
+			await expect(cell).toContainText('2 lookups and 1 connect blocked');
 		});
 
 		await test.step('the JSON has the same lab, for admins only', async () => {
@@ -85,7 +106,8 @@ test('the fleet shows who runs which lab, as a page and as JSON', async ({ page,
 				state: 'ready',
 				vm: { id: lab.vm, ip: lab.ip },
 				exercise: { id: EX },
-				checks: 3
+				checks: 3,
+				traffic: { out: 1_200_000, dnsRefused: 2, proxyDenied: 1 }
 			});
 			// hooks.server.ts sends a visitor without a session to sign in.
 			const anon = await request.get('/admin/fleet/labs.json', { maxRedirects: 0 });
@@ -182,6 +204,89 @@ test('an admin quarantines a machine and stops a lab, from the page and as JSON'
 	} finally {
 		await lab.drop();
 		await other.drop();
+		await sql.end();
+	}
+});
+
+test('rules flag a lab on the fleet, the user page and in JSON, and an admin dismisses it', async ({
+	page
+}) => {
+	const sql = postgres(process.env.DATABASE_URL!, { max: 1, onnotice: () => {} });
+	const lab = await fakeLab(sql);
+	const calm = await fakeLab(sql, 'small');
+	try {
+		// What the orchestrator's rules write (services/lab/internal/orchestrator/traffic.go).
+		const [f] =
+			await sql`INSERT INTO lab_flag (user_id, environment_id, vm_id, ip, rule, severity, evidence, names, n)
+			VALUES (${lab.user}, ${lab.env}, ${lab.vm}, ${lab.ip}, 'internal_target', 'high',
+				'2 proxy requests to an IP address or internal name in the last 15 minutes.',
+				${['10.43.0.1', '<b>x</b>']}, 2)
+			RETURNING id`;
+		await login(page, ADMIN, '/admin/fleet');
+		const labs = page.getByRole('region', { name: 'Running labs' });
+		const row = labs.getByRole('row').filter({ hasText: lab.vm.slice(0, 8) });
+		const calmRow = labs.getByRole('row').filter({ hasText: calm.vm.slice(0, 8) });
+		const item = page
+			.getByRole('region', { name: 'Flags' })
+			.getByRole('listitem')
+			.filter({ hasText: lab.name });
+
+		await test.step('the row and the flag list show the flag with its evidence', async () => {
+			await expect(
+				row.getByRole('link', { name: 'High flag: Internal targets' })
+			).toBeVisible();
+			await expect(item).toContainText('High');
+			await expect(item).toContainText('2 proxy requests to an IP address');
+			// Learner text, shown as text.
+			await expect(item.getByRole('code')).toHaveText(['10.43.0.1', '<b>x</b>']);
+		});
+
+		await test.step('"Flagged only" hides labs without flags and stays in the URL', async () => {
+			await expect(calmRow).toHaveCount(1);
+			await labs.getByLabel('Flagged only').check();
+			await expect(page).toHaveURL(/flagged=1/);
+			await expect(calmRow).toHaveCount(0);
+			await expect(row).toHaveCount(1);
+		});
+
+		await test.step('the JSON and the user page show it too', async () => {
+			const body = await (await page.request.get('/admin/fleet/labs.json?flagged=1')).json();
+			const envs = body.labs.map((l: { env: string }) => l.env);
+			expect(envs).toContain(lab.env);
+			expect(envs).not.toContain(calm.env);
+			const flag = body.flags.find((x: { id: string }) => x.id === f.id);
+			expect(flag).toMatchObject({
+				rule: 'internal_target',
+				severity: 'high',
+				user: { id: lab.user }
+			});
+			expect(flag.names).toBeUndefined(); // no learner text for agents
+			await open(page, `/admin/users/${lab.user}`);
+			await expect(page.getByRole('region', { name: 'Flags' })).toContainText(
+				'Internal targets'
+			);
+		});
+
+		await test.step('an admin dismisses it, with an audit row', async () => {
+			await open(page, '/admin/fleet');
+			await item.getByRole('button', { name: /^Dismiss the flag/ }).click();
+			await page.getByRole('dialog').getByRole('button', { name: 'Dismiss' }).click();
+			await expect(
+				page.getByRole('status').filter({ hasText: 'Flag dismissed' })
+			).toBeVisible();
+			await expect(item).toHaveCount(0);
+			await expect(row.getByRole('link', { name: /flag:/ })).toHaveCount(0);
+			const [a] =
+				await sql`SELECT props FROM event WHERE name = 'admin_dismiss_flag' AND props->>'flag' = ${f.id}`;
+			expect(a.props).toMatchObject({ user: lab.user, rule: 'internal_target' });
+			const again = await page.request.post('/admin/fleet/actions.json', {
+				data: { action: 'dismiss_flag', flag: f.id, confirm: true }
+			});
+			expect(again.status()).toBe(400);
+		});
+	} finally {
+		await lab.drop();
+		await calm.drop();
 		await sql.end();
 	}
 });

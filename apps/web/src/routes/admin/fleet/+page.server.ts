@@ -3,8 +3,9 @@ import { asc, eq, gt, ne, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { poolReservation, vm, workshop } from '#lib/server/db/schema.ts';
 import { FAILED_START, labCap, labsPaused, requireAdmin } from '#lib/server/admin.ts';
-import { quarantinedVMs, runningLabs } from '#lib/server/fleet.ts';
+import { labFlags, quarantinedVMs, runningLabs } from '#lib/server/fleet.ts';
 import {
+	dismissFlag,
 	endQuarantine,
 	quarantine,
 	stopLab,
@@ -20,9 +21,10 @@ export const load = async ({ locals, depends }) => {
 	requireAdmin(locals);
 	depends('admin:fleet');
 	const now = new Date();
-	const [labs, quarantined, vms, reservations, failures, kill] = await Promise.all([
+	const [labs, quarantined, flags, vms, reservations, failures, kill] = await Promise.all([
 		runningLabs(),
 		quarantinedVMs(),
+		labFlags(),
 		db
 			.select({
 				id: vm.id,
@@ -64,6 +66,7 @@ export const load = async ({ locals, depends }) => {
 		at: now.getTime(),
 		labs,
 		quarantined,
+		flags,
 		cap: labCap(),
 		kill,
 		vms: vms.map((v) => ({
@@ -97,5 +100,7 @@ export const actions = {
 	quarantine: async ({ locals, request }) =>
 		result(await quarantine(requireAdmin(locals), await field(request, 'env'))),
 	endQuarantine: async ({ locals, request }) =>
-		result(await endQuarantine(requireAdmin(locals), await field(request, 'vm')))
+		result(await endQuarantine(requireAdmin(locals), await field(request, 'vm'))),
+	dismissFlag: async ({ locals, request }) =>
+		result(await dismissFlag(requireAdmin(locals), await field(request, 'flag')))
 };

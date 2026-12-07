@@ -26,3 +26,4 @@ patches:
       - { op: replace, path: /data/HCLOUD_EGRESS_IPV6, value: '@EGRESS6@' }
       - { op: replace, path: /data/HCLOUD_MIRROR_HOST, value: 'mirror.@HOST@' }
       - { op: replace, path: /data/S3_ENDPOINT, value: 'https://fsn1.your-objectstorage.com' }
+      - { op: replace, path: /data/LAB_METER_URL, value: 'http://kubelab-meter.kubelab-egress:9180' }

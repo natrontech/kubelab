@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+	bigint,
 	boolean,
 	index,
 	integer,
@@ -83,7 +84,10 @@ export const vm = pgTable(
 		error: text('error'),
 		// Set by an admin's quarantine (ADR 0021): the VM loses egress at once, is archived as
 		// evidence, never recycled, and deleted once this passes. Hetzner bills it until then.
-		quarantineUntil: ts('quarantine_until')
+		quarantineUntil: ts('quarantine_until'),
+		// The running lab's egress counts from the meter, written by the orchestrator every
+		// minute (ADR 0021). Counts only: no names, no addresses.
+		traffic: jsonb('traffic').$type<import('#lib/fleet.ts').Traffic>()
 	},
 	(t) => [index('vm_state_size').on(t.state, t.size), index('vm_provider_id').on(t.providerId)]
 );
@@ -109,6 +113,40 @@ export const vmAssignment = pgTable(
 		uniqueIndex('vm_assignment_open')
 			.on(t.environmentId)
 			.where(sql`${t.endedAt} IS NULL`)
+	]
+);
+
+// Abuse flags: the orchestrator's threshold rules over the egress meter's counts (ADR 0021).
+// One row per lab and rule. evidence is our own text; names holds the refused hosts, learner
+// text, first seen first. n is the rule's count, frozen at dismissal: a dismissed flag opens
+// again at ten times that. No foreign keys: rows outlive deleted accounts and VMs for 90 days
+// after last_seen, like vm_assignment; a dismissed flag 30 days after.
+export const labFlag = pgTable(
+	'lab_flag',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		userId: text('user_id').notNull(),
+		environmentId: uuid('environment_id').notNull(),
+		vmId: uuid('vm_id').notNull(),
+		ip: text('ip'),
+		rule: text('rule').notNull(),
+		// low | medium | high
+		severity: text('severity').notNull(),
+		evidence: text('evidence').notNull(),
+		names: text('names')
+			.array()
+			.notNull()
+			.default(sql`'{}'`),
+		n: bigint('n', { mode: 'number' }).notNull().default(0),
+		firstSeen: ts('first_seen').notNull().defaultNow(),
+		lastSeen: ts('last_seen').notNull().defaultNow(),
+		dismissedAt: ts('dismissed_at'),
+		dismissedBy: text('dismissed_by')
+	},
+	(t) => [
+		uniqueIndex('lab_flag_env_rule').on(t.environmentId, t.rule),
+		index('lab_flag_user').on(t.userId),
+		index('lab_flag_last_seen').on(t.lastSeen)
 	]
 );
 

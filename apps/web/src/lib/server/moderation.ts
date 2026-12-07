@@ -1,10 +1,10 @@
-// What an admin does about a lab or an account: stop, suspend, quarantine. Shared by the
+// What an admin does about a lab or an account: stop, suspend, quarantine, dismiss a flag. Shared by the
 // fleet page, the user pages and /admin/fleet/actions.json. Every action writes its audit row
 // first (events.ts) and returns what to tell the admin.
 import { APIError } from 'better-auth/api';
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
-import { environment, user } from '#lib/server/db/schema.ts';
+import { environment, labFlag, user } from '#lib/server/db/schema.ts';
 import { auth } from '#lib/server/auth.ts';
 import { activeEnv, stopEnv } from '#lib/server/lab.ts';
 import { stopRenewals } from '#lib/server/billing.ts';
@@ -114,4 +114,18 @@ export async function endQuarantine(admin: Admin, vmId: string): Promise<Outcome
 			error: 'This machine is not in quarantine, or its archive still runs.'
 		};
 	return { done: 'The machine is deleted within seconds.' };
+}
+
+/** A flag an admin looked into: it stays dismissed for this lab (ADR 0021). */
+export async function dismissFlag(admin: Admin, flagId: string): Promise<Outcome> {
+	if (!isUuid(flagId)) return { status: 400, error: 'Not a flag ID.' };
+	const open = and(eq(labFlag.id, flagId), isNull(labFlag.dismissedAt));
+	const [f] = await db
+		.select({ user: labFlag.userId, rule: labFlag.rule })
+		.from(labFlag)
+		.where(open);
+	if (!f) return { status: 400, error: 'This flag is dismissed already.' };
+	await audit('admin_dismiss_flag', admin.id, { flag: flagId, user: f.user, rule: f.rule });
+	await db.update(labFlag).set({ dismissedAt: new Date(), dismissedBy: admin.id }).where(open);
+	return { done: 'Flag dismissed. It stays dismissed for this lab.' };
 }
