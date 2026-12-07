@@ -19,7 +19,7 @@ const status = (ago: string) => ({
 	ago
 });
 
-test('the system page says what is wrong and where the runbook is', async ({ page }) => {
+test('the system page says what is wrong and where the runbook is', async ({ page, request }) => {
 	const sql = postgres(process.env.DATABASE_URL!);
 	// A dev orchestrator may write its own status at any moment: seed and look again.
 	const seeded = async (s: ReturnType<typeof status>, check: () => Promise<void>) =>
@@ -74,6 +74,28 @@ test('the system page says what is wrong and where the runbook is', async ({ pag
 				await expect(row).toContainText('Last seen 10 min ago');
 				await expect(row).toContainText('down or stuck');
 			});
+		});
+
+		await test.step('an agent reads the same checks as JSON', async () => {
+			const r = await page.request.get('/admin/system', {
+				headers: { accept: 'application/json' }
+			});
+			expect(r.headers()['content-type']).toContain('application/json');
+			const body = await r.json();
+			expect(body.worst).toBe('bad');
+			expect(body.checks).toContainEqual(
+				expect.objectContaining({
+					name: 'Orchestrator',
+					level: 'bad',
+					runbook: 'orchestrator'
+				})
+			);
+			// Signed out, nothing.
+			const anon = await request.get('/admin/system', {
+				headers: { accept: 'application/json' },
+				maxRedirects: 0
+			});
+			expect(anon.status()).toBe(303);
 		});
 
 		await test.step('the page is accessible and fits a phone', async () => {
