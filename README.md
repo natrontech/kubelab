@@ -25,8 +25,8 @@ Every exercise boots a VM for you with k3s, kubectl, Helm, Podman, jq and yq. Th
 - **A VM per learner.** A real cluster of your own, shared with nobody. Stopping a lab saves the cluster and your home directory.
 - **Checks that explain.** Each exercise has named checks. A failing one shows what the cluster returned.
 - **Hints, one at a time.** The last hint is the command. The solution explains why it works.
-- **Courses** from shell basics and containers to cluster troubleshooting. Kubernetes courses follow the CKAD and CKA curricula. Exercises draw their own names and values for each learner.
-- **Practice exams.** Ten random tasks, 60 minutes, no hints.
+- **Courses** from shell basics and containers to cluster troubleshooting. Kubernetes courses follow the CKAD, CKA and CKS curricula. Exercises draw their own names and values for each learner.
+- **Practice exams** for the CKAD and CKS. Ten random tasks, 60 or 90 minutes, no hints.
 - **XP, streaks and certificates** with a public page you can link to.
 - **Workshops.** A trainer runs a group with a join code, sees who is stuck and answers help requests live.
 
@@ -50,7 +50,7 @@ The web app holds accounts, courses, progress and billing. The orchestrator keep
 | ---------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | `apps/web`       | SvelteKit app: marketing pages, learner app, instructor console, admin, auth, billing and email. Owns the Postgres schema.   |
 | `services/lab`   | One Go binary with three roles: `orchestrator` starts and recycles VMs, `gateway` carries terminals, `agent` runs in the VM. |
-| `images/env`     | The learner machine: Debian, k3s, tools and the agent. Builds a container image locally and a Hetzner snapshot with Packer.  |
+| `images/env`     | The learner machine: Debian, k3s, tools and the agent. Builds a container image locally and a cloud VM snapshot with Packer. |
 | `content`        | Courses and exercises: Markdown plus a `task.yaml` per exercise. CI runs every exercise in a real environment.               |
 | `deploy`         | Kustomize base, the kind overlay and the platform scripts.                                                                   |
 | `docs/decisions` | Architecture decisions.                                                                                                      |
@@ -104,4 +104,4 @@ The exercises in `content/` are under [CC BY-NC-SA 4.0](content/LICENSE): share 
 
 Built and run by [Natron Tech AG](https://natron.ch) in Bern, Switzerland.
 
-CKA and CKAD are trademarks of The Linux Foundation. KubeLab is not affiliated with The Linux Foundation.
+CKA, CKAD and CKS are trademarks of The Linux Foundation. KubeLab is not affiliated with The Linux Foundation.
