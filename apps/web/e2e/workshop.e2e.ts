@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import postgres from 'postgres';
 import { loadContent } from '../src/lib/server/content.ts';
-import { login, open, PASSWORD, signUp } from './helpers.ts';
+import { fromMail, login, open, PASSWORD, signUp } from './helpers.ts';
 
 // scripts/seed.ts: Grace (learner@) is in the teacher's running workshop on Kubernetes basics.
 const exercise = loadContent('../../content').find((c) => c.id === 'kubernetes-basics')!
@@ -186,11 +186,20 @@ test('ending a workshop before its start cancels it and frees its machines', asy
 			FROM workshop WHERE code = 'DEMO-2026' RETURNING id, starts_at, ends_at`;
 		await sql`INSERT INTO pool_reservation (workshop_id, size, count, starts_at, ends_at)
 			VALUES (${w.id}, 'small', 5, ${w.starts_at}, ${w.ends_at})`;
+		// A participant who joined early hears about it, not only on the day.
+		const email = `e2e-canceled-${t}@example.test`;
+		await sql`INSERT INTO "user" (id, name, email, email_verified, created_at, updated_at)
+			VALUES (${`e2e-canceled-${t}`}, 'Early Bird', ${email}, true, now(), now())`;
+		await sql`INSERT INTO workshop_member (workshop_id, user_id, role) VALUES (${w.id}, ${`e2e-canceled-${t}`}, 'learner')`;
 		await login(page, 'teacher@example.test');
 		await open(page, `/app/teach/${w.id}`);
 		await page.getByRole('button', { name: 'Cancel workshop' }).click();
 		const dlg = page.getByRole('dialog', { name: 'Cancel this workshop?' });
+		await expect(dlg).toContainText('Participants who joined get an email.');
 		await dlg.getByRole('button', { name: 'Cancel workshop' }).click();
+		expect(
+			await fromMail(email, /(The workshop planned for .+ does not take place\.)/, t)
+		).toBeTruthy();
 		await expect(page.locator('header').getByText('Canceled', { exact: true })).toBeVisible();
 		const [r] =
 			await sql`SELECT ends_at <= now() AS freed FROM pool_reservation WHERE workshop_id = ${w.id}`;
@@ -204,6 +213,7 @@ test('ending a workshop before its start cancels it and frees its machines', asy
 		).toBeVisible();
 	} finally {
 		await sql`DELETE FROM workshop WHERE code = ${`CAN${t}`}`;
+		await sql`DELETE FROM "user" WHERE id = ${`e2e-canceled-${t}`}`;
 		await sql.end();
 	}
 });
