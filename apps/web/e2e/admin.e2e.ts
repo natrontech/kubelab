@@ -30,6 +30,34 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 		await page.setViewportSize(vp);
 	});
 
+	await test.step('key numbers link to their pages', async () => {
+		for (const [name, path] of [
+			[/^Open support/, '/admin/support'],
+			[/^Sign-ups today/, '/admin/users'],
+			[/^Active learners, 7 days/, '/admin/insights'],
+			[/^Paying customers/, '/admin/finance']
+		] as const)
+			await expect(page.getByRole('main').getByRole('link', { name })).toHaveAttribute(
+				'href',
+				path
+			);
+	});
+
+	await test.step('on a phone the admin menu folds away and closes after a click', async () => {
+		const vp = page.viewportSize()!;
+		await page.setViewportSize({ width: 390, height: 800 });
+		const nav = page.getByRole('navigation', { name: 'Admin' });
+		await expect(nav).toBeHidden();
+		const menu = page.getByRole('button', { name: 'Menu: Overview' });
+		await menu.click();
+		await expect(menu).toHaveAttribute('aria-expanded', 'true');
+		await nav.getByRole('link', { name: 'Support' }).click();
+		await expect(page).toHaveURL(/\/admin\/support$/);
+		await expect(nav).toBeHidden();
+		await expect(page.getByRole('button', { name: 'Menu: Support' })).toBeVisible();
+		await page.setViewportSize(vp);
+	});
+
 	await test.step('workshops list live ones before upcoming ones', async () => {
 		const sql = postgres(process.env.DATABASE_URL!);
 		const t = Date.now();

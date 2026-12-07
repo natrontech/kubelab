@@ -27,9 +27,13 @@
 	},
 	"devDependencies": {
 		"@axe-core/playwright": "4.14.1",
+		"@better-auth/mcp": "1.7.29",
+		"@better-auth/oauth-provider": "1.7.29",
 		"@better-auth/passkey": "1.7.29",
 		"@inlang/paraglide-js": "3.2.2",
 		"@inlang/plugin-message-format": "4.6.2",
+		"@modelcontextprotocol/client": "2.4.0",
+		"@modelcontextprotocol/server": "2.4.0",
 		"@playwright/test": "^1.65.1",
 		"@sveltejs/adapter-node": "^6.0.2",
 		"@sveltejs/kit": "^3.2.0",

@@ -13,6 +13,7 @@
 	import { onMount } from 'svelte';
 	import CourseCard from '#lib/components/CourseCard.svelte';
 	import CourseGlyph from '#lib/components/CourseGlyph.svelte';
+	import WhatsNewCard from '#lib/components/WhatsNewCard.svelte';
 	import { hue } from '#lib/course-look.ts';
 	import { authClient } from '#lib/auth-client.ts';
 	import { codeOf } from '#lib/mfa.ts';
@@ -138,6 +139,9 @@
 			<button class="btn-ghost btn-sm" onclick={notNow}>Not now</button>
 		</div>
 	</section>
+{/if}
+{#if data.whatsNew.unseen && data.whatsNew.items[0]}
+	<WhatsNewCard item={data.whatsNew.items[0]} unseen={data.whatsNew.unseen} />
 {/if}
 <!-- In the page from the start, so a screen reader announces the change. -->
 <p class={['text-sm', added && 'mt-6']} role="status">
