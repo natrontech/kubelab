@@ -134,11 +134,11 @@ deploy() {
 		# it from the release that last changed it, its modules or its image,
 		# not from each release.
 		git rev-parse -q --verify "refs/tags/$VERSION" >/dev/null || { echo "no tag $VERSION here: git fetch --tags" >&2; exit 1; }
-		meter=$(git tag --contains "$(git log -1 --format=%H "$VERSION" -- services/lab/internal/meter services/lab/go.mod services/lab/go.sum services/lab/Dockerfile ':!*_test.go')" --sort=version:refname |
-			grep -xE '[0-9]{2}\.[0-9]+\.[0-9]+' | head -1 || true)
+		meter=$(git tag --contains "$(git log -1 --format=%H "refs/tags/$VERSION" -- services/lab/internal/meter services/lab/go.mod services/lab/go.sum services/lab/Dockerfile ':!*_test.go')" --sort=version:refname |
+			grep -xE '[0-9]{2}\.([1-9]|1[0-2])\.[0-9]+' | head -1 || true)
 		[ -n "$meter" ] || { echo "no release holds the meter of $VERSION" >&2; exit 1; }
 		# This checkout's egress.yaml runs the meter: an older release has none.
-		git cat-file -e "$meter:services/lab/internal/meter/meter.go" 2>/dev/null ||
+		git cat-file -e "refs/tags/$meter:services/lab/internal/meter/meter.go" 2>/dev/null ||
 			{ echo "$VERSION predates the meter: deploy it from a checkout of $VERSION" >&2; exit 1; }
 		# The agent in the snapshot must match the release: checks and file ops change with it.
 		built=$(lab image describe "$image" -o json | jq -r '.labels["kubelab/version"] // empty')
