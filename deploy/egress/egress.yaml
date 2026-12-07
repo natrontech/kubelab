@@ -44,7 +44,7 @@ spec:
       enableServiceLinks: false
       initContainers:
         - name: render
-          image: busybox:1.37
+          image: busybox:1.38
           command: [sh, /etc/egress/render.sh, /etc/egress/allowlist.txt, /run/egress]
           envFrom:
             - configMapRef: { name: kubelab-egress }
@@ -73,7 +73,7 @@ spec:
           volumeMounts:
             - { name: run, mountPath: /run/egress, readOnly: true }
         - name: proxy
-          image: nginx:1.30-alpine
+          image: nginx:1.31-alpine
           command: [nginx, -c, /run/egress/nginx.conf, -g, 'daemon off;']
           securityContext:
             runAsUser: 0 # binds 80 and 443, workers drop to nginx
@@ -87,7 +87,7 @@ spec:
             - { name: run, mountPath: /run/egress, readOnly: true }
             - { name: tmp, mountPath: /tmp }
         - name: mirror
-          image: ghcr.io/project-zot/zot:v2.1.23
+          image: ghcr.io/project-zot/zot:v2.1.24
           args: [serve, /run/egress/zot.json]
           securityContext:
             runAsUser: 65532
