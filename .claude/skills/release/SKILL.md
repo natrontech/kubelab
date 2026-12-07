@@ -1,13 +1,68 @@
 ---
 name: release
-description: "Cut a release: version, notes, images. Jan starts production rollouts."
+description: "Cut a release: tag, images, snapshot, changelog, What's new highlights and the newsletter decision. Production deploys only on the owner's yes."
 disable-model-invocation: true
-argument-hint: "[version, for example 2027.1.0]"
+argument-hint: "[version yy.m.n, for example 26.12.3; empty takes the next one]"
 ---
+
 # Release $ARGUMENTS
 
-1. On `main`, clean tree, CI green for HEAD (`gh run list -b main -L 3`).
-2. Generate notes: `scripts/release-notes.sh <last-tag>` groups conventional commits into Features, Fixes, Content, Security. Rewrite them for learners in plain English.
-3. `git tag <version> && git push origin <version>`. The release workflow builds and pushes the images to GHCR and creates the GitHub release with the notes.
-4. Production: bump the image tag in applications-natron on a branch and open an MR. Jan merges.
-5. After rollout: smoke test (`scripts/smoke.sh https://kubelab.ch`), add the entry to `apps/web/src/content/changelog/`.
+Versions are CalVer `yy.m.n`: `26.12.3` is the third release in December 2026. Each step that touches production waits for an explicit "go" from the owner in chat. The private ops repo has the account details these steps need; none of them go into this repo.
+
+## 1. CI is green on the commit
+
+On `main`, a clean tree, pulled. The newest run for `HEAD` passed:
+
+```bash
+gh run list -b main -L 3
+```
+
+A red run or one still going: stop and say which.
+
+## 2. Notes and highlights, before the tag
+
+Both ship with the tag, so they go in first, in one PR into `main`.
+
+1. `scripts/release-notes.sh <version>` groups the commits since the last tag. Rewrite them for learners in plain English under `## <version> (<date>)` in `CHANGELOG.md`, replacing `## Unreleased` if it is there. Fixes stay one line each. Admin-only changes do not go in.
+2. For each change, ask: **is it relevant to learners?** A new course, exercise, exam or a feature they see or use is. A fix, a refactor, an admin page or a CI change is not.
+3. Each relevant change gets an entry in `HIGHLIGHTS.yaml` (the comment at its top lists the fields). Set `date` to the release date, also on entries an earlier PR added for this release. One or two sentences, what the learner can now do, and an `href` to the page where they try it. `make check-fast` fails on a link to a course, exam or help page that does not exist.
+4. The app shows a dot on "What's new" in the header for highlights newer than the learner last opened, and the newest one as a card on the dashboard. A release with no highlight shows nothing new, which is fine.
+
+Merge the PR, then go on from the merge commit.
+
+## 3. Tag
+
+```bash
+git checkout main && git pull
+make release VERSION=<version>
+```
+
+Without `VERSION` it takes the next index of the month. The tag starts the Release workflow: it builds the `web`, `lab`, `env` and `demo` images, pushes them to GHCR and writes the GitHub release from the commits. Wait until it is green: `gh run list -w Release -L 1`.
+
+## 4. Learner snapshot
+
+From the tag, with the `HCLOUD_TOKEN` of the labs project in the environment (the hcloud context `kubelab-labs`, see `docs/runbooks/platform.md`):
+
+```bash
+git checkout <version>
+make snapshot VERSION=<version>
+```
+
+Packer runs one build server in the labs project and prints the snapshot id. Note it. `make snapshot` refuses a release version when HEAD is not that tag.
+
+## 5. Deploy, only with the owner's yes
+
+Ask: "Deploy <version> with snapshot <id> to production?" and wait for a plain yes. Then:
+
+```bash
+CONFIRM=prod VERSION=<version> HCLOUD_IMAGE=<snapshot id> make deploy ENV=prod
+```
+
+It applies, waits, runs the smoke checks and rolls back on a failure. A `WARN` on archives or backups does not roll back: report it the same day. Report the smoke result line by line.
+
+## 6. Changelog and newsletter
+
+1. `/changelog` shows the highlights on top and the notes below. Open it and check the new section.
+2. Decide whether the release is worth a newsletter issue. Only for a new course, a new exam or a big feature, and at most about once a month. Fixes and small features never are; they live in "What's new".
+3. If it is: draft the issue for the owner. Plain text, a subject and a few short paragraphs, each with the link to try it. Give it to the owner in chat. The owner pastes it into `/admin/newsletter`, sends a test to themself, ticks the box and sends.
+4. **Never send the newsletter yourself**, and never press "Send a test" or "Send" in `/admin/newsletter`. Mail to learners is the owner's decision, issue by issue.

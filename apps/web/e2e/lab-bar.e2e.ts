@@ -1,0 +1,56 @@
+import { expect, test, type Page } from '@playwright/test';
+import { login } from './helpers.ts';
+
+// The lab view's top bar. The lab is faked like in editor.e2e.ts: CI has no lab plane.
+const EX = '/app/learn/kubernetes-basics/first-steps/run-pod';
+
+async function fakeLab(page: Page) {
+	await page.route('**/api/env', (r) => {
+		const now = new Date().toISOString();
+		return r.fulfill({
+			json: {
+				env: {
+					id: 'e2e-env',
+					state: 'ready',
+					size: 'small',
+					expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+					requestedAt: now,
+					readyAt: now,
+					idleMinutes: 0,
+					queue: 0
+				},
+				lastError: null,
+				terminal: { url: 'ws://localhost/e2e-term', token: 't' },
+				plan: {
+					id: 'pro',
+					name: 'Pro',
+					minutesTotal: 6000,
+					minutesUsed: 0,
+					sizes: ['small']
+				}
+			}
+		});
+	});
+	await page.route('**/api/exercise/**', (r) => r.fulfill({ json: {} }));
+	await page.routeWebSocket(/e2e-term/, (ws) => ws.send('kubelab:~# '));
+}
+
+test('the breadcrumb opens the whole course and jumps to another module', async ({ page }) => {
+	await fakeLab(page);
+	await login(page, 'learner@example.test', EX);
+	await page.getByRole('button', { name: /course outline/ }).click();
+	const outline = page.getByRole('dialog', { name: 'Kubernetes basics' });
+	// Every module, not only the current one.
+	await expect(outline.getByRole('heading', { name: /First steps/ })).toBeVisible();
+	await expect(outline.getByRole('heading', { level: 3 })).not.toHaveCount(1);
+	const current = outline.locator('[aria-current="page"]');
+	await expect(current).toHaveAttribute('href', EX);
+	await expect(current).toBeFocused();
+	const other = outline
+		.getByRole('region', { name: /Deploy and scale/ })
+		.getByRole('link')
+		.first();
+	const href = await other.getAttribute('href');
+	await other.click();
+	await expect(page).toHaveURL(href!);
+});
