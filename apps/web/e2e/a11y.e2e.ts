@@ -126,6 +126,16 @@ test('a skip link jumps past the header', async ({ page }) => {
 	await skips(page, /^Skip to content$/);
 });
 
+test('the hidden skip link leaves no trace at the top of the page', async ({ page }) => {
+	await open(page, '/pricing');
+	const strip = () => page.screenshot({ clip: { x: 0, y: 0, width: 240, height: 12 } });
+	const before = await strip();
+	await page
+		.getByRole('link', { name: 'Skip to content' })
+		.evaluate((e) => (e.style.display = 'none'));
+	expect(before.equals(await strip())).toBe(true);
+});
+
 // Windows high contrast drops backgrounds and shadows. Buttons, the selected toggle, the
 // featured plan and progress bars drew their edges with them and read as plain text.
 test('buttons, selected toggles and meters keep an edge in forced colors', async ({ page }) => {
