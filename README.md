@@ -14,13 +14,13 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/natrontech/kubelab/actions/workflows/ci.yml"><img src="https://github.com/natrontech/kubelab/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI" /></a>
+  <a href="https://github.com/natrontech/kubelab/actions/workflows/ci.yml?query=event%3Aschedule"><img src="https://github.com/natrontech/kubelab/actions/workflows/ci.yml/badge.svg?branch=main&event=schedule" alt="Nightly CI" /></a>
   <a href="https://github.com/natrontech/kubelab/releases/latest"><img src="https://img.shields.io/github/v/release/natrontech/kubelab?sort=date" alt="Latest release" /></a>
   <a href="LICENSE.md"><img src="https://img.shields.io/badge/license-FSL--1.1--ALv2-blue" alt="License: FSL-1.1-ALv2" /></a>
   <a href="https://github.com/natrontech/kubelab/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22"><img src="https://img.shields.io/github/issues/natrontech/kubelab/good%20first%20issue?label=good%20first%20issues" alt="Good first issues" /></a>
 </p>
 
-<p align="center"><img src="assets/readme/exercise-check.png" width="900" alt="An exercise next to its terminal. The learner listed the pods and the EndpointSlice, pressed Check, and both checks explain why the Service reaches no pods." /></p>
+<p align="center"><img src="assets/readme/exercise-check.png" width="900" alt="An exercise next to its terminal. The learner listed the pods with their labels and the empty EndpointSlice, pressed Check, and both checks explain why the Service reaches no pods." /></p>
 
 Open an exercise and KubeLab boots a VM with k3s, kubectl, Helm, Podman, jq and yq. The task sits next to a terminal. Press **Check**, and the checks run inside the machine and say what the cluster returned: "The Service frontend does not select application=demo1, the label the Deployment gives its pods."
 
