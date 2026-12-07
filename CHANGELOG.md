@@ -18,7 +18,7 @@ The first release of KubeLab 2.0, rebuilt from scratch.
 
 ### Learning
 
-- 120 exercises in five courses: Linux basics, Containers, Kubernetes basics, Kubernetes advanced and Kubernetes security. CI runs every exercise's setup, checks and solution.
+- 126 exercises in six courses: Linux basics, Containers, Kubernetes basics, Kubernetes advanced, Kubernetes security and Cluster administration. CI runs every exercise's setup, checks and solution.
 - Every exercise links the documentation page it needs, as in the real exam.
 - Named checks that show the cluster's own output when they fail.
 - Hints one at a time, and a solution that explains why it works.

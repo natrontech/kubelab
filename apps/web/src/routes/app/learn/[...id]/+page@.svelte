@@ -36,7 +36,6 @@
 	import CourseMark from '#lib/components/CourseMark.svelte';
 	import FilePane from '#lib/components/FilePane.svelte';
 	import Splitter from '#lib/components/Splitter.svelte';
-	import Select from '#lib/components/Select.svelte';
 	import { Popover } from 'bits-ui';
 	import { Env } from '#lib/env.svelte.ts';
 	import { net, request } from '#lib/net.svelte.ts';
@@ -148,20 +147,49 @@
 		const run = () => {
 			for (const c of node.querySelectorAll<HTMLElement>(':not(pre) > code')) {
 				const p = c.textContent?.trim() ?? '';
-				if (p.length < 3 || !filePath.test(p) || c.parentElement?.dataset.path) continue;
+				if (c.parentElement?.matches('button')) continue;
 				const b = document.createElement('button');
 				b.type = 'button';
-				b.className = 'file-link';
-				b.dataset.path = p;
-				b.title = `Open ${p} in the editor`;
+				if (p.length >= 3 && filePath.test(p)) {
+					b.className = 'file-link';
+					b.dataset.path = p;
+					b.title = `Open ${p} in the editor`;
+				} else {
+					// Names, namespaces and API versions copy on click.
+					b.className = 'copy-code';
+					b.title = `Copy ${p}`;
+				}
 				c.replaceWith(b);
 				b.append(c);
+			}
+			for (const pre of node.querySelectorAll<HTMLElement>('pre:not(:has(> button.copy-block))')) {
+				const b = document.createElement('button');
+				b.type = 'button';
+				b.className = 'copy-block';
+				b.textContent = 'Copy';
+				pre.append(b);
 			}
 		};
 		run();
 		const mo = new MutationObserver(run);
 		mo.observe(node, { childList: true, subtree: true });
 		const click = (e: MouseEvent) => {
+			const copy = (e.target as HTMLElement).closest<HTMLElement>(
+				'button.copy-code, button.copy-block'
+			);
+			if (copy) {
+				const text = (copy.closest('pre')?.querySelector('code') ?? copy).textContent?.trim() ?? '';
+				void navigator.clipboard.writeText(text).then(() => {
+					copy.dataset.copied = '';
+					if (copy.matches('.copy-block')) copy.textContent = 'Copied';
+					announce = 'Copied';
+					setTimeout(() => {
+						delete copy.dataset.copied;
+						if (copy.matches('.copy-block')) copy.textContent = 'Copy';
+					}, 1500);
+				});
+				return;
+			}
 			const b = (e.target as HTMLElement).closest<HTMLElement>('button.file-link');
 			if (!b?.dataset.path) return;
 			filesOpen = true;
@@ -243,6 +271,13 @@
 			? `${Math.floor(env.minutesLeft / 60)} h ${env.minutesLeft % 60} min left`
 			: `${env.minutesLeft} min left`
 	);
+	// Seconds since Stop: the stopping screen counts up so the wait has a size.
+	let stopAt = $state(0);
+	$effect(() => {
+		if (env.state === 'stopping' && !stopAt) stopAt = now;
+		if (env.state !== 'stopping') stopAt = 0;
+	});
+	const stopElapsed = $derived(stopAt ? Math.max(0, Math.round((now - stopAt) / 1000)) : 0);
 	const passing = $derived(
 		results ? results.filter((r) => r.passed).length : completed ? ex.checks.length : 0
 	);
@@ -418,18 +453,8 @@
 		solutionEl?.focus();
 	}
 
-	// Paid plans pick a bigger machine; the choice sticks on this browser.
-	const SIZES: Record<string, string> = {
-		small: 'Small: 1 vCPU, 2 GB',
-		medium: 'Medium: 2 vCPU, 4 GB',
-		large: 'Large: 4 vCPU, 8 GB'
-	};
-	let size = $state('small');
-	const sizes = $derived(env.status?.plan.sizes ?? ['small']);
-	const startLab = (fresh = false) => {
-		localStorage.setItem('kl_size', size);
-		env.start(sizes.includes(size) ? size : 'small', fresh);
-	};
+	// Every plan gets its biggest machine: lab time counts the same for every size.
+	const startLab = (fresh = false) => env.start(env.status?.plan.sizes.at(-1) ?? 'small', fresh);
 	const startFresh = async () => {
 		if (
 			await ask({
@@ -457,7 +482,6 @@
 	});
 
 	onMount(() => {
-		size = localStorage.getItem('kl_size') ?? 'small';
 		env.poll().then(() => {
 			if (env.state === 'none' && !env.status?.lastError && env.minutesLeft > 0 && data.verified)
 				startLab();
@@ -508,7 +532,8 @@
 		if (env.status?.lastError && env.state === 'none')
 			return { dot: 'bg-danger-600', text: 'Lab failed' };
 		// detail hides on phones, where the bar has no room for it
-		if (ready) return { dot: 'bg-success-600', text: 'Running', detail: `${sessionLeft} min left` };
+		if (ready)
+			return { dot: 'bg-success-600', text: 'Running', detail: `session ${sessionLeft} min` };
 		if (env.state === 'ready' && !ready)
 			return { dot: 'bg-warning-500 animate-pulse', text: 'Setting up' };
 		if (starting)
@@ -741,9 +766,9 @@
 				60
 					? 'text-warning-700'
 					: 'text-muted'}"
-				title="Lab time left on your plan"
+				title="Lab hours on your plan. They count only while a lab runs, not while it is stopped."
 			>
-				<Clock class="size-3.5" aria-hidden="true" /><span class="sr-only">Lab time:</span>
+				<Clock class="size-3.5" aria-hidden="true" /><span>Plan:</span>
 				{hoursLeft}
 			</span>
 			{#if env.state === 'ready'}
@@ -1483,10 +1508,25 @@
 								{:else if env.state === 'stopping'}
 									<p class="text-lg font-semibold text-term-fg">
 										{unsaved ? 'Stopping your lab' : 'Saving your lab'}
+										<span class="font-normal text-term-muted tabular-nums">{stopElapsed} s</span>
 									</p>
-									<p class="mt-2 text-sm">
-										{unsaved ? 'This lab is not saved.' : 'Your work is archived.'} You can start again
-										in a moment.
+									<ol class="mt-5 space-y-2.5 font-mono text-sm">
+										<li class="flex items-center gap-3 text-term-fg">
+											<Check class="size-4 text-term-success" /> Lab time stopped counting
+										</li>
+										<li class="flex items-center gap-3 text-term-fg">
+											<Loader class="size-4 animate-spin text-term-accent" />
+											{unsaved
+												? 'Shutting down the VM (this lab is not saved)'
+												: 'Saving your cluster and files'}
+										</li>
+										<li class="flex items-center gap-3">
+											<Circle class="size-4" /> Ready to start again
+										</li>
+									</ol>
+									<p class="mt-5 text-sm">
+										{unsaved ? '' : 'Your next start restores everything you built. '}Start comes
+										back on this screen as soon as this is done.
 									</p>
 								{:else}
 									{#if env.status?.lastError === 'no capacity'}
@@ -1525,17 +1565,9 @@
 												: 'Your work is saved.'}
 											{hoursLeft}{env.status?.plan.once ? '' : ' this month'}.
 										</p>
+										<p class="mt-2 text-sm">Lab hours count only while a lab runs.</p>
 									{/if}
 									{#if env.minutesLeft > 0}
-										{#if sizes.length > 1}
-											<div class="mt-6 w-60">
-												<Select
-													aria-label="Lab size"
-													bind:value={size}
-													items={sizes.map((s) => ({ value: s, label: SIZES[s] ?? s }))}
-												/>
-											</div>
-										{/if}
 										<button
 											bind:this={startBtn}
 											class="mt-6 btn-primary"

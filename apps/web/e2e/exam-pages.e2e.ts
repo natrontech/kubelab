@@ -36,7 +36,7 @@ test('/cka names what the courses do not cover', async ({ page, request }) => {
 	await expect(page.getByText(/Install and upgrade clusters with kubeadm/).first()).toBeVisible();
 	await expect(
 		page.getByText(
-			'Kubernetes advanced needs Pro, Exam Pass or Team. The first exercise of the course is free to try.'
+			'Kubernetes advanced and Cluster administration need Pro, Exam Pass or Team. The first exercise of each course is free to try.'
 		)
 	).toBeVisible();
 	const xml = await (await request.get('/sitemap.xml')).text();

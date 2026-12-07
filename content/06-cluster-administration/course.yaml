@@ -1,0 +1,8 @@
+title: Cluster administration
+summary: "Run the cluster itself: user certificates, kubeconfigs, crictl, CNI, static pods and datastore backups."
+level: advanced
+certificate: true
+track: cka
+icon: layers
+color: plum
+after: [kubernetes-advanced]
