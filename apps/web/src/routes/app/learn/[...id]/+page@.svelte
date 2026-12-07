@@ -266,11 +266,32 @@
 		warned = warning;
 	});
 	const unsaved = $derived(!!env.status?.env?.unsaved);
-	const hoursLeft = $derived(
-		env.minutesLeft >= 60
-			? `${Math.floor(env.minutesLeft / 60)} h ${env.minutesLeft % 60} min left`
-			: `${env.minutesLeft} min left`
+	const fmtMin = (m: number) => (m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`);
+	const hoursLeft = $derived(`${fmtMin(env.minutesLeft)} left`);
+	// The session control: this lab's time and the plan's hours, each as a share of its whole.
+	let sessionOpen = $state(false);
+	const sessionTotal = $derived(
+		env.status?.env?.readyAt
+			? Math.max(
+					1,
+					Math.round(
+						(new Date(env.status.env.expiresAt).getTime() -
+							new Date(env.status.env.readyAt).getTime()) /
+							60000
+					)
+				)
+			: 0
 	);
+	const stopsAt = $derived(
+		env.status?.env
+			? new Date(env.status.env.expiresAt).toLocaleTimeString([], {
+					hour: '2-digit',
+					minute: '2-digit'
+				})
+			: ''
+	);
+	// Under an hour of plan time the bar shows it too, in warning colours.
+	const hoursLow = $derived(!!env.status && env.minutesLeft < 60);
 	// Seconds since Stop: the stopping screen counts up so the wait has a size.
 	let stopAt = $state(0);
 	$effect(() => {
@@ -533,7 +554,7 @@
 			return { dot: 'bg-danger-600', text: 'Lab failed' };
 		// detail hides on phones, where the bar has no room for it
 		if (ready)
-			return { dot: 'bg-success-600', text: 'Running', detail: `session ${sessionLeft} min` };
+			return { dot: 'bg-success-600', text: 'Running', detail: `${fmtMin(sessionLeft)} left` };
 		if (env.state === 'ready' && !ready)
 			return { dot: 'bg-warning-500 animate-pulse', text: 'Setting up' };
 		if (starting)
@@ -748,39 +769,128 @@
 					<span class="max-sm:sr-only">{ws.open.length ? 'Trainer notified' : 'Ask trainer'}</span>
 				</button>
 			{/if}
-			<span
-				class="inline-flex h-7 items-center gap-2 rounded-full border border-line bg-canvas px-2.5 font-mono text-xs whitespace-nowrap text-fg-2 tabular-nums"
-				role="status"
-				title={pill.text}
-			>
-				<!-- Under 380 px the dot says it: the text would push Stop off the screen. -->
-				<span class="size-2 rounded-full {pill.dot}"></span><span class="max-[380px]:sr-only">
-					{pill.text}
-				</span>{#if pill.detail}<span class="max-sm:hidden" aria-hidden="true">
-						·&nbsp;{pill.detail}
-					</span>{/if}
-			</span>
-			<!-- Lab time on the plan, next to the session's own countdown in the pill: the clock tells them apart. -->
-			<span
-				class="hidden items-center gap-1 font-mono text-xs whitespace-nowrap tabular-nums sm:inline-flex {env.minutesLeft <
-				60
-					? 'text-warning-700'
-					: 'text-muted'}"
-				title="Lab hours on your plan. They count only while a lab runs, not while it is stopped."
-			>
-				<Clock class="size-3.5" aria-hidden="true" /><span>Plan:</span>
-				{hoursLeft}
-			</span>
-			{#if env.state === 'ready'}
-				<button
-					class="btn-ghost btn-sm"
-					onclick={stopLab}
-					disabled={env.busy}
-					title={unsaved ? 'Stop the lab' : 'Stop the lab and save your work'}
-				>
-					<Square class="size-3.5" /> <span class="max-sm:sr-only">Stop</span>
-				</button>
-			{/if}
+			<!-- One control for the lab: its state and time here, the session and the plan's hours inside. -->
+			<span class="sr-only" role="status">{pill.text}</span>
+			<div class="flex items-center">
+				<Popover.Root bind:open={sessionOpen}>
+					<Popover.Trigger
+						class="inline-flex h-7 items-center gap-2 border border-line bg-canvas px-2.5 font-mono text-xs whitespace-nowrap text-fg-2 tabular-nums hover:bg-subtle data-[state=open]:bg-subtle {env.state ===
+						'ready'
+							? 'rounded-l-full'
+							: 'rounded-full'}"
+						aria-label="Lab: {pill.text}{pill.detail
+							? `, ${pill.detail}`
+							: ''}. Show session and lab hours"
+					>
+						<!-- Under 380 px the dot says it: the text would push Stop off the screen. -->
+						<span class="size-2 rounded-full {pill.dot}" aria-hidden="true"></span>
+						<span class="max-[380px]:hidden" aria-hidden="true">{pill.text}</span>
+						{#if pill.detail}<span class="max-sm:hidden" aria-hidden="true">
+								·&nbsp;{pill.detail}
+							</span>{/if}
+						{#if hoursLow}<span
+								class="inline-flex items-center gap-1 text-warning-700 max-sm:hidden"
+								aria-hidden="true"
+							>
+								·&nbsp;<Clock class="size-3" />{fmtMin(env.minutesLeft)}
+							</span>{/if}
+						<ChevronDown class="size-3 text-muted max-sm:hidden" aria-hidden="true" />
+					</Popover.Trigger>
+					<Popover.Portal>
+						<Popover.Content
+							sideOffset={6}
+							align="end"
+							collisionPadding={8}
+							aria-labelledby="session-title"
+							class="z-50 w-80 max-w-[calc(100vw-1rem)] animate-fade-up rounded-xl border border-line bg-surface p-4 text-sm shadow-md"
+						>
+							<h2 id="session-title" class="flex items-center gap-2 font-semibold">
+								<span class="size-2 rounded-full {pill.dot}" aria-hidden="true"></span>
+								{ready ? 'Lab running' : pill.text}
+							</h2>
+							{#if ready}
+								<div class="mt-4">
+									<div class="flex items-baseline justify-between gap-3">
+										<span class="text-muted">This session</span>
+										<span class="font-mono text-xs tabular-nums">{fmtMin(sessionLeft)} left</span>
+									</div>
+									<div class="mt-1.5 h-1.5 rounded-full bg-subtle" aria-hidden="true">
+										<div
+											class="h-full rounded-full bg-success-600"
+											style="width: {Math.min(100, (sessionLeft / sessionTotal) * 100)}%"
+										></div>
+									</div>
+									<p class="mt-1.5 text-xs text-muted">
+										Stops at {stopsAt}{env.status?.env?.idleMinutes
+											? `, or after ${env.status.env.idleMinutes} min without activity`
+											: ''}.
+									</p>
+								</div>
+							{/if}
+							{#if env.status}
+								<div class="mt-4">
+									<div class="flex items-baseline justify-between gap-3">
+										<span class="text-muted">
+											Lab hours{env.status.plan.once ? '' : ' this month'}
+										</span>
+										<span
+											class="font-mono text-xs tabular-nums {hoursLow ? 'text-warning-700' : ''}"
+										>
+											{hoursLeft}
+										</span>
+									</div>
+									<div class="mt-1.5 h-1.5 rounded-full bg-subtle" aria-hidden="true">
+										<div
+											class="h-full rounded-full {hoursLow ? 'bg-warning-500' : 'bg-accent-600'}"
+											style="width: {env.status.plan.minutesTotal
+												? Math.min(100, (env.minutesLeft / env.status.plan.minutesTotal) * 100)
+												: 0}%"
+										></div>
+									</div>
+									<p class="mt-1.5 text-xs text-muted">
+										Lab hours count only while a lab runs, not while it is stopped.
+									</p>
+								</div>
+							{/if}
+							{#if env.state === 'ready' || hourPack.plans.includes(env.status?.plan.id ?? '')}
+								<div class="mt-4 flex items-center gap-3">
+									{#if env.state === 'ready'}
+										<button
+											class="btn-secondary btn-sm"
+											onclick={() => {
+												sessionOpen = false;
+												stopLab();
+											}}
+											disabled={env.busy}
+										>
+											<Square class="size-3.5" />
+											{unsaved ? 'Stop lab' : 'Stop and save'}
+										</button>
+									{/if}
+									{#if hourPack.plans.includes(env.status?.plan.id ?? '')}
+										<a
+											class="ml-auto text-sm underline underline-offset-4 hover:text-fg"
+											href="/app/settings/billing#hours-h"
+										>
+											Add hours
+										</a>
+									{/if}
+								</div>
+							{/if}
+						</Popover.Content>
+					</Popover.Portal>
+				</Popover.Root>
+				{#if env.state === 'ready'}
+					<button
+						class="inline-flex h-7 items-center gap-1.5 rounded-r-full border border-l-0 border-line bg-canvas px-2.5 text-xs font-medium text-fg-2 hover:bg-subtle hover:text-fg disabled:opacity-50"
+						onclick={stopLab}
+						disabled={env.busy}
+						title={unsaved ? 'Stop the lab' : 'Stop the lab and save your work'}
+					>
+						<Square class="size-3" aria-hidden="true" /> <span class="max-sm:sr-only">Stop</span>
+					</button>
+				{/if}
+			</div>
 		</div>
 	</header>
 	<div
