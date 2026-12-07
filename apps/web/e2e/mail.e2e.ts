@@ -61,6 +61,12 @@ test.describe('in Tokyo', () => {
 					WHERE u.email = ${email}`
 			)[0]?.timezone;
 		expect(await zone()).toBe('Asia/Tokyo');
+		// A workshop participant may only see /join and the exercise page, outside /app.
+		await sql`DELETE FROM user_pref WHERE user_id = (SELECT id FROM "user" WHERE email = ${email})`;
+		const joined = sent();
+		await page.goto('/join/DEMO-2026');
+		expect((await joined).status()).toBe(204);
+		expect(await zone()).toBe('Asia/Tokyo');
 		// A zone chosen in Settings, Profile stays.
 		await sql`UPDATE user_pref SET timezone = 'Europe/Zurich'
 			WHERE user_id = (SELECT id FROM "user" WHERE email = ${email})`;

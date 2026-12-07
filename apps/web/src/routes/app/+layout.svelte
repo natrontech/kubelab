@@ -1,6 +1,5 @@
 <script lang="ts">
 	import SkipLink from '#lib/components/SkipLink.svelte';
-	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import {
@@ -52,15 +51,6 @@
 		Math.round(((data.xp - lvlFrom) / (xpForLevel(data.level + 1) - lvlFrom)) * 100)
 	);
 	const initials = $derived((data.me.name || data.me.email).slice(0, 1).toUpperCase());
-
-	// Streaks and reminders use the browser's time zone until the learner picks one.
-	onMount(() => {
-		if (!data.impersonating)
-			fetch('/app/timezone', {
-				method: 'POST',
-				body: Intl.DateTimeFormat().resolvedOptions().timeZone
-			}).catch(() => {});
-	});
 
 	async function signOut() {
 		await authClient.signOut();
