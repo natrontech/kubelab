@@ -26,7 +26,8 @@ export default defineConfig({
 			? `PORT=${port} HOST=127.0.0.1 node build`
 			: `pnpm exec vite dev --host 127.0.0.1 --port ${port} --strictPort${process.env.E2E_PORT ? ' --bypass-lock' : ''}`,
 		url: `http://localhost:${port}/healthz`,
-		reuseExistingServer: !process.env.CI,
+		// A build run must not reuse a running dev server.
+		reuseExistingServer: !process.env.CI && !process.env.E2E_BUILD,
 		timeout: 120_000
 	}
 });

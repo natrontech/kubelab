@@ -292,9 +292,24 @@ test('a learner cannot authorize, and only Claude can register', async ({ page, 
 			expect(r.status()).toBe(400);
 			expect((await r.json()).error).toBe('invalid_target');
 		}
+		// A POST is read from its body: a resource in the query does not count.
+		const auth = new URL(claude.authUrl!);
+		const form = Object.fromEntries(auth.searchParams);
+		const resource = form.resource;
+		delete form.resource;
+		const post = await page.request.post(
+			`${auth.pathname}?resource=${encodeURIComponent(resource)}`,
+			// The site's own Origin: past the origin checks, to the resource check.
+			{ form, maxRedirects: 0, headers: { origin: auth.origin } }
+		);
+		expect(post.status()).toBe(400);
+		expect((await post.json()).error).toBe('invalid_target');
 
-		// The daily job deletes a client no admin allowed within a day. Dev only: 404 in a build.
-		if (!process.env.E2E_BUILD) {
+		// The daily job deletes a client no admin ever allowed, a day after registration. Its
+		// dev endpoint answers 404 in a build.
+		if (process.env.E2E_BUILD)
+			expect((await request.get('/api/dev/retention')).status()).toBe(404);
+		else {
 			const client = claude.info!.client_id;
 			const sql = postgres(process.env.DATABASE_URL!, { onnotice: () => {} });
 			try {
@@ -308,6 +323,13 @@ test('a learner cannot authorize, and only Claude can register', async ({ page, 
 					await sql`SELECT 1 FROM oauth_client WHERE client_id = ${client}`
 				).toHaveLength(1);
 				await sql`DELETE FROM oauth_consent WHERE id = ${client}`;
+				// Allowed once, then revoked: it stays, Claude may still hold its ID.
+				await sql`INSERT INTO event (name, props) VALUES ('admin_mcp_connect', ${sql.json({ client })})`;
+				await request.get('/api/dev/retention');
+				expect(
+					await sql`SELECT 1 FROM oauth_client WHERE client_id = ${client}`
+				).toHaveLength(1);
+				await sql`DELETE FROM event WHERE name = 'admin_mcp_connect' AND props->>'client' = ${client}`;
 				expect(
 					(await (await request.get('/api/dev/retention')).json()).clients
 				).toBeGreaterThanOrEqual(1);

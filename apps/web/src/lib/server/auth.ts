@@ -244,7 +244,9 @@ export const auth = betterAuth({
 			// requests from outside: the consent itself reruns authorize in-process, without one.
 			if (ctx.path === '/oauth2/authorize' && ctx.request) {
 				// Without a resource the token has no audience: it must name the MCP endpoint.
-				const target = [ctx.query?.resource ?? ctx.body?.resource].flat();
+				// The same parameters the library reads: the body for a POST, else the query.
+				const params = ctx.request.method === 'POST' ? ctx.body : ctx.query;
+				const target = [params?.resource].flat();
 				if (target.length !== 1 || target[0] !== MCP_RESOURCE)
 					throw new APIError('BAD_REQUEST', {
 						error: 'invalid_target',
