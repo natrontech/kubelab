@@ -21,6 +21,7 @@ Forgot your password? [Reset it](/forgot-password) with a link to your email.
 - your profile, sign-in methods and sessions
 - your progress, XP, badges and certificates
 - your support messages
+- teams only you own, with their member lists and invites
 - your lab, and within an hour its saved state
 
 A subscription ends right away, without a refund. We keep invoices for our accounting and the log of which lab VM you used for 90 days, to answer abuse reports. This cannot be undone.
