@@ -183,11 +183,18 @@ export function isStaff(
 	return u.emailVerified && at > 0 && domains.includes(u.email.slice(at + 1).toLowerCase());
 }
 
-const rank: PlanId[] = ['free', 'workshop', 'pass', 'pro', 'team'];
+export const rank: PlanId[] = ['free', 'workshop', 'pass', 'pro', 'team'];
 export const better = (a: PlanId, b: PlanId) => (rank.indexOf(a) >= rank.indexOf(b) ? a : b);
 
 export const level = (xp: number) => Math.floor(Math.sqrt(xp / 50)) + 1;
 export const xpForLevel = (l: number) => (l - 1) ** 2 * 50;
+
+/** Badges for a number of solved exercises, smallest first. A course badge comes with each finished course. */
+export const milestones = [
+	[1, 'first-steps'],
+	[10, 'ten-exercises'],
+	[50, 'fifty-exercises']
+] as const;
 
 export const badgeLabel = (b: string) =>
 	({

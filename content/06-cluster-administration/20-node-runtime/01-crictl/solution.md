@@ -1,9 +1,13 @@
 ```bash
+crictl pods --name {{app}} --namespace {{ns}}
+crictl pods --name {{app}} --namespace {{ns}} -q > ~/exercise/sandbox-id.txt
 crictl ps --name {{app}} --namespace {{ns}}
 crictl ps --name {{app}} --namespace {{ns}} -q > ~/exercise/container-id.txt
 crictl stop $(cat ~/exercise/container-id.txt)
 kubectl get pod -n {{ns}} {{app}}
 ```
+
+`crictl pods` lists pod sandboxes. A sandbox holds the pod's network namespace, kept open by a small `pause` container, and the pod's containers join it. Kubernetes never shows its ID, so the runtime is the only place to find it.
 
 `crictl ps` lists running containers with their ID, image, name and pod. `-q` prints only the full IDs. `--name` and `--namespace` filter by the container name and the namespace of its pod.
 
@@ -12,7 +16,6 @@ kubectl get pod -n {{ns}} {{app}}
 Other crictl commands you need on a node:
 
 ```bash
-crictl pods                       # pod sandboxes
 crictl inspect <container-id>     # the full container config, with PID and mounts
 crictl logs <container-id>        # logs, also when the API server is down
 crictl images                     # images in containerd

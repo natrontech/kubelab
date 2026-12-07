@@ -61,6 +61,7 @@ export const load = async ({ locals }) => {
 		// Nothing left on this plan: the dashboard offers the locked courses instead.
 		locked: courses.filter((c) => c.locked && c.completed < c.total).length,
 		badges: s.badges,
+		streakToday: s.today,
 		lab: { used, total },
 		// A running lab uses hours: the dashboard shows it with a way back and a Stop.
 		running: env ? { exercise: recent[0]?.exerciseId ?? nextId ?? null } : null,

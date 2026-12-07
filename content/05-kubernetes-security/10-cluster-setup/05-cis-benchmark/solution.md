@@ -2,7 +2,7 @@
 kube-bench run --benchmark k3s-cis-1.9 --targets master,node | grep FAIL
 ```
 
-Besides 1.1.20 (file permissions of the k3s certificates) and 1.2.26, three checks fail:
+Besides 1.2.26, three checks fail:
 
 | Check | Setting in the k3s config | Fix |
 |---|---|---|

@@ -15,6 +15,53 @@ test('the continue card shows how far its course is', async ({ page }) => {
 	await expect(page.getByText(`${done}/${total} solved`)).toHaveCount(2);
 });
 
+test('a new learner reads what each progress number means and what comes next', async ({
+	page
+}) => {
+	await signUp(page, `e2e-progress-${Date.now()}@example.test`);
+	const progress = page.getByRole('region', { name: 'Your progress' });
+	// One place for the numbers: no bare row of them next to the greeting.
+	for (const label of ['Solved', 'Streak', 'Badges']) {
+		await expect(page.getByText(label, { exact: true })).toHaveCount(1);
+		await expect(progress.getByText(label, { exact: true })).toBeVisible();
+	}
+	await expect(progress.getByText('Each solved exercise earns XP.')).toBeVisible();
+	await expect(
+		progress.getByText('A day counts when you solve an exercise. Solve one today to start.')
+	).toBeVisible();
+	await expect(progress.getByText('Next badge: First steps, 1 to go.')).toBeVisible();
+	// Every count badge is in view before it is earned.
+	await expect(
+		progress.getByRole('list', { name: 'Badges' }).getByText('not earned yet')
+	).toHaveCount(3);
+	const solved = progress.getByRole('link', {
+		name: /^Solved 0 of \d+ exercises See your courses$/
+	});
+	await solved.click();
+	await expect(page).toHaveURL(/\/app#courses$/);
+	await page.setViewportSize({ width: 375, height: 800 });
+	await expect(progress.getByText('Next badge: First steps, 1 to go.')).toBeVisible();
+	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+});
+
+test('the next badge counts down from the solved exercises', async ({ page }) => {
+	await login(page, 'learner@example.test');
+	const progress = page.getByRole('region', { name: 'Your progress' });
+	const name = await progress
+		.getByRole('link', { name: /^Solved \d+ of \d+ exercises/ })
+		.textContent();
+	const solved = Number(name!.match(/(\d+) of/)![1]);
+	// The seed solves 20: past 10 exercises, not yet at 50.
+	expect(solved).toBeGreaterThanOrEqual(10);
+	await expect(
+		progress.getByText(`Next badge: 50 exercises, ${50 - solved} to go.`)
+	).toBeVisible();
+	const badges = progress.getByRole('list', { name: 'Badges' }).getByRole('listitem');
+	for (const b of ['First steps', '10 exercises', 'Finished Linux basics'])
+		await expect(badges.filter({ hasText: b })).not.toContainText('not earned');
+	await expect(badges.filter({ hasText: '50 exercises' })).toContainText('not earned yet');
+});
+
 test('the course page continues where the dashboard does', async ({ page }) => {
 	await login(page, 'learner@example.test');
 	// The learner left an exercise open further down the course than the first unsolved one.
@@ -35,6 +82,17 @@ test('the course page continues where the dashboard does', async ({ page }) => {
 	await page.setViewportSize({ width: 375, height: 800 });
 	const hero = page.locator('header').filter({ has: page.getByRole('heading', { level: 1 }) });
 	await expect(hero.getByText(`Up next: ${title}`)).toBeVisible();
+});
+
+test('the passkey prompt keeps its text readable on a phone', async ({ page }) => {
+	await page.setViewportSize({ width: 375, height: 800 });
+	await signUp(page, `e2e-prompt-phone-${Date.now()}@example.test`);
+	const heading = page
+		.getByRole('region', { name: 'Sign in with a passkey next time' })
+		.getByRole('heading');
+	await expect(heading).toBeVisible();
+	// One or two lines. The buttons wrap below instead of squeezing the text to a word per line.
+	expect((await heading.boundingBox())!.height).toBeLessThanOrEqual(48);
 });
 
 test('a name without spaces stays inside the page on a phone', async ({ page }) => {

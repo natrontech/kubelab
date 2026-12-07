@@ -2,14 +2,18 @@ import { asc, eq, gt, ne, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { poolReservation, vm, workshop } from '#lib/server/db/schema.ts';
 import { FAILED_START, labCap, labsPaused, requireAdmin } from '#lib/server/admin.ts';
+import { runningLabs } from '#lib/server/fleet.ts';
 
 const ms = (d: Date | null) => d?.getTime() ?? null;
 
-// Machines and reservations only; no learner data on this page.
-export const load = async ({ locals }) => {
+// Running labs name their learner, so admins can act on abuse (ADR 0004). The page reloads
+// this every 10 s through depends; /admin/fleet/labs.json serves the same labs.
+export const load = async ({ locals, depends }) => {
 	requireAdmin(locals);
+	depends('admin:fleet');
 	const now = new Date();
-	const [vms, reservations, failures, kill] = await Promise.all([
+	const [labs, vms, reservations, failures, kill] = await Promise.all([
+		runningLabs(),
 		db
 			.select({
 				id: vm.id,
@@ -48,6 +52,8 @@ export const load = async ({ locals }) => {
 		labsPaused()
 	]);
 	return {
+		at: now.getTime(),
+		labs,
 		cap: labCap(),
 		kill,
 		vms: vms.map((v) => ({

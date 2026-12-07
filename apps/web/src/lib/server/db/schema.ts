@@ -154,7 +154,11 @@ export const checkRun = pgTable(
 		results: jsonb('results').notNull(),
 		createdAt: created()
 	},
-	(t) => [index('check_run_user').on(t.userId, t.createdAt)]
+	// check_run_created: /admin/insights counts the check runs of a period.
+	(t) => [
+		index('check_run_user').on(t.userId, t.createdAt),
+		index('check_run_created').on(t.createdAt)
+	]
 );
 
 export const xpEvent = pgTable(
@@ -352,9 +356,11 @@ export const event = pgTable(
 		createdAt: created()
 	},
 	// event_user: the retention job reads each account's last activity, deletion unlinks events.
+	// event_name_user: an account's last sign-in from the index alone (admin users list).
 	(t) => [
 		index('event_name_created').on(t.name, t.createdAt),
-		index('event_user').on(t.userId, t.createdAt)
+		index('event_user').on(t.userId, t.createdAt),
+		index('event_name_user').on(t.name, t.userId, t.createdAt)
 	]
 );
 

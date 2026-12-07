@@ -14,7 +14,8 @@ Scripts detect, an agent responds, the owner merges.
    - Dependabot: npm, Go, Dockerfiles, image tags in `deploy/` manifests and actions, weekly with a 7-day cooldown.
    - `scripts/pins.sh`: the pins Dependabot cannot parse. That is k3s in two places, helm, yq and three Helm charts.
    - `govulncheck` and `pnpm audit --prod` (high and critical), weekly.
-   - `lab provider-check`: server types that are gone, unavailable or deprecated in the location, and a missing snapshot. A read-only token is enough.
+   - `lab provider-check`: server types that are gone, unavailable or deprecated in the location, and a missing snapshot or one older than 30 days. A read-only token is enough.
+   - `scripts/image-scan.sh` (Trivy): the published images of the latest release, HIGH and CRITICAL with a fixed version, weekly. CRITICAL daily, posted only when new. `kubelab-env` stands in for the learner snapshot.
    - CI itself, with the nightly content run.
 2. **The responder** is Claude Code in `.github/workflows/maintenance.yml`. It starts on weekly findings, on failed CI on `v2`, Dependabot branches and its own `maintenance/` branches, on failed releases, and on issues a writer opens and labels `agent`. It follows `docs/runbooks/maintenance.md`, edits a checkout and writes what it wants published to `maintenance/out/`. A job without a model turns that into a pull request, an issue or comments.
 3. **The owner merges** every agent pull request, alone or through an interactive session. The publish job pushes only `maintenance/` branches, never with force, and turns auto-merge off on their pull requests.
@@ -35,6 +36,6 @@ Scripts detect, an agent responds, the owner merges.
 - The owner sets up rulesets, lets GitHub Actions create pull requests, adds `ANTHROPIC_API_KEY` and two labels, and then makes `v2` the default branch, in that order (runbook, "Setup"). That setting also lets a workflow token approve pull requests. No ruleset here counts approvals today.
 - The owner's review is the last gate. A prompt injection can still put a harmful change into a pull request. It cannot merge it, push anywhere else or post a token.
 - Agent pull requests never auto-merge, so every agent fix waits for the owner.
-- Not automated yet: the weekly snapshot rebuild with a real-VM canary (needs a Hetzner token that can write in CI; decide after the first dev deploy on Hetzner), CVE scans of the built images, and Hetzner price changes (tracked outside this repository).
+- Not automated yet: the weekly snapshot rebuild with a real-VM canary (needs a Hetzner token that can write in CI; decide after the first dev deploy on Hetzner), and Hetzner price changes (tracked outside this repository).
 - `lab provider-check` compiles the whole `lab` binary with the read-only token in its environment. A compromised dependency could read the lab project's servers and firewalls. In production the same dependency already holds a token that can write, so this adds little.
 - A new OS release (Ubuntu on the node, Debian in the snapshot) means a new node or snapshot. The owner plans it.

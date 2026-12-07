@@ -30,7 +30,7 @@ The install script adds these to the container image and the snapshot. Each down
 |---|---|---|---|
 | AppArmor (`apparmor`) | Debian 13 | Load profiles for pods | none |
 | `sqlite3` | Debian 13 | Read the k3s datastore | none |
-| kube-bench | v0.16.0 | CIS benchmark, `k3s-cis-1.9` | none |
+| kube-bench | v0.17.0 | CIS benchmark, `k3s-cis-1.9` | none |
 | Trivy | v0.76.2 | Scan images in k3s's containerd | the vulnerability DB from ghcr.io |
 | kubesec | v2.15.0 | Static analysis of manifests | its JSON schema from raw.githubusercontent.com, at every scan |
 | bom | v0.8.0 | SPDX SBOMs from image archives | none |

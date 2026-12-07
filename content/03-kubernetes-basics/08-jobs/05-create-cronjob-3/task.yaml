@@ -25,14 +25,22 @@ checks:
       object.spec.jobTemplate.spec.template.spec.containers[0].image.matches(r'^(docker\.io/)?(library/)?busybox:1\.37$')
     fail: 'Expected CronJob {{cron}} in {{ns}} with the image busybox:1.37. Found the image {{object.spec.jobTemplate.spec.template.spec.containers.0.image}}.'
   - id: command
-    title: "The CronJob {{cron}} runs echo \"Releasing\""
-    k8s: { kind: cronjob, name: '{{cron}}', namespace: '{{ns}}' }
-    # Command or args, plain or through sh -c: any entry that holds the text counts.
-    expect: >-
-      exists &&
-      (object.spec.jobTemplate.spec.template.spec.containers[0].?command.orValue([]) +
-        object.spec.jobTemplate.spec.template.spec.containers[0].?args.orValue([])).exists(x, x.contains('Releasing'))
-    fail: "The container of the CronJob {{cron}} does not run echo \"Releasing\". Set it as the command or in args."
+    title: "A Job from the CronJob {{cron}} runs echo \"Releasing\""
+    # Start one Job from the CronJob, like `kubectl create job --from`, and read what it printed.
+    command:
+      run: |
+        kubectl get cronjob {{cron}} -n {{ns}} >/dev/null 2>&1 || { echo "There is no CronJob {{cron}} in {{ns}}."; exit 1; }
+        job=kubelab-check-$(date +%s)
+        kubectl create job "$job" --from=cronjob/{{cron}} -n {{ns}} >/dev/null 2>&1 || { echo "kubectl create job --from=cronjob/{{cron}} failed."; exit 1; }
+        # Checks time out after 20 s, so wait briefly and let `within` try again.
+        kubectl wait --for=condition=complete "job/$job" -n {{ns}} --timeout=8s >/dev/null 2>&1
+        out=$(kubectl logs "job/$job" -n {{ns}} 2>&1 | head -5)
+        kubectl delete job "$job" -n {{ns}} --wait=false >/dev/null 2>&1
+        printf '%s\n' "$out" | grep -qx 'Releasing' && exit 0
+        echo "A Job started from {{cron}} printed: $out"
+        exit 1
+    fail: '{{stdout}} Expected it to print "Releasing". A command with arguments needs one list entry per word, or sh -c with the whole line.'
+    within: 60s
   - id: schedule
     title: The CronJob runs on the first day of the month at 03:{{minute}}
     k8s: { kind: cronjob, name: '{{cron}}', namespace: '{{ns}}' }

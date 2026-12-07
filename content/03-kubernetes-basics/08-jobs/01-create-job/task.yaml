@@ -27,6 +27,7 @@ checks:
         kubectl logs job/{{job}} -n {{ns}}
     expect: exit == 0 && stdout.startsWith('True\n') && stdout.contains('Updating servers')
     fail: "Job {{job}} has not completed successfully yet, or it did not print 'Updating servers'."
+    within: 60s
 hints:
   - '`kubectl create` can create a Job directly, much like a Deployment. Everything after `--` on the command line becomes the command of the container.'
   - See the examples in `kubectl create job --help`. The image goes into `--image`.

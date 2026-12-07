@@ -24,7 +24,7 @@ import {
 } from '#lib/server/task.ts';
 import { activeEnv, exec, LabError, planFor } from '#lib/server/lab.ts';
 import { track } from '#lib/server/events.ts';
-import { level, opens } from '#lib/plans.ts';
+import { level, milestones, opens } from '#lib/plans.ts';
 import { earnedXp, streakFromDays } from '#lib/streak-xp.ts';
 
 export { earnedXp, streakFromDays };
@@ -70,13 +70,16 @@ export async function stats(userId: string) {
 		.from(exerciseProgress)
 		.where(eq(exerciseProgress.userId, userId));
 	const badges = await db.select().from(badge).where(eq(badge.userId, userId));
+	const today = todayIn(tz);
 	return {
 		xp,
 		level: level(xp),
 		streak: streakFromDays(
 			days.map((d) => d.d),
-			new Date(`${todayIn(tz)}T00:00:00Z`)
+			new Date(`${today}T00:00:00Z`)
 		),
+		// Whether today already counts for the streak.
+		today: days.some((d) => d.d === today),
 		progress: new Map(done.map((p) => [p.id, p])),
 		badges: badges.map((b) => b.badge)
 	};
@@ -230,9 +233,7 @@ async function complete(userId: string, exerciseId: string, baseXp: number) {
 			);
 		const doneIds = new Set(done.map((d) => d.id));
 		const want: string[] = [];
-		if (doneIds.size >= 1) want.push('first-steps');
-		if (doneIds.size >= 10) want.push('ten-exercises');
-		if (doneIds.size >= 50) want.push('fifty-exercises');
+		for (const [n, b] of milestones) if (doneIds.size >= n) want.push(b);
 		for (const c of finished(doneIds)) want.push(`course:${c.id}`);
 		const cert = (await issueCertificates(tx, userId, doneIds)).at(-1)?.id;
 		const added = await tx
@@ -315,6 +316,7 @@ export async function useHint(userId: string, exerciseId: string, index: number)
 			target: [exerciseProgress.userId, exerciseProgress.exerciseId],
 			set: { hintsUsed: sql`greatest(${exerciseProgress.hintsUsed}, ${index + 1})` }
 		});
+	await track('hint_open', userId, { exercise: exerciseId, hint: index });
 	return renderExercise(ex, userId).hints[index];
 }
 
@@ -327,6 +329,7 @@ export async function viewSolution(userId: string, exerciseId: string) {
 			target: [exerciseProgress.userId, exerciseProgress.exerciseId],
 			set: { solutionViewed: true }
 		});
+	await track('solution_view', userId, { exercise: exerciseId });
 	return renderExercise(ex, userId).solution;
 }
 

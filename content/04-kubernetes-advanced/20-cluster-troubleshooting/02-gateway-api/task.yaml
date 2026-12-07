@@ -104,16 +104,16 @@ checks:
           p.conditions.exists(c, c.type == 'ResolvedRefs' && c.status == 'True')))
     fail: 'No HTTPRoute in gateway-{{site}} is accepted by the Gateway {{gateway}} with a backend it can resolve. The first route reports: {{object.status.parents.0.conditions}}'
   - id: reachable
-    title: Requests for {{site}}.kubelab.test reach {{site}}-web through Traefik
-    http: { service: traefik, namespace: kube-system, port: 80, path: /, host: '{{site}}.kubelab.test' }
-    expect: status == 200 && body.contains(params.site + '-web answers')
-    fail: 'Traefik answered {{status}} for the host {{site}}.kubelab.test: {{body}}'
+    title: Requests for {{site}}.kubelab.test reach {{site}}-web through Traefik, other host names do not
+    command:
+      run: |
+        ip=$(kubectl get svc traefik -n kube-system -o jsonpath='{.spec.clusterIP}')
+        body=$(curl -s -m 5 -H 'Host: {{site}}.kubelab.test' "http://$ip/")
+        case "$body" in *'{{site}}-web answers'*) ;; *) echo "Traefik does not send {{site}}.kubelab.test to {{site}}-web. It answered: $(printf %s "$body" | head -c 200)"; exit 1 ;; esac
+        code=$(curl -s -m 5 -o /dev/null -w '%{http_code}' -H 'Host: other.kubelab.test' "http://$ip/")
+        [ "$code" = 404 ] || { echo "Traefik answered $code for the host other.kubelab.test. Only {{site}}.kubelab.test may reach {{site}}-web."; exit 1; }
+    fail: '{{stdout}}'
     within: 60s
-  - id: host-only
-    title: Requests for other host names do not reach {{site}}-web
-    http: { service: traefik, namespace: kube-system, port: 80, path: /, host: 'other.kubelab.test' }
-    expect: status == 404
-    fail: 'Traefik answered {{status}} for the host other.kubelab.test. Only {{site}}.kubelab.test may reach {{site}}-web.'
 hints:
   - '`kubectl get gatewayclass` shows which controller serves Gateways in this cluster. Traefik opens a Gateway listener only on a port where it already has an entry point: look at `kubectl get gateway -n kube-system traefik-gateway -o yaml` for the one it uses for HTTP.'
   - 'You need two objects in `gateway-{{site}}`. The Gateway `{{gateway}}` has `gatewayClassName: traefik` and one listener with `protocol: HTTP` and `port: 8000`. The HTTPRoute has `parentRefs` with the Gateway, `hostnames` with `{{site}}.kubelab.test`, and a rule with `backendRefs` to the Service `{{site}}-web` on port {{port}}. `kubectl describe gateway` and `kubectl describe httproute` show their status.'
