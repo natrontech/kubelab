@@ -18,6 +18,8 @@
 	let { data, form } = $props();
 	let busy = $state(false);
 	let lost = $state('');
+	// The proof of work loads on the first focus in the form, not on every page view.
+	let armed = $state(false);
 	const from = $derived(data.price && money(data.price.amount, data.price.currency));
 
 	const faq: [string, string][] = (['need', 'topics', 'after'] as const).map((k) => [
@@ -154,6 +156,7 @@
 			<form
 				method="POST"
 				class="mt-6 space-y-5"
+				onfocusin={() => (armed = true)}
 				use:enhance={({ controller }) => {
 					busy = true;
 					lost = '';
@@ -254,7 +257,10 @@
 						maxlength="4000"
 						value={form?.message ?? ''}></textarea>
 				</div>
-				<Captcha enabled={data.captcha} />
+				{#if armed}<Captcha enabled={data.captcha} />{/if}
+				{#if data.captcha}<noscript>
+						<p class="text-sm text-danger-600">{m.captcha_noscript()}</p>
+					</noscript>{/if}
 				{#if lost || form?.error}<p
 						class="rounded-lg bg-danger-50 px-3 py-2 text-sm text-danger-600"
 						role="alert"
