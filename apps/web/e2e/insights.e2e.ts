@@ -1,0 +1,65 @@
+import { expect, test, type Page } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
+import postgres from 'postgres';
+import { axe, login } from './helpers.ts';
+
+// The SQL behind the numbers: src/lib/server/insights.test.ts.
+test('an admin reads product insights', async ({ page }) => {
+	// An admin of its own: a seed run elsewhere drops the seeded admin's stand-in passkey.
+	// The seed has no events: one lab start gives the activity chart a day to show.
+	const sql = postgres(process.env.DATABASE_URL!);
+	const id = randomUUID();
+	const admin = `insights-${id}@example.test`;
+	await sql`INSERT INTO "user" (id, name, email, email_verified, role, created_at, updated_at)
+		VALUES (${id}, 'Insights admin', ${admin}, true, 'admin', now(), now())`;
+	const [e] = await sql`INSERT INTO event (user_id, name, props)
+		SELECT id, 'env_start', '{"size":"small"}' FROM "user" WHERE email = 'learner@example.test'
+		RETURNING id`;
+	try {
+		await read(page, admin);
+	} finally {
+		await sql`DELETE FROM event WHERE id = ${e.id}`;
+		await sql`DELETE FROM "user" WHERE id = ${id}`;
+		await sql.end();
+	}
+});
+
+async function read(page: Page, admin: string) {
+	await login(page, admin, '/admin');
+	await page
+		.getByRole('navigation', { name: 'Admin' })
+		.getByRole('link', { name: 'Insights' })
+		.click();
+	await expect(page).toHaveURL(/\/admin\/insights$/);
+
+	await test.step('funnel, activity and retention for the default 30 days', async () => {
+		await expect(page.getByRole('link', { name: '30 days' })).toHaveAttribute(
+			'aria-current',
+			'page'
+		);
+		for (const name of ['Funnel', 'Active learners', 'Retention by sign-up week'])
+			await expect(page.getByRole('heading', { name })).toBeVisible();
+		await page.getByText('Show as a table').click();
+		await expect(
+			page.getByRole('region', { name: 'Active learners by day' }).getByRole('rowheader')
+		).toHaveCount(30);
+	});
+
+	await test.step('the range switch changes the days', async () => {
+		await page.getByRole('link', { name: '7 days' }).click();
+		await expect(page).toHaveURL(/range=7d/);
+		// The table stays open across the switch.
+		await expect(
+			page.getByRole('region', { name: 'Active learners by day' }).getByRole('rowheader')
+		).toHaveCount(7);
+	});
+
+	await test.step('the page fits a phone', async () => {
+		await page.setViewportSize({ width: 390, height: 800 });
+		await expect
+			.poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+			.toBe(390);
+	});
+
+	await axe(page, '/admin/insights?range=90d');
+}

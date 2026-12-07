@@ -59,6 +59,13 @@ jobs:
   web:
     name: Web app
     runs-on: ubuntu-latest
+    # Unit tests of SQL aggregates (src/lib/server/insights.test.ts) run against it.
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env: { POSTGRES_USER: kubelab, POSTGRES_PASSWORD: kubelab, POSTGRES_DB: kubelab }
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U kubelab" --health-interval 2s --health-retries 30
     defaults:
       run:
         working-directory: apps/web
@@ -72,6 +79,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
       - run: pnpm lint
+      - run: node scripts/migrate.ts
       - run: pnpm exec vitest run
       - run: node scripts/content-lint.ts
       - run: pnpm build
