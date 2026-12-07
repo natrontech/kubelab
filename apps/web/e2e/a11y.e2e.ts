@@ -146,8 +146,8 @@ test('buttons, selected toggles and meters keep an edge in forced colors', async
 			return { border: s.borderTopWidth, outline: s.outlineStyle };
 		});
 	await open(page, '/login');
-	const signIn = page.getByRole('button', { name: 'Sign in', exact: true });
-	expect(await edge(signIn)).toMatchObject({ border: '1px' });
+	const send = page.getByRole('button', { name: 'Email me a code' });
+	expect(await edge(send)).toMatchObject({ border: '1px' });
 	await open(page, '/');
 	expect(await edge(page.getByRole('tab', { selected: true }))).toMatchObject({
 		outline: 'solid'
