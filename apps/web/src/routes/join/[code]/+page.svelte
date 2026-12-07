@@ -89,10 +89,10 @@
 			{:else if data.state === 'ended'}
 				<p class="rounded-md border border-line bg-subtle p-3 text-sm text-fg-2" role="status">
 					{data.member
-						? 'This workshop has ended. Your progress stays in your account.'
+						? `${w.over} Your progress stays in your account.`
 						: data.me
-							? 'This workshop has ended.'
-							: 'This workshop has ended. Log in to see your progress.'}
+							? w.over
+							: `${w.over} Log in to see your progress.`}
 				</p>
 				<a class="mt-4 btn-secondary w-full" href={data.me ? '/app' : '/login?next=%2Fapp'}>
 					{data.me ? 'Go to your dashboard' : 'Log in'}
