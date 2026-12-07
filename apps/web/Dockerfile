@@ -21,6 +21,9 @@ RUN pnpm install --frozen-lockfile --prod --ignore-scripts --filter web
 FROM node:26-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389
 # Debian security fixes reach us before the next node image does. The server
 # runs on node alone, so npm and the CVEs in its bundled packages go.
+# VERSION (set by release builds) makes each release rerun the upgrade instead
+# of reusing a cached layer.
+ARG VERSION
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y && rm -rf /var/lib/apt/lists/* \
     /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 # 1100K: the lab file editor saves files of up to 1 MB as the raw request body.
