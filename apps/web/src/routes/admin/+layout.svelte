@@ -5,6 +5,7 @@
 		ArrowLeft,
 		Banknote,
 		BookOpen,
+		Bot,
 		Building2,
 		ChartLine,
 		Inbox,
@@ -30,7 +31,8 @@
 		{ href: '/admin/content', label: 'Content', icon: BookOpen },
 		{ href: '/admin/fleet', label: 'Fleet', icon: Server },
 		{ href: '/admin/support', label: 'Support', icon: Inbox },
-		{ href: '/admin/newsletter', label: 'Newsletter', icon: Mail }
+		{ href: '/admin/newsletter', label: 'Newsletter', icon: Mail },
+		{ href: '/admin/claude', label: 'Claude', icon: Bot }
 	];
 	const active = (href: string) =>
 		href === '/admin' ? page.url.pathname === '/admin' : page.url.pathname.startsWith(href);

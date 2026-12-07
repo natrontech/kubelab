@@ -8,7 +8,7 @@ import {
 	StreamableHTTPClientTransport,
 	type OAuthClientProvider
 } from '@modelcontextprotocol/client';
-import { login } from './helpers.ts';
+import { login, open } from './helpers.ts';
 
 // The admin MCP (ADR 0022) with the MCP SDK client: Claude Code's flow, from registration
 // to a tool call, with the browser part in Playwright.
@@ -240,6 +240,23 @@ test('an admin connects Claude to the admin MCP and reads', async ({ page, reque
 			await sql`UPDATE "user" SET role = 'user' WHERE id = ${id}`;
 			await expect(call('overview')).rejects.toThrow();
 			expect((await refresh()).status).toBe(403);
+			await sql`UPDATE "user" SET role = 'admin' WHERE id = ${id}`;
+		});
+
+		await test.step('Revoke on /admin/claude stops the same token at once', async () => {
+			expect((await call('fleet_status')).isError).toBeFalsy();
+			await open(page, '/admin/claude');
+			// This run's admin: an earlier run that timed out never reached its cleanup.
+			const row = page
+				.getByRole('row')
+				.filter({ has: page.locator(`a[href="/admin/users/${id}"]`) });
+			await expect(row).toContainText('e2e');
+			await row.getByRole('button', { name: 'Revoke' }).click();
+			await expect(row).toHaveCount(0);
+			await expect(call('fleet_status')).rejects.toThrow();
+			const [e] =
+				await sql`SELECT props FROM event WHERE user_id = ${id} AND name = 'admin_mcp_revoke'`;
+			expect(e.props).toEqual({ client: claude.info!.client_id, user: id });
 		});
 	} finally {
 		await sql`DELETE FROM oauth_client WHERE client_id = ${claude.info?.client_id ?? ''}`;
