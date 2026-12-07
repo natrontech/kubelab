@@ -9,7 +9,7 @@ objectives:
   - Take a consistent backup of a live SQLite database
   - Look up an object in the backup
 concepts:
-  - k8s.control-plane
+  - k8s.control-plane.lifecycle
 params:
   ns: { pick: [backup-ledger, backup-orders, backup-vault] }
   cm: { pick: [release-plan, feature-flags, tenant-list] }

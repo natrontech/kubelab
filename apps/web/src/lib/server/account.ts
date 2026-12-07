@@ -9,6 +9,7 @@ import { event, setting, supportMessage } from '#lib/server/db/schema.ts';
 import { layout, send } from '#lib/server/email.ts';
 import { track } from '#lib/server/events.ts';
 import { ACTIVE, bonusPrefix } from '#lib/server/lab.ts';
+import { oldServerErrors } from '#lib/server/errors.ts';
 import { DAY, INACTIVE_DAYS, NOTICE_DAYS, retention } from '#lib/server/retention.ts';
 import { m } from '#lib/paraglide/messages.js';
 
@@ -200,6 +201,7 @@ export function startRetentionJob() {
 	const run = () =>
 		alone('retention', async () => {
 			await oldSupportMessages();
+			await oldServerErrors();
 			const unconfirmed = await unconfirmedAccounts();
 			return { ...(await inactiveAccounts()), unconfirmed };
 		})
