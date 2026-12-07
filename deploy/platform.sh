@@ -131,21 +131,23 @@ deploy() {
 		image=$HCLOUD_IMAGE
 		tag=$VERSION
 		# The meter restarts the egress pod and every lab's egress with it: run
-		# it from the release that last changed it, not from each release.
-		meter=$(git tag --contains "$(git log -1 --format=%H "$VERSION" -- services/lab/internal/meter)" --sort=version:refname |
-			grep -xE '[0-9]{2}\.[0-9]+\.[0-9]+' | head -1)
-		[ -n "$meter" ] || { echo "no release holds the meter of $VERSION: git fetch --tags" >&2; exit 1; }
+		# it from the release that last changed it, its modules or its image,
+		# not from each release.
+		git rev-parse -q --verify "refs/tags/$VERSION" >/dev/null || { echo "no tag $VERSION here: git fetch --tags" >&2; exit 1; }
+		meter=$(git tag --contains "$(git log -1 --format=%H "$VERSION" -- services/lab/internal/meter services/lab/go.mod services/lab/go.sum services/lab/Dockerfile ':!*_test.go')" --sort=version:refname |
+			grep -xE '[0-9]{2}\.[0-9]+\.[0-9]+' | head -1 || true)
+		[ -n "$meter" ] || { echo "no release holds the meter of $VERSION" >&2; exit 1; }
 		# The agent in the snapshot must match the release: checks and file ops change with it.
 		built=$(lab image describe "$image" -o json | jq -r '.labels["kubelab/version"] // empty')
 		[ "$built" = "$VERSION" ] || { echo "snapshot $image is for '$built', not $VERSION: make snapshot VERSION=$VERSION" >&2; exit 1; }
 		# The node pulls without credentials. Check before the apply, not in ImagePullBackOff after it.
 		local n t
-		for n in web lab; do
-			t=$(curl -sS "https://ghcr.io/token?scope=repository:natrontech/kubelab-$n:pull" | jq -r .token)
+		for n in web:$VERSION lab:$VERSION lab:$meter; do
+			t=$(curl -sS "https://ghcr.io/token?scope=repository:natrontech/kubelab-${n%:*}:pull" | jq -r .token)
 			curl -fsS -o /dev/null -H "Authorization: Bearer $t" \
 				-H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.docker.distribution.manifest.v2+json' \
-				"https://ghcr.io/v2/natrontech/kubelab-$n/manifests/$VERSION" 2>/dev/null ||
-				{ echo "ghcr.io/natrontech/kubelab-$n:$VERSION is not pullable without a login: wait for the Release workflow, then make the package public" >&2; exit 1; }
+				"https://ghcr.io/v2/natrontech/kubelab-${n%:*}/manifests/${n#*:}" 2>/dev/null ||
+				{ echo "ghcr.io/natrontech/kubelab-$n is not pullable without a login: wait for the Release workflow, then make the package public" >&2; exit 1; }
 		done
 	fi
 	[ -n "$image" ] || { echo "no learner snapshot in context $lab_ctx: make snapshot" >&2; exit 1; }

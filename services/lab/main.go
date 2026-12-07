@@ -147,6 +147,9 @@ func runOrchestrator(ctx context.Context, sweepOnly bool) error {
 		return err == nil && v == "true"
 	}
 	reg := metrics.Registry()
+	if os.Getenv("LAB_METER_URL") != "" && os.Getenv("LAB_METER_TOKEN") == "" {
+		slog.Warn("LAB_METER_URL is set but LAB_METER_TOKEN is not: no traffic counts and no flags (ADR 0021)")
+	}
 	o := orchestrator.New(orchestrator.Config{
 		DB: pool, Driver: drv,
 		GatewayPublic: must("LAB_GATEWAY_PUBLIC"), GatewayAPI: must("LAB_GATEWAY_API"),
