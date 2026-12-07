@@ -1,19 +1,20 @@
 import { exerciseById, openCourses, summarize } from '#lib/server/catalog.ts';
 import { issueMissingCertificates, recentActivity, stats } from '#lib/server/progress.ts';
-import { quota } from '#lib/server/lab.ts';
+import { activeEnv, quota } from '#lib/server/lab.ts';
 import { nextCourse } from '#lib/path.ts';
 import { FRESH_SIGN_IN, hasPasskey } from '#lib/server/auth.ts';
 
 export const load = async ({ locals }) => {
 	const u = locals.user!;
-	const [s, { plan, used, total }, recent, open_, passkey] = await Promise.all([
+	const [s, { plan, used, total }, recent, open_, passkey, , env] = await Promise.all([
 		stats(u.id),
 		quota(u.id),
 		recentActivity(u.id, 8),
 		openCourses(u.id),
 		hasPasskey(u.id),
 		// A learner who finished on Free and upgraded gets the certificate here.
-		issueMissingCertificates(u.id)
+		issueMissingCertificates(u.id),
+		activeEnv(u.id)
 	]);
 	const courses = open_.map((c) => ({
 		...summarize(c, s.progress),
@@ -61,6 +62,8 @@ export const load = async ({ locals }) => {
 		locked: courses.filter((c) => c.locked && c.completed < c.total).length,
 		badges: s.badges,
 		lab: { used, total },
+		// A running lab uses hours: the dashboard shows it with a way back and a Stop.
+		running: env ? { exercise: recent[0]?.exerciseId ?? nextId ?? null } : null,
 		done: [...s.progress.values()].filter((p) => p.completedAt).length
 	};
 };
