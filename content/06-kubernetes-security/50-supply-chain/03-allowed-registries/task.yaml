@@ -79,6 +79,7 @@ checks:
     within: 30s
   - id: allowed
     title: Pods and Deployments with images from {{registry}} are accepted
+    guard: true
     command:
       run: |
         img={{registry}}/kubelab/app:1.0
@@ -92,6 +93,7 @@ checks:
     within: 30s
   - id: other-namespaces
     title: '{{team}}-dev still accepts images from any registry'
+    guard: true
     command:
       run: |
         img=docker.io/library/nginx:1.29-alpine

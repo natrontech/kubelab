@@ -34,6 +34,7 @@ checks:
     fail: 'One binary in /root/k8s-binaries does not match its checksum in SHA512SUMS, and it is still there.'
   - id: others-kept
     title: The binaries that match their checksums are still in /root/k8s-binaries, unchanged
+    guard: true
     command:
       run: |
         dir=/root/k8s-binaries

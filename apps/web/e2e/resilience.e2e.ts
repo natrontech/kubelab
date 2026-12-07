@@ -111,14 +111,14 @@ test('a check pressed offline says so and works again online', async ({ page }) 
 	await expect(check(page)).toBeEnabled();
 
 	await network(page, lab, false);
-	await expect(page.getByText('Connection lost')).toBeVisible();
+	await expect(page.getByRole('button', { name: /^Lab: Connection lost/ })).toBeVisible();
 	await check(page).click();
 	await expect(page.getByRole('alert')).toContainText('You are offline');
 	await expect(check(page)).toBeEnabled();
 
 	await network(page, lab, true);
-	await expect(page.getByText('Connection lost')).toBeHidden();
-	await expect(page.getByText(/^Running/)).toBeVisible();
+	await expect(page.getByRole('button', { name: /^Lab: Connection lost/ })).toBeHidden();
+	await expect(page.getByRole('button', { name: /^Lab: Running/ })).toBeVisible();
 });
 
 test('the terminal reconnects after the network comes back', async ({ page }) => {

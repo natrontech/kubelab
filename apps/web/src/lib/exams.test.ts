@@ -12,7 +12,8 @@ import {
 	GRACE_MS,
 	phase,
 	rng,
-	score
+	score,
+	taskScore
 } from './exams.ts';
 
 const courses = loadContent(resolve(import.meta.dirname, '../../../../content'));
@@ -95,6 +96,49 @@ describe('score', () => {
 				}))
 			)
 		).toBe(66));
+});
+
+describe('taskScore', () => {
+	// find-the-miner: delete the Deployment and report the PID; leave the other apps running.
+	const guards = ['staging-running', 'prod-running'];
+	const run = (...passed: string[]) =>
+		taskScore(
+			['miner-deleted', 'staging-running', 'prod-running', 'report'].map((id) => ({
+				id,
+				passed: passed.includes(id)
+			})),
+			guards
+		);
+	it('scores a blank task 0', () => expect(run()).toEqual({ checksPassed: 0, checksTotal: 4 }));
+	it('scores 0 when only the guards pass', () =>
+		expect(run('staging-running', 'prod-running')).toEqual({
+			checksPassed: 0,
+			checksTotal: 4
+		}));
+	it('counts the guards once another check passes', () =>
+		expect(run('miner-deleted', 'staging-running', 'prod-running')).toEqual({
+			checksPassed: 3,
+			checksTotal: 4
+		}));
+	it('scores a solved task 100', () =>
+		expect(score([run('miner-deleted', 'staging-running', 'prod-running', 'report')])).toBe(
+			100
+		));
+	it('keeps six solved and four blank tasks under the pass mark', () => {
+		const solved = run('miner-deleted', 'staging-running', 'prod-running', 'report');
+		const blank = run('staging-running', 'prod-running');
+		expect(score([...Array(6).fill(solved), ...Array(4).fill(blank)])).toBe(60);
+	});
+	it('counts every passing check of a task without guards', () =>
+		expect(
+			taskScore(
+				[
+					{ id: 'a', passed: true },
+					{ id: 'b', passed: false }
+				],
+				[]
+			)
+		).toEqual({ checksPassed: 1, checksTotal: 2 }));
 });
 
 describe('countdown', () => {
