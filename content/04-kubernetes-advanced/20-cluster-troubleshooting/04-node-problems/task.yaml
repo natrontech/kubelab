@@ -62,6 +62,7 @@ checks:
     within: 30s
   - id: deployment-unchanged
     title: The Deployment {{app}} keeps {{replicas}} replicas and has no tolerations or node name
+    guard: true
     k8s: { kind: deployment, name: '{{app}}', namespace: 'node-repair-{{app}}' }
     expect: >-
       exists && object.spec.replicas == params.replicas &&
