@@ -31,6 +31,12 @@
 		location.href = to.url.href;
 	});
 
+	// Offline, a page whose data cannot load falls back to a full load: the browser's error
+	// page replaces a working one. Stay put instead; the banner says why.
+	beforeNavigate(({ to, willUnload, cancel }) => {
+		if (!net.online && !willUnload && to && to.url.pathname !== page.url.pathname) cancel();
+	});
+
 	// Funnel goals that a redirect marked in the URL (welcome=…, plan=…), counted once.
 	afterNavigate(({ to }) => {
 		if (!to) return;
