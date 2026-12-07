@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Gift } from '@lucide/svelte';
+	import { tick } from 'svelte';
 	import { afterNavigate, invalidate } from '$app/navigation';
 	import { request } from '#lib/net.svelte.ts';
 	import HighlightList from '#lib/components/HighlightList.svelte';
@@ -10,6 +11,8 @@
 	let panel = $state<HTMLElement>();
 	// What was new when the panel opened keeps its dot until the panel closes.
 	let fresh = $state(0);
+	// The list renders only while the panel is open: closed, its text stays out of the page.
+	let open = $state(false);
 
 	// A native popover: Escape and a click outside close it, focus returns to the button.
 	// It sits in the top layer, so it is placed under the button by hand.
@@ -22,6 +25,7 @@
 		panel.style.top = `${r.bottom + 8}px`;
 		panel.style.right = `${Math.max(12, Math.min(vw - r.right, vw - w - 12))}px`;
 		fresh = unseen;
+		open = true;
 	}
 
 	// A link in the panel moves to a page in the app: the panel goes with it.
@@ -30,7 +34,9 @@
 	});
 
 	async function opened(e: ToggleEvent) {
-		if (e.newState !== 'open') return;
+		open = e.newState === 'open';
+		if (!open) return;
+		await tick();
 		panel?.querySelector('a')?.focus();
 		if (!unseen) return;
 		const r = await request('/app/whats-new', { method: 'POST' });
@@ -71,7 +77,7 @@
 		</div>
 		<!-- Only the list scrolls: the title and the changelog link stay in view. -->
 		<div class="min-h-0 overflow-y-auto px-2 pb-1">
-			<HighlightList {items} {fresh} />
+			{#if open}<HighlightList {items} {fresh} />{/if}
 		</div>
 		<a
 			href="/changelog"
