@@ -15,7 +15,8 @@ params:
   port: { int: [1200, 1299] }
 namespaces: ['{{ns}}']
 setup:
-  # The server picks its number at start, so the pod spec does not reveal it.
+  # The server picks its number at start, so the pod spec does not reveal it. It also
+  # answers with the caller's address, so only a request from client gives the right line.
   manifests: |
     apiVersion: v1
     kind: Pod
@@ -32,7 +33,16 @@ setup:
           command:
             - sh
             - -c
-            - mkdir -p /www && od -An -N2 -tu2 /dev/urandom | tr -d ' ' > /www/index.html && exec httpd -f -p {{port}} -h /www
+            - |
+              mkdir -p /www/cgi-bin
+              od -An -N2 -tu2 /dev/urandom | tr -d ' ' > /n
+              cat > /www/cgi-bin/index.cgi <<'CGI'
+              #!/bin/sh
+              a=${REMOTE_ADDR#[}; a=${a%]}; a=${a#::ffff:}
+              printf 'Content-Type: text/plain\r\n\r\n%s for %s\n' "$(cat /n)" "$a"
+              CGI
+              chmod +x /www/cgi-bin/index.cgi
+              exec httpd -f -p {{port}} -h /www
           ports:
             - containerPort: {{port}}
     ---
@@ -62,14 +72,18 @@ setup:
   script: rm -f /root/output.txt
 checks:
   - id: output
-    title: /root/output.txt holds the number from the server
+    title: /root/output.txt holds the answer the server gave to the pod client
     command:
       run: |
-        ip=$(kubectl get service server -n {{ns}} -o jsonpath='{.spec.clusterIP}')
-        want=$(curl -s -m 3 "http://$ip:{{port}}/" | tr -d '[:space:]')
-        got=$(tr -d '[:space:]' < /root/output.txt)
-        test -n "$want" && test "$got" = "$want"
-    fail: '/root/output.txt is missing or does not hold the number that the Service server returns.'
+        n=$(kubectl exec server -n {{ns}} -- cat /n 2>/dev/null | tr -d '[:space:]')
+        ip=$(kubectl get pod client -n {{ns}} -o jsonpath='{.status.podIP}')
+        [ -n "$n" ] && [ -n "$ip" ] || { echo "The pods server and client do not run. Run the setup again."; exit 1; }
+        [ -f /root/output.txt ] || { echo "/root/output.txt does not exist."; exit 1; }
+        got=$(head -1 /root/output.txt | sed 's/[[:space:]]*$//')
+        [ "$got" = "$n for $ip" ] && exit 0
+        echo "/root/output.txt holds '$got'. The server answers the pod client ($ip) with '$n for $ip'. If the address differs, the request came from somewhere else."
+        exit 1
+    fail: '{{stdout}}'
 hints:
   - Inside a namespace, a pod reaches a Service by its name through DNS. `kubectl exec` runs a command inside a pod.
   - 'The busybox image in `client` has `wget`. `wget -qO- http://server:{{port}}` prints the response body. A redirect with `>` after the `kubectl exec` command writes to your terminal, not into the pod.'

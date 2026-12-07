@@ -166,8 +166,15 @@
     {
       "idx": 23,
       "version": "7",
-      "when": 1796678645502,
-      "tag": "0023_milky_shadowcat",
+      "when": 1796678508452,
+      "tag": "0023_event_name_user",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796683092520,
+      "tag": "0024_wandering_greymalkin",
       "breakpoints": true
     }
   ]

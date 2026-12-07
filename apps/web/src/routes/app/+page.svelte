@@ -102,7 +102,9 @@
 {#if data.running}
 	<section class="mt-6 flex flex-wrap items-center gap-4 card p-5" aria-labelledby="lab-running">
 		<span class="size-2.5 flex-none rounded-full bg-success-600" aria-hidden="true"></span>
-		<div class="min-w-0 flex-1">
+		<!-- A 14rem basis, here and in the passkey prompt: on a phone the buttons wrap below the
+		     text. With flex-1 (basis 0) the text shrank to one word per line instead. -->
+		<div class="min-w-0 grow basis-56">
 			<h2 id="lab-running" class="font-semibold">Your lab is running</h2>
 			<p class="mt-1 text-sm text-fg-2">
 				It uses lab hours until you stop it. {labText} left. Stopping saves your work.
@@ -124,7 +126,7 @@
 {#if prompt}
 	<section class="mt-6 flex flex-wrap items-center gap-4 card p-5" aria-labelledby="passkey-prompt">
 		<KeyRound class="size-5 flex-none text-accent-600" aria-hidden="true" />
-		<div class="min-w-0 flex-1">
+		<div class="min-w-0 grow basis-56">
 			<h2 id="passkey-prompt" class="font-semibold">Sign in with a passkey next time</h2>
 			<p class="mt-1 text-sm text-fg-2">
 				Your fingerprint, face or device PIN instead of a code from your inbox.

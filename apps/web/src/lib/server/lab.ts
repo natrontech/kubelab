@@ -40,6 +40,7 @@ import {
 	isStaff,
 	packBalance,
 	plans,
+	rank,
 	type Plan,
 	type PlanId,
 	type Size
@@ -94,6 +95,7 @@ export async function planFor(
 			purchase = s.org ? undefined : s.id;
 		}
 	}
+	// userPlans below is the same rule in SQL for lists.
 	// Staff Pro is checked on every call, so it ends with the role or the domain. It replaces
 	// an own Pro or pass (the same hours, never twice) and leaves Stripe alone; Team stays Team.
 	const [u] = await q
@@ -118,6 +120,42 @@ export async function planFor(
 	if (ws && better('workshop', id) === 'workshop')
 		return { plan: plans.workshop, source: 'workshop', workshop: ws.id };
 	return { plan: plans[id], source, purchase };
+}
+
+/**
+ * planFor for every account at once, for admin lists: a subquery of (user_id, plan) rows
+ * for accounts above Free. The same rules as planFor; keep the two in step
+ * (e2e/admin-users.e2e.ts compares them).
+ */
+export function userPlans() {
+	const live = (s: string) =>
+		sql.raw(
+			`${s}.status in ('active', 'trialing', 'paid', 'past_due') and ${s}.current_period_end > now()`
+		);
+	const staffDomain = STAFF_EMAIL_DOMAINS.length
+		? sql`lower(substring(u.email from '.@([^@]*)$')) in (${sql.join(
+				STAFF_EMAIL_DOMAINS.map((d) => sql`${d}`),
+				sql`, `
+			)})`
+		: sql`false`;
+	const order = sql.raw(`array[${rank.map((r) => `'${r}'`).join(', ')}]`);
+	return sql`(select user_id, (array_agg(plan order by array_position(${order}, plan) desc))[1] as plan
+		from (
+			select s.user_id, s.plan from subscription s
+			where s.organization_id is null and ${live('s')}
+				and (s.plan <> 'pass' or s.current_period_end <= now() + ${plans.pass.passDays ?? 90}::int * interval '1 day')
+			union all
+			select m.user_id, s.plan from (
+				select user_id, organization_id,
+					row_number() over (partition by organization_id order by created_at, id) as seat
+				from member
+			) m join subscription s on s.organization_id = m.organization_id and ${live('s')} and m.seat <= s.seats
+			union all
+			select wm.user_id, 'workshop' from workshop_member wm join workshop w on w.id = wm.workshop_id
+			where w.starts_at - interval '1 day' < now() and w.ends_at > now() and w.ended_at is null
+			union all
+			select u.id, 'pro' from "user" u where u.role = 'admin' or (u.email_verified and ${staffDomain})
+		) g group by user_id)`;
 }
 
 /** Lab minutes used since the start of the month (UTC), ever with `once`, or since `from`. */

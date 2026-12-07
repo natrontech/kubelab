@@ -14,7 +14,7 @@ The namespace has three pods and two Services:
 - Every pod may send DNS queries to the cluster DNS (the pods with `k8s-app=kube-dns` in `kube-system`), on port 53 over UDP and TCP.
 - `frontend` may connect to `backend` on TCP port {{apiPort}}.
 - `backend` may connect to `db` on TCP port {{dbPort}}.
-- Nothing else is allowed: `frontend` cannot reach `db`, and nobody reaches the admin port 9090.
+- Nothing else is allowed: `frontend` cannot reach `db`, nobody reaches the admin port 9090, and no pod reaches anything outside the namespace except the cluster DNS. A test pod in `netpol-{{app}}-outside` listens on ports 53 and 443 to check that.
 
 Test a path from inside a pod:
 

@@ -1,62 +1,100 @@
 import { fail } from '@sveltejs/kit';
 import { APIError } from 'better-auth/api';
-import { and, asc, eq, ilike, or, sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { session, user } from '#lib/server/db/schema.ts';
 import { auth } from '#lib/server/auth.ts';
-import { planFor } from '#lib/server/lab.ts';
+import { userPlans } from '#lib/server/lab.ts';
 import { suspend } from '#lib/server/moderation.ts';
 import { requireAdmin } from '#lib/server/admin.ts';
 import { audit } from '#lib/server/events.ts';
 import { dropAssignments } from '#lib/server/workshop.ts';
+import { plans, rank, type PlanId } from '#lib/plans.ts';
 
-const LIMIT = 25;
+const PER_PAGE = 50;
 const likeEscape = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
+const pick = <T extends string>(v: string | null, from: readonly T[]) =>
+	from.find((x) => x === v) ?? null;
 
-// Counts until someone searches; names and emails only for matches.
+type Row = {
+	id: string;
+	name: string;
+	email: string;
+	role: string | null;
+	banned: boolean | null;
+	verified: boolean;
+	plan: PlanId;
+	created: number;
+	signIn: number | null;
+	solved: number;
+	minutes: number;
+};
+
+// Every account, newest first: one query for the page, one for the count.
 export const load = async ({ locals, url }) => {
 	const self = requireAdmin(locals).id;
-	const q = (url.searchParams.get('q') ?? '').trim().slice(0, 100);
-	const [counts] = await db.execute<{
-		total: number;
-		verified: number;
-		admins: number;
-		banned: number;
-	}>(sql`select count(*)::int as total,
-		count(*) filter (where email_verified)::int as verified,
-		count(*) filter (where role = 'admin')::int as admins,
-		count(*) filter (where banned)::int as banned
-		from "user"`);
-	if (q.length < 3) return { q, self, counts: { ...counts }, users: null, more: false };
-	const rows = await db
-		.select({
-			id: user.id,
-			name: user.name,
-			email: user.email,
-			role: user.role,
-			banned: user.banned,
-			verified: user.emailVerified,
-			xp: sql<number>`(select coalesce(sum(x.amount), 0) from xp_event x where x.user_id = "user"."id")::int`,
-			last: sql<number | null>`(extract(epoch from greatest(
-				(select max(c.created_at) from check_run c where c.user_id = "user"."id"),
-				(select max(e.requested_at) from environment e where e.user_id = "user"."id"),
-				(select max(s.updated_at) from session s where s.user_id = "user"."id" and s.impersonated_by is null)
-			)) * 1000)::float8`
-		})
-		.from(user)
+	const p = url.searchParams;
+	const q = (p.get('q') ?? '').trim().slice(0, 100);
+	const plan = pick(p.get('plan'), rank);
+	const role = pick(p.get('role'), ['admin', 'trainer', 'user'] as const);
+	const verified = pick(p.get('verified'), ['yes', 'no'] as const);
+	const sort = p.get('sort') === 'signin' ? 'signin' : 'signup';
+	const dir = p.get('dir') === 'asc' ? 'asc' : 'desc';
+
+	const like = `%${likeEscape(q)}%`;
+	const where = [
 		// A user ID from an event or a log finds its account too.
-		.where(or(ilike(user.email, `%${likeEscape(q)}%`), eq(user.id, q)))
-		.orderBy(asc(user.email))
-		.limit(LIMIT + 1);
-	const shown = rows.slice(0, LIMIT);
-	// ponytail: one plan lookup per row; fine for 25 rows.
-	const plans = await Promise.all(shown.map((r) => planFor(r.id)));
+		q && sql`(u.email ilike ${like} or u.name ilike ${like} or u.id = ${q})`,
+		plan && sql`coalesce(p.plan, 'free') = ${plan}`,
+		role === 'user'
+			? sql`coalesce(u.role, 'user') not in ('admin', 'trainer')`
+			: role && sql`u.role = ${role}`,
+		verified && sql`u.email_verified = ${verified === 'yes'}`
+	].filter((c) => !!c);
+	const from = sql`from "user" u left join ${userPlans()} p on p.user_id = u.id
+		${where.length ? sql`where ${sql.join(where, sql` and `)}` : sql``}`;
+
+	const [[counts], [{ total }]] = await Promise.all([
+		db.execute<{ total: number; verified: number; admins: number; banned: number }>(
+			sql`select count(*)::int as total,
+				count(*) filter (where email_verified)::int as verified,
+				count(*) filter (where role = 'admin')::int as admins,
+				count(*) filter (where banned)::int as banned
+				from "user"`
+		),
+		db.execute<{ total: number }>(sql`select count(*)::int as total ${from}`)
+	]);
+	const pages = Math.max(1, Math.ceil(total / PER_PAGE));
+	const page = Math.min(pages, Math.max(1, Math.floor(Number(p.get('page'))) || 1));
+	// Never signed in sorts last when newest first, first when oldest first.
+	const order = sql.raw(
+		sort === 'signin'
+			? `"signIn" ${dir} nulls ${dir === 'desc' ? 'last' : 'first'}, u.created_at desc, u.id`
+			: `u.created_at ${dir}, u.id`
+	);
+	const rows = await db.execute<Row>(sql`select u.id, u.name, u.email, u.role, u.banned,
+		u.email_verified as verified, coalesce(p.plan, 'free') as plan,
+		(extract(epoch from u.created_at) * 1000)::float8 as created,
+		(extract(epoch from (select max(e.created_at) from event e
+			where e.user_id = u.id and e.name = 'sign_in')) * 1000)::float8 as "signIn",
+		(select count(*) from exercise_progress x
+			where x.user_id = u.id and x.completed_at is not null)::int as solved,
+		-- As minutesUsed in lab.ts: the part of each lab inside this month (UTC).
+		(select coalesce(sum(extract(epoch from (coalesce(e.stopped_at, now())
+			- greatest(e.ready_at, date_trunc('month', now(), 'UTC')))) / 60), 0)
+			from environment e where e.user_id = u.id and e.ready_at is not null
+			and coalesce(e.stopped_at, now()) > date_trunc('month', now(), 'UTC'))::int as minutes
+		${from} order by ${order} limit ${PER_PAGE} offset ${(page - 1) * PER_PAGE}`);
+
 	return {
-		q,
 		self,
 		counts: { ...counts },
-		users: shown.map((r, i) => ({ ...r, plan: plans[i].plan.name })),
-		more: rows.length > LIMIT
+		filters: { q, plan, role, verified, sort, dir },
+		page,
+		pages,
+		total,
+		perPage: PER_PAGE,
+		users: rows.map((r) => ({ ...r, plan: plans[r.plan]?.name ?? r.plan }))
 	};
 };
 

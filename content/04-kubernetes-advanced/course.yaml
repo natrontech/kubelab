@@ -1,5 +1,5 @@
 title: Kubernetes advanced
-summary: "Autoscaling, StorageClasses, the Gateway API and broken clusters to repair, in the style of the CKA exam."
+summary: "Autoscaling, StorageClasses, scheduling, the Gateway API and broken clusters to repair, in the style of the CKA exam."
 level: advanced
 certificate: true
 track: cka

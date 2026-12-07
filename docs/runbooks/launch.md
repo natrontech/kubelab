@@ -6,8 +6,8 @@ The switch from the legacy site to KubeLab 2.0. Work top to bottom. Each step na
 
 | Check | Proof |
 |---|---|
-| CI is green on `v2` | the latest run on GitHub Actions |
-| Every exercise passes in a real environment | `make content-test`, or the CI run of the last content change (the nightly run starts only once `v2` is the default branch: GitHub runs schedules from there) |
+| CI is green on `main` | the latest run on GitHub Actions |
+| Every exercise passes in a real environment | `make content-test`, or the CI run of the last content change (the nightly run) |
 | The golden paths pass | `make e2e` (sign-up, email, lab, check, XP, workshop, sign-in methods, network loss, exams, admin, mail) |
 | The learner snapshot has the current agent | `hcloud image list -t snapshot -l kubelab/image=env` shows a build from the release commit |
 | A real VM runs an exercise | `make platform-test` on the dev node, then `make platform-down` |
@@ -50,7 +50,7 @@ The switch from the legacy site to KubeLab 2.0. Work top to bottom. Each step na
    ```
 
    Proof: each family answers `200 200 200 200 200 429`, and the `-6` lines show an IPv6 address, not `::ffff:`. A `200` in sixth place means Traefik trusts the client's header. Run it once: the count lasts an hour. A `-6` run that starts with `429` means both families share one bucket: the app sees no client address and logs "Rate limiting could not determine a client IP".
-10. Switch `main` to v2 (**owner**). GitHub runs schedules only on the default branch, so the nightly content run and the Tuesday maintenance run start from here.
+10. `main` fast-forwards to v2 (done 2026-12-07; the old `main` is the tag `legacy-final`). GitHub runs schedules only on the default branch, so the nightly content run and the Tuesday maintenance run start from here.
 
 ## 4. Rollback
 

@@ -1,39 +1,54 @@
 version: 1
-title: Create a PersistentVolume
-difficulty: beginner
-minutes: 5
-xp: 20
+title: Bind a claim to a PersistentVolume you create
+difficulty: intermediate
+minutes: 10
+xp: 30
 topology: k3s
 objectives:
   - Write a PersistentVolume manifest with capacity, access mode and reclaim policy
+  - Bind a PersistentVolumeClaim to a static PersistentVolume instead of the default StorageClass
 concepts:
   - k8s.pv.create
+  - k8s.pvc
   - k8s.volume.hostpath
 params:
   pv: { pick: [node-logs, host-logs, var-logs] }
+  pvc: { pick: [logs-claim, archive-claim, audit-claim] }
+  ns: { pick: [static-pv-north, static-pv-south, static-pv-east] }
   size: { int: [1, 5] }
+namespaces: ['{{ns}}']
 setup:
   # PersistentVolumes are cluster-scoped: remove every name this task uses.
-  script: kubectl delete persistentvolume node-logs host-logs var-logs --ignore-not-found >/dev/null
+  # The claim bound to it goes first, in whatever namespace, or the PV waits for it.
+  script: |
+    for pv in node-logs host-logs var-logs; do
+      ref=$(kubectl get persistentvolume $pv -o jsonpath='{.spec.claimRef.namespace} {.spec.claimRef.name}' 2>/dev/null) || continue
+      set -- $ref
+      [ $# -eq 2 ] && kubectl delete pvc "$2" -n "$1" --ignore-not-found >/dev/null
+      kubectl delete persistentvolume $pv --ignore-not-found >/dev/null
+    done
 checks:
-  - id: hostpath
-    title: The PV {{pv}} is a {{size}}Gi hostPath volume for /var/log
+  - id: pv
+    title: The PV {{pv}} is a {{size}}Gi ReadWriteOnce hostPath volume at /srv/{{pv}} with Retain
     k8s: { kind: persistentvolume, name: '{{pv}}' }
     expect: >-
       exists &&
       object.spec.?capacity.?storage.orValue('') == string(params.size) + 'Gi' &&
-      object.spec.?hostPath.?path.orValue('') in ['/var/log', '/var/log/']
-    fail: 'The PV {{pv}} is missing, or it has the capacity {{object.spec.capacity.storage}} and the hostPath {{object.spec.hostPath.path}}. Expected {{size}}Gi and /var/log.'
-  - id: policy
-    title: The PV {{pv}} is ReadWriteMany with the reclaim policy Retain
-    k8s: { kind: persistentvolume, name: '{{pv}}' }
-    expect: >-
-      exists && 'ReadWriteMany' in object.spec.?accessModes.orValue([]) &&
+      object.spec.?hostPath.?path.orValue('').trim() in ['/srv/' + params.pv, '/srv/' + params.pv + '/'] &&
+      'ReadWriteOnce' in object.spec.?accessModes.orValue([]) &&
       object.spec.persistentVolumeReclaimPolicy == 'Retain'
-    fail: 'The PV {{pv}} has the access modes {{object.spec.accessModes}} and the reclaim policy {{object.spec.persistentVolumeReclaimPolicy}}. Expected ReadWriteMany and Retain.'
+    fail: 'The PV {{pv}} is missing, or it has the capacity {{object.spec.capacity.storage}}, the hostPath {{object.spec.hostPath.path}}, the access modes {{object.spec.accessModes}} and the reclaim policy {{object.spec.persistentVolumeReclaimPolicy}}. Expected {{size}}Gi, /srv/{{pv}}, ReadWriteOnce and Retain.'
+  - id: bound
+    title: The PVC {{pvc}} in {{ns}} is bound to {{pv}}
+    k8s: { kind: persistentvolumeclaim, name: '{{pvc}}', namespace: '{{ns}}' }
+    expect: >-
+      exists && object.spec.?volumeName.orValue('') == params.pv &&
+      object.status.?phase.orValue('') == 'Bound'
+    fail: 'The PVC {{pvc}} is {{object.status.phase}} with the StorageClass {{object.spec.storageClassName}} and the volume {{object.spec.volumeName}}. It should be Bound to {{pv}}.'
+    within: 30s
 hints:
-  - There is no `kubectl create` shortcut for PersistentVolumes, so write a manifest. `kubectl explain persistentvolume.spec` lists the fields. A PersistentVolume belongs to the cluster, not to a namespace.
-  - 'You need four fields under `spec`: `capacity.storage`, `accessModes`, `persistentVolumeReclaimPolicy` and `hostPath.path`.'
+  - 'There is no `kubectl create` shortcut for PersistentVolumes, so write a manifest. `kubectl explain persistentvolume.spec` lists the fields. A PV belongs to the cluster, a PVC to a namespace.'
+  - 'A claim without `storageClassName` gets the default class, here `local-path`, and waits for a pod to provision a new volume. `kubectl describe pvc` shows that. An empty `storageClassName: ""` on the claim asks for a PV without a class.'
   - |
     ```yaml
     apiVersion: v1
@@ -43,14 +58,25 @@ hints:
     spec:
       capacity:
         storage: {{size}}Gi
-      accessModes:
-      - ReadWriteMany
+      accessModes: [ReadWriteOnce]
       persistentVolumeReclaimPolicy: Retain
+      storageClassName: ""
       hostPath:
-        path: /var/log
+        path: /srv/{{pv}}
+        type: DirectoryOrCreate
+    ---
+    apiVersion: v1
+    kind: PersistentVolumeClaim
+    metadata:
+      name: {{pvc}}
+      namespace: {{ns}}
+    spec:
+      storageClassName: ""
+      accessModes: [ReadWriteOnce]
+      resources:
+        requests:
+          storage: {{size}}Gi
     ```
-
-    Save it as `pv.yaml` and run `kubectl apply -f pv.yaml`.
 solution:
   run: |
     kubectl apply -f - <<'YAML'
@@ -61,10 +87,24 @@ solution:
     spec:
       capacity:
         storage: {{size}}Gi
-      volumeMode: Filesystem
-      accessModes:
-      - ReadWriteMany
+      accessModes: [ReadWriteOnce]
       persistentVolumeReclaimPolicy: Retain
+      storageClassName: ""
       hostPath:
-        path: /var/log
+        path: /srv/{{pv}}
+        type: DirectoryOrCreate
+    ---
+    apiVersion: v1
+    kind: PersistentVolumeClaim
+    metadata:
+      name: {{pvc}}
+      namespace: {{ns}}
+    spec:
+      storageClassName: ""
+      accessModes: [ReadWriteOnce]
+      resources:
+        requests:
+          storage: {{size}}Gi
     YAML
+    kubectl get pv {{pv}}
+    kubectl get pvc -n {{ns}}
