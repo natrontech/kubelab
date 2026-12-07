@@ -470,7 +470,7 @@
 						rel="noopener noreferrer"
 						class="underline underline-offset-2"
 					>
-						Kubernetes docs
+						Kubernetes docs<span class="sr-only"> (opens in a new tab)</span>
 					</a> are allowed.
 				</p>
 				{#if ready[current] && env.state === 'ready' && preparing !== current && !finishing}
