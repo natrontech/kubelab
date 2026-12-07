@@ -2,11 +2,13 @@
 // server. Content is trusted repo content (see .claude/rules/frontend.md).
 import { resolve } from 'node:path';
 import { and, eq, gt, isNull, sql } from 'drizzle-orm';
-import { marked } from 'marked';
 import { CONTENT_DIR, CONTENT_PACKS } from '$app/env/private';
 import { loadPacks, renderExercise, type Course, type Exercise } from '#lib/server/content.ts';
 import { db } from '#lib/server/db/index.ts';
+import { md } from '#lib/server/markdown.ts';
 import { member, workshop, workshopMember } from '#lib/server/db/schema.ts';
+
+export { md };
 
 let cache: Course[] | null = null;
 
@@ -77,14 +79,6 @@ export async function mayOpen(userId: string, courseId: string) {
 	if (!c) return false;
 	return c.visibility === 'public' || (await privateCourses(userId)).some((p) => p.id === c.id);
 }
-
-// A code block that scrolls sideways needs keyboard focus (WCAG 2.1.1). Inline code up to
-// 24 characters gets class nowrap (layout.css): it fits a 320 px phone, and a name like
-// my-blog must not break at its hyphen. Longer commands and URLs still wrap.
-export const md = (s: string) =>
-	(marked.parse(s, { async: false, gfm: true }) as string)
-		.replaceAll('<pre>', '<pre tabindex="0">')
-		.replace(/(?<!<pre[^>]*>)<code>([^<]{1,24})<\/code>/g, '<code class="nowrap">$1</code>');
 
 /** What the browser may see of an exercise, rendered for one learner: no checks' internals, no solution. */
 export function publicExercise(e: Exercise, seed: string) {
