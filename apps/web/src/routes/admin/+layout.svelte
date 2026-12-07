@@ -3,6 +3,7 @@
 	import { navigating, page } from '$app/state';
 	import {
 		ArrowLeft,
+		Banknote,
 		BookOpen,
 		Building2,
 		ChartLine,
@@ -24,6 +25,7 @@
 		{ href: '/admin/insights', label: 'Insights', icon: ChartLine },
 		{ href: '/admin/users', label: 'Users', icon: Users },
 		{ href: '/admin/orgs', label: 'Organizations', icon: Building2 },
+		{ href: '/admin/finance', label: 'Finance', icon: Banknote },
 		{ href: '/admin/workshops', label: 'Workshops', icon: Presentation },
 		{ href: '/admin/content', label: 'Content', icon: BookOpen },
 		{ href: '/admin/fleet', label: 'Fleet', icon: Server },
