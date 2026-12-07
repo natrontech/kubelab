@@ -30,7 +30,7 @@ Nothing a learner types or runs is stored or shown: no terminal content, keystro
 
 `lab meter` runs next to nginx and CoreDNS in the egress pod. nginx sends one syslog line per connection or request over loopback UDP. CoreDNS sends each refused lookup as dnstap. Neither waits for the meter. The meter keeps per /64 fifteen one-minute buckets, up to 64 distinct names as hashes, the last 8 names the proxy refused and the last 8 the resolver refused, for at most 1'024 prefixes. Its memory stays fixed whatever a VM sends. Lookups cannot push the proxy's names out.
 
-Every pod in the cluster reaches the meter's port, and k3s enforces no IPv6 NetworkPolicy. So the meter answers only a bearer token (`LAB_METER_TOKEN`) that the orchestrator holds. The meter's image is the release that last changed `internal/meter`, not every release: a new image restarts the egress pod and cuts every lab's egress for a moment.
+Every pod in the cluster reaches the meter's port, and k3s enforces no IPv6 NetworkPolicy. So the meter answers only a bearer token (`LAB_METER_TOKEN`) that the orchestrator holds. The meter's image is the release that last changed `internal/meter`, the Go modules or the Dockerfile, not every release: a new image restarts the egress pod and cuts every lab's egress for a moment. The image scan covers only the newest release, so a fix in a module reaches the meter with the next module bump.
 
 Once a minute the orchestrator asks the meter for each running lab's counts since that lab started, in whole minutes, so a previous learner on the same /64 does not count. It writes the counts, without names, to `vm.traffic`.
 
@@ -60,7 +60,8 @@ Rules only flag. A flag is one row per lab and rule in `lab_flag`, refreshed eve
 
 - The evidence text is ours: the rule's count. The names are learner text and sit in their own column, up to 32, first seen first. Later names only add to them, so a learner cannot replace the names that raised the flag with harmless ones.
 - An admin who dismisses a flag dismisses it for that lab, until its count reaches ten times the count at dismissal. Then it opens again. A dismissed flag keeps its last seen time and evidence up to date on the user's page.
-- Flags show on the fleet page and on the user's admin page, names as plain text. `labs.json` carries flags without names: learner text does not reach an agent (0019).
+- Flags show on the fleet page and on the user's admin page, names as plain text. `labs.json` carries flags without names, the longest learner text in it. Account names and emails are learner text too, and still in it: an agent that reads `labs.json` must treat it as data (0019).
+- A dismissed `destinations` flag stays dismissed: its count stops at 64, below ten times 40.
 
 ### Actions
 
@@ -122,6 +123,8 @@ Reasons to start: abuse reports more than once a month, or more labs at once tha
 - Capture processes, sockets, `/tmp`, `/home`, cron and systemd units before the stop, or take a provider snapshot. The evidence archive is written by the VM, so it is unverified.
 - Test from a lab VM whether the provider drops packets with another server's source address. If not, count `dns_refused` from TCP lookups only.
 - A total-bytes rule per lab, from `vm.traffic` summed by the orchestrator.
+- Keep names that look internal in a list of their own in the meter. Today a learner can fill the 32 evidence names, or the meter's last 8, with junk before probing. The counts still show the probe.
+- Scan the meter's image as well as the newest release.
 
 ## Consequences
 
