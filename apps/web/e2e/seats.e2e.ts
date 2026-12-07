@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import postgres from 'postgres';
-import { PASSWORD, open, signUp } from './helpers.ts';
+import { login, open, PASSWORD, signUp } from './helpers.ts';
 
 const DAY = 86400_000;
 
@@ -215,6 +215,27 @@ test('the team card says whether that team covers you, not another team you run'
 		await sql`DELETE FROM subscription WHERE id IN (${'sub_' + own}, ${'sub_' + other})`;
 		await sql`DELETE FROM organization WHERE id IN (${own}, ${other})`;
 		await sql`DELETE FROM "user" WHERE id = ${other}`;
+		await sql.end();
+	}
+});
+
+test('a long invited address shows in full on a phone', async ({ page }) => {
+	const t = Date.now();
+	const email = `maximiliane.alexandra.von-hohenzollern-${t}@verwaltung.kanton-bern.example.ch`;
+	const sql = postgres(process.env.DATABASE_URL!);
+	try {
+		await sql`INSERT INTO invitation (id, organization_id, email, role, status, expires_at, inviter_id)
+			SELECT ${`inv-${t}`}, o.id, ${email}, 'member', 'pending', now() + interval '2 days', u.id
+			FROM organization o, "user" u WHERE o.slug = 'demo-corp' AND u.email = 'teacher@example.test'`;
+		await page.setViewportSize({ width: 375, height: 800 });
+		await login(page, 'teacher@example.test');
+		await open(page, '/app/settings/team');
+		// Cut off before the @, two invites from one company look the same next to Withdraw.
+		const shown = page.getByText(email, { exact: true });
+		await expect(shown).toBeVisible();
+		expect(await shown.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+	} finally {
+		await sql`DELETE FROM invitation WHERE id = ${`inv-${t}`}`;
 		await sql.end();
 	}
 });
