@@ -66,6 +66,22 @@ test('an unexpected server error is grouped without personal data and can be res
 			await expect(row.getByRole('button', { name: 'Resolve' })).toBeVisible();
 		});
 
+		await test.step('an agent reads the open groups as JSON', async () => {
+			const r = await page.request.get('/admin/errors', {
+				headers: { accept: 'application/json' }
+			});
+			const { errors } = await r.json();
+			expect(errors).toContainEqual(
+				expect.objectContaining({
+					route: ROUTE,
+					name: 'SyntaxError',
+					count: before + 2,
+					resolved: null
+				})
+			);
+			expect(JSON.stringify(errors)).not.toContain('ada@');
+		});
+
 		await test.step('the page is accessible', async () => {
 			await axe(page, '/admin/errors?show=all');
 		});

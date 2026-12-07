@@ -47,3 +47,26 @@ export async function recordError(route: string | null, status: number, e: unkno
 
 export const oldServerErrors = () =>
 	db.execute(sql`delete from server_error where last_seen < now() - interval '30 days'`);
+
+type Group = {
+	id: string;
+	route: string;
+	status: number;
+	name: string;
+	message: string;
+	count: number;
+	first: number;
+	last: number;
+	resolved: number | null;
+};
+
+const ms = (c: string) => sql.raw(`(extract(epoch from ${c}) * 1000)::float8`);
+
+/** Newest first; open ones only unless `all`. Times in epoch milliseconds. */
+export async function errorGroups(all: boolean) {
+	const rows = await db.execute<Group>(sql`select id, route, status, name, message, count,
+		${ms('first_seen')} as first, ${ms('last_seen')} as last, ${ms('resolved_at')} as resolved
+		from server_error ${all ? sql`` : sql`where resolved_at is null`}
+		order by last_seen desc limit 200`);
+	return rows.map((r) => ({ ...r }));
+}
