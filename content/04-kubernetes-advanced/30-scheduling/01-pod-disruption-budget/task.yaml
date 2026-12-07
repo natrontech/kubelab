@@ -1,15 +1,15 @@
 version: 1
-title: Protect a Deployment with a PodDisruptionBudget
+title: Unblock a drain held up by a PodDisruptionBudget
 difficulty: intermediate
-minutes: 8
+minutes: 10
 xp: 40
 topology: k3s
 objectives:
-  - Create a PodDisruptionBudget for the pods of a Deployment
-  - Read how many voluntary disruptions the budget allows
+  - Read why an eviction is refused from the status of a PodDisruptionBudget
+  - Change a budget so a drain can evict pods one at a time
 concepts:
   - k8s.scheduling
-  - k8s.replicaset
+  - k8s.troubleshoot.node
 params:
   app: { pick: [checkout, search, catalog] }
   ns: { pick: [pdb-shop, pdb-store, pdb-market] }
@@ -42,38 +42,41 @@ setup:
               requests: { cpu: 10m, memory: 16Mi }
     YAML
     kubectl delete pdb -n {{ns}} --all >/dev/null
+    # Someone meant "never lose a pod" and wrote a budget that allows no eviction at all.
+    kubectl apply -f - >/dev/null <<'YAML'
+    apiVersion: policy/v1
+    kind: PodDisruptionBudget
+    metadata:
+      name: {{app}}
+      namespace: {{ns}}
+    spec:
+      minAvailable: 100%
+      selector:
+        matchLabels:
+          app: {{app}}
+    YAML
     kubectl -n {{ns}} rollout status deployment {{app}} --timeout=120s >/dev/null
 checks:
-  - id: pdb
-    title: The PodDisruptionBudget {{app}} keeps at least 2 pods of {{app}}
-    k8s: { kind: poddisruptionbudget, name: '{{app}}', namespace: '{{ns}}' }
-    expect: >-
-      exists && object.spec.?minAvailable.orValue(0) == 2 &&
-      object.spec.selector.?matchLabels.orValue({}).exists(k, k == 'app') &&
-      object.spec.selector.matchLabels['app'] == params.app
-    fail: 'The PodDisruptionBudget {{app}} is missing or does not keep 2 pods with the label app={{app}}. Its spec: {{object.spec}}.'
-  - id: covers
-    title: The budget covers all {{replicas}} pods and allows {{replicas}} minus 2 disruptions
+  - id: one-at-a-time
+    title: The budget {{app}} covers all {{replicas}} pods and allows exactly one eviction
     k8s: { kind: poddisruptionbudget, name: '{{app}}', namespace: '{{ns}}' }
     expect: >-
       exists && object.status.?expectedPods.orValue(0) == params.replicas &&
-      object.status.?disruptionsAllowed.orValue(-1) == params.replicas - 2
-    fail: 'The budget sees {{object.status.expectedPods}} pods and allows {{object.status.disruptionsAllowed}} disruptions. Expected {{replicas}} pods.'
+      object.status.?disruptionsAllowed.orValue(-1) == 1
+    # expectedPods follows the Deployment's replicas, and disruptionsAllowed is 1 only while all pods are ready.
+    fail: 'The budget {{app}} sees {{object.status.expectedPods}} pods and allows {{object.status.disruptionsAllowed}} evictions. Expected {{replicas}} pods and 1 eviction at a time. Fix the budget and keep the Deployment at {{replicas}} replicas.'
     within: 30s
-  - id: deployment
-    title: The Deployment {{app}} still runs {{replicas}} replicas
-    k8s: { kind: deployment, name: '{{app}}', namespace: '{{ns}}' }
-    expect: exists && object.spec.replicas == params.replicas && object.status.?readyReplicas.orValue(0) == params.replicas
-    fail: '{{object.status.readyReplicas}} of {{object.spec.replicas}} pods are ready. Leave the Deployment at {{replicas}} replicas.'
 hints:
-  - '`kubectl create poddisruptionbudget` (short `pdb`) takes `--selector` and either `--min-available` or `--max-unavailable`.'
-  - 'The selector must match the pod labels, not the Deployment name. `kubectl get pods -n {{ns}} --show-labels` shows them. After you create it, `kubectl get pdb -n {{ns}}` shows `ALLOWED DISRUPTIONS`.'
+  - '`kubectl get pdb -n {{ns}}` shows `ALLOWED DISRUPTIONS`. A drain evicts a pod only while that number is above 0.'
+  - '`kubectl get pdb {{app}} -n {{ns}} -o yaml` shows the rule and its status side by side. Compare `desiredHealthy` with `expectedPods`. A budget takes either `minAvailable` or `maxUnavailable`, and one of them states "one at a time" directly.'
   - |
     ```bash
-    kubectl create pdb {{app}} -n {{ns}} --selector=app={{app}} --min-available=2
+    kubectl patch pdb {{app}} -n {{ns}} --type=json \
+      -p '[{"op":"remove","path":"/spec/minAvailable"},{"op":"add","path":"/spec/maxUnavailable","value":1}]'
     kubectl get pdb -n {{ns}}
     ```
 solution:
   run: |
-    kubectl create pdb {{app}} -n {{ns}} --selector=app={{app}} --min-available=2
+    kubectl patch pdb {{app}} -n {{ns}} --type=json \
+      -p '[{"op":"remove","path":"/spec/minAvailable"},{"op":"add","path":"/spec/maxUnavailable","value":1}]'
     kubectl get pdb -n {{ns}}

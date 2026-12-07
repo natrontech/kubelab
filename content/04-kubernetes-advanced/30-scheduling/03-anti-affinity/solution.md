@@ -31,4 +31,4 @@ The scheduler now scores nodes without pods of `{{app}}` higher, by up to the we
 
 `IgnoredDuringExecution` in both names means the rule counts only when the pod is placed. Pods already running stay where they are when labels change later.
 
-Use `required` when sharing a node is worse than not running, such as two replicas of a quorum on one node. Then make sure there are enough nodes, or scale down. For an even spread across many nodes or zones, `topologySpreadConstraints` is the more precise tool.
+Use `required` when sharing a node is worse than not running, such as two replicas of a quorum on one node. Then make sure there are enough nodes, or scale down. For an even spread across many nodes or zones, `topologySpreadConstraints` is the more precise tool. One with `topologyKey: kubernetes.io/hostname` and `whenUnsatisfiable: ScheduleAnyway` solves this exercise too.
