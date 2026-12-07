@@ -102,6 +102,16 @@ test.describe('public pages on a phone', () => {
 		const next = await main.getByRole('navigation', { name: 'Exercises' }).boundingBox();
 		expect(cta!.y).toBeLessThan(next!.y);
 	});
+
+	test('an exercise page sets its section headings in one size', async ({ page }) => {
+		await page.goto('/courses/kubernetes-basics/first-steps/run-pod');
+		const sizes = await page
+			.getByRole('main')
+			.getByRole('heading', { level: 2 })
+			.evaluateAll((hs) => hs.map((h) => getComputedStyle(h).fontSize));
+		expect(sizes.length).toBeGreaterThan(1);
+		expect(new Set(sizes).size, sizes.join()).toBe(1);
+	});
 });
 
 test('the exercise marquee keeps drifting after a click and shows whole chips', async ({
