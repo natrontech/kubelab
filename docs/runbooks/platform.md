@@ -97,7 +97,7 @@ Backups: WAL continuously, a base backup daily at 03:00 UTC, kept 30 days, in th
 Test this restore once before launch, into a throwaway cluster, and write the date here.
 
 - 2026-12-05, rehearsal: `make restore-rehearsal` (kind, SeaweedFS as S3, the manifests from `deploy/platform/app` and the pinned add-ons). A base backup plus WAL restored with the manifest above: 1'010 of 1'010 rows. Run it again after a CloudNativePG or plugin upgrade.
-- Production, against `kubelab-backups`: not done yet.
+- 2026-12-07, production: base backup plus WAL from `kubelab-backups` restored into a throwaway cluster on the production node. Row counts of all 34 tables matched the live database.
 
 ## Metrics
 
