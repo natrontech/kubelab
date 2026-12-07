@@ -4,9 +4,14 @@ import { sql, type SQL } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import {
 	cohortTable,
+	featureTable,
+	FEATURES,
 	funnelSteps,
 	rangeWindow,
+	stuck,
 	type CohortCount,
+	type ExerciseCounts,
+	type FeatureCount,
 	type FunnelCounts,
 	type Range
 } from '#lib/insights.ts';
@@ -22,10 +27,15 @@ export const LEARN = [
 	'help_request',
 	'workshop_join'
 ];
-const learn = sql`(${sql.join(
-	LEARN.map((n) => sql`${n}`),
-	sql`, `
-)})`;
+const list = (names: readonly string[]) =>
+	sql`(${sql.join(
+		names.map((n) => sql`${n}`),
+		sql`, `
+	)})`;
+const learn = list(LEARN);
+// Joined in the feature queries: admin accounts never count.
+const learner = (alias: string) =>
+	sql.raw(`join "user" u on u.id = ${alias}.user_id and u.role is distinct from 'admin'`);
 
 const iso = (d: Date) => d.toISOString();
 
@@ -118,6 +128,61 @@ export async function cohorts(from: Date, to: Date) {
 	return rows.map((r) => ({ ...r }));
 }
 
+// Features counted from their own tables instead of events.
+const FROM_TABLES = new Set(['exam_timeout', 'certificate', 'invite_signup']);
+
+/**
+ * Uses and learners per feature in [from, to). _active: learners with a learning event.
+ * A practice exam ran out of time when it expired, or is still active past its deadline:
+ * an attempt nobody opens again is never settled.
+ */
+export async function features(from: Date, to: Date) {
+	const f = iso(from);
+	const t = iso(to);
+	const events = FEATURES.map(([k]) => k).filter((k) => !FROM_TABLES.has(k));
+	const rows = await db.execute<FeatureCount>(sql`
+		select e.name as key, count(*)::int as uses, count(distinct e.user_id)::int as learners
+		from event e ${learner('e')}
+		where e.name in ${list(events)} and e.created_at >= ${f}::timestamptz and e.created_at < ${t}::timestamptz
+		group by e.name
+		union all
+		select '_active', 0, count(distinct e.user_id)::int from event e ${learner('e')}
+		where e.name in ${learn} and e.created_at >= ${f}::timestamptz and e.created_at < ${t}::timestamptz
+		union all
+		select 'exam_timeout', count(*)::int, count(distinct a.user_id)::int from exam_attempt a ${learner('a')}
+		where a.started_at >= ${f}::timestamptz and a.started_at < ${t}::timestamptz
+			and (a.state = 'expired' or (a.state = 'active' and a.deadline_at < ${t}::timestamptz))
+		union all
+		select 'certificate', count(*)::int, count(distinct c.user_id)::int from certificate c ${learner('c')}
+		where c.created_at >= ${f}::timestamptz and c.created_at < ${t}::timestamptz and c.revoked_at is null
+		union all
+		select 'invite_signup', count(*)::int, count(distinct r.referred_by)::int from referral r ${learner('r')}
+		where r.referred_by is not null and r.created_at >= ${f}::timestamptz and r.created_at < ${t}::timestamptz`);
+	return rows.map((r) => ({ ...r }));
+}
+
+/** Per exercise started in [from, to): see ExerciseCounts. */
+export async function exercises(from: Date, to: Date) {
+	const f = iso(from);
+	const t = iso(to);
+	const rows = await db.execute<ExerciseCounts>(sql`
+		with p as (
+			select p.user_id, p.exercise_id, p.created_at, p.completed_at from exercise_progress p ${learner('p')}
+			where p.created_at >= ${f}::timestamptz and p.created_at < ${t}::timestamptz
+		), r as (
+			select user_id, exercise_id, count(*)::int as runs from check_run
+			where created_at >= ${f}::timestamptz and created_at < ${t}::timestamptz group by 1, 2
+		)
+		select p.exercise_id as exercise, count(*)::int as started, count(p.completed_at)::int as completed,
+			coalesce(sum(r.runs), 0)::int as runs,
+			count(*) filter (where p.created_at < ${t}::timestamptz - interval '7 days')::int as aged,
+			count(*) filter (where p.created_at < ${t}::timestamptz - interval '7 days'
+				and p.completed_at is null)::int as stale
+		from p left join r using (user_id, exercise_id)
+		group by p.exercise_id`);
+	return rows.map((r) => ({ ...r }));
+}
+
 // ponytail: one cache per web process; a second pod computes its own copy.
 const cache = new Map<Range, { at: number; value: Promise<Insights> }>();
 const TTL = 5 * 60_000;
@@ -126,12 +191,21 @@ type Insights = Awaited<ReturnType<typeof compute>>;
 
 async function compute(range: Range) {
 	const { from, to } = rangeWindow(range);
-	const [f, days, c] = await Promise.all([
+	const [f, days, c, use, ex] = await Promise.all([
 		funnel(from, to),
 		activity(from, to),
-		cohorts(from, to)
+		cohorts(from, to),
+		features(from, to),
+		exercises(from, to)
 	]);
-	return { at: to.getTime(), funnel: funnelSteps(f), days, cohorts: cohortTable(c, to) };
+	return {
+		at: to.getTime(),
+		funnel: funnelSteps(f),
+		days,
+		cohorts: cohortTable(c, to),
+		features: featureTable(use),
+		stuck: stuck(ex)
+	};
 }
 
 /** The page's numbers, computed at most every five minutes per range. */
