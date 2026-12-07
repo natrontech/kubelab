@@ -71,7 +71,7 @@ Two tables. `exam_attempt` holds the seed, state (`active`, `finished`, `expired
 - Setup resets the namespaces of the drawn tasks, including practice work in them.
 - If the lab stops (idle timeout, session end, Stop), the clock keeps running. A restarted lab restores the saved state, and setups and checks continue.
 - The collision test reads scripts. A script that builds names at run time can hide an overlap, so review new pool exercises with that in mind.
-- The advanced course has three long puzzles. That is too few for an exam on the `cka` track.
+- The `cka` exam has 8 tasks in 100 minutes, because its pool is small. It leaves out the tasks that break the node, CoreDNS or the default StorageClass, since every other task depends on them.
 - A learner can still look things up outside KubeLab.
 
 ## Not now
