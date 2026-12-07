@@ -15,6 +15,12 @@ async function nextIn(courseId: string, userId: string) {
 	return c ? summarize(c, (await stats(userId)).progress).next : null;
 }
 
+// Ended before its start: the trainer canceled it. The console says "Canceled" too.
+const over = (w: { endedAt: Date | null; startsAt: Date }) =>
+	w.endedAt && w.endedAt < w.startsAt
+		? 'Your trainer canceled this workshop.'
+		: 'This workshop has ended.';
+
 export const load = async ({ params, locals }) => {
 	const code = formatCode(params.code);
 	if (code !== params.code) redirect(308, `/join/${code}`);
@@ -53,6 +59,7 @@ export const load = async ({ params, locals }) => {
 		me: me && { name: me.name, verified: me.emailVerified },
 		workshop: {
 			console: trainer ? `/app/teach/${w.id}` : null,
+			over: over(w),
 			title: w.title,
 			trainer: trainers.map((t) => t.name).join(', '),
 			course: course?.title ?? '',
@@ -80,10 +87,10 @@ export const actions = {
 		const w = await workshopByCode(code);
 		if (!w)
 			return fail(404, { error: 'No workshop with this code. Check it with your trainer.' });
-		if (hasEnded(w)) return fail(410, { error: 'This workshop has ended.' });
+		if (hasEnded(w)) return fail(410, { error: over(w) });
 		if (!(await isMember(w.id, u.id))) {
 			const seat = await takeSeat(w, u.id);
-			if (seat === 'ended') return fail(410, { error: 'This workshop has ended.' });
+			if (seat === 'ended') return fail(410, { error: over(w) });
 			if (seat === 'full')
 				return fail(409, {
 					error: `This workshop is full (${w.seats} of ${w.seats}). Tell your trainer.`

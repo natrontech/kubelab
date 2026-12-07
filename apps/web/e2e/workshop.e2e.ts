@@ -472,3 +472,22 @@ test('a long workshop title stays inside the page on a phone', async ({ page }) 
 		await sql.end();
 	}
 });
+
+test('the join page says a workshop canceled before its start was canceled', async ({ page }) => {
+	const raw = `X${String(Date.now()).slice(-7)}`;
+	const code = `${raw.slice(0, 4)}-${raw.slice(4)}`;
+	const sql = postgres(process.env.DATABASE_URL!);
+	try {
+		await sql`INSERT INTO workshop (organization_id, owner_id, title, code, course_id, seats, starts_at, ends_at, ended_at)
+			SELECT organization_id, owner_id, 'Canceled one', ${code}, course_id, 5,
+				now() + interval '3 days', now() + interval '3 days 4 hours', now()
+			FROM workshop WHERE code = 'DEMO-2026'`;
+		await open(page, `/join/${code}`);
+		await expect(page.getByRole('status')).toHaveText(
+			'Your trainer canceled this workshop. Log in to see your progress.'
+		);
+	} finally {
+		await sql`DELETE FROM workshop WHERE code = ${code}`;
+		await sql.end();
+	}
+});
