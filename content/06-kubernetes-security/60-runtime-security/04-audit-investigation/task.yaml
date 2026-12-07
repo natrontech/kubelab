@@ -141,6 +141,7 @@ checks:
     fail: 'The attacker can still work in {{team}}-backend: a RoleBinding there still names them.'
   - id: others-bound
     title: The other two users keep their access to {{team}}-backend
+    guard: true
     k8s: { kind: rolebinding, namespace: '{{team}}-backend' }
     expect: >-
       [params.u1, params.u2, params.u3].filter(u, u != [params.u1, params.u2, params.u3][params.attacker - 1]).all(u,
