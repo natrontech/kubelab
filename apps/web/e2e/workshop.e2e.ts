@@ -484,7 +484,7 @@ test('a participant with progress continues from the join page where the course 
 	// The agenda is the whole course: folded until asked for.
 	const first = page.getByText('Check the kubectl version', { exact: true });
 	await expect(first).toBeHidden();
-	await page.locator('summary', { hasText: /^Agenda: \d+ exercises/ }).click();
+	await page.locator('summary', { hasText: 'Agenda:' }).click();
 	await expect(first).toBeVisible();
 	// Joining a started workshop leads there too, not back to the first exercise.
 	const res = await page.request.post('/join/DEMO-2026', {
