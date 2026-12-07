@@ -29,6 +29,11 @@ const LINK_PAGES: Record<string, string> = {
 
 // Webhooks authenticate with signatures, not cookies.
 const WEBHOOKS = ['/api/stripe/webhook', '/api/inbound'];
+// What Claude's connector calls over HTTP (ADR 0022). Consent runs in-process on /admin/connect.
+const OAUTH = ['authorize', 'token', 'register', 'revoke'].map((p) => `/api/auth/oauth2/${p}`);
+// Called without cookies by Claude's servers and Claude Code. Authorize keeps the Origin
+// check: it reads the admin's session.
+const NO_COOKIES = [...WEBHOOKS, '/api/mcp', ...OAUTH.filter((p) => !p.endsWith('/authorize'))];
 const IMPERSONATION_MS = 60 * 60_000;
 const IMPERSONATION_WRITES = ['/app/stop-impersonating', '/api/auth/sign-out'];
 
@@ -73,7 +78,7 @@ const app: Handle = async ({ event, resolve }) => {
 
 	// JSON endpoints: browsers send text/plain cross-site without a preflight,
 	// so check the origin instead of trusting the content type.
-	if (page.startsWith('/api/') && event.request.method !== 'GET' && !WEBHOOKS.includes(path)) {
+	if (page.startsWith('/api/') && event.request.method !== 'GET' && !NO_COOKIES.includes(path)) {
 		if (event.request.headers.get('origin') !== new URL(ORIGIN).origin) {
 			return new Response('Forbidden', { status: 403 });
 		}
@@ -83,6 +88,9 @@ const app: Handle = async ({ event, resolve }) => {
 	if (path.startsWith('/api/auth/organization/'))
 		return new Response('Not Found', { status: 404 });
 	const bare = path.replace(/\/+$/, ''); // a trailing slash must not slip past
+	// The OAuth provider also manages clients and consents with a session: not over HTTP.
+	if (path.startsWith('/api/auth/oauth2/') && !OAUTH.includes(bare))
+		return new Response('Not Found', { status: 404 });
 	// Admin actions run in-process (auth.api) from /admin form actions, which add the lab stop,
 	// the audit event and the checks. Over HTTP, remove-user would skip purgeAccount.
 	if (path.startsWith('/api/auth/admin/')) return new Response('Not Found', { status: 404 });
