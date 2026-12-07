@@ -17,11 +17,11 @@
 <dl class="mt-6 grid grid-cols-2 gap-4 md:grid-cols-4">
 	<div class="card p-5">
 		<dt class="text-sm text-muted">Members</dt>
-		<dd class="mt-1 text-3xl font-semibold tabular-nums">{o.members}</dd>
+		<dd class="mt-1 text-xl font-semibold tabular-nums">{o.members}</dd>
 	</div>
 	<div class="card p-5">
 		<dt class="text-sm text-muted">Seats</dt>
-		<dd class="mt-1 text-3xl font-semibold tabular-nums">{o.live && o.seats ? o.seats : 'None'}</dd>
+		<dd class="mt-1 text-xl font-semibold tabular-nums">{o.live && o.seats ? o.seats : 'None'}</dd>
 		{#if over}<dd class="mt-1 text-sm text-warning-700">More members than seats</dd>{/if}
 	</div>
 	<div class="card p-5">
