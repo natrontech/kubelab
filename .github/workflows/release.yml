@@ -48,7 +48,9 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           build-args: VERSION=${{ github.ref_name }}
           cache-from: type=gha,scope=${{ matrix.name }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+          # env: the install layer changes with every VERSION and a tag-scoped
+          # cache is unreadable for later releases, so it would only fill the quota.
+          cache-to: ${{ matrix.name != 'env' && format('type=gha,mode=max,scope={0}', matrix.name) || '' }}
 
   release:
     name: GitHub release
