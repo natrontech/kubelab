@@ -2,6 +2,23 @@ import { expect, test } from '@playwright/test';
 import postgres from 'postgres';
 import { captchaSolved, fromMail, MAILPIT, open } from './helpers.ts';
 
+test('the request form loads its spam check on the first focus, not with the page', async ({
+	page
+}) => {
+	const asked: string[] = [];
+	page.on('request', (r) => r.url().includes('/api/altcha') && asked.push(r.url()));
+	await open(page, '/workshops');
+	await page.waitForLoadState('networkidle');
+	const widget = page.locator('#request altcha-widget');
+	await expect(widget).toHaveCount(0);
+	expect(asked).toEqual([]);
+	await page.getByLabel('Name').fill('E2E Trainer');
+	await widget.waitFor({ timeout: 3000 }).catch(() => {});
+	test.skip(!(await widget.count()), 'Runs with ALTCHA_HMAC_KEY set.');
+	await captchaSolved(page);
+	expect(asked).toHaveLength(1);
+});
+
 test('a workshop request lands in support and alerts only the admins', async ({ page }) => {
 	const since = Date.now();
 	const email = `team-${since}@example.test`;
