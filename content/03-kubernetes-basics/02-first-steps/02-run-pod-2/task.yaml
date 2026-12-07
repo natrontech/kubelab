@@ -12,15 +12,18 @@ concepts:
 params:
   ns: { pick: [podyaml-shop, podyaml-blog, podyaml-wiki] }
   pod: { pick: [simple-pod, cache-pod, store-pod] }
+  container: { pick: [redis, kv, datastore] }
+  tier: { pick: [backend, cache, data] }
 namespaces: ['{{ns}}']
 checks:
   - id: pod-image
-    title: Pod {{pod}} uses the image redis:8.2-alpine
+    title: Pod {{pod}} has the label tier={{tier}} and one container {{container}} with redis:8.2-alpine
     k8s: { kind: pod, name: '{{pod}}', namespace: '{{ns}}' }
     expect: >-
-      exists && object.spec.containers.size() == 1 &&
+      exists && object.metadata.?labels.?tier.orValue('') == params.tier &&
+      object.spec.containers.size() == 1 && object.spec.containers[0].name == params.container &&
       object.spec.containers[0].image in ['redis:8.2-alpine', 'docker.io/library/redis:8.2-alpine']
-    fail: 'The pod {{pod}} in {{ns}} runs the image {{object.spec.containers.0.image}}. Expected one container with redis:8.2-alpine.'
+    fail: 'The pod {{pod}} in {{ns}} has the labels {{object.metadata.labels}} and the containers {{object.spec.containers}}. Expected the label tier={{tier}} and one container named {{container}} with redis:8.2-alpine.'
   - id: running
     title: Pod {{pod}} is running
     k8s: { kind: pod, name: '{{pod}}', namespace: '{{ns}}' }
@@ -28,7 +31,7 @@ checks:
     fail: 'The pod {{pod}} is {{object.status.phase}}, not Running. Check kubectl describe pod {{pod}} -n {{ns}} for events.'
 hints:
   - A pod manifest has four top-level fields, `apiVersion`, `kind`, `metadata` and `spec`. Write it to a file, for example `pod.yaml`, and apply it with `kubectl apply -f`.
-  - 'Let kubectl write a first draft for you: `kubectl run {{pod}} --image=redis:8.2-alpine -n {{ns}} --dry-run=client -o yaml > pod.yaml`. Look at the file, then apply it.'
+  - 'Let kubectl write a first draft for you: `kubectl run {{pod}} --image=redis:8.2-alpine -n {{ns}} --dry-run=client -o yaml > pod.yaml`. kubectl names the container after the pod and adds the label `run`. Fix both in the file, then apply it.'
   - |
     ```yaml
     apiVersion: v1
@@ -36,9 +39,11 @@ hints:
     metadata:
       name: {{pod}}
       namespace: {{ns}}
+      labels:
+        tier: {{tier}}
     spec:
       containers:
-        - name: redis
+        - name: {{container}}
           image: redis:8.2-alpine
     ```
 
@@ -52,9 +57,11 @@ solution:
     metadata:
       name: {{pod}}
       namespace: {{ns}}
+      labels:
+        tier: {{tier}}
     spec:
       containers:
-        - name: redis
+        - name: {{container}}
           image: redis:8.2-alpine
     YAML
     kubectl apply -f ~/exercise/{{pod}}.yaml
