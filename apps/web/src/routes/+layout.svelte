@@ -14,6 +14,17 @@
 	let { children, data } = $props();
 	void LAB_GATEWAY_WS;
 
+	// Streaks and reminder mails use the browser's time zone until the learner picks one.
+	// Posted here, not in /app: a workshop participant may only see /join and the exercise page.
+	const me = $derived(data.impersonating ? undefined : data.user?.id);
+	$effect(() => {
+		if (me)
+			fetch('/app/timezone', {
+				method: 'POST',
+				body: Intl.DateTimeFormat().resolvedOptions().timeZone
+			}).catch(() => {});
+	});
+
 	// A thin bar when page data takes longer than 150 ms, so a click never looks ignored.
 	let slow = $state(false);
 	$effect(() => {
