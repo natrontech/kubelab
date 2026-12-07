@@ -11,6 +11,11 @@ test('admins see every account without searching, newest first', async ({ page }
 	// A day ahead: accounts that other specs create meanwhile stay below it.
 	await sql`INSERT INTO "user" (id, name, email, email_verified, created_at, updated_at)
 		VALUES (${id}, ${`E2E Newest ${t}`}, ${`${id}@example.test`}, false, now() + interval '1 day', now())`;
+	// A fresh CI database holds about ten accounts: 50 old ones fill the first page and start a second.
+	await sql`INSERT INTO "user" (id, name, email, email_verified, created_at, updated_at)
+		SELECT ${id}::text || '-' || i, 'E2E Filler ' || i, ${id}::text || '-' || i || '@example.test', true,
+			now() - interval '1 year', now()
+		FROM generate_series(1, 50) i`;
 	try {
 		await login(page, ADMIN, '/admin/users');
 		const rows = page.getByRole('table').getByRole('row');
@@ -57,7 +62,7 @@ test('admins see every account without searching, newest first', async ({ page }
 			await page.getByRole('link', { name: 'Next' }).click();
 			await expect(page).toHaveURL(/page=2/);
 			await expect(page.getByRole('main')).toContainText(
-				/51 to 100 of \d+ accounts, newest first/
+				/51 to \d+ of \d+ accounts, newest first/
 			);
 			await expect(page.getByRole('link', { name: 'Previous' })).toBeVisible();
 		});
@@ -82,7 +87,7 @@ test('admins see every account without searching, newest first', async ({ page }
 			}
 		});
 	} finally {
-		await sql`DELETE FROM "user" WHERE id = ${id}`;
+		await sql`DELETE FROM "user" WHERE id LIKE ${`${id}%`}`;
 		await sql.end();
 	}
 });
