@@ -8,8 +8,8 @@ COPY apps/web/package.json apps/web/
 FROM base AS build
 RUN pnpm install --frozen-lockfile --filter web
 COPY apps/web apps/web
-# /changelog renders it; the build inlines it.
-COPY CHANGELOG.md ./
+# /changelog and "What's new" render them; the build inlines them.
+COPY CHANGELOG.md HIGHLIGHTS.yaml ./
 # The build runs the server once to analyse routes. It needs values that
 # parse; none of them end up in the output.
 RUN cd apps/web && DATABASE_URL=postgres://build/build ORIGIN=http://build BETTER_AUTH_SECRET=build NEWSLETTER_SECRET=build-placeholder-not-a-secret-000 \
