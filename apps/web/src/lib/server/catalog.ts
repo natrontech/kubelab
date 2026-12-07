@@ -78,12 +78,13 @@ export async function mayOpen(userId: string, courseId: string) {
 	return c.visibility === 'public' || (await privateCourses(userId)).some((p) => p.id === c.id);
 }
 
-// A code block that scrolls sideways needs keyboard focus (WCAG 2.1.1).
+// A code block that scrolls sideways needs keyboard focus (WCAG 2.1.1). Inline code up to
+// 24 characters gets class nowrap (layout.css): it fits a 320 px phone, and a name like
+// my-blog must not break at its hyphen. Longer commands and URLs still wrap.
 export const md = (s: string) =>
-	(marked.parse(s, { async: false, gfm: true }) as string).replaceAll(
-		'<pre>',
-		'<pre tabindex="0">'
-	);
+	(marked.parse(s, { async: false, gfm: true }) as string)
+		.replaceAll('<pre>', '<pre tabindex="0">')
+		.replace(/(?<!<pre[^>]*>)<code>([^<]{1,24})<\/code>/g, '<code class="nowrap">$1</code>');
 
 /** What the browser may see of an exercise, rendered for one learner: no checks' internals, no solution. */
 export function publicExercise(e: Exercise, seed: string) {
