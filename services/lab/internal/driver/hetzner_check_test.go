@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestCheckHetzner(t *testing.T) {
@@ -24,7 +25,10 @@ func TestCheckHetzner(t *testing.T) {
 		case "/server_types?gone":
 			io.WriteString(w, `{"server_types":[]`+page)
 		case "/images/100?":
-			io.WriteString(w, `{"image":{"id":100,"type":"snapshot","status":"available"}}`)
+			io.WriteString(w, `{"image":{"id":100,"type":"snapshot","status":"available","created":"`+time.Now().Format(time.RFC3339)+`"}}`)
+		case "/images/102?":
+			io.WriteString(w, `{"image":{"id":102,"type":"snapshot","status":"available","created":"2026-10-01T09:00:00Z",
+				"labels":{"kubelab/version":"26.10.1"}}}`)
 		case "/images/101?":
 			w.WriteHeader(http.StatusNotFound)
 			io.WriteString(w, `{"error":{"code":"not_found","message":"image not found"}}`)
@@ -50,5 +54,12 @@ func TestCheckHetzner(t *testing.T) {
 		"snapshot 101 no longer exists"
 	if got := strings.Join(p, "|"); got != want {
 		t.Errorf("problems\n got %s\nwant %s", got, want)
+	}
+	cfg["types"], cfg["image"] = "small=cpx12", "102"
+	p, err = CheckHetzner(context.Background(), cfg)
+	want = "snapshot 102 (kubelab/version 26.10.1) was built on 2026-10-01, more than 30 days ago: " +
+		"learner VMs miss the Debian fixes since then. The next release rebuilds it."
+	if err != nil || strings.Join(p, "|") != want {
+		t.Errorf("old snapshot: %v, %v", p, err)
 	}
 }
