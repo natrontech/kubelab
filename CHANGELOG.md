@@ -8,6 +8,7 @@ What changed in KubeLab, newest first.
 
 - A new course for the CKA, Cluster administration: issue a client certificate for a new user, write a kubeconfig, inspect containers with crictl, find the CNI plugin and the pod network, run a static pod, and back up the cluster datastore.
 - Three scheduling exercises in Kubernetes advanced: a PodDisruptionBudget, a PriorityClass, and replicas that anti-affinity keeps Pending.
+- A timed practice exam for the CKA: 8 random tasks from the CKA track in one lab, 100 minutes, no hints. The CKA page shows it.
 - 129 exercises in six courses: Linux basics, Containers, Kubernetes basics, Kubernetes advanced, Kubernetes security and Cluster administration.
 
 ### Labs
