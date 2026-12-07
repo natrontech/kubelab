@@ -162,6 +162,13 @@
       "when": 1796619199332,
       "tag": "0022_passwordless",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796679040123,
+      "tag": "0023_whats_new_seen",
+      "breakpoints": true
     }
   ]
 }
