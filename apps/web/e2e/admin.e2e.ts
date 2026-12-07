@@ -199,6 +199,29 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 		}
 	});
 
+	await test.step('a long reserved workshop title fits a phone', async () => {
+		const t = Date.now();
+		const sql = postgres(process.env.DATABASE_URL!);
+		const vp = page.viewportSize()!;
+		try {
+			const [w] =
+				await sql`INSERT INTO workshop (organization_id, owner_id, title, code, course_id, seats, starts_at, ends_at)
+				SELECT organization_id, owner_id, ${`Kubernetes-Grundlagen für das Plattformteam ${t} `.padEnd(100, 'x')},
+					${`FLT${t}`}, course_id, 3, now() + interval '5 days', now() + interval '5 days 4 hours'
+				FROM workshop WHERE code = 'DEMO-2026' RETURNING id, starts_at, ends_at`;
+			await sql`INSERT INTO pool_reservation (workshop_id, size, count, starts_at, ends_at)
+				VALUES (${w.id}, 'small', 3, ${w.starts_at}, ${w.ends_at})`;
+			await page.setViewportSize({ width: 375, height: 800 });
+			await open(page, '/admin/fleet');
+			await expect(page.getByText(`Plattformteam ${t}`)).toBeVisible();
+			expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+		} finally {
+			await page.setViewportSize(vp);
+			await sql`DELETE FROM workshop WHERE code = ${`FLT${t}`}`;
+			await sql.end();
+		}
+	});
+
 	await test.step('organizations link to their members', async () => {
 		await open(page, '/admin/orgs');
 		await expect(page.getByRole('heading', { name: 'Organizations', level: 1 })).toBeVisible();

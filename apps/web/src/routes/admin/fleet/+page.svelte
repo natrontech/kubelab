@@ -87,7 +87,8 @@
 	{/if}
 </section>
 
-<div class="mt-8 grid gap-6 lg:grid-cols-2">
+<!-- grid-cols-1: an implicit column grows to its longest line, a truncated title too. -->
+<div class="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-2">
 	<section class="card p-5" aria-labelledby="res-title">
 		<h2 id="res-title" class="text-base font-semibold">Workshop reservations</h2>
 		{#if data.reservations.length}
