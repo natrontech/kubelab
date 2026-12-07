@@ -51,6 +51,29 @@ export const exams: ExamDef[] = [
 		// Each task names its own ClusterRoleBindings from its params and only binds
 		// built-in ClusterRoles (view, edit, cluster-admin).
 		shared: ['cluster-wide clusterrole', 'cluster-wide clusterrolebinding']
+	},
+	{
+		id: 'cluster-administration',
+		title: 'Cluster administration practice exam',
+		summary:
+			'Ten tasks from Kubernetes advanced and Cluster administration on your own cluster, against the clock.',
+		track: 'cka',
+		source: 'Kubernetes advanced and Cluster administration',
+		tasks: 8,
+		minutes: 100,
+		passMark: 66,
+		exclude: [
+			// Cordons or taints the only node, so no other task could start its pods.
+			'kubernetes-advanced/cluster-troubleshooting/node-problems',
+			// Breaks CoreDNS in kube-system, which every other task depends on.
+			'kubernetes-advanced/cluster-troubleshooting/cluster-dns',
+			// Changes the default StorageClass that other tasks' claims rely on.
+			'kubernetes-advanced/storage-classes/default-storage-class',
+			// A long puzzle that also creates PersistentVolumes.
+			'kubernetes-advanced/pro/cluster-management-and-troubleshooting'
+		],
+		// The tasks bind the built-in ClusterRoles view and edit and create none.
+		shared: ['cluster-wide clusterrole']
 	}
 ];
 
