@@ -35,6 +35,8 @@ type Config struct {
 	MaxVMs        int                   // hard cap across all sizes
 	Boot          time.Duration         // expected cold boot time, for the pool target
 	Paused        func() bool           // kill switch: no new VMs while true
+	MeterURL      string                // the egress meter (ADR 0021); empty: no traffic counts
+	MeterToken    string                // its bearer token; empty: no traffic counts
 	Metrics       prometheus.Registerer // nil: metrics are kept but never served
 }
 
@@ -50,6 +52,7 @@ type O struct {
 	upSince    time.Time            // since when an agent proves the gateway up; Run's goroutine only
 	upChecked  time.Time            // last successful gatewaySteady check; Run's goroutine only
 	cooldown   map[string]backoff   // size -> wait after failed creates; Run's goroutine only
+	trafficAt  time.Time            // last meter read; Run's goroutine only
 	m          *meters
 }
 
@@ -130,6 +133,8 @@ func (o *O) Tick(ctx context.Context) {
 		{"release", o.release},
 		{"pool", o.pool},
 		{"reap", o.reap},
+		{"quarantine", o.endQuarantine},
+		{"traffic", o.traffic},
 	} {
 		if err := step.fn(ctx); err != nil {
 			o.m.reconcileErrors.WithLabelValues(step.name).Inc()
@@ -238,7 +243,7 @@ func (o *O) claim(ctx context.Context, env, size string) (bool, error) {
 	// A warm VM whose agent the gateway has not seen for three pings is likely
 	// gone at the provider: never hand it out (reap deletes it).
 	rows, err := tx.Query(ctx, `SELECT id::text, state, paid_until FROM vm
-		WHERE size = $1 AND env_id IS NULL AND state IN ('creating','booting','ready')
+		WHERE size = $1 AND env_id IS NULL AND state IN ('creating','booting','ready') AND quarantine_until IS NULL
 		  AND (state <> 'ready' OR last_seen_at > now() - interval '75 seconds')
 		FOR UPDATE SKIP LOCKED`, size)
 	if err != nil {
@@ -348,7 +353,7 @@ func (o *O) createVM(ctx context.Context, size, env string) (string, error) {
 
 type envVM struct {
 	env, user, size, vm, vmState, providerID string
-	persist, wasReady                        bool
+	persist, wasReady, quarantine            bool
 	paid, stopped                            time.Time
 }
 
@@ -357,14 +362,14 @@ func (o *O) envs(ctx context.Context, where string) ([]envVM, error) {
 	// died before it wrote 'stopped' must never reach the VM's next learner.
 	rows, err := o.cfg.DB.Query(ctx, `SELECT e.id::text, e.user_id, e.size, e.persist, e.ready_at IS NOT NULL,
 		coalesce(v.id::text,''), coalesce(v.state,''), coalesce(v.provider_id,''), coalesce(v.paid_until, now()),
-		coalesce(e.stopped_at, e.updated_at)
+		coalesce(e.stopped_at, e.updated_at), v.quarantine_until IS NOT NULL
 		FROM environment e LEFT JOIN vm v ON v.id = e.vm_id AND v.env_id = e.id WHERE `+where)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (envVM, error) {
 		var e envVM
-		return e, r.Scan(&e.env, &e.user, &e.size, &e.persist, &e.wasReady, &e.vm, &e.vmState, &e.providerID, &e.paid, &e.stopped)
+		return e, r.Scan(&e.env, &e.user, &e.size, &e.persist, &e.wasReady, &e.vm, &e.vmState, &e.providerID, &e.paid, &e.stopped, &e.quarantine)
 	})
 }
 
@@ -393,6 +398,9 @@ func (o *O) still(ctx context.Context, e envVM, state string) bool {
 }
 
 func stateKey(user string) string { return "state/" + user + ".tar.gz" }
+
+// evidenceKey is where a quarantined VM's archive goes. The gateway prunes it after 90 days.
+func evidenceKey(vm string) string { return "evidence/" + vm + ".tar.gz" }
 
 // activate restores state into a freshly claimed VM and waits for Kubernetes.
 func (o *O) activate(ctx context.Context) error {
@@ -498,9 +506,14 @@ func (o *O) release(ctx context.Context) error {
 				return
 			}
 			// Archive only what activation finished restoring: a fresh cluster
-			// must never overwrite a saved lab.
-			if e.persist && e.wasReady && e.vmState == "ready" {
-				if code, err := o.gateway(ctx, "/internal/archive", map[string]any{"vm_id": e.vm, "key": stateKey(e.user), "script": archiveScript, "timeout": 300}); err != nil {
+			// must never overwrite a saved lab. A quarantined VM goes to evidence,
+			// never into the learner's saved lab.
+			key, save := stateKey(e.user), e.persist && e.wasReady && e.vmState == "ready"
+			if e.quarantine {
+				key, save = evidenceKey(e.vm), e.vmState == "ready"
+			}
+			if save {
+				if code, err := o.gateway(ctx, "/internal/archive", map[string]any{"vm_id": e.vm, "key": key, "script": archiveScript, "timeout": 300}); err != nil {
 					// A gateway rollout or an agent reconnect passes: try again next tick.
 					first, giveUp := time.Now(), archiveGiveUp
 					if code == http.StatusTooManyRequests {
@@ -524,7 +537,13 @@ func (o *O) release(ctx context.Context) error {
 					o.cfg.DB.Exec(ctx, `UPDATE environment SET persist = false WHERE id = $1::uuid`, e.env)
 				}
 			}
-			if e.vm != "" {
+			if e.vm != "" && e.quarantine {
+				if _, err := o.cfg.DB.Exec(ctx, quarantineVM, e.vm, e.env); err != nil {
+					slog.Error("quarantine not recorded, next tick retries", "vm", e.vm, "err", err)
+					return
+				}
+				slog.Warn("VM quarantined", "vm", e.vm, "env", e.env)
+			} else if e.vm != "" {
 				if err := o.recycle(ctx, e); err != nil {
 					slog.Error("recycle failed", "vm", e.vm, "err", err)
 					return
@@ -542,11 +561,16 @@ func (o *O) release(ctx context.Context) error {
 	return nil
 }
 
+// quarantineVM keeps a quarantined VM as it is for the admin, without its
+// agent; endQuarantine deletes it.
+const quarantineVM = `UPDATE vm SET state = 'quarantined', agent_key_hash = NULL, updated_at = now()
+	WHERE id = $1::uuid AND env_id = $2::uuid AND quarantine_until IS NOT NULL AND state NOT IN ('deleting','deleted')`
+
 func (o *O) recycle(ctx context.Context, e envVM) error {
 	// Untouched VMs (still booting) go straight back to the pool.
 	if e.vmState == "creating" || e.vmState == "booting" {
 		// updated_at stays: reap times a boot from it.
-		_, err := o.cfg.DB.Exec(ctx, `UPDATE vm SET env_id = NULL WHERE id = $1::uuid AND env_id = $2::uuid`, e.vm, e.env)
+		_, err := o.cfg.DB.Exec(ctx, `UPDATE vm SET env_id = NULL WHERE id = $1::uuid AND env_id = $2::uuid AND quarantine_until IS NULL`, e.vm, e.env)
 		return err
 	}
 	avail, target, err := o.poolState(ctx, e.size)
@@ -570,9 +594,14 @@ func (o *O) recycle(ctx context.Context, e envVM) error {
 		key := token.Random(32)
 		tag, err := o.cfg.DB.Exec(ctx, `UPDATE vm SET state = 'rebuilding', agent_key_hash = NULL, boot_key_hash = $2,
 			generation = generation + 1, ready_at = NULL, updated_at = now()
-			WHERE id = $1::uuid AND env_id = $3::uuid AND state IN ('ready','rebuilding')`, e.vm, token.Hash(key), e.env)
-		if err != nil || tag.RowsAffected() == 0 {
-			return err // 0 rows: reap already took the VM
+			WHERE id = $1::uuid AND env_id = $3::uuid AND state IN ('ready','rebuilding') AND quarantine_until IS NULL`, e.vm, token.Hash(key), e.env)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			// Reap already took the VM, or an admin quarantined it after release read it.
+			_, err = o.cfg.DB.Exec(ctx, quarantineVM, e.vm, e.env)
+			return err
 		}
 		pid, err := o.cfg.Driver.Rebuild(ctx, e.providerID, driver.Boot{VMID: e.vm, GatewayURL: o.cfg.GatewayPublic, BootKey: key})
 		if err != nil {
@@ -700,6 +729,31 @@ func (o *O) pool(ctx context.Context) error {
 	return nil
 }
 
+// endQuarantine deletes quarantined VMs whose time is up. Hetzner bills every
+// started hour, so an admin sets the time when they quarantine (ADR 0021).
+func (o *O) endQuarantine(ctx context.Context) error {
+	rows, err := o.cfg.DB.Query(ctx, `SELECT id::text, coalesce(provider_id,'') FROM vm
+		WHERE state = 'quarantined' AND quarantine_until < now()`)
+	if err != nil {
+		return err
+	}
+	type q struct{ id, pid string }
+	due, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (q, error) {
+		var x q
+		return x, r.Scan(&x.id, &x.pid)
+	})
+	if err != nil {
+		return err
+	}
+	for _, x := range due {
+		slog.Info("quarantine over, deleting VM", "vm", x.id)
+		if err := o.deleteVM(ctx, x.id, x.pid); err != nil {
+			slog.Error("quarantine delete failed", "vm", x.id, "err", err)
+		}
+	}
+	return nil
+}
+
 // silentGrace is how long a warm VM must stay silent after reap first notices
 // it. Agents back off to 30 s between reconnects, so after a gateway outage
 // they all come back well within it.
@@ -806,6 +860,8 @@ func (o *O) Sweep(ctx context.Context) int {
 		AND NOT EXISTS (SELECT 1 FROM environment e WHERE e.id = a.environment_id)`)
 	o.cfg.DB.Exec(ctx, `DELETE FROM vm_assignment WHERE coalesce(ended_at, started_at) < now() - interval '90 days'`)
 	o.cfg.DB.Exec(ctx, `DELETE FROM vm WHERE state = 'deleted' AND deleted_at < now() - interval '90 days'`)
+	// Flags (ADR 0021): abuse evidence 90 days, a dismissed flag 30 days after an admin cleared it.
+	o.cfg.DB.Exec(ctx, `DELETE FROM lab_flag WHERE last_seen < now() - interval '90 days' OR dismissed_at < now() - interval '30 days'`)
 	servers, err := o.cfg.Driver.List(ctx)
 	if err != nil {
 		o.m.providerErrors.WithLabelValues("list").Inc()

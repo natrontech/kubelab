@@ -3,6 +3,7 @@
 	import { ArrowLeft, CircleAlert, CircleCheck, Loader } from '@lucide/svelte';
 	import { ask } from '#lib/confirm.svelte.ts';
 	import { duration } from '#lib/format.ts';
+	import { RULES } from '#lib/fleet.ts';
 
 	let { data, form } = $props();
 	const u = $derived(data.user);
@@ -131,6 +132,48 @@
 	</p>
 {/if}
 
+{#if data.flags.length}
+	<section class="mt-8" aria-labelledby="flags-title">
+		<h2 id="flags-title" class="text-base font-semibold">Flags</h2>
+		<p class="mt-0.5 text-sm text-muted">
+			From the rules over this account's lab traffic, last 90 days. Dismiss open flags on the
+			<a class="underline" href="/admin/fleet">Fleet</a> page.
+		</p>
+		<ul class="mt-3 card-list text-sm">
+			{#each data.flags as f (f.id)}
+				<li class="px-5 py-3">
+					<span class="flex flex-wrap items-center gap-2">
+						<span
+							class="rounded-xs px-2 py-0.5 text-xs font-medium capitalize {f.dismissedAt
+								? 'bg-subtle text-fg-2'
+								: f.severity === 'high'
+									? 'bg-danger-50 text-danger-700'
+									: f.severity === 'medium'
+										? 'bg-warning-50 text-warning-700'
+										: 'bg-subtle text-fg-2'}"
+						>
+							{f.severity}
+						</span>
+						<span class="font-medium">{RULES[f.rule] ?? f.rule}</span>
+						<span class="text-xs text-muted tabular-nums">
+							{when(f.lastSeen)}{f.dismissedAt ? `, dismissed ${when(f.dismissedAt)}` : ''}
+						</span>
+					</span>
+					<span class="mt-1 block break-words text-fg-2">{f.evidence}</span>
+					{#if f.names.length}
+						<span class="mt-1 flex flex-wrap items-baseline gap-1 text-xs">
+							<span class="text-muted">Refused names</span>
+							{#each f.names as n, i (i)}
+								<code class="rounded-xs bg-subtle px-1.5 py-0.5 break-all text-fg-2">{n}</code>
+							{/each}
+						</span>
+					{/if}
+				</li>
+			{/each}
+		</ul>
+	</section>
+{/if}
+
 <section class="mt-8" aria-labelledby="orgs-title">
 	<h2 id="orgs-title" class="text-base font-semibold">Organizations</h2>
 	{#if data.orgs.length}
@@ -198,6 +241,39 @@
 			</form>
 		{:else}
 			<p class="text-sm text-muted">No lab running.</p>
+		{/if}
+	</div>
+
+	<div class="flex flex-wrap items-center justify-between gap-4 border-t border-line p-5">
+		<div>
+			<h3 class="text-sm font-medium">Quarantine the machine</h3>
+			<p class="mt-1 max-w-prose text-sm text-muted">
+				For abuse. Stops the lab and cuts the machine off the internet at once. The machine is
+				archived as evidence and deleted after 24 h. The learner's saved lab stays as it was.
+			</p>
+		</div>
+		{#if data.env?.onVM && data.env.state !== 'stopping'}
+			<form
+				method="POST"
+				action="?/quarantine"
+				use:enhance={act(
+					'quarantine',
+					() =>
+						`Quarantine the machine of ${u.email}? Their lab stops, the machine loses internet access and is deleted after 24 h. Until then they cannot start labs. The machine archives its own files as evidence, so treat them as unverified.`,
+					'Quarantine'
+				)}
+			>
+				<button
+					class="btn-danger"
+					disabled={busy === 'quarantine'}
+					aria-busy={busy === 'quarantine'}
+				>
+					{#if busy === 'quarantine'}<Loader class="size-4 animate-spin" aria-hidden="true" />{/if}
+					{busy === 'quarantine' ? 'Quarantining' : 'Quarantine machine'}
+				</button>
+			</form>
+		{:else}
+			<p class="text-sm text-muted">No running lab on a machine.</p>
 		{/if}
 	</div>
 

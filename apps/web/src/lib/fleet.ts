@@ -8,7 +8,14 @@ export type Lab = {
 	state: string;
 	size: string;
 	user: { id: string; name: string; email: string; banned: boolean };
-	vm: { id: string; state: string; provider: string; ip: string | null } | null;
+	vm: {
+		id: string;
+		state: string;
+		provider: string;
+		ip: string | null;
+		/** Set while the VM is in quarantine or on its way there. */
+		quarantineUntil: number | null;
+	} | null;
 	workshop: { id: string; title: string; code: string } | null;
 	/** The exercise opened last in this lab. */
 	exercise: { id: string; title: string; course: string } | null;
@@ -17,16 +24,85 @@ export type Lab = {
 	expiresAt: number;
 	lastActivityAt: number;
 	checks: number;
+	/** Null until the meter counted this lab, or without a meter (local, dev). */
+	traffic: Traffic | null;
+	/** Open flags of this lab; the details are in the fleet's flag list. */
+	flags: { id: string; rule: string; severity: Severity }[];
 };
 
-export type LabFilter = { size?: string; workshop?: string };
+export type LabFilter = { size?: string; workshop?: string; flagged?: boolean };
 
 export const filterOf = (q: Pick<URLSearchParams, 'get'>): LabFilter => ({
 	size: q.get('size') || undefined,
-	workshop: q.get('workshop') || undefined
+	workshop: q.get('workshop') || undefined,
+	flagged: q.get('flagged') === '1' || undefined
 });
 
 export const filterLabs = (labs: Lab[], f: LabFilter) =>
 	labs.filter(
-		(l) => (!f.size || l.size === f.size) && (!f.workshop || l.workshop?.id === f.workshop)
+		(l) =>
+			(!f.size || l.size === f.size) &&
+			(!f.workshop || l.workshop?.id === f.workshop) &&
+			(!f.flagged || l.flags.length > 0)
 	);
+
+/** A VM in quarantine (ADR 0021): no internet, its files archived as evidence until `until`, then deleted. */
+export type Quarantined = {
+	vm: string;
+	size: string;
+	ip: string | null;
+	/** ready while its archive runs, quarantined once it is kept. */
+	state: string;
+	until: number;
+	/** The learner whose lab ran on it. */
+	user: { id: string; name: string | null; email: string | null } | null;
+};
+
+/**
+ * What a lab sent and was refused through the egress layer since it started, within the
+ * last 15 minutes (ADR 0021). The orchestrator writes it every minute; `env` is the lab
+ * it was counted for, `at` when.
+ */
+export type Traffic = {
+	at: number;
+	env: string;
+	out: number;
+	in: number;
+	requests: number;
+	proxyDenied: number;
+	internal: number;
+	dnsRefused: number;
+	destinations: number;
+	refusedNames: number;
+};
+
+export type Severity = 'low' | 'medium' | 'high';
+
+/**
+ * A flag from the orchestrator's threshold rules over a lab's traffic (ADR 0021). Rules only
+ * flag: an admin decides what happens. evidence is our text; names are the refused hosts.
+ */
+export type Flag = {
+	id: string;
+	rule: string;
+	severity: Severity;
+	evidence: string;
+	// Refused hosts, as the learner's VM wrote them: show as text only. Not in labs.json.
+	names: string[];
+	env: string;
+	vm: string;
+	ip: string | null;
+	user: { id: string; name: string | null; email: string | null };
+	firstSeen: number;
+	lastSeen: number;
+	dismissedAt: number | null;
+};
+
+/** What each rule watches, in the admin's words. */
+export const RULES: Record<string, string> = {
+	internal_target: 'Internal targets',
+	proxy_denied: 'Blocked connects',
+	dns_refused: 'Blocked lookups',
+	bytes_out: 'Large upload',
+	destinations: 'Many destinations'
+};

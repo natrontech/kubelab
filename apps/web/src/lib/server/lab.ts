@@ -316,6 +316,13 @@ export async function queuePosition(requestedAt: Date) {
 
 export class LabError extends Error {}
 
+/** An admin's quarantine holds the account until its machine is deleted. */
+export async function onHold(userId: string) {
+	const held = await db.execute(sql`SELECT 1 FROM vm v JOIN environment e ON e.id = v.env_id
+		WHERE e.user_id = ${userId} AND v.quarantine_until IS NOT NULL AND v.state NOT IN ('deleting','deleted')`);
+	return held.length > 0;
+}
+
 /** fresh deletes the saved lab first, once the plan allows the start. */
 export async function startEnv(userId: string, size: Size = 'small', fresh = false) {
 	const existing = await activeEnv(userId);
@@ -325,6 +332,10 @@ export async function startEnv(userId: string, size: Size = 'small', fresh = fal
 		.from(setting)
 		.where(eq(setting.key, 'labs_paused'));
 	if (paused?.v === 'true') throw new LabError('New labs are paused. Try again later.');
+	if (await onHold(userId))
+		throw new LabError(
+			'Your account is on hold. Write to support@kubelab.ch to start labs again.'
+		);
 	await settleReferrals(userId);
 	const { plan, workshop, used, planTotal, packs } = await quota(userId);
 	if (!plan.sizes.includes(size)) throw new LabError(`The ${size} size needs a paid plan.`);

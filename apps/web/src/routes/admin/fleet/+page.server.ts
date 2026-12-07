@@ -1,8 +1,17 @@
+import { fail } from '@sveltejs/kit';
 import { asc, eq, gt, ne, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { poolReservation, vm, workshop } from '#lib/server/db/schema.ts';
 import { FAILED_START, labCap, labsPaused, requireAdmin } from '#lib/server/admin.ts';
-import { runningLabs } from '#lib/server/fleet.ts';
+import { labFlags, quarantinedVMs, runningLabs } from '#lib/server/fleet.ts';
+import {
+	dismissFlag,
+	endQuarantine,
+	quarantine,
+	stopLab,
+	suspend,
+	type Outcome
+} from '#lib/server/moderation.ts';
 
 const ms = (d: Date | null) => d?.getTime() ?? null;
 
@@ -12,8 +21,10 @@ export const load = async ({ locals, depends }) => {
 	requireAdmin(locals);
 	depends('admin:fleet');
 	const now = new Date();
-	const [labs, vms, reservations, failures, kill] = await Promise.all([
+	const [labs, quarantined, flags, vms, reservations, failures, kill] = await Promise.all([
 		runningLabs(),
+		quarantinedVMs(),
+		labFlags(),
 		db
 			.select({
 				id: vm.id,
@@ -54,6 +65,8 @@ export const load = async ({ locals, depends }) => {
 	return {
 		at: now.getTime(),
 		labs,
+		quarantined,
+		flags,
 		cap: labCap(),
 		kill,
 		vms: vms.map((v) => ({
@@ -72,4 +85,22 @@ export const load = async ({ locals, depends }) => {
 		})),
 		failures: failures.map((f) => ({ ...f }))
 	};
+};
+
+const result = (r: Outcome) => ('error' in r ? fail(r.status, { error: r.error }) : r);
+const field = async (request: Request, name: string) =>
+	String((await request.formData()).get(name) ?? '').slice(0, 100);
+
+// The same actions as /admin/fleet/actions.json. The page asks before it posts.
+export const actions = {
+	stop: async ({ locals, request }) =>
+		result(await stopLab(requireAdmin(locals), await field(request, 'user'))),
+	suspend: async ({ locals, request }) =>
+		result(await suspend(requireAdmin(locals), await field(request, 'user'), request.headers)),
+	quarantine: async ({ locals, request }) =>
+		result(await quarantine(requireAdmin(locals), await field(request, 'env'))),
+	endQuarantine: async ({ locals, request }) =>
+		result(await endQuarantine(requireAdmin(locals), await field(request, 'vm'))),
+	dismissFlag: async ({ locals, request }) =>
+		result(await dismissFlag(requireAdmin(locals), await field(request, 'flag')))
 };

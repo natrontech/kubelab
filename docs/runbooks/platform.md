@@ -13,6 +13,7 @@ Production runs on one dual-stack Hetzner server with single-node k3s, in a Hetz
 | `<prefix>::2` | 53 | Resolver for learner VMs (split DNS), live learner VMs only |
 | `<prefix>::2` | 80, 443 | SNI proxy for allowlisted names, registry mirror, live learner VMs only |
 | any | 22 | SSH, key only. kubectl runs over SSH; the Kubernetes API is not exposed. |
+| cluster only | 9180 | `lab meter` in the egress pod: counts per learner VM for the orchestrator (ADR 0021). Service `kubelab-meter`, not on the egress address. |
 
 Traefik is the only proxy hop. Its Service uses `externalTrafficPolicy: Local`, so the web app and the gateway see client addresses. Do not put a Hetzner Load Balancer in front: the gateway would see the balancer's address and refuse every agent. The gateway's Ingress routes only `/agent`, `/term` and `/healthz`.
 
@@ -54,8 +55,9 @@ The overlay expects these Secrets and never contains them:
 |---|---|---|
 | kubelab | kubelab-web | see `deploy/base/kustomization.yaml` |
 | kubelab | kubelab-gateway | LAB_INTERNAL_TOKEN, LAB_TERMINAL_SECRET, S3_ACCESS_KEY, S3_SECRET_KEY |
-| kubelab | kubelab-orchestrator | LAB_INTERNAL_TOKEN, HCLOUD_TOKEN (the `kubelab-labs` project) |
+| kubelab | kubelab-orchestrator | LAB_INTERNAL_TOKEN, HCLOUD_TOKEN (the `kubelab-labs` project), LAB_METER_TOKEN |
 | kubelab | kubelab-backup-s3 | ACCESS_KEY_ID, ACCESS_SECRET_KEY |
+| kubelab-egress | kubelab-meter (optional) | LAB_METER_TOKEN: `openssl rand -hex 32`, the same value as in kubelab-orchestrator. Without both the meter answers no one, and the fleet page shows no traffic and no flags. Restart both Deployments after a change. |
 | kubelab-egress | kubelab-mirror-hub (optional) | credentials.json: `{"registry-1.docker.io": {"username": "<account>", "password": "<access token>"}, "mirror.gcr.io": {"username": "", "password": ""}}`. The empty `mirror.gcr.io` entry matters: zot otherwise sends the Docker Hub login to every mirror of the registry. Use a Docker Hub account of its own, in no organization, with a "Public Repo Read-only" token: the mirror serves whatever the token can pull to every learner, private repositories included. Without the Secret the mirror pulls anonymously, under Docker Hub's lower limit. Docker Hub images come from `mirror.gcr.io` first, so the account matters only for images Google's cache lacks. Restart `deploy/kubelab-egress` after a change; its `render` log says whether the login is on. |
 
 They live as sops files encrypted with age. The owner holds the age key. Apply them over SSH: `sops -d <file> | CONFIRM=prod ./deploy/platform.sh ssh prod k3s kubectl apply --server-side -f -`. Server-side apply keeps no plaintext copy in an annotation.
