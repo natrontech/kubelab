@@ -27,4 +27,4 @@ data:
   HCLOUD_MIRROR_HOST: '' # the registry mirror's name; learner VMs pull every image through it
   S3_ENDPOINT: '' # empty: saving and restoring labs is off
   S3_REGION: fsn1
-  S3_BUCKET: kubelab-archives
+  S3_BUCKET: kubelab-ch-archives # bucket names are global at the provider; kubelab-archives is taken
