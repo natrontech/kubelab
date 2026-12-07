@@ -27,17 +27,20 @@ export const load = async ({ params, locals }) => {
 	const course = courseById(ex.courseId)!;
 	// A link can lead here from the public pages: the course page offers Pro instead of
 	// a lab that boots and then cannot set up (workable() in progress.ts).
-	if (!opens((await planFor(locals.user!.id)).plan, course, ex.id))
-		redirect(303, `/app/courses/${course.id}`);
+	const { plan } = await planFor(locals.user!.id);
+	if (!opens(plan, course, ex.id)) redirect(303, `/app/courses/${course.id}`);
 	const mod = course.modules.find((m) => m.id === ex.moduleId);
-	// One query for the whole module: the outline and this exercise's own progress.
+	// One query for the whole course: the outline and this exercise's own progress.
 	const rows = await db
 		.select()
 		.from(exerciseProgress)
 		.where(
 			and(
 				eq(exerciseProgress.userId, locals.user!.id),
-				inArray(exerciseProgress.exerciseId, mod?.exercises.map((e) => e.id) ?? [ex.id])
+				inArray(
+					exerciseProgress.exerciseId,
+					course.exercises.map((e) => e.id)
+				)
 			)
 		);
 	const progress = rows.find((r) => r.exerciseId === ex.id);
@@ -56,15 +59,22 @@ export const load = async ({ params, locals }) => {
 		exercise: publicExercise(ex, locals.user!.id),
 		course: { id: course.id, title: course.title, icon: course.icon, color: course.color },
 		module: mod?.title ?? '',
-		outline: (mod?.exercises ?? []).map((e) => {
-			const p = rows.find((r) => r.exerciseId === e.id);
-			return {
-				id: e.id,
-				title: e.title,
-				minutes: e.minutes,
-				status: p?.completedAt ? 'done' : p ? 'started' : 'new'
-			} as const;
-		}),
+		// Every module of the course: the breadcrumb's dropdown shows where this exercise sits.
+		outline: course.modules.map((m) => ({
+			id: m.id,
+			title: m.title,
+			exercises: m.exercises.map((e) => {
+				const p = rows.find((r) => r.exerciseId === e.id);
+				return {
+					id: e.id,
+					title: e.title,
+					minutes: e.minutes,
+					status: p?.completedAt ? 'done' : p ? 'started' : 'new',
+					// Free opens only the first exercise of a course above beginner.
+					locked: !opens(plan, course, e.id)
+				} as const;
+			})
+		})),
 		nav: neighbours(ex),
 		// The last exercise points to the next course on the learning path.
 		nextCourse: neighbours(ex).next

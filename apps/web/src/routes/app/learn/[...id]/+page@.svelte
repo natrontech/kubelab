@@ -29,6 +29,7 @@
 		FileCode,
 		GripVertical,
 		LayoutPanelTop,
+		Lock,
 		TriangleAlert
 	} from '@lucide/svelte';
 	import Terminal from '#lib/components/Terminal.svelte';
@@ -300,7 +301,15 @@
 	const isMac = typeof navigator !== 'undefined' && /Mac/.test(navigator.platform);
 	// A check passed in this visit marks the current row done before the next load.
 	const outline = $derived(
-		data.outline.map((e) => (e.id === ex.id && completed ? { ...e, status: 'done' as const } : e))
+		data.outline.map((m) => ({
+			...m,
+			exercises: m.exercises.map((e) =>
+				e.id === ex.id && completed ? { ...e, status: 'done' as const } : e
+			)
+		}))
+	);
+	const outlineDone = $derived(
+		outline.reduce((n, m) => n + m.exercises.filter((e) => e.status === 'done').length, 0)
 	);
 	const STATUS = { done: 'Done', started: 'Started', new: 'Not started' } as const;
 	// Hints stop costing once the XP is down to 30 %.
@@ -645,69 +654,102 @@
 				>
 					<span class="sr-only">Exercise</span>
 					<span>{data.nav.index} of {data.nav.total}</span>
-					<span class="sr-only">, show the module's exercises</span>
+					<span class="sr-only">, show the course outline</span>
 					<ChevronDown class="size-3.5 shrink-0 text-muted max-sm:hidden" aria-hidden="true" />
 				</Popover.Trigger>
 				<Popover.Portal>
 					<Popover.Content
 						sideOffset={6}
 						align="start"
-						collisionPadding={16}
+						collisionPadding={8}
 						aria-labelledby="outline-title"
 						onOpenAutoFocus={(e) => {
 							e.preventDefault();
-							document.querySelector<HTMLElement>('#outline [aria-current]')?.focus();
+							// Centred: a plain focus() would scroll it under the sticky module heading.
+							const cur = document.querySelector<HTMLElement>('#outline [aria-current]');
+							cur?.focus({ preventScroll: true });
+							cur?.scrollIntoView({ block: 'center' });
 						}}
-						class="z-50 flex max-h-[min(28rem,calc(100dvh-5rem))] w-80 max-w-[calc(100vw-2rem)] animate-fade-up flex-col rounded-xl border border-line bg-surface shadow-md"
+						class="z-50 flex max-h-[min(36rem,calc(100dvh-5rem))] w-96 max-w-[calc(100vw-1rem)] animate-fade-up flex-col rounded-xl border border-line bg-surface shadow-md"
 					>
 						<div class="flex items-baseline gap-3 border-b border-line px-3.5 py-2.5">
 							<h2 id="outline-title" class="min-w-0 flex-1 truncate text-sm font-semibold">
-								{data.module}
+								{data.course.title}
 							</h2>
 							<span class="shrink-0 font-mono text-xs text-muted tabular-nums">
-								{outline.filter((e) => e.status === 'done').length} of {outline.length} done
+								{outlineDone} of {data.nav.total} done
 							</span>
 						</div>
-						<ol id="outline" class="min-h-0 overflow-y-auto p-1">
-							{#each outline as e (e.id)}
-								{@const current = e.id === ex.id}
-								<li>
-									<a
-										href="/app/learn/{e.id}"
-										aria-current={current ? 'page' : undefined}
-										onclick={() => {
-											// Focus the trigger before the link unmounts; reset="false" keeps it there after the jump.
-											outlineOpen = false;
-											outlineBtn?.focus();
-										}}
-										data-sveltekit-reset="false"
-										class="flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm hover:bg-subtle {current
-											? 'bg-accent-50 font-medium text-accent-700 hover:bg-accent-50'
-											: ''}"
+						<div id="outline" class="min-h-0 overflow-y-auto pb-1">
+							{#each outline as m, mi (m.id)}
+								{@const here = m.exercises.some((e) => e.id === ex.id)}
+								<section aria-labelledby="outline-m{mi}">
+									<h3
+										id="outline-m{mi}"
+										class="sticky top-0 z-10 flex items-baseline gap-2 bg-surface/95 px-3.5 pt-2.5 pb-1 text-xs font-medium backdrop-blur {here
+											? 'text-fg'
+											: 'text-muted'}"
 									>
-										{#if e.status === 'done'}<Check
-												class="size-4 shrink-0 text-success-600"
-												aria-hidden="true"
-											/>{:else if e.status === 'started'}<CircleDot
-												class="size-4 shrink-0 text-accent-600"
-												aria-hidden="true"
-											/>{:else}<CircleDashed
-												class="size-4 shrink-0 text-muted"
-												aria-hidden="true"
-											/>{/if}
-										<span class="sr-only">{STATUS[e.status]}:</span>
-										<span
-											class="min-w-0 flex-1 truncate {e.status === 'done' && !current
-												? 'text-muted'
-												: ''}"
-										>
-											{e.title}
+										<span class="min-w-0 flex-1 truncate">{mi + 1}. {m.title}</span>
+										<span class="shrink-0 font-mono tabular-nums">
+											{m.exercises.filter((e) => e.status === 'done').length}/{m.exercises.length}
 										</span>
-										<span class="shrink-0 text-xs text-muted tabular-nums">{e.minutes} min</span>
-									</a>
-								</li>
+									</h3>
+									<ol class="px-1">
+										{#each m.exercises as e (e.id)}
+											{@const current = e.id === ex.id}
+											<li>
+												{#if e.locked}
+													<span
+														class="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm text-muted"
+													>
+														<Lock class="size-4 shrink-0" aria-hidden="true" />
+														<span class="sr-only">Needs Pro:</span>
+														<span class="min-w-0 flex-1 truncate">{e.title}</span>
+													</span>
+												{:else}
+													<a
+														href="/app/learn/{e.id}"
+														aria-current={current ? 'page' : undefined}
+														onclick={() => {
+															// Focus the trigger before the link unmounts; reset="false" keeps it there after the jump.
+															outlineOpen = false;
+															outlineBtn?.focus();
+														}}
+														data-sveltekit-reset="false"
+														class="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm hover:bg-subtle {current
+															? 'bg-accent-50 font-medium text-accent-700 hover:bg-accent-50'
+															: ''}"
+													>
+														{#if e.status === 'done'}<Check
+																class="size-4 shrink-0 text-success-600"
+																aria-hidden="true"
+															/>{:else if e.status === 'started'}<CircleDot
+																class="size-4 shrink-0 text-accent-600"
+																aria-hidden="true"
+															/>{:else}<CircleDashed
+																class="size-4 shrink-0 text-muted"
+																aria-hidden="true"
+															/>{/if}
+														<span class="sr-only">{STATUS[e.status]}:</span>
+														<span
+															class="min-w-0 flex-1 truncate {e.status === 'done' && !current
+																? 'text-muted'
+																: ''}"
+														>
+															{e.title}
+														</span>
+														<span class="shrink-0 text-xs text-muted tabular-nums">
+															{e.minutes} min
+														</span>
+													</a>
+												{/if}
+											</li>
+										{/each}
+									</ol>
+								</section>
 							{/each}
-						</ol>
+						</div>
 					</Popover.Content>
 				</Popover.Portal>
 			</Popover.Root>
