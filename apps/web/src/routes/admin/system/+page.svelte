@@ -5,8 +5,7 @@
 
 	let { data } = $props();
 
-	// ponytail: v2 until main is fast-forwarded to it.
-	const RUNBOOK = 'https://github.com/natrontech/kubelab/blob/v2/docs/runbooks/platform.md#';
+	const RUNBOOK = 'https://github.com/natrontech/kubelab/blob/main/docs/runbooks/platform.md#';
 	const look: Record<Level, { icon: typeof CircleCheck; cls: string; sr: string }> = {
 		ok: { icon: CircleCheck, cls: 'text-success-600', sr: 'OK' },
 		warn: { icon: TriangleAlert, cls: 'text-warning-700', sr: 'Needs a look' },
