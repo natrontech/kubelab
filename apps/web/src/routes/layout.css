@@ -432,6 +432,49 @@
 		background: var(--color-accent-50);
 	}
 }
+/* Other inline values copy on click and say so for a moment. */
+.prose-kubelab button.copy-code {
+	font: inherit;
+	text-align: start;
+	cursor: copy;
+	border-radius: var(--radius-xs);
+	position: relative;
+}
+.prose-kubelab button.copy-code:hover code {
+	border-color: var(--color-accent-200);
+}
+.prose-kubelab button.copy-code[data-copied]::after {
+	content: 'Copied';
+	position: absolute;
+	left: 50%;
+	bottom: calc(100% + 4px);
+	translate: -50% 0;
+	padding: 0.1em 0.5em;
+	border-radius: var(--radius-xs);
+	background: var(--color-fg);
+	color: var(--color-surface);
+	font-size: 0.75em;
+	white-space: nowrap;
+	pointer-events: none;
+}
+.prose-kubelab pre {
+	position: relative;
+}
+.prose-kubelab button.copy-block {
+	position: absolute;
+	top: 0.4rem;
+	right: 0.4rem;
+	padding: 0.15em 0.6em;
+	border-radius: var(--radius-xs);
+	font-size: 0.75rem;
+	color: var(--color-term-fg);
+	background: color-mix(in oklab, var(--color-term-fg) 12%, transparent);
+	opacity: 0.7;
+}
+.prose-kubelab button.copy-block:hover,
+.prose-kubelab button.copy-block:focus-visible {
+	opacity: 1;
+}
 /* Short inline code (catalog.ts md) stays on one line: my-blog must not break at its hyphen. */
 .prose-kubelab code.nowrap {
 	white-space: nowrap;
