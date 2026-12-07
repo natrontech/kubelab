@@ -3,7 +3,8 @@ import { limit } from '#lib/server/api.ts';
 import { and, asc, eq } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { user, workshopMember } from '#lib/server/db/schema.ts';
-import { courseById } from '#lib/server/catalog.ts';
+import { courseById, summarize } from '#lib/server/catalog.ts';
+import { stats } from '#lib/server/progress.ts';
 import { track } from '#lib/server/events.ts';
 import { hasEnded, isMember, seatsTaken, takeSeat, workshopByCode } from '#lib/server/workshop.ts';
 import { formatCode, isCode } from '#lib/workshop.ts';
@@ -27,6 +28,9 @@ export const load = async ({ params, locals }) => {
 			.orderBy(asc(workshopMember.joinedAt))
 	]);
 	const course = courseById(w.courseId);
+	// A participant who solved some already continues where the course page does.
+	const next =
+		member && me && course ? summarize(course, (await stats(me.id)).progress).next : null;
 	// Trainers are members too, but their place is the console, not the waiting room.
 	const trainer = !!me && trainers.some((t) => t.id === me.id);
 	const state = trainer
@@ -54,7 +58,8 @@ export const load = async ({ params, locals }) => {
 			taken,
 			// The agenda is for participants only.
 			agenda: member ? (course?.exercises ?? []).map((e) => e.title) : [],
-			first: member ? (course?.exercises[0]?.id ?? null) : null
+			first: member ? (next ?? course?.exercises[0]?.id ?? null) : null,
+			resume: !!next && next !== course?.exercises[0]?.id
 		}
 	};
 };

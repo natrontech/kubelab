@@ -113,17 +113,25 @@
 						: `You are in. The workshop starts at ${time(w.startsAt)}.`}
 				</p>
 				{#if started && w.first}
-					<a class="mt-4 btn-primary w-full" href="/app/learn/{w.first}">Open the first exercise</a>
+					<a class="mt-4 btn-primary w-full" href="/app/learn/{w.first}">
+						{w.resume ? 'Continue' : 'Open the first exercise'}
+					</a>
 				{:else if !started}
 					<p class="mt-2 text-sm text-muted">
 						Keep this page open. It moves to your lab when the workshop starts.
 					</p>
 				{/if}
 				{#if w.agenda.length}
-					<h2 class="mt-6 text-sm font-semibold">Agenda</h2>
-					<ol class="mt-2 list-decimal space-y-1 pl-6 text-sm text-fg-2">
-						{#each w.agenda as title, i (i)}<li>{title}</li>{/each}
-					</ol>
+					<!-- Folded: a whole course is 63 lines, and the button above already says where to go. -->
+					<details class="mt-6 text-sm">
+						<summary class="cursor-pointer font-semibold">
+							Agenda: {w.agenda.length}
+							{w.agenda.length === 1 ? 'exercise' : 'exercises'}
+						</summary>
+						<ol class="mt-2 list-decimal space-y-1 pl-6 text-fg-2">
+							{#each w.agenda as title, i (i)}<li>{title}</li>{/each}
+						</ol>
+					</details>
 				{/if}
 			{:else if data.me}
 				{#if !data.me.verified}
