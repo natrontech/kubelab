@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	hourPack,
 	inviteGrant,
+	isStaff,
 	opens,
 	packBalance,
 	packsPerMonth,
@@ -82,5 +83,32 @@ describe('Free as a first purchase', () => {
 		expect(hourPack.plans).not.toContain('workshop');
 		expect(packsPerMonth('free')).toBe(1);
 		expect(packsPerMonth('pro')).toBeGreaterThan(1);
+	});
+});
+
+describe('isStaff', () => {
+	const domains = ['natron.io'];
+	const u = (email: string, emailVerified = true, role: string | null = 'user') => ({
+		email,
+		emailVerified,
+		role
+	});
+
+	it('matches the domain after the @ exactly, in any case', () => {
+		expect(isStaff(u('a@natron.io'), domains)).toBe(true);
+		expect(isStaff(u('A@Natron.IO'), domains)).toBe(true);
+		expect(isStaff(u('a@dev.natron.io'), domains)).toBe(false);
+		expect(isStaff(u('a@natron.io.evil.test'), domains)).toBe(false);
+		expect(isStaff(u('a@notnatron.io'), domains)).toBe(false);
+		expect(isStaff(u('natron.io'), domains)).toBe(false);
+	});
+
+	it('needs a verified email', () => {
+		expect(isStaff(u('a@natron.io', false), domains)).toBe(false);
+	});
+
+	it('gives every admin Pro, and nobody when the list is empty', () => {
+		expect(isStaff(u('a@example.test', false, 'admin'), [])).toBe(true);
+		expect(isStaff(u('a@natron.io'), [])).toBe(false);
 	});
 });

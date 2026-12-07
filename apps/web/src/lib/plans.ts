@@ -170,6 +170,19 @@ export const passLoss = (end: Date, at: Date) =>
 /** "2 lab hours" or "60 lab hours a month". */
 export const hoursLabel = (p: Plan) => `${p.hours} lab hours${p.once ? '' : ' a month'}`;
 
+/**
+ * Staff get Pro without paying: admins, and verified emails whose domain is in
+ * STAFF_EMAIL_DOMAINS. The domain matches exactly; a subdomain is another domain.
+ */
+export function isStaff(
+	u: { role?: string | null; email: string; emailVerified: boolean },
+	domains: string[]
+) {
+	if (u.role === 'admin') return true;
+	const at = u.email.lastIndexOf('@');
+	return u.emailVerified && at > 0 && domains.includes(u.email.slice(at + 1).toLowerCase());
+}
+
 const rank: PlanId[] = ['free', 'workshop', 'pass', 'pro', 'team'];
 export const better = (a: PlanId, b: PlanId) => (rank.indexOf(a) >= rank.indexOf(b) ? a : b);
 
