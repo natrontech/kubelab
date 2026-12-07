@@ -1,0 +1,1 @@
+ALTER TABLE "vm" ADD COLUMN "quarantine_until" timestamp with time zone;

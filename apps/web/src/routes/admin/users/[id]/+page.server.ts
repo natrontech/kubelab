@@ -4,7 +4,8 @@ import { and, asc, eq, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { member, organization, setting, user } from '#lib/server/db/schema.ts';
 import { auth } from '#lib/server/auth.ts';
-import { activeEnv, bonusKey, bonusPrefix, lastEnv, quota, stopEnv } from '#lib/server/lab.ts';
+import { activeEnv, bonusKey, bonusPrefix, lastEnv, quota } from '#lib/server/lab.ts';
+import { quarantine, stopLab } from '#lib/server/moderation.ts';
 import { requireAdmin } from '#lib/server/admin.ts';
 import { audit } from '#lib/server/events.ts';
 import { dropAssignments } from '#lib/server/workshop.ts';
@@ -54,7 +55,12 @@ export const load = async ({ locals, params }) => {
 		},
 		plan: { name: q.plan.name, source: q.source, once: Boolean(q.plan.once) },
 		lab: { used: q.used, total: q.total, bonus: q.bonus, packs: q.packs },
-		env: env && { state: env.state, size: env.size, requestedAt: ms(env.requestedAt)! },
+		env: env && {
+			state: env.state,
+			size: env.size,
+			requestedAt: ms(env.requestedAt)!,
+			onVM: Boolean(env.vmId)
+		},
 		// Same rule as FAILED_START: never ready, ended with an error, not a suspension.
 		lastError:
 			!env && last && !last.readyAt && last.error !== 'account suspended' ? last.error : null,
@@ -89,12 +95,16 @@ export const actions = {
 
 	stop: async ({ locals, params }) => {
 		const { me, u } = await target(locals, params);
+		const r = await stopLab(me, u.id);
+		return 'error' in r ? fail(r.status, { error: r.error }) : r;
+	},
+
+	quarantine: async ({ locals, params }) => {
+		const { me, u } = await target(locals, params);
 		const env = await activeEnv(u.id);
 		if (!env) return fail(400, { error: 'No lab is running for this account.' });
-		if (env.state === 'stopping') return fail(400, { error: 'The lab is stopping already.' });
-		await audit('admin_stop_lab', me.id, { user: u.id });
-		await stopEnv(u.id);
-		return { done: 'The lab stops now. Its work is saved like at a normal stop.' };
+		const r = await quarantine(me, env.id);
+		return 'error' in r ? fail(r.status, { error: r.error }) : r;
 	},
 
 	hours: async ({ locals, params, request }) => {
