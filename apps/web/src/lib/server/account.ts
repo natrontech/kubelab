@@ -12,6 +12,7 @@ import { ACTIVE, bonusPrefix } from '#lib/server/lab.ts';
 import { oldServerErrors } from '#lib/server/errors.ts';
 import { DAY, INACTIVE_DAYS, NOTICE_DAYS, retention } from '#lib/server/retention.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { unusedClients } from '#lib/server/mcp/oauth.ts';
 
 /** Deletes the user and their data. Billing must be settled first (cancelForDeletion). */
 export async function purgeAccount(userId: string) {
@@ -202,15 +203,16 @@ export function startRetentionJob() {
 		alone('retention', async () => {
 			await oldSupportMessages();
 			await oldServerErrors();
+			const clients = await unusedClients();
 			const unconfirmed = await unconfirmedAccounts();
-			return { ...(await inactiveAccounts()), unconfirmed };
+			return { ...(await inactiveAccounts()), unconfirmed, clients };
 		})
 			.then(
 				(r) =>
 					r &&
-					(r.warned || r.deleted || r.unconfirmed) &&
+					(r.warned || r.deleted || r.unconfirmed || r.clients) &&
 					console.info(
-						`retention warned ${r.warned}, deleted ${r.deleted}, unconfirmed ${r.unconfirmed}`
+						`retention warned ${r.warned}, deleted ${r.deleted}, unconfirmed ${r.unconfirmed}, OAuth clients ${r.clients}`
 					)
 			)
 			.catch((e) => console.error('retention job failed', e));

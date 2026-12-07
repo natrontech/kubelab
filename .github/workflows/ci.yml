@@ -112,6 +112,11 @@ jobs:
       - run: node scripts/migrate.ts
       - run: node scripts/seed.ts
       - run: pnpm exec playwright test
+      # The dev server skips the form origin check (csrf.ts), so the MCP OAuth flow also
+      # runs against the production build.
+      - run: pnpm build
+      - run: pnpm exec playwright test e2e/mcp.e2e.ts
+        env: { E2E_BUILD: '1' }
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

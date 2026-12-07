@@ -282,6 +282,42 @@ test('a learner cannot authorize, and only Claude can register', async ({ page, 
 		expect(other.status()).toBe(400);
 		// Client and consent management stays in-process.
 		expect((await request.get('/api/auth/oauth2/get-clients')).status()).toBe(404);
+
+		// A token without an audience would be no MCP token: authorize needs the resource.
+		for (const resource of [undefined, 'https://evil.example/api/mcp']) {
+			const u = new URL(claude.authUrl!);
+			if (resource) u.searchParams.set('resource', resource);
+			else u.searchParams.delete('resource');
+			const r = await page.request.get(u.href, { maxRedirects: 0 });
+			expect(r.status()).toBe(400);
+			expect((await r.json()).error).toBe('invalid_target');
+		}
+
+		// The daily job deletes a client no admin allowed within a day. Dev only: 404 in a build.
+		if (!process.env.E2E_BUILD) {
+			const client = claude.info!.client_id;
+			const sql = postgres(process.env.DATABASE_URL!, { onnotice: () => {} });
+			try {
+				await sql`UPDATE oauth_client SET created_at = now() - interval '2 days' WHERE client_id = ${client}`;
+				await sql`INSERT INTO oauth_consent (id, client_id, scopes, created_at, updated_at)
+					VALUES (${client}, ${client}, '{}', now(), now())`;
+				expect(
+					(await (await request.get('/api/dev/retention')).json()).error
+				).toBeUndefined();
+				expect(
+					await sql`SELECT 1 FROM oauth_client WHERE client_id = ${client}`
+				).toHaveLength(1);
+				await sql`DELETE FROM oauth_consent WHERE id = ${client}`;
+				expect(
+					(await (await request.get('/api/dev/retention')).json()).clients
+				).toBeGreaterThanOrEqual(1);
+				expect(
+					await sql`SELECT 1 FROM oauth_client WHERE client_id = ${client}`
+				).toHaveLength(0);
+			} finally {
+				await sql.end();
+			}
+		}
 	} finally {
 		const sql = postgres(process.env.DATABASE_URL!, { onnotice: () => {} });
 		await sql`DELETE FROM oauth_client WHERE client_id = ${claude.info?.client_id ?? ''}`;

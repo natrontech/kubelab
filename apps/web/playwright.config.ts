@@ -20,8 +20,11 @@ export default defineConfig({
 		}
 	},
 	webServer: {
-		// A second server next to `make dev` needs Vite's lock bypassed.
-		command: `pnpm exec vite dev --host 127.0.0.1 --port ${port} --strictPort${process.env.E2E_PORT ? ' --bypass-lock' : ''}`,
+		// E2E_BUILD runs the production build (`pnpm build` first): dev skips checks like the
+		// form origin check. A second server next to `make dev` needs Vite's lock bypassed.
+		command: process.env.E2E_BUILD
+			? `PORT=${port} HOST=127.0.0.1 node build`
+			: `pnpm exec vite dev --host 127.0.0.1 --port ${port} --strictPort${process.env.E2E_PORT ? ' --bypass-lock' : ''}`,
 		url: `http://localhost:${port}/healthz`,
 		reuseExistingServer: !process.env.CI,
 		timeout: 120_000

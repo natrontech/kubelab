@@ -46,6 +46,18 @@ export async function mcpAdmin(userId: string, clientId?: string) {
 	return u ?? null;
 }
 
+/**
+ * Deletes clients that no admin allowed within a day. Anyone may register one, so they would
+ * pile up. A revoked client goes too: Claude registers again when an admin reconnects.
+ */
+export async function unusedClients(now = new Date()) {
+	const gone = await db.execute(sql`delete from oauth_client c
+		where c.created_at < ${new Date(now.getTime() - 86_400_000).toISOString()}
+			and not exists (select 1 from oauth_consent k where k.client_id = c.client_id)
+		returning 1`);
+	return gone.length;
+}
+
 export const mcpOAuth = {
 	// /admin needs an admin with a passkey (hooks.server.ts): it signs in, then asks for consent.
 	loginPage: '/admin/connect',

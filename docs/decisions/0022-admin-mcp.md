@@ -23,8 +23,9 @@ One endpoint, `/api/mcp`, speaking Streamable HTTP with JSON responses. It is st
 OAuth 2.1 through Better Auth's `mcp()` plugin, which builds on its OAuth provider. KubeLab is the authorization server and the resource server.
 
 - Discovery: protected resource metadata (RFC 9728) at `/.well-known/oauth-protected-resource/api/mcp` and authorization server metadata (RFC 8414) at `/.well-known/oauth-authorization-server/api/auth`. A request without a token gets `401` with `WWW-Authenticate` pointing at the resource metadata.
-- Clients register themselves (RFC 7591). Registration accepts only Claude's redirect URIs: `https://claude.ai/api/mcp/auth_callback`, `https://claude.com/api/mcp/auth_callback`, and `http://localhost:<port>/callback` for Claude Code. Any other redirect URI gets `400`. Registration keeps only the name, redirect URIs, grant and response types, auth method and scope, and cuts the name at 100 characters. Client ID metadata documents are not supported yet: they would make the server fetch URLs a stranger names.
+- Clients register themselves (RFC 7591). Registration accepts only Claude's redirect URIs: `https://claude.ai/api/mcp/auth_callback`, `https://claude.com/api/mcp/auth_callback`, and `http://localhost:<port>/callback` for Claude Code. Any other redirect URI gets `400`. Registration keeps only the name, redirect URIs, grant and response types, auth method and scope, and cuts the name at 100 characters. Client ID metadata documents are not supported yet: they would make the server fetch URLs a stranger names. The daily retention job deletes a client that no admin allowed within a day, so strangers' registrations do not pile up.
 - Authorization code with PKCE (S256) only. The callback carries `iss` (RFC 9207).
+- Authorization needs `resource` (RFC 8707) set to the `/api/mcp` URL. Without it the token would have no audience. A missing or other resource gets `400 invalid_target`.
 - Only a user with role `admin`, not banned, with at least one passkey can consent. The consent page is `/admin/connect` and sits behind the same check as every admin page. A learner who opens an authorization link lands in the app.
 - Allowing needs a sign-in from the last 10 minutes, as deleting an account does. A grant outlives the session, so a stolen cookie alone must not be enough.
 - Every authorization shows the consent page, also when a consent exists. A link alone never mints a code.
@@ -64,7 +65,7 @@ OAuth 2.1 through Better Auth's `mcp()` plugin, which builds on its OAuth provid
 
 A request with an `Origin` header must come from the site itself, `https://claude.ai` or `https://claude.com`. Anything else gets `403`. A request without `Origin` passes: Claude's servers and Claude Code send none, and the spec asks servers to refuse an invalid `Origin`, not a missing one. The bearer token is what authenticates. Cookies play no part on `/api/mcp`.
 
-The OAuth `token` and `revoke` endpoints skip the form origin check for the same reason (`csrf.ts`). They authenticate by the code with its PKCE verifier or by the refresh token, never by a cookie.
+The OAuth `token` and `revoke` endpoints skip the form origin check for the same reason (`csrf.ts`). They authenticate by the code with its PKCE verifier or by the refresh token, never by a cookie. The dev server skips this check, so CI runs the MCP e2e against the production build too.
 
 ### Prompt injection
 

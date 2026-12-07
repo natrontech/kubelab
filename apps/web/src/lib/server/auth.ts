@@ -26,7 +26,7 @@ import { workshop, workshopMember } from '#lib/server/db/schema.ts';
 import { account, passkey as passkeys, session, user } from '#lib/server/db/auth.schema.ts';
 import { ipAddress } from '#lib/server/client-ip.ts';
 import { client, forgive, inbox, wait } from '#lib/server/limit.ts';
-import { REGISTER, claudeCallback, mcpOAuth } from '#lib/server/mcp/oauth.ts';
+import { MCP_RESOURCE, REGISTER, claudeCallback, mcpOAuth } from '#lib/server/mcp/oauth.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type { Locale } from '#lib/paraglide/runtime.js';
 
@@ -242,13 +242,21 @@ export const auth = betterAuth({
 			}
 			// A link to authorize must never mint a code without the consent page (ADR 0022). Only
 			// requests from outside: the consent itself reruns authorize in-process, without one.
-			if (ctx.path === '/oauth2/authorize' && ctx.request)
+			if (ctx.path === '/oauth2/authorize' && ctx.request) {
+				// Without a resource the token has no audience: it must name the MCP endpoint.
+				const target = [ctx.query?.resource ?? ctx.body?.resource].flat();
+				if (target.length !== 1 || target[0] !== MCP_RESOURCE)
+					throw new APIError('BAD_REQUEST', {
+						error: 'invalid_target',
+						error_description: `The resource must be ${MCP_RESOURCE}.`
+					});
 				return {
 					context: {
 						query: { ...ctx.query, prompt: 'consent' },
 						...(ctx.body && { body: { ...ctx.body, prompt: 'consent' } })
 					}
 				};
+			}
 			if (ctx.path === '/email-otp/send-verification-otp') {
 				// Only sign-in codes are mailed. Other types would spend the cap unnoticed.
 				if (ctx.body?.type !== 'sign-in')
