@@ -29,7 +29,7 @@
 	>
 		<k.icon class="size-5" />
 	</span>
-	<div class="min-w-0 flex-1 basis-60">
+	<div class="min-w-0 grow basis-56">
 		<h2 id="whats-new-card" class="font-semibold">
 			<span class="sr-only">New {k.name.toLowerCase()}:</span>
 			{item.title}
