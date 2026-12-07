@@ -17,6 +17,7 @@ package meter
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/subtle"
 	"encoding/binary"
@@ -28,6 +29,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"os"
 	"slices"
 	"strconv"
 	"sync"
@@ -535,6 +537,14 @@ func (m *Meter) Handler(token string) http.Handler {
 		json.NewEncoder(w).Encode(m.Counts(p, time.Unix(since, 0), q.Get("names") == "1"))
 	})
 	return mux
+}
+
+// Main runs the meter with its settings from the environment. It lives here,
+// not in main.go, so the meter image tag follows every change to it (deploy/platform.sh).
+func Main(ctx context.Context) error {
+	return New().Run(ctx, cmp.Or(os.Getenv("LAB_METER_SYSLOG"), "127.0.0.1:5514"),
+		cmp.Or(os.Getenv("LAB_METER_DNSTAP"), "127.0.0.1:6000"), cmp.Or(os.Getenv("LAB_METER_ADDR"), ":9180"),
+		os.Getenv("LAB_METER_TOKEN"))
 }
 
 // Run listens for nginx on syslogAddr (UDP), CoreDNS on dnstapAddr (TCP) and

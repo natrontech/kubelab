@@ -54,7 +54,7 @@ The switch from the legacy site to KubeLab 2.0. Work top to bottom. Each step na
 
 ## 4. Rollback
 
-- App: `make deploy ENV=prod VERSION=<previous> HCLOUD_IMAGE=<previous id> CONFIRM=prod`. Migrations only add, so the previous version runs on the new schema.
+- App: `make deploy ENV=prod VERSION=<previous> HCLOUD_IMAGE=<previous id> CONFIRM=prod`. Migrations only add, so the previous version runs on the new schema. Run it from a checkout of the previous tag (`git checkout <previous>`): the manifests come from the checkout. `deploy/platform.sh` refuses a release older than the meter from a newer checkout.
 - Site: point DNS back to the legacy landing page.
 - Labs: the kill switch on `/admin` stops new labs; running ones end at their limit.
 

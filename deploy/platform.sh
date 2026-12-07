@@ -137,6 +137,9 @@ deploy() {
 		meter=$(git tag --contains "$(git log -1 --format=%H "$VERSION" -- services/lab/internal/meter services/lab/go.mod services/lab/go.sum services/lab/Dockerfile ':!*_test.go')" --sort=version:refname |
 			grep -xE '[0-9]{2}\.[0-9]+\.[0-9]+' | head -1 || true)
 		[ -n "$meter" ] || { echo "no release holds the meter of $VERSION" >&2; exit 1; }
+		# This checkout's egress.yaml runs the meter: an older release has none.
+		git cat-file -e "$meter:services/lab/internal/meter/meter.go" 2>/dev/null ||
+			{ echo "$VERSION predates the meter: deploy it from a checkout of $VERSION" >&2; exit 1; }
 		# The agent in the snapshot must match the release: checks and file ops change with it.
 		built=$(lab image describe "$image" -o json | jq -r '.labels["kubelab/version"] // empty')
 		[ "$built" = "$VERSION" ] || { echo "snapshot $image is for '$built', not $VERSION: make snapshot VERSION=$VERSION" >&2; exit 1; }

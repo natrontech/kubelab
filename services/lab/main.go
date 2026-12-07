@@ -53,8 +53,7 @@ func main() {
 		})
 	case "meter":
 		// In the egress pod (ADR 0021): what each learner VM asks of the proxy and resolver.
-		err = meter.New().Run(ctx, env("LAB_METER_SYSLOG", "127.0.0.1:5514"),
-			env("LAB_METER_DNSTAP", "127.0.0.1:6000"), env("LAB_METER_ADDR", ":9180"), os.Getenv("LAB_METER_TOKEN"))
+		err = meter.Main(ctx)
 	case "check":
 		// In the learner VM: a check spec on stdin, results as JSON on stdout (ADR 0005).
 		err = check.Run(ctx, os.Stdin, os.Stdout)
