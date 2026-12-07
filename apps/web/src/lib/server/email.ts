@@ -68,8 +68,10 @@ export function layout(
 	}: { unsubscribe?: string; locale?: Locale; html?: string } = {}
 ) {
 	const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+	// Outlook on Windows ignores padding on a link: the cell carries the fill and, through
+	// mso-padding-alt, the padding there. Other clients pad the link, so all of it is clickable.
 	const button = action
-		? `<p style="margin:28px 0"><a href="${esc(action.url)}" style="background:#0f172a;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600">${esc(action.label)}</a></p>`
+		? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:28px 0"><tr><td bgcolor="#0f172a" style="background:#0f172a;border-radius:8px;mso-padding-alt:12px 20px"><a href="${esc(action.url)}" style="display:inline-block;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600">${esc(action.label)}</a></td></tr></table>`
 		: '';
 	// Many clients drop <body> styles, so a wrapper carries them. Outlook ignores max-width and
 	// falls back to Times for a font stack it does not know: its conditional table and font.
