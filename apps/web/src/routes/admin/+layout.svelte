@@ -29,7 +29,6 @@
 		{ heading: 'Customers' },
 		{ href: '/admin/users', label: 'Users', icon: Users },
 		{ href: '/admin/orgs', label: 'Organizations', icon: Building2 },
-		{ href: '/admin/finance', label: 'Finance', icon: Banknote },
 		{ href: '/admin/workshops', label: 'Workshops', icon: Presentation },
 		{ href: '/admin/support', label: 'Support', icon: Inbox },
 		{ heading: 'Business' },
