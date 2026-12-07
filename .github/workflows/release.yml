@@ -48,8 +48,8 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           build-args: VERSION=${{ github.ref_name }}
           # Build from scratch: no release image takes a layer from the CI cache on
-          # main, and each picks up current Debian packages. Caches written on a tag
-          # are unreadable for later releases, so none is exported.
+          # main, and web and env pick up current Debian packages. Caches written on
+          # a tag are unreadable for later releases, so none is exported.
           no-cache: true
 
   release:
