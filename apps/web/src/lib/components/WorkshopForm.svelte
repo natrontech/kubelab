@@ -47,6 +47,17 @@
 	});
 
 	const invalid = (x: string) => (f.field === x ? true : undefined);
+
+	// The title's example names the picked course and start day, not a fixed one.
+	let picked = $state<string>();
+	const course = $derived(picked ?? f.course ?? courses[0]?.id);
+	const example = $derived.by(() => {
+		const title = courses.find((c) => c.id === course)?.title ?? '';
+		const d = new Date(starts);
+		return Number.isNaN(d.getTime())
+			? title
+			: `${title}, ${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}`;
+	});
 </script>
 
 <form
@@ -79,7 +90,7 @@
 			name="title"
 			required
 			maxlength="100"
-			placeholder="Kubernetes basics, 4 December"
+			placeholder={example}
 			value={f.title ?? ''}
 			aria-invalid={invalid('title')}
 			aria-describedby={invalid('title') && 'create-error'}
@@ -91,7 +102,8 @@
 			id="course"
 			name="course"
 			required
-			value={f.course ?? courses[0]?.id}
+			value={course}
+			onValueChange={(v) => (picked = v)}
 			items={courses.map((c) => ({ value: c.id, label: c.title }))}
 			aria-invalid={invalid('course')}
 			aria-describedby={invalid('course') ? 'create-error' : undefined}

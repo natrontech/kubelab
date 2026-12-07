@@ -65,6 +65,16 @@ test('a workshop has at most as many seats as the team pays for', async ({ page 
 	await expect(page).toHaveURL(/\/app\/teach$/);
 });
 
+test('the title example follows the course and the start day', async ({ page }) => {
+	await login(page, 'teacher@example.test');
+	await open(page, '/app/teach');
+	const title = page.getByLabel('Title');
+	await expect(title).toHaveAttribute('placeholder', /^Linux basics, \d{1,2} [A-Z][a-z]+$/);
+	await page.getByRole('combobox', { name: 'Course' }).click();
+	await page.getByRole('option', { name: 'Containers' }).click();
+	await expect(title).toHaveAttribute('placeholder', /^Containers, \d{1,2} [A-Z][a-z]+$/);
+});
+
 test('workshops at the same time share the seats of the team', async ({ page }) => {
 	const t = Date.now();
 	const start = new Date(t + 3 * 86_400_000);
