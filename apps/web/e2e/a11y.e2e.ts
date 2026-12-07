@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import postgres from 'postgres';
 import { axe as audit, login, open } from './helpers.ts';
 
@@ -124,4 +124,26 @@ test('a skip link jumps past the header', async ({ page }) => {
 	await login(page, 'learner@example.test');
 	await open(page, '/app/exams');
 	await skips(page, /^Skip to content$/);
+});
+
+// Windows high contrast drops backgrounds and shadows. Buttons, the selected toggle, the
+// featured plan and progress bars drew their edges with them and read as plain text.
+test('buttons, selected toggles and meters keep an edge in forced colors', async ({ page }) => {
+	await page.emulateMedia({ forcedColors: 'active' });
+	const edge = (l: Locator) =>
+		l.first().evaluate((e) => {
+			const s = getComputedStyle(e);
+			return { border: s.borderTopWidth, outline: s.outlineStyle };
+		});
+	await open(page, '/login');
+	const signIn = page.getByRole('button', { name: 'Sign in', exact: true });
+	expect(await edge(signIn)).toMatchObject({ border: '1px' });
+	await open(page, '/pricing');
+	expect(await edge(page.locator('[aria-pressed="true"]'))).toMatchObject({ outline: 'solid' });
+	const featured = page.locator('div.on-dark', { hasText: 'Recommended' });
+	expect(await edge(featured)).toMatchObject({ border: '1px' });
+	await login(page, 'learner@example.test');
+	await open(page, '/app');
+	expect(await edge(page.locator('.meter'))).toMatchObject({ border: '1px' });
+	expect(await edge(page.locator('[aria-current="page"]'))).toMatchObject({ outline: 'solid' });
 });
