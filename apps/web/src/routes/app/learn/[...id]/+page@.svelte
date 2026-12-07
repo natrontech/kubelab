@@ -1467,7 +1467,7 @@
 									<Flask
 										loading
 										liquid
-										level={0.15 + steps.filter((s) => s.done).length * 0.25}
+										level={0.25 + steps.filter((s) => s.done).length * 0.22}
 										class="mb-4 size-14 text-term-fg"
 									/>
 									<p class="text-lg font-semibold text-term-fg">

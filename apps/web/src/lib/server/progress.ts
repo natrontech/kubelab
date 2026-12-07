@@ -316,6 +316,7 @@ export async function useHint(userId: string, exerciseId: string, index: number)
 			target: [exerciseProgress.userId, exerciseProgress.exerciseId],
 			set: { hintsUsed: sql`greatest(${exerciseProgress.hintsUsed}, ${index + 1})` }
 		});
+	await track('hint_open', userId, { exercise: exerciseId, hint: index });
 	return renderExercise(ex, userId).hints[index];
 }
 
@@ -328,6 +329,7 @@ export async function viewSolution(userId: string, exerciseId: string) {
 			target: [exerciseProgress.userId, exerciseProgress.exerciseId],
 			set: { solutionViewed: true }
 		});
+	await track('solution_view', userId, { exercise: exerciseId });
 	return renderExercise(ex, userId).solution;
 }
 

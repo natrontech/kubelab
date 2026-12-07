@@ -45,23 +45,21 @@ setup:
         - name: workdir
           emptyDir: {}
 checks:
-  - id: containers-kept
-    title: The pod {{pod}} keeps the containers prepare-file and process-file
-    k8s: { kind: pod, name: '{{pod}}', namespace: '{{ns}}' }
-    expect: >-
-      exists &&
-      object.spec.?initContainers.orValue([]).exists(c, c.name == 'prepare-file') &&
-      object.spec.containers.exists(c, c.name == 'process-file')
-    fail: 'The pod {{pod}} is missing, or it lost the init container prepare-file or the container process-file. Keep both containers and their names.'
   - id: logs
-    title: The container process-file prints the file
+    title: The container process-file prints the file that prepare-file writes
     command:
-      run: kubectl logs {{pod}} -n {{ns}} -c process-file
-    expect: exit == 0 && stdout.trim() == 'Snowflakes are unique!'
-    fail: 'process-file prints "{{stdout}}" instead of "Snowflakes are unique!".'
+      run: |
+        names=$(kubectl get pod {{pod}} -n {{ns}} -o jsonpath='{range .spec.initContainers[*]}{.name}{" "}{end}|{range .spec.containers[*]}{.name}{" "}{end}' 2>/dev/null)
+        case "$names" in *prepare-file*'|'*process-file*) ;; *) echo "The pod {{pod}} is missing, or it lost the init container prepare-file or the container process-file. Keep both and their names."; exit 1 ;; esac
+        main=$(kubectl get pod {{pod}} -n {{ns}} -o jsonpath='{.spec.containers[?(@.name=="process-file")].command} {.spec.containers[?(@.name=="process-file")].args}')
+        case "$main" in *Snowflakes*) echo "process-file prints the text itself. It must print the file that prepare-file writes."; exit 1 ;; esac
+        out=$(kubectl logs {{pod}} -n {{ns}} -c process-file 2>&1)
+        [ "$out" = 'Snowflakes are unique!' ] || { echo "process-file prints \"$out\" instead of \"Snowflakes are unique!\"."; exit 1; }
+    fail: '{{stdout}}'
+    within: 60s
 hints:
   - 'Read the logs of both containers: `kubectl logs {{pod}} -n {{ns}} -c <container>`. Then compare their commands in `kubectl get pod {{pod}} -n {{ns}} -o yaml`.'
-  - 'The init container writes to a different file than the one the main container reads. You cannot change the commands of an existing pod. Export the pod to a file, fix the path and recreate the pod with `kubectl replace --force -f <file>`.'
+  - 'Compare the path the init container writes with the path the main container reads. You cannot change the commands of an existing pod: export it to a file, fix it there and recreate the pod with `kubectl replace --force -f <file>`.'
   - |
     ```bash
     kubectl get pod {{pod}} -n {{ns}} -o yaml > {{pod}}.yaml

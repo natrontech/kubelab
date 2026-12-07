@@ -173,8 +173,15 @@
     {
       "idx": 24,
       "version": "7",
-      "when": 1796681649611,
-      "tag": "0024_whats_new_seen",
+      "when": 1796681238496,
+      "tag": "0024_awesome_tyrannus",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796683204605,
+      "tag": "0025_whats_new_seen",
       "breakpoints": true
     }
   ]

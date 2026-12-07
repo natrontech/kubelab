@@ -155,7 +155,11 @@ export const checkRun = pgTable(
 		results: jsonb('results').notNull(),
 		createdAt: created()
 	},
-	(t) => [index('check_run_user').on(t.userId, t.createdAt)]
+	// check_run_created: /admin/insights counts the check runs of a period.
+	(t) => [
+		index('check_run_user').on(t.userId, t.createdAt),
+		index('check_run_created').on(t.createdAt)
+	]
 );
 
 export const xpEvent = pgTable(

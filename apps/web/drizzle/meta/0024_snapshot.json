@@ -1,5 +1,5 @@
 {
-  "id": "0ecc09e8-aa3b-4c9d-9bb3-76fcc3fae23b",
+  "id": "b715714c-0c44-4e39-a520-fe511ea7cbc3",
   "prevId": "a89878d4-e577-41ae-a080-edee412c29b9",
   "version": "7",
   "dialect": "postgresql",
@@ -222,6 +222,21 @@
               "asc": true,
               "nulls": "last"
             },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "check_run_created": {
+          "name": "check_run_created",
+          "columns": [
             {
               "expression": "created_at",
               "isExpression": false,
@@ -1755,12 +1770,6 @@
         "onboarding": {
           "name": "onboarding",
           "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "whats_new_seen": {
-          "name": "whats_new_seen",
-          "type": "date",
           "primaryKey": false,
           "notNull": false
         },
