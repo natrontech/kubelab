@@ -42,12 +42,12 @@ checks:
     title: '{{app}} runs nginx:1.29-alpine with the container port {{port}}'
     k8s: { kind: pod, name: '{{app}}-kubelab', namespace: '{{ns}}' }
     expect: >-
-      exists && object.spec.containers.exists(c, c.image == 'nginx:1.29-alpine' &&
+      exists && object.spec.containers.exists(c, c.image in ['nginx:1.29-alpine', 'docker.io/library/nginx:1.29-alpine'] &&
         c.?ports.orValue([]).exists(p, p.containerPort == int(params.port)))
     fail: 'The containers of {{app}}-kubelab are {{object.spec.containers}}. Expected the image nginx:1.29-alpine and the container port {{port}}.'
     within: 60s
 hints:
-  - 'The kubelet runs every manifest it finds in its static pod directory. kubeadm uses `/etc/kubernetes/manifests`. k3s uses `/var/lib/rancher/k3s/agent/pod-manifests`. On any node, `staticPodPath` in the kubelet config or the flag `--pod-manifest-path` names it.'
+  - 'The kubelet runs every manifest it finds in its static pod directory. kubeadm uses `/etc/kubernetes/manifests`. k3s uses `/var/lib/rancher/k3s/agent/pod-manifests`. On any node, `staticPodPath` in the kubelet config names it: `/var/lib/kubelet/config.yaml` on kubeadm, `/var/lib/rancher/k3s/agent/etc/kubelet.conf.d/` on k3s.'
   - 'Write the manifest with `kubectl run {{app}} -n {{ns}} --image=nginx:1.29-alpine --port={{port}} --dry-run=client -o yaml`. The kubelet adds the node name to the pod name, so the API shows `{{app}}-kubelab`.'
   - |
     ```bash

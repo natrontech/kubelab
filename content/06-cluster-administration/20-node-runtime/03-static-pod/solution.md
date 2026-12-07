@@ -15,12 +15,14 @@ kubectl get pods -n {{ns}}
 
 It comes back right away: the file is the source of truth. To change or stop a static pod, edit or remove the file. This is how you fix a broken API server on a kubeadm cluster: correct `/etc/kubernetes/manifests/kube-apiserver.yaml`, and the kubelet restarts it. While the API server is down, use `crictl ps -a` and `crictl logs` to see why it fails.
 
-To find the directory on an unknown node, look at the kubelet:
+To find the directory on an unknown node, read the kubelet configuration:
 
 ```bash
-ps aux | grep kubelet | grep -o 'pod-manifest-path=[^ ]*'
-grep staticPodPath /var/lib/kubelet/config.yaml   # kubeadm
+grep -r staticPodPath /var/lib/rancher/k3s/agent/etc/kubelet.conf.d/   # k3s
+grep staticPodPath /var/lib/kubelet/config.yaml                        # kubeadm
 ```
+
+On kubeadm, `ps -ef | grep kubelet` shows the `--config` flag that points to that file. On k3s the kubelet runs inside the `k3s` process, so `ps` shows no kubelet at all.
 
 Remove the file when you are done, or the pod keeps running:
 
