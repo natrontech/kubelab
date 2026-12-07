@@ -63,6 +63,15 @@ test.describe('public pages on a phone', () => {
 		expect(new Set(lefts).size, `${lefts}`).toBe(1);
 	});
 
+	test('the plan table names both courses a plan unlocks, as the plan cards do', async ({
+		page
+	}) => {
+		await page.goto('/pricing');
+		await expect(
+			page.getByRole('table').getByText('Kubernetes advanced and security', { exact: true })
+		).toBeVisible();
+	});
+
 	test('an exercise page offers the lab before the next exercise', async ({ page }) => {
 		await page.goto('/courses/kubernetes-basics/first-steps/run-pod');
 		const main = page.getByRole('main');
