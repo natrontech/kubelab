@@ -29,7 +29,7 @@ Ohne Name und E-Mail-Adresse können wir kein Konto erstellen. Alles andere ist 
 - **Um Support- und Workshop-Anfragen zu beantworten und Kündigungen auszuführen** (Vertrag, rechtliche Pflicht oder berechtigtes Interesse). Ein KI-Assistent (Claude von Anthropic) entwirft Antworten auf E-Mails an den Support. Er liest nur die E-Mail und die Kontodaten, die für die Antwort nötig sind.
 - **Um KubeLab zu verbessern** (berechtigtes Interesse): Seitenaufrufe über Plausible und Produkt-Events. So sehen wir, welche Seiten und Übungen funktionieren.
 - **Um Buchhaltungsunterlagen aufzubewahren** (rechtliche Verpflichtung, Art. 6 Abs. 1 lit. c): Das Schweizer Recht verlangt, dass wir Rechnungen und Zahlungsbelege aufbewahren.
-- **Newsletter und Produkt-Updates** (Einwilligung, Art. 6 Abs. 1 lit. a): Den Newsletter schicken wir erst, wenn du deine Adresse bestätigt hast. Jeder Newsletter enthält einen Link zum Abmelden. Produkt-Updates per E-Mail bleiben ausgeschaltet, bis du sie unter Einstellungen, Benachrichtigungen einschaltest.
+- **Newsletter** (Einwilligung, Art. 6 Abs. 1 lit. a): Den Newsletter schicken wir erst, wenn du deine Adresse bestätigt hast. Jeder Newsletter enthält einen Link zum Abmelden.
 
 Wir verkaufen keine Daten und zeigen keine Werbung. Wir treffen keine automatisierten Entscheidungen, die rechtliche Wirkung für dich haben.
 
