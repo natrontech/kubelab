@@ -183,6 +183,13 @@
       "when": 1796683205865,
       "tag": "0025_classy_ravenous",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796684957752,
+      "tag": "0026_whats_new_seen",
+      "breakpoints": true
     }
   ]
 }
