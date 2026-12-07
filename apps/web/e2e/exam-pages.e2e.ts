@@ -120,3 +120,10 @@ for (const [path, title, course, timed] of [
 		await expect(mock.getByText('Next task')).toHaveCount(timed ? 1 : 0);
 	});
 }
+
+test('an exam that does not exist still names the page', async ({ page }) => {
+	await login(page, 'learner@example.test');
+	expect((await page.goto('/app/exams/nope'))?.status()).toBe(404);
+	await expect(page.getByRole('heading', { name: 'This exam does not exist' })).toBeVisible();
+	await expect(page).toHaveTitle('Exam not found · KubeLab');
+});
