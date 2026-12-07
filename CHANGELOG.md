@@ -7,7 +7,7 @@ What changed in KubeLab, newest first.
 ### Learning
 
 - A timed practice exam for the CKA: 8 random tasks from the CKA track in one lab, 100 minutes, no hints. The CKA page shows it.
-- 132 exercises in six courses: Linux basics, Containers, Kubernetes basics, Kubernetes advanced, Cluster administration and Kubernetes security.
+- 133 exercises in six courses: Linux basics, Containers, Kubernetes basics, Kubernetes advanced, Cluster administration and Kubernetes security.
 
 ## 26.12.2 (2026-12-07)
 
