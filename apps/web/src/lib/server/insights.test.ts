@@ -1,0 +1,111 @@
+// Runs the insights SQL against Postgres (`make up`; CI starts one). Every row lives in a
+// random year before 1970, so the demo data and parallel runs never fall in the window.
+import { randomUUID } from 'node:crypto';
+import postgres from 'postgres';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+
+vi.mock('$app/env/private', () => ({ DATABASE_URL: process.env.DATABASE_URL }));
+
+const sql = postgres(process.env.DATABASE_URL ?? 'postgres://unset', {
+	onnotice: () => {},
+	max: 1
+});
+const up =
+	!!process.env.DATABASE_URL &&
+	(await sql`select 1`.then(
+		() => true,
+		() => false
+	));
+const { activity, cohorts, funnel } = up ? await import('./insights.ts') : ({} as never);
+
+const year = 1900 + Math.floor(Math.random() * 60);
+const at = (day: number, hour = 0) => new Date(Date.UTC(year, 0, day, hour));
+const from = at(1);
+const to = at(29);
+const ids: string[] = [];
+
+async function learner(signup: Date, opts: { verified?: boolean; role?: string } = {}) {
+	const id = randomUUID();
+	ids.push(id);
+	await sql`INSERT INTO "user" (id, name, email, email_verified, role, created_at, updated_at)
+		VALUES (${id}, 'Insights test', ${`insights-${id}@example.test`}, ${opts.verified ?? true},
+			${opts.role ?? null}, ${signup}, ${signup})`;
+	return id;
+}
+const ev = (userId: string, name: string, when: Date, props = {}) =>
+	sql`INSERT INTO event (user_id, name, props, created_at) VALUES (${userId}, ${name}, ${sql.json(props)}, ${when})`;
+const lab = (userId: string, when: Date) =>
+	sql`INSERT INTO environment (user_id, state, requested_at, expires_at) VALUES (${userId}, 'stopped', ${when}, ${when})`;
+const check = (userId: string, when: Date, passed: number, total = 2) =>
+	sql`INSERT INTO check_run (user_id, exercise_id, passed, total, results, created_at)
+		VALUES (${userId}, 'x/y/z', ${passed}, ${total}, '[]', ${when})`;
+
+// Not in CI and no local database: nothing to run against.
+describe.skipIf(!up && !process.env.CI)('insights SQL', () => {
+	beforeAll(async () => {
+		// a: the whole way to paid, an hour per step. b: a lab, then a failing check.
+		// c: never verified. admin: left out. late: signed up after the window.
+		const a = await learner(at(2));
+		await ev(a, 'email_verified', at(2, 1));
+		await lab(a, at(2, 2));
+		await check(a, at(2, 3), 1);
+		await check(a, at(2, 4), 2);
+		await sql`INSERT INTO exercise_progress (user_id, exercise_id, created_at, completed_at)
+			VALUES (${a}, 'x/y/z', ${at(2, 4)}, ${at(2, 5)})`;
+		await ev(a, 'upgrade', at(2, 6), { plan: 'pro', seats: 1 });
+		const b = await learner(at(9));
+		await ev(b, 'email_verified', at(9, 2));
+		await lab(b, at(10));
+		await check(b, at(10, 1), 0);
+		await learner(at(9, 5), { verified: false });
+		const admin = await learner(at(3), { role: 'admin' });
+		const late = await learner(at(30));
+
+		// Activity: a on days 2 and 16, b on day 10. The admin and the paid event do not count.
+		await ev(a, 'exercise_start', at(2, 3));
+		await ev(a, 'check_run', at(16), { passed: 1, total: 1 });
+		await ev(b, 'env_start', at(10));
+		await ev(admin, 'env_start', at(10));
+		await ev(late, 'upgrade', at(31));
+	});
+	afterAll(async () => {
+		await sql`DELETE FROM event WHERE user_id IN ${sql(ids)}`;
+		await sql`DELETE FROM "user" WHERE id IN ${sql(ids)}`;
+		await sql.end();
+	});
+
+	it('counts each step only for learners who reached every step before it', async () => {
+		const f = await funnel(from, to);
+		expect(f.n).toEqual([3, 2, 2, 2, 1, 1, 1]);
+		// Medians in seconds: sign-up to verified is 1 h for a and 2 h for b.
+		expect(f.m.slice(1)).toEqual([5400, (3600 + 22 * 3600) / 2, 3600, 3600, 3600, 3600]);
+	});
+
+	it('counts daily, weekly and monthly active learners per UTC day', async () => {
+		const days = await activity(from, to);
+		expect(days).toHaveLength(28);
+		const day = (d: number) => days.find((x) => x.day === at(d).toISOString().slice(0, 10));
+		expect(day(2)).toEqual({ day: at(2).toISOString().slice(0, 10), dau: 1, wau: 1, mau: 1 });
+		expect(day(10)).toMatchObject({ dau: 1, wau: 1, mau: 2 });
+		expect(day(16)).toMatchObject({ dau: 1, wau: 2, mau: 2 });
+		expect(day(17)).toMatchObject({ dau: 0, wau: 1, mau: 2 });
+	});
+
+	it('groups learners by sign-up week and counts who came back in later weeks', async () => {
+		const rows = await cohorts(from, to);
+		const wk = (d: Date) => {
+			const m = new Date(d);
+			m.setUTCDate(m.getUTCDate() - ((m.getUTCDay() + 6) % 7));
+			return m.toISOString().slice(0, 10);
+		};
+		const cells = (d: Date) =>
+			rows.filter((r) => r.week === wk(d)).map((r) => [r.size, r.k, r.n]);
+		// a: active in its weeks 0 and 2. b and c signed up a week later, only b came back.
+		expect(cells(at(2))).toEqual([
+			[1, 0, 1],
+			[1, 2, 1]
+		]);
+		expect(cells(at(9))).toEqual([[2, 0, 1]]);
+		expect(rows).toHaveLength(3);
+	});
+});

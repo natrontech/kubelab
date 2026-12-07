@@ -5,6 +5,7 @@
 		ArrowLeft,
 		BookOpen,
 		Building2,
+		ChartLine,
 		Inbox,
 		LayoutDashboard,
 		Loader,
@@ -20,6 +21,7 @@
 	// ponytail: Feature flags (nothing reads one yet) and Abuse from the brief come later.
 	const links = [
 		{ href: '/admin', label: 'Overview', icon: LayoutDashboard },
+		{ href: '/admin/insights', label: 'Insights', icon: ChartLine },
 		{ href: '/admin/users', label: 'Users', icon: Users },
 		{ href: '/admin/orgs', label: 'Organizations', icon: Building2 },
 		{ href: '/admin/workshops', label: 'Workshops', icon: Presentation },
