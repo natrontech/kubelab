@@ -89,6 +89,10 @@ test('a learner who signed up in German gets the reminders in German', async ({
 	const day = (n: number) => new Date(at.getTime() - n * 86400_000);
 	const sql = postgres(process.env.DATABASE_URL!);
 	const [u] = await sql`UPDATE "user" SET locale = 'de' WHERE email = ${email} RETURNING id`;
+	// 19:00 UTC is 20:00 in Zurich, after the 17:00 reminder hour. The browser reports the
+	// machine's own zone, which may be hours behind.
+	await sql`INSERT INTO user_pref (user_id, timezone) VALUES (${u.id}, 'Europe/Zurich')
+		ON CONFLICT (user_id) DO UPDATE SET timezone = excluded.timezone`;
 	await sql`INSERT INTO xp_event (user_id, amount, reason, created_at)
 		VALUES (${u.id}, 1, 'e2e', ${day(1)}), (${u.id}, 1, 'e2e', ${day(2)})`;
 	const [w] =
