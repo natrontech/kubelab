@@ -293,6 +293,12 @@
 	label:has(input:not(:disabled)) {
 		cursor: pointer;
 	}
+	/* A scroller must hold its absolute children, sr-only labels included. Unpositioned, it
+	   lets them out at their place in a wide table, and they widen the page. */
+	.overflow-auto,
+	.overflow-x-auto {
+		position: relative;
+	}
 	/* In a flex label with long text, a checkbox would shrink and sit out of line. */
 	input[type='checkbox'],
 	input[type='radio'] {
