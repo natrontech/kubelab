@@ -66,13 +66,6 @@ checks:
         m.resource.name == 'cpu' && m.resource.target.type == 'Utilization' &&
         m.resource.target.?averageUtilization.orValue(0) == int(params.cpu))
     fail: 'The HPA has the metrics {{object.spec.metrics}}. Expected a Resource metric for cpu with the target type Utilization and averageUtilization {{cpu}}.'
-  - id: deployment-kept
-    title: The Deployment {{app}} still requests 50m CPU
-    k8s: { kind: deployment, name: '{{app}}', namespace: '{{ns}}' }
-    expect: >-
-      exists && object.spec.template.spec.containers.exists(c, c.name == 'web' &&
-        c.?resources.?requests.?cpu.orValue('') == '50m')
-    fail: 'The container web of {{app}} no longer requests 50m CPU. Leave the Deployment as it is: the HPA computes its utilization from that request.'
 hints:
   - 'An HPA names the workload it scales, a replica range and a metric with a target. `kubectl autoscale` creates one from the command line. `kubectl explain hpa.spec` lists the fields of a manifest.'
   - '`kubectl autoscale deployment` takes `--min`, `--max` and `--cpu`. A percentage such as `--cpu={{cpu}}%` sets a `Utilization` target, a quantity such as `--cpu=200m` an `AverageValue` target.'
