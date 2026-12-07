@@ -36,7 +36,7 @@ test('/cka names what the courses do not cover', async ({ page, request }) => {
 	await expect(page.getByText(/Install and upgrade clusters with kubeadm/).first()).toBeVisible();
 	await expect(
 		page.getByText(
-			'Kubernetes advanced and Cluster administration need Pro, Exam Pass or Team. The first exercise of each course is free to try.'
+			'Kubernetes advanced, Cluster administration and the practice exam need Pro, Exam Pass or Team. The first exercise of each course is free to try.'
 		)
 	).toBeVisible();
 	const xml = await (await request.get('/sitemap.xml')).text();
@@ -108,7 +108,7 @@ test('/cka draws each domain at its exam weight, filled by its coverage', async 
 
 for (const [path, title, course, timed] of [
 	['/ckad', 'Kubernetes practice exam', 'Kubernetes basics', true],
-	['/cka', 'Kubernetes advanced', 'Kubernetes advanced', false],
+	['/cka', 'Cluster administration practice exam', 'Kubernetes advanced', true],
 	['/cks', 'Kubernetes security practice exam', 'Kubernetes security', true]
 ] as const) {
 	test(`the ${path} hero shows a mock from its own track`, async ({ page }) => {
