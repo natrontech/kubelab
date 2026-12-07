@@ -1,0 +1,1 @@
+ALTER TABLE "user_pref" ADD COLUMN "whats_new_seen" date;
