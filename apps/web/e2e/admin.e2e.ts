@@ -473,4 +473,26 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 		await sql.end();
 		await trainer.close();
 	});
+
+	await test.step('on a phone, stats sit two a row and mail keeps its subject wide', async () => {
+		await page.setViewportSize({ width: 375, height: 800 });
+		await open(page, '/admin');
+		const [a, b] = await page
+			.locator('dl > div')
+			.evaluateAll((cards) => cards.slice(0, 2).map((c) => c.getBoundingClientRect().top));
+		expect(a).toBe(b);
+		const t = Date.now();
+		const sql = postgres(process.env.DATABASE_URL!);
+		try {
+			await sql`INSERT INTO support_message (from_address, subject, text, status)
+				VALUES ('a@example.test', ${`Phone ${t}`}, 'help', 'new')`;
+			await open(page, '/admin/support');
+			const subject = page.getByText(`Phone ${t}`, { exact: true });
+			// Before, the status form kept the line and left the subject about 150 px.
+			expect((await subject.boundingBox())!.width).toBeGreaterThan(250);
+		} finally {
+			await sql`DELETE FROM support_message WHERE subject = ${`Phone ${t}`}`;
+			await sql.end();
+		}
+	});
 });
