@@ -69,6 +69,15 @@ test('the system page says what is wrong and where the runbook is', async ({ pag
 			});
 		});
 
+		await test.step('servers the sweeper refused to delete say so, not "delete errors"', async () => {
+			await seeded(status('0 seconds', { orphans: 3, deleted: 1, refused: 2 }), async () => {
+				const row = check('Servers and rows');
+				await expect(row).toContainText('2 orphan servers not deleted.', { timeout: 1000 });
+				await expect(row).toContainText('The sweeper left 2 of them on purpose');
+				await expect(row).not.toContainText('delete errors');
+			});
+		});
+
 		await test.step('a sweep the database stopped does not count as clean', async () => {
 			await seeded(status('0 seconds', { orphans: 0, partial: true }), async () => {
 				const row = check('Servers and rows');
