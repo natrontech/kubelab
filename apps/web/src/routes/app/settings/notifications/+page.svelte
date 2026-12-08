@@ -72,6 +72,7 @@
 	<p class="mt-0.5 text-sm text-muted">
 		Get a notification when your lab is ready, before it stops, when it stops, and when exam time
 		runs low. Only while KubeLab is open in another tab. Applies to this browser only.
+		{#if data.me.role === 'admin'}Admin pages also notify you when a system check turns red.{/if}
 	</p>
 	<div class="mt-4">
 		<NotifyToggle label="Turn on notifications" manage class="btn-secondary btn-sm" />
