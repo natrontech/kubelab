@@ -187,6 +187,9 @@ test('a paid hour pack is added once and ends when its payment is refunded', asy
 			200
 		);
 		expect(await live()).toEqual([1200]);
+		// A lab sized by the pack's hours stops with the refund, as with a withdrawal.
+		await sql`INSERT INTO environment (user_id, size, state, expires_at)
+			VALUES (${u.id}, 'small', 'ready', now() + interval '1 hour')`;
 		const refund = {
 			id: `ch_${t}`,
 			object: 'charge',
@@ -195,7 +198,11 @@ test('a paid hour pack is added once and ends when its payment is refunded', asy
 		};
 		expect((await send(2, 'charge.refunded', refund)).status()).toBe(200);
 		expect(await live()).toEqual([]);
+		expect(
+			(await sql`SELECT state FROM environment WHERE user_id = ${u.id}`).map((r) => r.state)
+		).toEqual(['stopping']);
 	} finally {
+		await sql`DELETE FROM environment WHERE user_id = ${u.id}`;
 		await sql`DELETE FROM "user" WHERE id = ${u.id}`;
 		await sql`DELETE FROM event WHERE user_id = ${u.id}`;
 		await sql.end();

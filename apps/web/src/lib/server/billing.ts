@@ -46,7 +46,7 @@ import {
 	unrecordedPacks,
 	type Change
 } from '#lib/server/billing-events.ts';
-import { packsBoughtThisMonth, planFor } from '#lib/server/lab.ts';
+import { packsBoughtThisMonth, planFor, stopEnv } from '#lib/server/lab.ts';
 import { clampWorkshops } from '#lib/server/workshop.ts';
 import { takeBackCertificates } from '#lib/server/progress.ts';
 
@@ -644,7 +644,8 @@ export async function pullLaterPasses(tx: Pick<Tx, 'update'>, userId: string, en
 			);
 }
 
-async function apply(tx: Tx, c: Change) {
+/** Returns the user whose hours a refund took back. */
+async function apply(tx: Tx, c: Change): Promise<string | undefined> {
 	if (!c) return;
 	if (c.kind === 'hours') {
 		if (!(await tx.select({ id: user.id }).from(user).where(eq(user.id, c.userId))).length)
@@ -676,8 +677,8 @@ async function apply(tx: Tx, c: Change) {
 			.update(labPack)
 			.set({ expiresAt: c.at })
 			.where(and(eq(labPack.paymentIntent, c.paymentIntent), gt(labPack.expiresAt, c.at)))
-			.returning({ id: labPack.id });
-		if (packs.length) return;
+			.returning({ userId: labPack.userId });
+		if (packs.length) return packs[0].userId;
 		// Hour packs and Exam Passes are keyed by their checkout session, so ask Stripe which one it was.
 		const [s] = (
 			await stripe().checkout.sessions.list({ payment_intent: c.paymentIntent, limit: 1 })
@@ -737,7 +738,8 @@ async function apply(tx: Tx, c: Change) {
 			});
 		if (was?.status === 'paid' && was.end) await pullLaterPasses(tx, userId, was.end, c.at);
 		await takeBackCertificates(userId, `pass_${s.id}`, tx);
-		return;
+		// A second event for the same payment (a dispute, then its refund) finds it refunded already.
+		return was?.status === 'paid' ? userId : undefined;
 	}
 	if (c.kind === 'cancel') {
 		// A Stripe error rolls back and Stripe retries; an ended Pro needs nothing.
@@ -856,6 +858,7 @@ export async function handleWebhook(body: string, signature: string | null) {
 	} catch {
 		throw new BillingError('Invalid signature.');
 	}
+	let revoked: string | undefined;
 	await db.transaction(async (tx) => {
 		const fresh = await tx
 			.insert(stripeEvent)
@@ -863,7 +866,7 @@ export async function handleWebhook(body: string, signature: string | null) {
 			.onConflictDoNothing()
 			.returning({ id: stripeEvent.id });
 		if (!fresh.length) return;
-		await apply(tx, changeFromEvent(event));
+		revoked = await apply(tx, changeFromEvent(event));
 		// A paid learner checkout: purchase-mail.ts confirms the contract.
 		const p = purchaseOf(event);
 		if (p)
@@ -871,6 +874,8 @@ export async function handleWebhook(body: string, signature: string | null) {
 				SELECT 'purchase', u.id, ${JSON.stringify({ purchase: p.purchase, kind: p.kind })}::jsonb
 				FROM "user" u WHERE u.id = ${p.userId}`);
 	});
+	// A running lab was sized by the hours the refund took back, as in withdrawal.ts.
+	if (revoked) await stopEnv(revoked, null);
 	// After the commit, so the row is there. Loaded here: purchase-mail imports this module.
 	if (purchaseOf(event))
 		void import('#lib/server/purchase-mail.ts')
