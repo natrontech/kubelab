@@ -67,6 +67,32 @@ test('public pages carry structured data', async ({ page }) => {
 	);
 });
 
+test('a paid course leads a new account to its free first exercise, from every page', async ({
+	page
+}) => {
+	// The Free plan opens the first exercise of a paid course and locks the rest (plans.ts opens()).
+	const [first, second] = loadContent('../../content').find(
+		(c) => c.id === 'kubernetes-advanced'
+	)!.exercises;
+	const next = `/signup?next=${encodeURIComponent(`/app/learn/${first.id}`)}`;
+	const card = page.getByRole('complementary');
+
+	await open(page, '/courses/kubernetes-advanced');
+	await expect(card.getByRole('link', { name: 'Start free' })).toHaveAttribute('href', next);
+
+	await open(page, `/courses/${first.id}`);
+	await expect(card.getByRole('link', { name: 'Start free' })).toHaveAttribute('href', next);
+	await expect(card.getByText('Free to try.')).toBeVisible();
+
+	// A locked exercise says what is free, and its button goes there.
+	await open(page, `/courses/${second.id}`);
+	await expect(card.getByRole('link', { name: 'Try the first exercise free' })).toHaveAttribute(
+		'href',
+		next
+	);
+	await expect(card.getByText('The first exercise of the course is free to try.')).toBeVisible();
+});
+
 test('exercise pages never show checks, hints or solutions', async ({ request }) => {
 	const decode = (s: string) =>
 		s

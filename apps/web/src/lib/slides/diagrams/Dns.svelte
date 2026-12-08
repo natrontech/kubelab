@@ -1,8 +1,5 @@
 <script lang="ts">
-	import Arrow from '../parts/Arrow.svelte';
 	import Box from '../parts/Box.svelte';
-	import Flow from '../parts/Flow.svelte';
-	import Pod from '../parts/Pod.svelte';
 	let { step }: { step: number } = $props();
 	const parts: [string, string, number][] = [
 		['web', 'Service', 45],
