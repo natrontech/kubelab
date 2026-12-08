@@ -3,7 +3,7 @@
 # learner VM must: boot-check.sh <snapshot id>, with HCLOUD_TOKEN or
 # HCLOUD_CONTEXT of the snapshot's project. make snapshot runs it on every build.
 # On 2026-12-08 a snapshot with broken units passed every check of the deploy:
-# warm VMs from the old snapshot kept working, and no new lab VM booted for 9 hours.
+# warm VMs from the old snapshot kept working, and no new lab VM booted.
 #
 # The server has no gateway to talk to and gets no secret: user-data is
 # readable by root in the guest. So the guest judges itself and powers off
