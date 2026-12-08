@@ -7,6 +7,7 @@ import {
 	GOOGLE_CLIENT_SECRET,
 	ADMIN_EMAILS
 } from '$app/env/private';
+import { dev } from '$app/env';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { APIError, createAuthMiddleware, getOAuthState, getSessionFromCtx } from 'better-auth/api';
@@ -16,7 +17,7 @@ import { mcp } from '@better-auth/mcp';
 import { sveltekitCookies } from 'better-auth/svelte-kit';
 import { getRequestEvent } from '$app/server';
 import { db } from '#lib/server/db/index.ts';
-import { codeBlock, layout, send } from '#lib/server/email.ts';
+import { codeBlock, layout, mailError, send } from '#lib/server/email.ts';
 import { track } from '#lib/server/events.ts';
 import { welcome } from '#lib/server/mail-jobs.ts';
 import { recordReferral, REF_COOKIE } from '#lib/server/referral.ts';
@@ -25,7 +26,7 @@ import { and, eq, inArray, isNull, ne } from 'drizzle-orm';
 import { supportMessage, workshop, workshopMember } from '#lib/server/db/schema.ts';
 import { account, passkey as passkeys, session, user } from '#lib/server/db/auth.schema.ts';
 import { ipAddress } from '#lib/server/client-ip.ts';
-import { client, forgive, inbox, wait } from '#lib/server/limit.ts';
+import { client, forgive, inbox, over, wait } from '#lib/server/limit.ts';
 import { MCP_RESOURCE, REGISTER, claudeCallback, mcpOAuth } from '#lib/server/mcp/oauth.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type { Locale } from '#lib/paraglide/runtime.js';
@@ -98,6 +99,16 @@ export const auth = betterAuth({
 		// Not awaited: a slow or failed send must not tell that an unconfirmed account exists.
 		sendVerificationEmail: async ({ user, url: api }) => {
 			if (!mailable(user.email)) return;
+			// All confirm mails together have no cap: a cap would let one attacker close sign-up
+			// for everyone. Past 100 an hour the admins get one mail an hour, with fixed text.
+			// Dev and e2e sign up all the time.
+			if (!dev && over('confirm-mail', 100))
+				for (const to of ADMIN_EMAILS)
+					void send({
+						to,
+						subject: 'Many sign-up mails this hour',
+						text: `More than 100 confirmation mails went out within an hour. Sign-up stays open. Look at the newest accounts in ${ORIGIN}/admin/users`
+					}).catch((e) => console.error('sign-up alert failed', mailError(e)));
 			// At sign-up the form stored the page language just before this call.
 			const locale = lang(user);
 			const page = locale === 'de' ? '/de/confirm-email' : '/confirm-email';
