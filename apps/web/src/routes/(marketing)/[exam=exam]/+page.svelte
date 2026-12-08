@@ -6,6 +6,7 @@
 	import { money } from '#lib/money.ts';
 	import { ogImage } from '#lib/og.ts';
 	import { breadcrumbs, faqPage } from '#lib/seo.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import PauseAnimations from '#lib/components/PauseAnimations.svelte';
 	let { data } = $props();
 	const x = $derived(data.exam);
@@ -55,7 +56,13 @@
 		tasks: data.practice[0]?.tasks
 	});
 	const target = $derived(first ? `/app/courses/${first.id}` : '/app');
-	const start = $derived(data.user ? target : `/signup?next=${encodeURIComponent(target)}`);
+	// A new account is on Free: a paid course is locked, its first exercise is not.
+	const taster = $derived(
+		first && !first.free && first.taster ? `/app/learn/${first.taster}` : target
+	);
+	const start = $derived(data.user ? target : `/signup?next=${encodeURIComponent(taster)}`);
+	// As the plan cards: sign-up carries the plan to its review page.
+	const buyPass = $derived(data.user ? '/app/checkout?plan=pass' : '/signup?plan=pass');
 	const cost = $derived.by(() => {
 		const free = data.courses
 			.filter((c) => c.free)
@@ -252,7 +259,16 @@
 					{money(data.pass.price.amount, data.pass.price.currency)}{/if}. No subscription to cancel.
 			</p>
 		</div>
-		<a href="/pricing" class="btn-secondary">See pricing</a>
+		{#if data.pass.price}
+			<a
+				href={buyPass}
+				class="plausible-event-name=Choose+plan plausible-event-plan=pass plausible-event-position=exam-page btn-primary"
+			>
+				{m.plan_buy_pass()}
+			</a>
+		{:else}
+			<a href="/pricing" class="btn-secondary">See pricing</a>
+		{/if}
 	</div>
 </section>
 

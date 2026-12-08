@@ -46,7 +46,13 @@
 	{#if data.locked}
 		<!-- One block, so lg:hidden hides the taster link with the button. -->
 		<div class="grid w-full gap-2 {extra}">
-			<a href="/pricing" class="btn-primary w-full">Unlock with Pro</a>
+			<!-- Plausible tagged event, as on the plan cards: the classes carry plan and place. -->
+			<a
+				href="/app/checkout?plan=pro"
+				class="plausible-event-name=Choose+plan plausible-event-plan=pro plausible-event-position=course-wall btn-primary w-full"
+			>
+				Unlock with Pro
+			</a>
 			{#if data.taster}<a href="/app/learn/{data.taster}" class="btn-secondary w-full">
 					Try the first exercise free
 				</a>{/if}

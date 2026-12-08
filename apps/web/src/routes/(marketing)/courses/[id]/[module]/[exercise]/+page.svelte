@@ -7,7 +7,12 @@
 	const c = $derived(data.course);
 	const e = $derived(data.exercise);
 	const learn = $derived(`/app/learn/${e.id}`);
-	const start = $derived(data.user ? learn : `/signup?next=${encodeURIComponent(learn)}`);
+	// A new account is on Free, which opens a beginner course and the first exercise of
+	// any other (plans.ts opens()). Sign-up leads to an exercise that opens.
+	const open = $derived(c.free || e.id === c.first);
+	const start = $derived(
+		data.user ? learn : `/signup?next=${encodeURIComponent(open ? learn : `/app/learn/${c.first}`)}`
+	);
 	// Search results cut titles past about 60 characters: long ones drop the course name.
 	const full = $derived(`${e.title} · ${c.title} · KubeLab`);
 </script>
@@ -84,11 +89,15 @@
 					? ''
 					: 'plausible-event-name=Start+free plausible-event-position=exercise'}"
 			>
-				{data.user ? 'Open in your lab' : 'Start free'}
+				{data.user ? 'Open in your lab' : open ? 'Start free' : 'Try the first exercise free'}
 			</a>
 			<p class="mt-3 text-xs text-muted">
-				{c.free ? 'Included in the Free plan.' : 'Included in Pro, Exam Pass and Team.'} Your lab uses
-				its own names and values.
+				{c.free
+					? 'Included in the Free plan.'
+					: open
+						? 'Free to try. The rest of the course is in Pro, Exam Pass and Team.'
+						: 'Included in Pro, Exam Pass and Team. The first exercise of the course is free to try.'}
+				Your lab uses its own names and values.
 			</p>
 		</div>
 		{#if c.track}
