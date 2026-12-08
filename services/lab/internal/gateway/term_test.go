@@ -40,4 +40,12 @@ func TestPacerCapsATerminal(t *testing.T) {
 	if d := p.wait(termRate, now.Add(time.Minute)); d != 0 {
 		t.Errorf("after a pause: wait %v, want 0", d)
 	}
+	// Empty frames are not free: a second of them passes, the next one waits.
+	var e pacer
+	for range termRate / frameCost {
+		e.wait(0, now)
+	}
+	if d := e.wait(0, now); d <= 0 {
+		t.Error("empty frames past the burst passed without a wait")
+	}
 }

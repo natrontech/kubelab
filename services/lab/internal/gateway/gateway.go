@@ -515,6 +515,8 @@ func (s *Server) term(w http.ResponseWriter, r *http.Request) {
 	}
 	defer close(a.done)
 	defer a.c.CloseNow()
+	// The agent reads the PTY in 32 KiB: a larger frame would sit in memory while paced.
+	a.c.SetReadLimit(64 << 10)
 	s.m.terminals.Inc()
 	defer s.m.terminals.Dec()
 	s.touch(ctx, env)
@@ -580,8 +582,13 @@ const termRate = 512 << 10 // bytes per second
 // pacer keeps one stream under termRate after a second of burst.
 type pacer struct{ next time.Time }
 
-// wait returns how long to hold n more bytes.
+// frameCost is the least a frame counts: empty frames still cost a read, a
+// write and a TLS record each.
+const frameCost = 1 << 10
+
+// wait returns how long to hold a frame of n bytes.
 func (p *pacer) wait(n int, now time.Time) time.Duration {
+	n = max(n, frameCost)
 	if p.next.Before(now) {
 		p.next = now
 	}
