@@ -2,6 +2,14 @@
 
 What changed in KubeLab, newest first.
 
+## 26.12.5 (2026-12-08)
+
+### Labs
+
+- If you shut down your lab VM, the lab ends within a minute and says so. While the VM does not answer, the lab says so, and after a reboot it comes back on its own.
+- A saved lab that takes too long to restore stops with "did not start in time" instead of keeping you waiting for 20 minutes. Your earlier save stays.
+- You can start up to 20 labs an hour.
+
 ## 26.12.4 (2026-12-08)
 
 ### Learning
