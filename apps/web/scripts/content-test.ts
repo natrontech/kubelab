@@ -12,13 +12,21 @@ const packs = [
 	process.env.CONTENT_DIR ?? '../../content',
 	...(process.env.CONTENT_PACKS ?? '').split(',').filter(Boolean)
 ];
-const exercises = loadPacks(packs)
+const matching = loadPacks(packs)
 	.flatMap((c) => c.exercises)
 	.filter((e) => !filter || e.id.startsWith(filter) || e.dir.includes(filter));
-if (!exercises.length) {
+if (!matching.length) {
 	console.error(`no exercise matches "${filter}"`);
 	process.exit(2);
 }
+// CONTENT_TEST_SHARD=2/4 tests every fourth exercise from the second on. CI splits the suite
+// over runners this way; the shards together test every exercise once.
+const [shard, shards] = (process.env.CONTENT_TEST_SHARD ?? '1/1').split('/').map(Number);
+if (!(shards >= 1 && shard >= 1 && shard <= shards)) {
+	console.error(`CONTENT_TEST_SHARD: want i/n with 1 <= i <= n`);
+	process.exit(2);
+}
+const exercises = matching.filter((_, i) => i % shards === shard - 1);
 
 const tail = (s: string, n = 300) => s.slice(-n);
 
@@ -119,7 +127,9 @@ async function worker() {
 		live.delete(envId);
 	}
 }
-console.log(`testing ${exercises.length} exercises in ${workers} environments`);
+console.log(
+	`testing ${exercises.length} exercises in ${workers} environments${shards > 1 ? ` (shard ${shard}/${shards})` : ''}`
+);
 try {
 	const done = await Promise.allSettled(Array.from({ length: workers }, worker));
 	for (const d of done) if (d.status === 'rejected') throw d.reason;
