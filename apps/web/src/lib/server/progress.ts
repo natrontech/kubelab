@@ -16,7 +16,6 @@ import { renderExercise, type Exercise } from '#lib/server/content.ts';
 import {
 	checkScript,
 	checkSpec,
-	clean,
 	cleanupOthers,
 	forgetSetUp,
 	keepIfSetUp,

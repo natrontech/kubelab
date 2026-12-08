@@ -1,6 +1,6 @@
 <!--
-	The actions of one table row behind a "..." button. Each item posts a form action like
-	RowAction; confirm asks first, and with ok the dialog's button turns red and says ok.
+	The actions of one table row behind a "..." button. Each item posts a form action;
+	confirm asks first, and with ok the dialog's button turns red and says ok.
 	Items with danger go last, under a divider, in red. target names the row ("vol-12@x").
 -->
 <script lang="ts">

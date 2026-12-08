@@ -42,9 +42,11 @@
 	<div class="min-w-0 flex-1">
 		<p class="font-semibold">{title[plan ?? ''] ?? 'Thanks for your purchase'}</p>
 		<p class="text-sm text-white/85">
-			{late
-				? 'Payment received. It takes longer than usual to show here: reload in a minute.'
-				: 'Payment received. It shows here within a few seconds.'}
+			{arrived
+				? 'Payment received.'
+				: late
+					? 'Payment received. It takes longer than usual to show here: reload in a minute.'
+					: 'Payment received. It shows here within a few seconds.'}
 		</p>
 	</div>
 	<a class="btn bg-white text-accent-700 hover:bg-accent-50" href="/app">Start a lab</a>

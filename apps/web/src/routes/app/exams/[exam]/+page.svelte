@@ -4,6 +4,7 @@
 	import { ArrowLeft, ArrowRight, Loader, Lock, Square } from '@lucide/svelte';
 	import { Env } from '#lib/env.svelte.ts';
 	import { request } from '#lib/net.svelte.ts';
+	import { hourPack } from '#lib/plans.ts';
 
 	let { data } = $props();
 	const e = $derived(data.exam);
@@ -144,7 +145,14 @@
 			<p class="mt-1 text-sm text-fg-2">
 				Exam Pass gives you Pro for 90 days with one payment, exams included.
 			</p>
-			<a href="/pricing" class="mt-5 btn-primary w-full">See plans</a>
+			<!-- Plausible tagged events, as on the plan cards: the classes carry plan and place. -->
+			<a
+				href="/app/checkout?plan=pass"
+				class="plausible-event-name=Choose+plan plausible-event-plan=pass plausible-event-position=exam-wall mt-5 btn-primary w-full"
+			>
+				Buy Exam Pass
+			</a>
+			<a href="/pricing" class="mt-2 btn-secondary w-full">See plans</a>
 		{:else if !data.verified}
 			<p class="font-semibold">Confirm your email first</p>
 			<p class="mt-1 text-sm text-fg-2">We sent you a link. You can start an exam right after.</p>
@@ -193,6 +201,14 @@
 					<button class="mt-2 btn-ghost btn-sm" onclick={() => env.stop()} disabled={env.busy}>
 						<Square class="size-3.5" aria-hidden="true" /> Stop lab
 					</button>
+				{:else if env.state === 'none'}
+					<!-- Too few hours left: every plan with exams can add a pack (plans.ts hourPack). -->
+					<a
+						href="/app/checkout?plan=hours"
+						class="plausible-event-name=Choose+plan plausible-event-plan=hours plausible-event-position=exam-hours mt-2 btn-primary btn-sm"
+					>
+						Add {hourPack.hours} hours
+					</a>
 				{/if}
 			{/if}
 			{#if env.lost}

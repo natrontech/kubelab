@@ -120,29 +120,6 @@ export async function fleet() {
 		from v full join f on f.size = v.size order by 1`);
 }
 
-/**
- * Billed VM hours per UTC day and size, last 30 days. The provider bills every
- * started hour while a server exists: from created_at (reset when the server is
- * created) to paid_until, or to deleted_at if a delete came late. Each hour
- * counts on the day it started. Rows without provider_id never had a server.
- */
-export async function vmHours() {
-	return db.execute<{ day: string; size: string | null; hours: number }>(sql`
-		with h as (
-			select v.size, date_trunc('day', (v.created_at + n * interval '1 hour') at time zone 'UTC') as d
-			from vm v, generate_series(0, ceil(extract(epoch from (
-				greatest(v.paid_until, coalesce(v.deleted_at, now())) - v.created_at)) / 3600)::int - 1) n
-			where v.provider_id is not null
-				and greatest(v.paid_until, coalesce(v.deleted_at, now())) > now() - interval '31 days'
-		), days as (
-			select generate_series(date_trunc('day', now() at time zone 'UTC') - interval '29 days',
-				date_trunc('day', now() at time zone 'UTC'), interval '1 day') as d
-		)
-		select to_char(days.d, 'YYYY-MM-DD') as day, h.size, count(h.size)::int as hours
-		from days left join h on h.d = days.d
-		group by days.d, h.size order by days.d, h.size`);
-}
-
 export type OrgRow = {
 	id: string;
 	name: string;
