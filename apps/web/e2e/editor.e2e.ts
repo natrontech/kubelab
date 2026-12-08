@@ -6,6 +6,16 @@ import { login, open } from './helpers.ts';
 // lab plane; the agent side has Go tests (services/lab/internal/agent/fs_test.go).
 const EX = '/app/learn/kubernetes-basics/introduction/get-kubectl-version';
 const FILE = '/root/exercise/kubectl_client_version.txt';
+// Its task names a folder: `~/exercise/linux-basics`.
+const FOLDER_EX = '/app/learn/linux-basics/linux-basics/shell-commands';
+const tree: Record<string, { name: string; dir: boolean; size: number }[]> = {
+	'/root': [{ name: 'exercise', dir: true, size: 0 }],
+	'/root/exercise': [
+		{ name: 'linux-basics', dir: true, size: 0 },
+		{ name: 'kubectl_client_version.txt', dir: false, size: 3 }
+	],
+	'/root/exercise/linux-basics': [{ name: 'hello.txt', dir: false, size: 14 }]
+};
 
 test('a file path in the task opens in the editor and saves', async ({ page }) => {
 	const disk = new Map([[FILE, { text: 'v0\n', version: '1' }]]);
@@ -50,17 +60,10 @@ test('a file path in the task opens in the editor and saves', async ({ page }) =
 		}
 		if (q.get('op') === 'list')
 			return r.fulfill({
-				json: {
-					listing: {
-						path: path === '/root' ? '/root' : path,
-						truncated: false,
-						entries:
-							path === '/root'
-								? [{ name: 'exercise', dir: true, size: 0 }]
-								: [{ name: 'kubectl_client_version.txt', dir: false, size: 3 }]
-					}
-				}
+				json: { listing: { path, truncated: false, entries: tree[path] } }
 			});
+		// The agent's answer to reading a folder (services/lab/internal/agent/fs.go).
+		if (tree[path]) return r.fulfill({ status: 400, json: { message: 'not a regular file' } });
 		const f = disk.get(path);
 		return f
 			? r.fulfill({ json: { content: f.text, version: f.version } })
@@ -112,4 +115,18 @@ test('a file path in the task opens in the editor and saves', async ({ page }) =
 	await page.getByRole('button', { name: 'exercise', exact: true }).click();
 	await page.getByRole('button', { name: 'kubectl_client_version.txt', exact: true }).click();
 	await expect(page.getByRole('tab')).toHaveCount(1);
+
+	// A folder path in the task opens no tab: the tree opens down to the folder.
+	await open(page, FOLDER_EX);
+	await page
+		.getByRole('button', { name: '~/exercise/linux-basics', exact: true })
+		.first()
+		.click();
+	const files = page.getByRole('navigation', { name: 'Files' });
+	const folder = files.getByRole('button', { name: 'linux-basics', exact: true });
+	await expect(folder).toBeFocused();
+	await expect(folder).toHaveAttribute('aria-expanded', 'true');
+	await expect(files.getByRole('button', { name: 'hello.txt', exact: true })).toBeVisible();
+	await expect(page.getByRole('tab')).toHaveCount(0);
+	await expect(page.locator('#files').getByRole('alert')).toHaveCount(0);
 });
