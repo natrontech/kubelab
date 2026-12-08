@@ -42,6 +42,11 @@ var alerts = []struct {
 	// updated_at is the move to stopping: release does not touch it until 'stopped'.
 	{"Labs hang in stopping", "labs in stopping for more than 30 minutes", 1,
 		`SELECT count(*) FROM environment WHERE state = 'stopping' AND updated_at < now() - interval '30 minutes'`},
+	// The sweep's own counts, from the status row it writes (status.go). Two: one
+	// failed delete is tried again 5 minutes later.
+	{"Servers without a record stay", "servers without a live VM row that the last sweep did not delete", 2,
+		`SELECT coalesce((SELECT (value::jsonb #>> '{sweep,orphans}')::int - (value::jsonb #>> '{sweep,deleted}')::int
+			FROM setting WHERE key = 'orchestrator_status'), 0)`},
 	{"Provider calls fail", "failed provider calls in 15 minutes", 6, ""},
 	// The test of "WAL archiving" on /admin/system (apps/web/src/lib/server/system.ts).
 	// Every role may read pg_stat_archiver. With archive_mode off (local, kind) nothing fails.
