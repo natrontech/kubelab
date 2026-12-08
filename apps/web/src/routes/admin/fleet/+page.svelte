@@ -15,6 +15,7 @@
 	} from '#lib/fleet.ts';
 	import type { Size } from '#lib/plans.ts';
 	import { ago, span } from '#lib/workshop.ts';
+	import RowMenu from '#lib/components/admin/RowMenu.svelte';
 
 	let { data, form } = $props();
 	// The server's clock at the last load: every "left" and "ago" moves with the refresh.
@@ -256,15 +257,29 @@
 			<table class="w-full text-sm">
 				<thead class="bg-subtle text-xs text-muted">
 					<tr>
-						<th scope="col" class="px-4 py-2.5 text-left font-medium">Learner</th>
-						<th scope="col" class="px-4 py-2.5 text-left font-medium">Machine</th>
-						<th scope="col" class="px-4 py-2.5 text-left font-medium">Exercise</th>
-						<th scope="col" class="px-4 py-2.5 text-right font-medium">Started</th>
-						<th scope="col" class="px-4 py-2.5 text-right font-medium">Time left</th>
-						<th scope="col" class="px-4 py-2.5 text-right font-medium">Last activity</th>
-						<th scope="col" class="px-4 py-2.5 text-right font-medium">Checks</th>
-						<th scope="col" class="px-4 py-2.5 text-right font-medium">Traffic, 15 min</th>
-						<th scope="col" class="px-4 py-2.5 text-left font-medium">
+						<th scope="col" class="w-full px-4 py-2.5 text-left font-medium md:w-auto">Learner</th>
+						<th scope="col" class="hidden px-4 py-2.5 text-left font-medium md:table-cell">
+							Machine
+						</th>
+						<th scope="col" class="hidden px-4 py-2.5 text-left font-medium lg:table-cell">
+							Exercise
+						</th>
+						<th scope="col" class="hidden px-4 py-2.5 text-right font-medium xl:table-cell">
+							Started
+						</th>
+						<th scope="col" class="hidden px-4 py-2.5 text-right font-medium md:table-cell">
+							Time left
+						</th>
+						<th scope="col" class="hidden px-4 py-2.5 text-right font-medium xl:table-cell">
+							Last activity
+						</th>
+						<th scope="col" class="hidden px-4 py-2.5 text-right font-medium lg:table-cell">
+							Checks
+						</th>
+						<th scope="col" class="hidden px-4 py-2.5 text-right font-medium lg:table-cell">
+							Traffic, 15 min
+						</th>
+						<th scope="col" class="w-12 px-4 py-2.5 text-left font-medium">
 							<span class="sr-only">Actions</span>
 						</th>
 					</tr>
@@ -276,11 +291,23 @@
 							'bg-subtle text-fg-2'
 						]}
 						<tr class="border-t border-line align-top">
-							<th scope="row" class="max-w-48 px-4 py-2.5 text-left font-normal">
-								<a class="font-medium break-words hover:underline" href="/admin/users/{l.user.id}">
+							<th scope="row" class="max-w-0 px-4 py-2.5 text-left font-normal md:max-w-48">
+								<a
+									class="block truncate font-medium hover:underline md:break-words md:whitespace-normal"
+									href="/admin/users/{l.user.id}"
+									title={l.user.name}
+								>
 									{l.user.name}
 								</a>
-								<span class="block truncate text-muted">{l.user.email}</span>
+								<span class="block truncate text-muted" title={l.user.email}>{l.user.email}</span>
+								<span class="mt-1 flex items-center gap-2 md:hidden">
+									<span class="rounded-xs px-2 py-0.5 text-xs font-medium {stateClass}">
+										{stateLabel}
+									</span>
+									<span class="truncate text-xs text-fg-2">
+										<span class="capitalize">{l.size}</span>{#if left(l)}{' '}· {left(l)} left{/if}
+									</span>
+								</span>
 								{#if l.user.banned}<span
 										class="mt-1 inline-block rounded-xs bg-danger-50 px-2 py-0.5 text-xs font-medium text-danger-700"
 									>
@@ -298,7 +325,7 @@
 									</a>
 								{/each}
 							</th>
-							<td class="px-4 py-2.5">
+							<td class="hidden px-4 py-2.5 md:table-cell">
 								<span class="flex items-center gap-2">
 									<span class="capitalize">{l.size}</span>
 									<span class="rounded-xs px-2 py-0.5 text-xs font-medium {stateClass}">
@@ -314,7 +341,7 @@
 									<span class="mt-1 block text-xs text-muted">No machine yet</span>
 								{/if}
 							</td>
-							<td class="max-w-52 px-4 py-2.5">
+							<td class="hidden max-w-52 px-4 py-2.5 lg:table-cell">
 								{#if l.exercise}
 									<span class="block">{l.exercise.title}</span>
 									<span class="block text-muted">{l.exercise.course}</span>
@@ -322,20 +349,25 @@
 									<span class="text-muted">None opened</span>
 								{/if}
 								{#if l.workshop}
-									<span class="mt-1 block truncate text-xs text-fg-2">
+									<span
+										class="mt-1 block truncate text-xs text-fg-2"
+										title="{l.workshop.title} ({l.workshop.code})"
+									>
 										Workshop {l.workshop.title} ({l.workshop.code})
 									</span>
 								{/if}
 							</td>
-							<td class="px-4 py-2.5 text-right text-fg-2 tabular-nums">
+							<td class="hidden px-4 py-2.5 text-right text-fg-2 tabular-nums xl:table-cell">
 								{clock(l.readyAt ?? l.requestedAt)}
 							</td>
-							<td class="px-4 py-2.5 text-right text-fg-2 tabular-nums">{left(l) || '–'}</td>
-							<td class="px-4 py-2.5 text-right text-fg-2 tabular-nums">
+							<td class="hidden px-4 py-2.5 text-right text-fg-2 tabular-nums md:table-cell">
+								{left(l) || '–'}
+							</td>
+							<td class="hidden px-4 py-2.5 text-right text-fg-2 tabular-nums xl:table-cell">
 								{clock(l.lastActivityAt, true)}
 							</td>
-							<td class="px-4 py-2.5 text-right tabular-nums">{l.checks}</td>
-							<td class="min-w-36 px-4 py-2.5 text-right tabular-nums">
+							<td class="hidden px-4 py-2.5 text-right tabular-nums lg:table-cell">{l.checks}</td>
+							<td class="hidden min-w-36 px-4 py-2.5 text-right tabular-nums lg:table-cell">
 								{#if l.traffic}
 									{@const b = blocked(l.traffic)}
 									<span class="block whitespace-nowrap text-fg-2">{bytes(l.traffic.out)} out</span>
@@ -347,7 +379,7 @@
 									<span class="whitespace-nowrap text-muted">Not counted</span>
 								{/if}
 							</td>
-							<td class="px-2 py-1.5">
+							<td class="px-2 py-1.5 text-right">
 								{#if l.vm?.quarantineUntil}
 									<span
 										class="inline-block rounded-xs bg-danger-50 px-2 py-0.5 text-xs font-medium whitespace-nowrap text-danger-700"
@@ -355,68 +387,46 @@
 										Quarantine
 									</span>
 								{:else}
-									<div class="flex flex-col items-start">
-										{#if l.state !== 'stopping'}
-											<form
-												method="POST"
-												action="?/stop"
-												use:enhance={act(
-													`stop:${l.env}`,
-													`Stop the lab of ${l.user.email}? The terminal closes; the work is saved like at a normal stop.`,
-													'Stop lab'
-												)}
-											>
-												<input type="hidden" name="user" value={l.user.id} />
-												<button
-													class="btn-ghost btn-sm"
-													disabled={busy === `stop:${l.env}`}
-													aria-label="Stop the lab of {l.user.name}"
-												>
-													Stop
-												</button>
-											</form>
-										{/if}
-										{#if l.vm && (l.state === 'ready' || l.state === 'provisioning')}
-											<form
-												method="POST"
-												action="?/quarantine"
-												use:enhance={act(
-													`q:${l.env}`,
-													`Quarantine machine ${l.vm.id.slice(0, 8)} of ${l.user.email}? The lab stops, the machine loses internet access at once and is deleted after 24 h. Until then the account cannot start labs. The machine archives its own files as evidence, so treat them as unverified.`,
-													'Quarantine'
-												)}
-											>
-												<input type="hidden" name="env" value={l.env} />
-												<button
-													class="btn-ghost btn-sm text-danger-700 hover:text-danger-700"
-													disabled={busy === `q:${l.env}`}
-													aria-label="Quarantine the machine of {l.user.name}"
-												>
-													Quarantine
-												</button>
-											</form>
-										{/if}
-										{#if !l.user.banned}
-											<form
-												method="POST"
-												action="?/suspend"
-												use:enhance={act(
-													`s:${l.env}`,
-													`Suspend ${l.user.email}? The account is signed out, its lab stops and its subscription stops renewing. To keep the machine as evidence, quarantine it first.`,
-													'Suspend'
-												)}
-											>
-												<input type="hidden" name="user" value={l.user.id} />
-												<button
-													class="btn-ghost btn-sm text-danger-700 hover:text-danger-700"
-													disabled={busy === `s:${l.env}`}
-													aria-label="Suspend {l.user.name}"
-												>
-													Suspend
-												</button>
-											</form>
-										{/if}
-									</div>
+									<RowMenu
+										target={l.user.email}
+										items={[
+											...(l.state !== 'stopping'
+												? [
+														{
+															label: 'Stop lab',
+															action: '?/stop',
+															fields: { user: l.user.id },
+															confirm: `Stop the lab of ${l.user.email}? The terminal closes; the work is saved like at a normal stop.`,
+															ok: 'Stop lab'
+														}
+													]
+												: []),
+											...(l.vm && (l.state === 'ready' || l.state === 'provisioning')
+												? [
+														{
+															label: 'Quarantine machine',
+															action: '?/quarantine',
+															fields: { env: l.env },
+															confirm: `Quarantine machine ${l.vm.id.slice(0, 8)} of ${l.user.email}? The lab stops, the machine loses internet access at once and is deleted after 24 h. Until then the account cannot start labs. The machine archives its own files as evidence, so treat them as unverified.`,
+															ok: 'Quarantine',
+															danger: true
+														}
+													]
+												: []),
+											...(!l.user.banned
+												? [
+														{
+															label: 'Suspend learner',
+															action: '?/suspend',
+															fields: { user: l.user.id },
+															confirm: `Suspend ${l.user.email}? The account is signed out, its lab stops and its subscription stops renewing. To keep the machine as evidence, quarantine it first.`,
+															ok: 'Suspend',
+															danger: true
+														}
+													]
+												: [])
+										]}
+									/>
 								{/if}
 							</td>
 						</tr>
@@ -506,10 +516,14 @@
 						<th scope="col" class="px-4 py-2.5 text-left font-medium">ID</th>
 						<th scope="col" class="px-4 py-2.5 text-left font-medium">Size</th>
 						<th scope="col" class="px-4 py-2.5 text-left font-medium">State</th>
-						<th scope="col" class="px-4 py-2.5 text-left font-medium">Use</th>
-						<th scope="col" class="px-4 py-2.5 text-right font-medium">Age</th>
-						<th scope="col" class="px-4 py-2.5 text-right font-medium">Paid for</th>
-						<th scope="col" class="px-4 py-2.5 text-right font-medium">Last seen</th>
+						<th scope="col" class="hidden px-4 py-2.5 text-left font-medium lg:table-cell">Use</th>
+						<th scope="col" class="hidden px-4 py-2.5 text-right font-medium xl:table-cell">Age</th>
+						<th scope="col" class="hidden px-4 py-2.5 text-right font-medium lg:table-cell">
+							Paid for
+						</th>
+						<th scope="col" class="hidden px-4 py-2.5 text-right font-medium xl:table-cell">
+							Last seen
+						</th>
 					</tr>
 				</thead>
 				<tbody>
@@ -527,14 +541,29 @@
 								>
 									{v.state}
 								</span>
-								{#if v.error}<span class="mt-1 block text-xs text-danger-700">{v.error}</span>{/if}
+								<span class="mt-1 block text-xs whitespace-nowrap text-muted lg:hidden">
+									{v.claimed ? 'Claimed' : 'Warm'} · {v.paidUntil > now
+										? `${ago(v.paidUntil - now)} paid`
+										: 'Ended'}
+								</span>
+								{#if v.error}<span class="mt-1 block text-xs break-words text-danger-700">
+										{v.error}
+									</span>{/if}
 							</td>
-							<td class="px-4 text-fg-2">{v.claimed ? 'Claimed' : 'Warm'}</td>
-							<td class="px-4 text-right text-fg-2 tabular-nums">{ago(now - v.createdAt)}</td>
-							<td class="px-4 text-right text-fg-2 tabular-nums">
+							<td class="hidden px-4 text-fg-2 lg:table-cell">{v.claimed ? 'Claimed' : 'Warm'}</td>
+							<td
+								class="hidden px-4 text-right whitespace-nowrap text-fg-2 tabular-nums xl:table-cell"
+							>
+								{ago(now - v.createdAt)}
+							</td>
+							<td
+								class="hidden px-4 text-right whitespace-nowrap text-fg-2 tabular-nums lg:table-cell"
+							>
 								{v.paidUntil > now ? `${ago(v.paidUntil - now)} left` : 'Ended'}
 							</td>
-							<td class="px-4 text-right text-fg-2 tabular-nums">
+							<td
+								class="hidden px-4 text-right whitespace-nowrap text-fg-2 tabular-nums xl:table-cell"
+							>
 								{v.lastSeenAt ? `${ago(now - v.lastSeenAt)} ago` : 'Never'}
 							</td>
 						</tr>

@@ -21,10 +21,14 @@
 			<thead class="bg-subtle text-xs text-muted">
 				<tr>
 					<th scope="col" class="px-4 py-2.5 text-left font-medium">Workshop</th>
-					<th scope="col" class="px-4 py-2.5 text-left font-medium">When</th>
-					<th scope="col" class="px-4 py-2.5 text-left font-medium">Code</th>
-					<th scope="col" class="px-4 py-2.5 text-right font-medium">Joined</th>
-					<th scope="col" class="px-4 py-2.5 text-right font-medium">Open help</th>
+					<th scope="col" class="hidden px-4 py-2.5 text-left font-medium lg:table-cell">When</th>
+					<th scope="col" class="hidden px-4 py-2.5 text-left font-medium sm:table-cell">Code</th>
+					<th scope="col" class="hidden px-4 py-2.5 text-right font-medium lg:table-cell">
+						Joined
+					</th>
+					<th scope="col" class="hidden px-4 py-2.5 text-right font-medium xl:table-cell">
+						Open help
+					</th>
 					<th scope="col" class="px-4 py-2.5 text-left font-medium">Status</th>
 				</tr>
 			</thead>
@@ -32,18 +36,31 @@
 				{#each data.workshops as w (w.id)}
 					{@const s = status(w)}
 					<tr class="border-t border-line hover:bg-subtle/60">
-						<th scope="row" class="px-4 py-3 text-left font-normal">
-							<a href="/app/teach/{w.id}" class="font-medium text-accent-600 hover:underline">
+						<th scope="row" class="max-w-0 px-4 py-3 text-left font-normal lg:max-w-none">
+							<a
+								href="/app/teach/{w.id}"
+								class="block truncate font-medium text-accent-600 hover:underline"
+								title={w.title}
+							>
 								{w.title}
 							</a>
-							<span class="block text-muted">{w.course}</span>
+							<span class="block truncate text-muted">{w.course}</span>
+							<span class="block truncate text-muted lg:hidden">
+								{span(w.startsAt, w.endsAt)} · {w.joined} of {w.seats} joined
+							</span>
 						</th>
-						<td class="px-4 whitespace-nowrap text-fg-2">{span(w.startsAt, w.endsAt)}</td>
-						<td class="px-4 font-mono">{w.code}</td>
-						<td class="px-4 text-right tabular-nums">{w.joined} of {w.seats}</td>
-						<td class="px-4 text-right tabular-nums">{w.help}</td>
+						<td class="hidden px-4 whitespace-nowrap text-fg-2 lg:table-cell">
+							{span(w.startsAt, w.endsAt)}
+						</td>
+						<td class="hidden px-4 font-mono sm:table-cell">{w.code}</td>
+						<td class="hidden px-4 text-right whitespace-nowrap tabular-nums lg:table-cell">
+							{w.joined} of {w.seats}
+						</td>
+						<td class="hidden px-4 text-right tabular-nums xl:table-cell">{w.help}</td>
 						<td class="px-4">
-							<span class="rounded-xs px-2 py-0.5 text-xs font-medium {s.cls}">{s.label}</span>
+							<span class="rounded-xs px-2 py-0.5 text-xs font-medium whitespace-nowrap {s.cls}">
+								{s.label}
+							</span>
 						</td>
 					</tr>
 				{/each}

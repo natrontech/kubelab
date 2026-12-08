@@ -2,12 +2,17 @@
 <script lang="ts">
 	import { ArrowDown, ArrowUp } from '@lucide/svelte';
 
-	let { label, href, sorted }: { label: string; href: string; sorted?: 'asc' | 'desc' } = $props();
+	let {
+		label,
+		href,
+		sorted,
+		class: cls = ''
+	}: { label: string; href: string; sorted?: 'asc' | 'desc'; class?: string } = $props();
 </script>
 
 <th
 	scope="col"
-	class="px-3 py-2.5 text-left font-medium"
+	class="px-3 py-2.5 text-left font-medium {cls}"
 	aria-sort={sorted ? (sorted === 'asc' ? 'ascending' : 'descending') : undefined}
 >
 	<a
