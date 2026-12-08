@@ -34,6 +34,9 @@
 	--color-accent-500: #3b6ff0; /* fills, progress, XP; not for text on white */
 	--color-accent-600: #2557d6; /* links, focus ring, text on white (6.0:1) */
 	--color-accent-700: #1d46b0; /* hover and pressed, text on accent-50 */
+	/* The Continue card: the light theme's blue in both themes, so white text keeps 6:1. */
+	--color-hero: #2557d6;
+	--color-hero-hover: #1d46b0;
 	/* Second chart series beside accent-500: orange, 3:1 on subtle, CVD-checked against the blue. */
 	--color-chart-2: #c4570c;
 

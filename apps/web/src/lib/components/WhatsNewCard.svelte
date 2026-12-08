@@ -24,7 +24,7 @@
 	aria-labelledby="whats-new-card"
 >
 	<span
-		class="grid size-10 flex-none place-items-center rounded-full bg-accent-100 text-accent-700"
+		class="grid size-10 flex-none place-items-center rounded-full bg-accent-100 text-accent-700 max-sm:hidden"
 		aria-hidden="true"
 	>
 		<k.icon class="size-5" />
@@ -37,7 +37,10 @@
 		<p class="mt-1 text-sm text-fg-2">{item.body}</p>
 	</div>
 	<div class="flex items-center gap-2">
-		<a class="btn-primary btn-sm" href={item.href} onclick={seen}>{k.open}</a>
+		<!-- White, not blue: the Continue card above holds the one primary action. -->
+		<a class="btn btn-sm bg-surface text-fg hover:bg-accent-100" href={item.href} onclick={seen}>
+			{k.open}
+		</a>
 		{#if unseen > 1}
 			<button class="btn-ghost btn-sm" popovertarget="whats-new">
 				See all {unseen}
