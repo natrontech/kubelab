@@ -1,0 +1,50 @@
+name: Bug report
+description: Something in KubeLab does not work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. A wrong check or an unclear task goes in **Exercise problem or idea** instead.
+        Leave out passwords, tokens and anything from other people's accounts.
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      options:
+        - kubelab.ch
+        - Local stack (make dev or make demo)
+        - My own deployment
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What did you see? Paste the error text or add a screenshot.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open /app/learn/kubernetes-basics/first-steps/run-pod
+        2. Press Check
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: For a local stack or your own deployment, `git rev-parse --short HEAD`. On kubelab.ch, leave it empty.
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and OS
+      placeholder: Firefox 147 on macOS

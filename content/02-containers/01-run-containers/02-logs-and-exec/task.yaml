@@ -33,6 +33,7 @@ setup:
 checks:
   - id: running
     title: The container {{name}} still runs
+    guard: true
     command:
       run: podman container inspect {{name}} 2>/dev/null | jq -j '.[0].State.Status // "missing"'
     expect: stdout.trim() == 'running'

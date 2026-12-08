@@ -7,6 +7,7 @@ import { auth } from '#lib/server/auth.ts';
 import { stopEnv, userPlans } from '#lib/server/lab.ts';
 import { stopRenewals } from '#lib/server/billing.ts';
 import { requireAdmin } from '#lib/server/admin.ts';
+import { userCounts } from '#lib/server/admin-read.ts';
 import { audit } from '#lib/server/events.ts';
 import { dropAssignments } from '#lib/server/workshop.ts';
 import { plans, rank, type PlanId } from '#lib/plans.ts';
@@ -39,7 +40,7 @@ export const load = async ({ locals, url }) => {
 	const role = pick(p.get('role'), ['admin', 'trainer', 'user'] as const);
 	const verified = pick(p.get('verified'), ['yes', 'no'] as const);
 	const sort = p.get('sort') === 'signin' ? 'signin' : 'signup';
-	const dir = p.get('dir') === 'asc' ? 'asc' : 'desc';
+	const dir: 'asc' | 'desc' = p.get('dir') === 'asc' ? 'asc' : 'desc';
 
 	const like = `%${likeEscape(q)}%`;
 	const where = [
@@ -54,14 +55,8 @@ export const load = async ({ locals, url }) => {
 	const from = sql`from "user" u left join ${userPlans()} p on p.user_id = u.id
 		${where.length ? sql`where ${sql.join(where, sql` and `)}` : sql``}`;
 
-	const [[counts], [{ total }]] = await Promise.all([
-		db.execute<{ total: number; verified: number; admins: number; banned: number }>(
-			sql`select count(*)::int as total,
-				count(*) filter (where email_verified)::int as verified,
-				count(*) filter (where role = 'admin')::int as admins,
-				count(*) filter (where banned)::int as banned
-				from "user"`
-		),
+	const [counts, [{ total }]] = await Promise.all([
+		userCounts(),
 		db.execute<{ total: number }>(sql`select count(*)::int as total ${from}`)
 	]);
 	const pages = Math.max(1, Math.ceil(total / PER_PAGE));
@@ -88,7 +83,7 @@ export const load = async ({ locals, url }) => {
 
 	return {
 		self,
-		counts: { ...counts },
+		counts,
 		filters: { q, plan, role, verified, sort, dir },
 		page,
 		pages,

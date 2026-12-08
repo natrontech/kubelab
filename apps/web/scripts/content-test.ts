@@ -1,6 +1,6 @@
 // Proves every task in a real environment (ADR 0005, verify ladder) for two seeds:
-// after setup the checks fail, after the solution they pass, and after setup runs
-// again they fail again. Needs the local stack, gateway and orchestrator (`make dev`).
+// after setup the checks fail (guards may pass), after the solution they pass, and
+// after setup runs again they fail again. Needs the local stack, gateway and orchestrator (`make dev`).
 //
 // Usage: node scripts/content-test.ts [filter]   filter matches exercise id prefixes
 import { loadPacks, renderExercise, type Exercise } from '../src/lib/server/content.ts';
@@ -26,6 +26,15 @@ const tail = (s: string, n = 300) => s.slice(-n);
 const isVm = async (envId: string) =>
 	(await run(envId, '[ -d /run/systemd/system ]', 10)).exit_code === 0;
 
+/** A check other than a guard that passes before the learner starts gives free exam credit. */
+async function passingEarly(envId: string, e: Exercise, seed: string) {
+	const guards = new Set(e.task?.checks.filter((c) => c.guard).map((c) => c.id));
+	const early = (await checks(envId, e, seed)).filter((c) => c.passed && !guards.has(c.id));
+	if (!early.length) return null;
+	const ids = early.map((c) => c.id).join(', ');
+	return `${e.id}: ${early.length > 1 ? 'checks' : 'check'} ${ids} passed before the learner did anything. Make it fail until the task is solved, or mark it \`guard: true\` if it only proves the learner broke nothing.`;
+}
+
 async function testOne(envId: string, e: Exercise, vm: boolean): Promise<string | null> {
 	if (!e.task) return `task.yaml: ${e.taskError}`;
 	if (e.task.vm && !vm) return 'skip';
@@ -43,8 +52,8 @@ async function testOne(envId: string, e: Exercise, vm: boolean): Promise<string 
 		const s = await run(envId, setup, 180);
 		if (s.exit_code !== 0)
 			return `${at}: setup exited ${s.exit_code}: ${tail(s.stderr || s.stdout)}`;
-		if ((await checks(envId, e, seed)).every((c) => c.passed))
-			return `${at}: all checks pass right after setup: the task is already solved`;
+		const early = await passingEarly(envId, e, seed);
+		if (early) return `${at}: right after setup, ${early}`;
 		const sol = await run(envId, r.solutionScript, 240);
 		if (sol.exit_code !== 0)
 			return `${at}: solution exited ${sol.exit_code}: ${tail(sol.stderr || sol.stdout)}`;
@@ -56,8 +65,8 @@ async function testOne(envId: string, e: Exercise, vm: boolean): Promise<string 
 	const again = await run(envId, setup, 180);
 	if (again.exit_code !== 0)
 		return `setup is not idempotent: exited ${again.exit_code}: ${tail(again.stderr || again.stdout)}`;
-	if ((await checks(envId, e, last)).every((c) => c.passed))
-		return 'all checks pass after setup ran again: setup does not reset the task';
+	const reset = await passingEarly(envId, e, last);
+	if (reset) return `after setup ran again, ${reset} Setup may not reset the task.`;
 	// Leave the cluster working for the next exercise in this environment
 	// (some setups break CoreDNS or cordon the node).
 	const clean = await run(envId, solution, 240);

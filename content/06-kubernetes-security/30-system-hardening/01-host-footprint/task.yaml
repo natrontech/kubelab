@@ -67,8 +67,12 @@ checks:
     title: Nothing starts the service again at the next boot
     command:
       run: |
-        # A node without systemd starts nothing at boot.
-        [ -d /run/systemd/system ] || exit 0
+        # A node without systemd starts nothing at boot. Content tests run without it:
+        # there, wait for the program to go, or this check would pass right after setup.
+        if [ ! -d /run/systemd/system ]; then
+          [ ! -e /usr/local/sbin/{{svc}} ] || { echo "The program of the service is still on the node."; exit 1; }
+          exit 0
+        fi
         state=$(systemctl is-enabled {{svc}}.service 2>/dev/null)
         case "$state" in
           enabled*|linked*|alias) echo "The systemd unit of the service is still $state: it starts again at the next boot."; exit 1 ;;

@@ -7,6 +7,14 @@ test('inline values and code blocks in the task copy on click', async ({ page, c
 	await open(page, '/app/learn/kubernetes-basics/first-steps/run-pod');
 	const value = page.locator('article button.copy-code').first();
 	const text = (await value.textContent())!.trim();
+	// The icon at the end of each value says it copies, also without hover.
+	expect(
+		await value.locator('code').evaluate((c) => getComputedStyle(c, '::after').maskImage)
+	).toContain('svg');
+	// Docs links leave the lab open.
+	const docs = page.locator('article a[href^="https://kubernetes.io"]').first();
+	await expect(docs).toHaveAttribute('target', '_blank');
+	await expect(docs).toContainText('(opens in a new tab)');
 	await value.focus();
 	await page.keyboard.press('Enter');
 	await expect(value).toHaveAttribute('data-copied', '');

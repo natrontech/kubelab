@@ -73,10 +73,14 @@ export const exams: ExamDef[] = [
 			// Changes the default StorageClass that other tasks' claims rely on.
 			'kubernetes-advanced/storage-classes/default-storage-class',
 			// A long puzzle that also creates PersistentVolumes.
-			'kubernetes-advanced/pro/cluster-management-and-troubleshooting'
+			'kubernetes-advanced/pro/cluster-management-and-troubleshooting',
+			// Installs a CSI driver for the whole cluster and resets StorageClasses by name.
+			'cluster-administration/node-runtime/csi-driver'
 		],
-		// The tasks bind the built-in ClusterRoles view and edit and create none.
-		shared: ['cluster-wide clusterrole']
+		// The tasks bind the built-in ClusterRoles view and edit and create none. In
+		// kube-system, the etcd task adds its own static pod and the Gateway task
+		// configures Traefik: different objects.
+		shared: ['cluster-wide clusterrole', 'namespace kube-system']
 	}
 ];
 
@@ -137,6 +141,16 @@ export function phase(a: { state: string; deadlineAt: Date }, now = Date.now()):
 	const d = a.deadlineAt.getTime();
 	if (now < d) return 'running';
 	return now <= d + GRACE_MS ? 'grace' : 'over';
+}
+
+/**
+ * Checks passed for one task. A guard (`guard: true`) passes before the learner
+ * starts, so it counts only once another check passes: a blank task scores 0.
+ */
+export function taskScore(results: { id: string; passed: boolean }[], guards: string[]) {
+	const passed = results.filter((r) => r.passed);
+	const solved = passed.some((r) => !guards.includes(r.id));
+	return { checksPassed: solved ? passed.length : 0, checksTotal: results.length };
 }
 
 /** Percent, rounded down. Each task weighs the same and scores the share of its checks that pass. */

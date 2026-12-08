@@ -41,6 +41,7 @@ setup:
 checks:
   - id: image-kept
     title: The Deployment {{app}} keeps its image
+    guard: true
     k8s: { kind: deployment, name: '{{app}}', namespace: '{{ns}}' }
     expect: exists && object.spec.template.spec.containers[0].image == 'nginx:1.29-alpine'
     fail: 'The image is {{object.spec.template.spec.containers.0.image}}. Only change the replica count.'
