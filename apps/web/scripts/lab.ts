@@ -19,7 +19,7 @@ export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 // Test users only: these scripts also run against the platform database through tunnels
 // (deploy/platform.sh), where a real learner's environment must stay out of reach.
-const TEST_DOMAIN = '@test.kubelab.ch';
+export const TEST_DOMAIN = '@test.kubelab.ch';
 async function testUser(envId: string): Promise<string> {
 	const [e] = await sql`SELECT u.id FROM environment e JOIN "user" u ON u.id = e.user_id
 		WHERE e.id = ${envId} AND u.email LIKE ${'%' + TEST_DOMAIN}`;
@@ -39,19 +39,22 @@ export async function run(envId: string, script: string, timeout = 60): Promise<
 	return r.json();
 }
 
+/** A throwaway test user with the given id. */
+export async function newUser(user: string) {
+	await sql`INSERT INTO "user" (id, name, email, email_verified, created_at, updated_at)
+		VALUES (${user}, 'Content test', ${user + TEST_DOMAIN}, true, now(), now())`;
+	return user;
+}
+
 /** A throwaway user with a ready environment. */
 /** onCreate gets the id before the wait, so a stopped run can drop a booting environment. */
-/** persist: the lab is saved when it stops and restored at the start. user: the test user of an earlier lab. */
+/** persist: the lab is saved when it stops and restored at the start. user: a test user that is there already. */
 export async function newEnv(
 	prefix: string,
 	onCreate?: (envId: string, user: string) => void,
 	{ persist = false, user = '' } = {}
 ) {
-	if (!user) {
-		user = `${prefix}-${randomBytes(4).toString('hex')}`;
-		await sql`INSERT INTO "user" (id, name, email, email_verified, created_at, updated_at)
-			VALUES (${user}, 'Content test', ${user + TEST_DOMAIN}, true, now(), now())`;
-	}
+	user ||= await newUser(`${prefix}-${randomBytes(4).toString('hex')}`);
 	const [row] = await sql`INSERT INTO environment (user_id, persist, idle_minutes, expires_at)
 		SELECT id, ${persist}, 120, now() + interval '3 hours' FROM "user"
 		WHERE id = ${user} AND email LIKE ${'%' + TEST_DOMAIN} RETURNING id`;
@@ -100,7 +103,7 @@ export async function dropSaved(user: string) {
 		body: JSON.stringify({ user_id: user })
 	});
 	if (!r.ok) throw new Error(`gateway ${r.status}: ${await r.text()}`);
-	await sql`DELETE FROM "user" WHERE id = ${user}`;
+	await sql`DELETE FROM "user" WHERE id = ${user} AND email LIKE ${'%' + TEST_DOMAIN}`;
 }
 
 /** Runs an exercise's checks with one `lab check` call. wait: poll until they pass. */

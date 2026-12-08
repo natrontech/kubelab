@@ -423,7 +423,9 @@ labtest() {
 		if [ "$env" = dev ] && [ -z "$s3" ]; then
 			echo "test: save and restore skipped, this dev node has no object storage"
 		else
-			pnpm --filter web exec node scripts/save-test.ts
+			# node is this shell's own child: on Ctrl-C the shell waits until node has cleaned up,
+			# and only then does the EXIT trap close the tunnel that the cleanup needs.
+			(cd apps/web && exec node scripts/save-test.ts)
 			echo "test: a lab saved and restored in a real learner VM"
 		fi
 	)
