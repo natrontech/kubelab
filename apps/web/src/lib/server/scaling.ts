@@ -1,6 +1,5 @@
-// The warm pool's scaling on /admin/system: each size now, a 24 hour timeline and
-// the orchestrator's decisions in plain words. The orchestrator writes pool_log
-// (services/lab/internal/orchestrator/status.go). Counts and codes only.
+// The warm pool's decisions on /admin/system, in plain words. The orchestrator writes
+// pool_log (services/lab/internal/orchestrator/status.go). Counts and codes only.
 import { sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 
@@ -16,17 +15,6 @@ export type PoolRow = {
 	lambda: number;
 	reserved: number;
 	minPool: number;
-};
-export type Point = { at: number; idle: number; busy: number; target: number };
-export type SizeScaling = {
-	size: string;
-	idle: number;
-	busy: number;
-	/** From the newest log row; null when the orchestrator logged nothing in 24 hours. */
-	target: number | null;
-	timeline: Point[];
-	/** Newest first. */
-	decisions: (PoolRow & { text: string })[];
 };
 
 /** What sets the target, for the sentence. */
@@ -82,34 +70,15 @@ export function sentence(r: PoolRow): string {
 	return `${r.action} ${s}: ${r.reason} (${pool}).`;
 }
 
-export async function poolScaling(): Promise<SizeScaling[]> {
-	const [rows, live] = await Promise.all([
-		db.execute<PoolRow>(sql`
-			select id, (extract(epoch from at) * 1000)::float8 as at, size, action, reason, idle, busy, target,
-				lambda, reserved, min_pool as "minPool"
-			from pool_log where at > now() - interval '24 hours' order by at desc limit 5000`),
-		db.execute<{ size: string; idle: number; busy: number }>(sql`
-			select size,
-				count(*) filter (where env_id is null and state in ('creating','booting','ready'))::int as idle,
-				count(*) filter (where env_id is not null)::int as busy
-			from vm where state in ('creating','booting','ready','rebuilding') group by size`)
-	]);
-	rows.reverse(); // oldest first; the limit keeps the newest if something floods the log
-	const sizes = [...new Set([...rows.map((r) => r.size), ...live.map((l) => l.size)])].sort();
-	return sizes.map((size) => {
-		const mine = rows.filter((r) => r.size === size);
-		const now = live.find((l) => l.size === size);
-		return {
-			size,
-			idle: now?.idle ?? 0,
-			busy: now?.busy ?? 0,
-			target: mine.at(-1)?.target ?? null,
-			timeline: mine.map(({ at, idle, busy, target }) => ({ at, idle, busy, target })),
-			decisions: mine
-				.filter((r) => r.action !== 'sample')
-				.slice(-50)
-				.reverse()
-				.map((r) => ({ ...r, text: sentence(r) }))
-		};
-	});
+/**
+ * What the pool did in the last 24 hours, newest first. The 5 minute samples stay out.
+ * The limit keeps the newest if something floods the log.
+ */
+export async function poolDecisions() {
+	const rows = await db.execute<PoolRow>(sql`
+		select id, (extract(epoch from at) * 1000)::float8 as at, size, action, reason, idle, busy, target,
+			lambda, reserved, min_pool as "minPool"
+		from pool_log where at > now() - interval '24 hours' and action <> 'sample'
+		order by at desc limit 500`);
+	return rows.map((r) => ({ ...r, text: sentence(r) }));
 }
