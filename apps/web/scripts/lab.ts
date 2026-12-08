@@ -41,21 +41,29 @@ export async function run(envId: string, script: string, timeout = 60): Promise<
 
 /** A throwaway user with a ready environment. */
 /** onCreate gets the id before the wait, so a stopped run can drop a booting environment. */
-export async function newEnv(prefix: string, onCreate?: (envId: string) => void) {
-	const user = `${prefix}-${randomBytes(4).toString('hex')}`;
-	await sql`INSERT INTO "user" (id, name, email, email_verified, created_at, updated_at)
-		VALUES (${user}, 'Content test', ${user + TEST_DOMAIN}, true, now(), now())`;
-	const [{ id: envId }] =
-		await sql`INSERT INTO environment (user_id, persist, idle_minutes, expires_at)
-		VALUES (${user}, false, 120, now() + interval '3 hours') RETURNING id`;
-	onCreate?.(envId);
+/** persist: the lab is saved when it stops and restored at the start. user: the test user of an earlier lab. */
+export async function newEnv(
+	prefix: string,
+	onCreate?: (envId: string, user: string) => void,
+	{ persist = false, user = '' } = {}
+) {
+	if (!user) {
+		user = `${prefix}-${randomBytes(4).toString('hex')}`;
+		await sql`INSERT INTO "user" (id, name, email, email_verified, created_at, updated_at)
+			VALUES (${user}, 'Content test', ${user + TEST_DOMAIN}, true, now(), now())`;
+	}
+	const [row] = await sql`INSERT INTO environment (user_id, persist, idle_minutes, expires_at)
+		SELECT id, ${persist}, 120, now() + interval '3 hours' FROM "user"
+		WHERE id = ${user} AND email LIKE ${'%' + TEST_DOMAIN} RETURNING id`;
+	if (!row) throw new Error(`${user} is not a test user`);
+	const envId: string = row.id;
+	onCreate?.(envId, user);
 	const t0 = Date.now();
 	try {
 		for (;;) {
 			const [{ state, error }] =
 				await sql`SELECT state, error FROM environment WHERE id = ${envId}`;
-			if (state === 'ready')
-				return { user, envId: envId as string, seconds: (Date.now() - t0) / 1000 };
+			if (state === 'ready') return { user, envId, seconds: (Date.now() - t0) / 1000 };
 			if (['failed', 'stopping', 'stopped'].includes(state))
 				throw new Error(`environment ${state}: ${error}`);
 			if (Date.now() - t0 > 300_000) throw new Error('environment not ready after 5 minutes');
@@ -79,6 +87,20 @@ export async function dropEnv(envId: string) {
 	}
 	await sql`DELETE FROM "user" WHERE id = ${user} AND NOT EXISTS
 		(SELECT 1 FROM environment WHERE user_id = ${user} AND state <> 'stopped')`;
+}
+
+/** Removes a test user's saved lab, then the user. The gateway refuses while a lab of theirs is live. */
+export async function dropSaved(user: string) {
+	const [real] =
+		await sql`SELECT 1 FROM "user" WHERE id = ${user} AND email NOT LIKE ${'%' + TEST_DOMAIN}`;
+	if (real) throw new Error(`${user} is not a test user`);
+	const r = await fetch(`${GW}/internal/discard`, {
+		method: 'POST',
+		headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' },
+		body: JSON.stringify({ user_id: user })
+	});
+	if (!r.ok) throw new Error(`gateway ${r.status}: ${await r.text()}`);
+	await sql`DELETE FROM "user" WHERE id = ${user}`;
 }
 
 /** Runs an exercise's checks with one `lab check` call. wait: poll until they pass. */
