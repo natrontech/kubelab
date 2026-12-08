@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -303,9 +304,9 @@ func TestAlertPostsWhileTheLogStoreHangs(t *testing.T) {
 	old := alertClient.Timeout
 	alertClient.Timeout = 100 * time.Millisecond
 	defer func() { alertClient.Timeout = old }()
-	asked := 0
+	var asked atomic.Int32 // the handler still hangs when the test reads it
 	store := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		asked++
+		asked.Add(1)
 		select {
 		case <-r.Context().Done():
 		case <-time.After(2 * time.Second):
@@ -335,8 +336,8 @@ func TestAlertPostsWhileTheLogStoreHangs(t *testing.T) {
 	}
 	for minute := 1; minute <= 4; minute++ {
 		o.alert(ctx)
-		if asked != minute {
-			t.Fatalf("minute %d: asked the hanging store %d times, want one a minute", minute, asked)
+		if n := int(asked.Load()); n != minute {
+			t.Fatalf("minute %d: asked the hanging store %d times, want one a minute", minute, n)
 		}
 		if has("Red: Provider calls fail") != 1 || has("Logs stopped arriving") != 0 {
 			t.Fatalf("minute %d: posts %q", minute, posts)
