@@ -1,24 +1,35 @@
 import { exerciseById, openCourses, summarize } from '#lib/server/catalog.ts';
 import { issueMissingCertificates, recentActivity, stats } from '#lib/server/progress.ts';
 import { activeEnv, quota } from '#lib/server/lab.ts';
-import { pickNext, type Why } from '#lib/next-step.ts';
+import { fail } from '@sveltejs/kit';
+import { eq } from 'drizzle-orm';
+import { db } from '#lib/server/db/index.ts';
+import { userPref } from '#lib/server/db/schema.ts';
+import { GOALS, isGoal, pickNext, plan, type Goal, type Why } from '#lib/next-step.ts';
+import { exams } from '#lib/exams.ts';
 import { steps } from '#lib/path.ts';
 import { FRESH_SIGN_IN, hasPasskey } from '#lib/server/auth.ts';
 
 export const load = async ({ locals }) => {
 	const u = locals.user!;
-	const [s, { plan, used, total }, recent, open_, passkey, , env] = await Promise.all([
-		stats(u.id),
-		quota(u.id),
-		recentActivity(u.id, 1),
-		openCourses(u.id),
-		hasPasskey(u.id),
-		// A learner who finished on Free and upgraded gets the certificate here.
-		issueMissingCertificates(u.id),
-		activeEnv(u.id)
-	]);
-	const locked = (c: { level: string }) => !plan.allCourses && c.level !== 'beginner';
+	const [s, { plan: sub, used, total }, recent, open_, passkey, , env, [pref]] =
+		await Promise.all([
+			stats(u.id),
+			quota(u.id),
+			recentActivity(u.id, 1),
+			openCourses(u.id),
+			hasPasskey(u.id),
+			// A learner who finished on Free and upgraded gets the certificate here.
+			issueMissingCertificates(u.id),
+			activeEnv(u.id),
+			db.select({ o: userPref.onboarding }).from(userPref).where(eq(userPref.userId, u.id))
+		]);
+	const locked = (c: { level: string }) => !sub.allCourses && c.level !== 'beginner';
 	const step = steps(open_);
+	// The goal from the question on this page: absent until asked, null when skipped.
+	const answers = (pref?.o ?? {}) as { goal?: string | null };
+	const goal = isGoal(answers.goal) ? answers.goal : null;
+	const planned = goal ? plan(open_, goal, step) : [];
 	const courses = open_.map((c) => ({
 		...summarize(c, s.progress),
 		locked: locked(c),
@@ -31,7 +42,22 @@ export const load = async ({ locals }) => {
 		open: (c) => !locked(c),
 		// Without a finished course, learners start with Kubernetes; Linux basics is a link.
 		start: open_.find((c) => c.track === 'ckad')?.id ?? null,
-		running
+		running,
+		plan: goal ? planned.map((c) => c.id) : undefined
+	});
+	const solvedAny = [...s.progress.values()].some((p) => p.completedAt);
+	// Each goal's size for the question, and whether an exercise already started is part of it.
+	const startedIds = [...s.progress].filter(([, p]) => !p.completedAt).map(([id]) => id);
+	const goals = (Object.keys(GOALS) as Goal[]).map((g) => {
+		const cs = plan(open_, g, step);
+		const mine = cs.flatMap((c) => c.exercises).find((e) => startedIds.includes(e.id));
+		return {
+			id: g,
+			courses: cs.length,
+			exercises: cs.reduce((n, c) => n + c.exercises.length, 0),
+			pro: cs.filter(locked).length,
+			started: mine ? (exerciseById(mine.id)?.title ?? null) : null
+		};
 	});
 	const ex = pick ? exerciseById(pick.id) : undefined;
 	const summary = courses.find((c) => c.id === pick?.course.id);
@@ -47,6 +73,24 @@ export const load = async ({ locals }) => {
 	const why = (w: Why) => ('at' in w ? { ...w, at: w.at.toISOString() } : w);
 	return {
 		courses,
+		goal,
+		// Asked once, before the first solve. Skipping stores null and the default start stays.
+		ask: !('goal' in answers) && !solvedAny,
+		goals,
+		plan: goal
+			? {
+					courses: planned.map((c) => c.id),
+					exam:
+						exams
+							.filter((e) => e.track === goal)
+							.map(({ id, title, tasks, minutes }) => ({
+								id,
+								title,
+								tasks,
+								minutes
+							}))[0] ?? null
+				}
+			: null,
 		// The course the Continue card points into: its card is marked on the grid.
 		current: pick?.course.id ?? null,
 		next:
@@ -101,4 +145,23 @@ export const load = async ({ locals }) => {
 			: null,
 		done: [...s.progress.values()].filter((p) => p.completedAt).length
 	};
+};
+
+export const actions = {
+	goal: async ({ request, locals }) => {
+		const g = (await request.formData()).get('goal');
+		// '' clears a goal, 'skip' answers the first question without one.
+		if (g !== '' && g !== 'skip' && !isGoal(g))
+			return fail(400, { goalError: 'Pick one of the goals.' });
+		const goal = isGoal(g) ? g : null;
+		const onboarding = { goal };
+		await db
+			.insert(userPref)
+			.values({ userId: locals.user!.id, onboarding })
+			.onConflictDoUpdate({
+				target: userPref.userId,
+				set: { onboarding, updatedAt: new Date() }
+			});
+		return { goalSaved: goal, skipped: g === 'skip' };
+	}
 };
