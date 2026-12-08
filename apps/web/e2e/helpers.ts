@@ -42,11 +42,15 @@ export async function login(page: Page, email: string, landing = '/app') {
 	await open(page, landing);
 }
 
-/** A passkey row that no device holds: it lets an admin through, it cannot sign in. */
+/**
+ * A passkey row that no device holds: it lets an admin through, it cannot sign in. Two
+ * workers can log in the same admin at once, and NOT EXISTS alone lets both insert.
+ */
 export async function adminPasskey(userId: string) {
 	await sql`INSERT INTO passkey (id, name, public_key, user_id, credential_id, counter, device_type, backed_up, created_at)
 		SELECT ${randomUUID()}, 'e2e', 'e2e', ${userId}, ${`e2e-${userId}`}, 0, 'singleDevice', false, now()
-		WHERE NOT EXISTS (SELECT 1 FROM passkey WHERE user_id = ${userId})`;
+		WHERE NOT EXISTS (SELECT 1 FROM passkey WHERE user_id = ${userId})
+		ON CONFLICT DO NOTHING`;
 }
 
 /**

@@ -6,3 +6,4 @@ KubeLab runs k3s, which packs the kubelet, containerd and flannel into one binar
 - Find and stop a container with crictl
 - Read the CNI configuration and the pod network of a node
 - Run a static pod from a manifest file
+- Connect a StorageClass to a CSI driver and follow a claim to its volume

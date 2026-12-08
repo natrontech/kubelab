@@ -35,7 +35,7 @@ The install script adds these to the container image and the snapshot. Each down
 | kubesec | v2.15.0 | Static analysis of manifests | its JSON schema from raw.githubusercontent.com, at every scan |
 | bom | v0.8.0 | SPDX SBOMs from image archives | none |
 | Falco | 0.45.2 | Runtime detection with modern eBPF | none |
-| gVisor | release-20261123.0 | `runsc` handler in containerd | none |
+| gVisor | release-20261123.2 | `runsc` handler in containerd | none |
 
 - **Trivy** reads images from k3s's containerd: `/etc/bash.bashrc` sets `CONTAINERD_ADDRESS` and `CONTAINERD_NAMESPACE`, and turns off Trivy's version check and telemetry. A plain `trivy image` would pull from Docker Hub, which a lab cannot reach. The vulnerability DB (about 1.8 GB unpacked) downloads at the first scan, in about 40 s. Trivy's default source is `mirror.gcr.io`, which a lab cannot resolve, and Trivy does not fall back on its own. So `/etc/bash.bashrc` also sets `TRIVY_DB_REPOSITORY` and `TRIVY_JAVA_DB_REPOSITORY` to `ghcr.io`, already on the allowlist. The DB is not baked in: it is large and out of date within a day. A saved lab leaves it out too.
 - **bom** builds SBOMs from `podman save` archives. `bom generate --image` pulls from the registry itself and fails behind the allowlist.

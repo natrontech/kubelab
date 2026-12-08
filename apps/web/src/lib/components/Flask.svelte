@@ -3,9 +3,9 @@
 	 * The KubeLab flask: one solid shape in currentColor. The square bubbles are cut out
 	 * with a mask, so they show whatever sits behind. The static mark stays one colour;
 	 * only the boot loader sets `liquid`, a yellow fill whose height follows `level`
-	 * (0 to 1). `loading` lets the bubbles rise and leave through the neck. With `liquid`
-	 * they start at the bottom and end at the surface: above it they read as black squares
-	 * flying through the empty glass.
+	 * (0 to 1). `loading` lets bubbles form at the bottom, grow and wobble as they rise.
+	 * With `liquid` they are clipped to it and pop at its surface with a ripple and two
+	 * drops. Without it they leave through the neck.
 	 */
 	let {
 		loading = false,
@@ -24,8 +24,23 @@
 	const id = $props.id();
 	const shape =
 		'M22.5 8 H41.5 V12.5 H38 V25 L51.5 49.5 Q54.5 55 48 55 H16 Q9.5 55 12.5 49.5 L26 25 V12.5 H22.5 Z';
+	// The liquid's top is a low wave, 16 wide; it drifts one wavelength per loop.
+	const surface = `M-16 40 q4 -1.2 8 0${' t8 0'.repeat(11)} V80 H-16 Z`;
 	// 0 puts the surface on the base (y 55), 1 on the shoulder (y 25). The mark sits at 0.5.
-	const lift = $derived(15 - Math.min(1, Math.max(0, level)) * 30);
+	const lvl = $derived(Math.min(1, Math.max(0, level)));
+	const lift = $derived(15 - lvl * 30);
+	// Bubbles form at y 52.5 and rise to just under the surface, or out of the neck.
+	const rise = $derived(liquid ? Math.max(2, lvl * 30 - 3) : 47);
+	// Shallow liquid gets smaller bubbles, so they don't fill its depth.
+	const grow = $derived(Math.min(1, 0.35 + rise / 16));
+	// Size, period, phase and wobble differ per bubble, so the pattern never repeats as a
+	// loop. The phase is also the still frame for reduced motion: big bubbles high, small
+	// ones low, none popping.
+	const fizz = [
+		{ x: 28, s: 5, t: 2.9, o: 2.03, w: 0.8 },
+		{ x: 35, s: 4, t: 3.7, o: 1.48, w: 1 },
+		{ x: 31.5, s: 3, t: 4.6, o: 0.83, w: 1.15 }
+	];
 </script>
 
 <svg viewBox="0 0 64 64" class="flask {cls}" class:loading aria-hidden="true">
@@ -33,20 +48,64 @@
 		<clipPath id="{id}-c"><path d={shape} /></clipPath>
 		<!-- The liquid's shape, for the bubbles: they end at its surface. -->
 		<clipPath id="{id}-l">
-			<rect class="liq" y="40" width="64" height="40" style="transform:translateY({lift}px)" />
+			<path class="liq" d={surface} style="transform:translateY({lift}px)" />
 		</clipPath>
 		<mask id="{id}-m" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
 			<rect width="64" height="64" fill="#fff" />
-			{#if loading && liquid}
-				<g clip-path="url(#{id}-l)">
-					<rect class="q" style="--dx:4.5px" x="24.5" y="48" width="6" height="6" rx="1.2" />
-					<rect class="q q2" style="--dx:-3px" x="33" y="49.5" width="4.5" height="4.5" rx=".9" />
-					<rect class="q q3" style="--dx:1px" x="29" y="50.5" width="3.5" height="3.5" rx=".7" />
+			{#if loading}
+				<g class="fizz" style="--d:{rise}px;--g:{grow}">
+					<g clip-path={liquid ? `url(#${id}-l)` : undefined}>
+						{#each fizz as b, i (i)}
+							<g class="b" style="--t:{b.t}s;--o:-{b.o}s">
+								<rect
+									class="w"
+									style="--w:{b.w}s"
+									x={b.x - b.s / 2}
+									y={52.5 - b.s / 2}
+									width={b.s}
+									height={b.s}
+									rx={b.s * 0.2}
+								/>
+							</g>
+						{/each}
+					</g>
+					{#if liquid}
+						<!-- The pops ride on the surface: a flat ripple and two uneven drops. -->
+						<g class="lvl" style="transform:translateY({lift}px)">
+							{#each fizz as b, i (i)}
+								<g style="--t:{b.t}s;--o:-{b.o}s">
+									<rect
+										class="ring"
+										x={b.x - b.s * 0.55}
+										y={40.2 - b.s * 0.2}
+										width={b.s * 1.1}
+										height={b.s * 0.4}
+										rx=".8"
+										fill="none"
+										stroke="#000"
+										vector-effect="non-scaling-stroke"
+									/>
+									<rect
+										class="drop"
+										style="--sx:{-b.s * 0.9}px;--sy:{-b.s * 1.6}px"
+										x={b.x - 0.7}
+										y="39.3"
+										width="1.4"
+										height="1.4"
+									/>
+									<rect
+										class="drop"
+										style="--sx:{b.s * 0.6}px;--sy:{-b.s * 1.2}px"
+										x={b.x - 0.5}
+										y="39.5"
+										width="1"
+										height="1"
+									/>
+								</g>
+							{/each}
+						</g>
+					{/if}
 				</g>
-			{:else if loading}
-				<rect class="q" style="--dx:4.5px" x="24.5" y="44" width="6" height="6" rx="1.2" />
-				<rect class="q q2" style="--dx:-3px" x="33" y="47" width="4.5" height="4.5" rx=".9" />
-				<rect class="q q3" style="--dx:1px" x="29" y="49" width="3.5" height="3.5" rx=".7" />
 			{:else if bubbles}
 				<rect x="24.5" y="44" width="6" height="6" rx="1.2" />
 				<rect x="33.5" y="31" width="4" height="4" rx=".8" />
@@ -62,11 +121,9 @@
 			stroke-linejoin="round"
 		/>
 		{#if liquid}<g clip-path="url(#{id}-c)">
-				<rect
+				<path
 					class="liq"
-					y="40"
-					width="64"
-					height="40"
+					d={surface}
 					fill="var(--color-pop-yellow)"
 					style="transform:translateY({lift}px)"
 				/>
@@ -75,6 +132,17 @@
 </svg>
 
 <style>
+	/* Registered, so the rise and size ease along with the surface when the level changes. */
+	@property --d {
+		syntax: '<length>';
+		inherits: true;
+		initial-value: 0px;
+	}
+	@property --g {
+		syntax: '<number>';
+		inherits: true;
+		initial-value: 1;
+	}
 	.flask {
 		overflow: visible;
 	}
@@ -82,32 +150,112 @@
 		transform-box: fill-box;
 		transform-origin: center;
 	}
-	.liq {
+	.liq,
+	.lvl {
 		transition: transform 600ms var(--ease-out);
 	}
-	.loading .q {
-		animation: rise 2.4s cubic-bezier(0.45, 0, 0.85, 0.55) infinite;
+	.fizz {
+		transition:
+			--d 600ms var(--ease-out),
+			--g 600ms var(--ease-out);
 	}
-	.loading .q2 {
-		animation-delay: -0.8s;
+	.loading .liq {
+		animation: wave 2.6s linear infinite;
 	}
-	.loading .q3 {
-		animation-delay: -1.6s;
+	.b,
+	.ring,
+	.drop {
+		animation: var(--t) linear var(--o) infinite;
 	}
+	.b {
+		animation-name: rise;
+	}
+	.ring {
+		animation-name: ring;
+	}
+	.drop {
+		animation-name: drop;
+	}
+	.w {
+		animation: wobble var(--w) ease-in-out var(--o) infinite alternate;
+	}
+	@keyframes wave {
+		to {
+			translate: 16px 0;
+		}
+	}
+	/* Forms at the bottom, lets go, speeds up and grows, then pops at the top. In a mask,
+	   opacity shows as a muddy half-cut, so every part ends with a scale instead. */
 	@keyframes rise {
 		0% {
-			transform: translate(0, 0) scale(0);
+			translate: 0 0;
+			scale: 0;
 		}
-		8% {
-			transform: translate(0, -1px) scale(1);
+		14% {
+			translate: 0 0;
+			scale: calc(var(--g) * 0.5);
+			animation-timing-function: cubic-bezier(0.45, 0, 0.8, 0.8);
 		}
+		86% {
+			translate: 0 calc(var(--d) * -1);
+			scale: var(--g);
+		}
+		88% {
+			translate: 0 calc(var(--d) * -1);
+			scale: calc(var(--g) * 1.3) calc(var(--g) * 0.5);
+		}
+		89%,
 		100% {
-			transform: translate(var(--dx), -48px) scale(1);
+			translate: 0 calc(var(--d) * -1);
+			scale: 0;
 		}
 	}
+	@keyframes wobble {
+		from {
+			translate: -0.9px 0;
+		}
+		to {
+			translate: 0.9px 0;
+		}
+	}
+	/* The ripple spreads and flattens into the surface. */
+	@keyframes ring {
+		0%,
+		88% {
+			scale: 0;
+		}
+		89% {
+			scale: calc(var(--g) * 0.6);
+		}
+		97%,
+		100% {
+			scale: calc(var(--g) * 1.7) 0;
+		}
+	}
+	/* The drops arc up and fall back. */
+	@keyframes drop {
+		0%,
+		88% {
+			translate: 0 0;
+			scale: 0;
+		}
+		89%,
+		95% {
+			scale: 1;
+		}
+		91% {
+			translate: calc(var(--sx) * var(--g) * 0.6) calc(var(--sy) * var(--g));
+		}
+		97%,
+		100% {
+			translate: calc(var(--sx) * var(--g)) calc(var(--sy) * var(--g) * 0.4);
+			scale: 0;
+		}
+	}
+	/* Paused at their phase: a still frame with bubbles at different heights. */
 	@media (prefers-reduced-motion: reduce) {
-		.loading .q {
-			animation: none;
+		.flask * {
+			animation-play-state: paused;
 		}
 	}
 </style>

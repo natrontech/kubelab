@@ -4,6 +4,7 @@ import { error } from '@sveltejs/kit';
 import { sql } from 'drizzle-orm';
 import { LAB_MAX_VMS } from '$app/env/private';
 import { db } from '#lib/server/db/index.ts';
+import { LEARN } from '#lib/server/insights.ts';
 
 /**
  * A lab start that never got ready and ended with an error. Only "no capacity" ends
@@ -39,36 +40,56 @@ export function period(range: Range, now = new Date()) {
 	};
 }
 
-type Kpis = { signups: number; active: number; hours: number; failed: number };
+export type Pulse = {
+	signupsToday: number;
+	signups7: number;
+	signupsPrev7: number;
+	active7: number;
+	activePrev7: number;
+	running: number;
+	machines: number;
+	support: number;
+	escalated: number;
+	liveWorkshops: number;
+	nextWorkshops: number;
+	failed24: number;
+	paying: number;
+};
 
-/** Period metrics. Lab hours count only the part of each session inside the period. */
-export async function kpis(fromDate: Date, toDate: Date): Promise<Kpis> {
-	const from = fromDate.toISOString();
-	const to = toDate.toISOString();
-	const [r] = await db.execute<Kpis>(sql`select
-		(select count(*) from "user" where created_at >= ${from}::timestamptz and created_at < ${to}::timestamptz)::int as signups,
-		(select count(*) from (
-			select user_id from check_run where created_at >= ${from}::timestamptz and created_at < ${to}::timestamptz
-			union
-			select user_id from environment where requested_at >= ${from}::timestamptz and requested_at < ${to}::timestamptz
-		) a)::int as active,
-		(select coalesce(sum(extract(epoch from (
-			least(coalesce(stopped_at, now()), ${to}::timestamptz) - greatest(ready_at, ${from}::timestamptz)
-		))) / 3600, 0) from environment
-			where ready_at is not null and ready_at < ${to}::timestamptz
-			and coalesce(stopped_at, now()) > ${from}::timestamptz)::float8 as hours,
-		(select count(*) from environment where ${FAILED_START}
-			and requested_at >= ${from}::timestamptz and requested_at < ${to}::timestamptz)::int as failed`);
-	return r;
-}
-
-/** Numbers that describe now, not a period. */
-export async function snapshot() {
-	const [r] = await db.execute<{ running: number; paying: number }>(sql`select
+/**
+ * The overview's key numbers: now, today (UTC) and the last 7 UTC days against the 7 before.
+ * Active learners count as on /admin/insights: a learning event, admins left out.
+ */
+export async function pulse(now = new Date()) {
+	const today = period('today', now).from.toISOString();
+	const w = period('7d', now);
+	const [from, prevFrom] = [w.from.toISOString(), w.prevFrom.toISOString()];
+	const learners = (a: string, b: string) => sql`(select count(distinct e.user_id) from event e
+		join "user" u on u.id = e.user_id and u.role is distinct from 'admin'
+		where e.name in (${sql.join(
+			LEARN.map((n) => sql`${n}`),
+			sql`, `
+		)}) and e.created_at >= ${a}::timestamptz and e.created_at < ${b}::timestamptz)::int`;
+	const [r] = await db.execute<Pulse>(sql`select
+		(select count(*) from "user" where created_at >= ${today}::timestamptz)::int as "signupsToday",
+		(select count(*) from "user" where created_at >= ${from}::timestamptz)::int as "signups7",
+		(select count(*) from "user" where created_at >= ${prevFrom}::timestamptz
+			and created_at < ${from}::timestamptz)::int as "signupsPrev7",
+		${learners(from, now.toISOString())} as "active7",
+		${learners(prevFrom, from)} as "activePrev7",
 		(select count(*) from environment where state = 'ready')::int as running,
+		(select count(*) from vm where state <> 'deleted')::int as machines,
+		(select count(*) from support_message where status in ('new', 'escalated'))::int as support,
+		(select count(*) from support_message where status = 'escalated')::int as escalated,
+		(select count(*) from workshop where ended_at is null and starts_at <= now()
+			and ends_at > now())::int as "liveWorkshops",
+		(select count(*) from workshop where ended_at is null and starts_at > now()
+			and starts_at < now() + interval '7 days')::int as "nextWorkshops",
+		(select count(*) from environment where ${FAILED_START}
+			and requested_at > now() - interval '24 hours')::int as "failed24",
 		(select count(distinct coalesce(organization_id, user_id)) from subscription
 			where status in ('active', 'trialing', 'paid') and current_period_end > now())::int as paying`);
-	return r;
+	return { ...r };
 }
 
 /** Per UTC day: sign-ups and learners whose first passing check fell on that day. */
@@ -161,9 +182,9 @@ const orgCols = sql`o.id, o.name, (extract(epoch from o.created_at) * 1000)::flo
 	s.plan, s.status, s.seats, coalesce(s.live, false) as live`;
 
 /** Organizations, newest first, with member count and plan. No member names. */
-export async function orgs(limit: number) {
+export async function orgs(limit: number, offset = 0) {
 	return db.execute<OrgRow>(
-		sql`select ${orgCols} from organization o ${orgSub} order by o.created_at desc limit ${limit}`
+		sql`select ${orgCols} from organization o ${orgSub} order by o.created_at desc, o.id limit ${limit} offset ${offset}`
 	);
 }
 

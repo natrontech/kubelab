@@ -1,0 +1,49 @@
+<script lang="ts">
+	import { ShieldCheck } from '@lucide/svelte';
+
+	let { data } = $props();
+</script>
+
+<svelte:head><title>Connect Claude · Admin · KubeLab</title></svelte:head>
+
+<div class="max-w-xl">
+	<h1 class="flex items-center gap-2 text-2xl font-semibold">
+		<ShieldCheck class="size-6 text-accent-600" aria-hidden="true" /> Connect Claude to KubeLab admin
+	</h1>
+	<p class="mt-3 text-fg-2">
+		An app that calls itself <strong class="font-semibold text-fg">{data.name || 'unnamed'}</strong>
+		wants to read admin data as you. It returns to
+		<strong class="font-semibold text-fg">{data.to}</strong>. Allow it only if you started
+		connecting there just now.
+	</p>
+
+	<div class="mt-6 card p-5 text-sm">
+		<h2 class="font-semibold">It can read</h2>
+		<ul class="mt-2 list-disc space-y-1 pl-5 text-fg-2">
+			<li>Accounts: search by email, and one account's plan, lab time and teams</li>
+			<li>Organizations, workshops and the support inbox</li>
+			<li>Content statistics, the lab fleet and the kill switch state</li>
+		</ul>
+		<p class="mt-3 text-fg-2">
+			It cannot change anything. Every call is logged under your name. A token lasts 15 minutes and
+			renews itself. After 7 days without use, Claude asks you to sign in again.
+		</p>
+		{#if data.scopes.length}
+			<p class="mt-3 text-xs text-muted">Scopes: {data.scopes.join(', ')}</p>
+		{/if}
+	</div>
+
+	{#if !data.fresh}
+		<p class="mt-6 text-sm text-danger-700" role="alert">
+			You signed in more than 10 minutes ago. Sign out and sign in again, then start connecting from
+			Claude again.
+		</p>
+	{/if}
+	<form method="POST" class="mt-6 flex flex-wrap gap-3">
+		<input type="hidden" name="query" value={data.query} />
+		{#if data.fresh}
+			<button class="btn-primary" formaction="?/allow">Allow read access</button>
+		{/if}
+		<button class="btn-secondary" formaction="?/deny">Deny</button>
+	</form>
+</div>
