@@ -5,6 +5,7 @@
 	import NewsletterForm from '#lib/components/NewsletterForm.svelte';
 	import { page } from '$app/state';
 	import { href, versions } from '#lib/i18n.ts';
+	import { EXAM_PAGES } from '#lib/curriculum.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 
@@ -35,6 +36,11 @@
 			m.footer_product(),
 			[
 				[m.nav_courses(), href('/courses')],
+				// /ckad, /cka and /cks: English only, linked from both languages.
+				...EXAM_PAGES.map((x): [string, string] => [
+					m.footer_exam({ exam: x.toUpperCase() }),
+					`/${x}`
+				]),
 				[m.nav_pricing(), href('/pricing')],
 				[m.nav_workshops(), href('/workshops')],
 				[m.nav_help(), href('/help')],
