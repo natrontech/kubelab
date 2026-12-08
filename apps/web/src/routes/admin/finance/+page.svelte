@@ -45,7 +45,11 @@
 	const anyMoney = $derived(data.months.some((m) => m.money));
 	const pct = new Intl.NumberFormat('en-CH', { style: 'percent', maximumFractionDigits: 0 });
 	const peak = $derived(Math.max(1, ...data.months.map((m) => Math.abs(m.profit ?? 0))));
-	const NC = 'not connected';
+	const n = new Intl.NumberFormat('en-CH').format;
+	/** A reason as one sentence: config reasons end in a period, error messages do not. */
+	const said = (r: string) => r.replace(/\.?$/, '.');
+	/** Secondary columns: hidden below 1024 px, the page says so once. */
+	const wide = 'max-lg:hidden';
 </script>
 
 <svelte:head><title>Finance · Admin · KubeLab</title></svelte:head>
@@ -54,8 +58,8 @@
 	<h1 class="text-2xl font-semibold">Finance</h1>
 	<p class="text-sm text-muted">
 		{#if reads.length}
-			{read.map((r) => r.name).join(' and ')} read {ago === 0 ? 'just now' : `${ago} min ago`},
-			again after 10 minutes
+			{read.map((r) => r.name).join(' and ')} read {ago === 0 ? 'just now' : `${ago} min ago`}. A
+			reload reads again once 10 minutes have passed.
 		{/if}
 	</p>
 </div>
@@ -66,7 +70,7 @@
 		role="status"
 	>
 		<CircleAlert class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-		<span>Money is missing: Stripe did not answer ({data.stripe.reason}).</span>
+		<span>Money is missing: Stripe did not answer. {said(data.stripe.reason)}</span>
 	</p>
 {:else if thisMonth?.money}
 	{@const m = thisMonth.money}
@@ -80,6 +84,19 @@
 			>
 				{whole(thisMonth.profit)}
 			</strong> after costs{/if}.
+	</p>
+{/if}
+
+{#if !data.hetzner.ok}
+	<p
+		class="mt-6 flex gap-2 rounded-md border border-warning-200 bg-warning-50 p-3 text-sm text-warning-700"
+		role="status"
+	>
+		<CircleAlert class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+		<span>
+			Costs and margin are missing: Hetzner is not connected. {said(data.hetzner.reason)} Add a read-only
+			API token of the platform project as HCLOUD_READ_TOKEN.
+		</span>
 	</p>
 {/if}
 
@@ -117,12 +134,15 @@
 	MRR counts live Pro and Team subscriptions at their price incl. VAT, after discounts. ARR is 12
 	times MRR.
 </p>
+<p class="mt-1 text-sm text-muted lg:hidden">
+	The tables show their main columns here. A wider window shows all of them.
+</p>
 
 <section class="mt-8 card p-5" aria-labelledby="money-title">
 	<h2 id="money-title" class="text-base font-semibold">Money per month</h2>
 	<p class="mt-1 text-sm text-muted">
-		From Stripe's balance. Paid includes VAT. Under Managed Payments Stripe withholds the VAT and
-		pays it for us; fees are Stripe's and Managed Payments' fees.
+		From Stripe's balance, in {cur}. Paid includes VAT. Under Managed Payments Stripe withholds the
+		VAT and pays it for us; fees are Stripe's and Managed Payments' fees.
 	</p>
 	{#if !data.stripe.ok}
 		<p class="mt-6 text-sm text-muted">Stripe is not connected.</p>
@@ -146,11 +166,13 @@
 				<thead class="bg-subtle text-xs text-muted">
 					<tr>
 						<th scope="col" class="px-3 py-2 text-left font-medium">Month (UTC)</th>
-						<th scope="col" class="px-3 py-2 text-right font-medium">Paid, {cur}</th>
-						<th scope="col" class="px-3 py-2 text-right font-medium">Refunds and disputes</th>
-						<th scope="col" class="px-3 py-2 text-right font-medium">Fees</th>
-						<th scope="col" class="px-3 py-2 text-right font-medium">Tax withheld</th>
-						<th scope="col" class="px-3 py-2 text-right font-medium">Net, {cur}</th>
+						<th scope="col" class="px-3 py-2 text-right font-medium">Paid</th>
+						<th scope="col" class="px-3 py-2 text-right font-medium {wide}">
+							Refunds and disputes
+						</th>
+						<th scope="col" class="px-3 py-2 text-right font-medium {wide}">Fees</th>
+						<th scope="col" class="px-3 py-2 text-right font-medium {wide}">Tax withheld</th>
+						<th scope="col" class="px-3 py-2 text-right font-medium">Net</th>
 					</tr>
 				</thead>
 				<tbody>
@@ -161,9 +183,11 @@
 							</th>
 							{#if m.money}
 								<td class="px-3 text-right tabular-nums">{amt(m.money.gross)}</td>
-								<td class="px-3 text-right text-fg-2 tabular-nums">{amt(m.money.refunds)}</td>
-								<td class="px-3 text-right text-fg-2 tabular-nums">{amt(m.money.fees)}</td>
-								<td class="px-3 text-right text-fg-2 tabular-nums">{amt(m.money.tax)}</td>
+								<td class="px-3 text-right text-fg-2 tabular-nums {wide}">
+									{amt(m.money.refunds)}
+								</td>
+								<td class="px-3 text-right text-fg-2 tabular-nums {wide}">{amt(m.money.fees)}</td>
+								<td class="px-3 text-right text-fg-2 tabular-nums {wide}">{amt(m.money.tax)}</td>
 								<td
 									class="px-3 text-right font-semibold tabular-nums {m.money.net < 0
 										? 'text-danger-700'
@@ -198,9 +222,9 @@
 					<tr>
 						<th scope="col" class="px-3 py-2 text-left font-medium">Month (UTC)</th>
 						<th scope="col" class="px-3 py-2 text-right font-medium">New Pro</th>
-						<th scope="col" class="px-3 py-2 text-right font-medium">New Team seats</th>
-						<th scope="col" class="px-3 py-2 text-right font-medium">Exam Passes sold</th>
-						<th scope="col" class="px-3 py-2 text-right font-medium">Hour packs sold</th>
+						<th scope="col" class="px-3 py-2 text-right font-medium {wide}">New Team seats</th>
+						<th scope="col" class="px-3 py-2 text-right font-medium {wide}">Exam Passes sold</th>
+						<th scope="col" class="px-3 py-2 text-right font-medium {wide}">Hour packs sold</th>
 						<th scope="col" class="px-3 py-2 text-right font-medium">Churned</th>
 						<th scope="col" class="px-3 py-2 text-right font-medium">Active learners</th>
 					</tr>
@@ -212,18 +236,18 @@
 								{label(m.month)}
 							</th>
 							<td class="px-3 text-right tabular-nums">{m.newPro}</td>
-							<td class="px-3 text-right whitespace-nowrap tabular-nums">
+							<td class="px-3 text-right whitespace-nowrap tabular-nums {wide}">
 								{m.newSeats}{#if m.newTeams}<span class="ml-1 text-muted">
 										in {m.newTeams}
 										{m.newTeams === 1 ? 'team' : 'teams'}
 									</span>{/if}
 							</td>
-							<td class="px-3 text-right tabular-nums">{m.passes}</td>
-							<td class="px-3 text-right tabular-nums">{m.packs}</td>
+							<td class="px-3 text-right tabular-nums {wide}">{m.passes}</td>
+							<td class="px-3 text-right tabular-nums {wide}">{m.packs}</td>
 							<td class="px-3 text-right tabular-nums {m.churned ? 'text-danger-700' : ''}">
 								{m.churned}
 							</td>
-							<td class="px-3 text-right tabular-nums">{m.learners}</td>
+							<td class="px-3 text-right tabular-nums">{n(m.learners)}</td>
 						</tr>
 					{/each}
 				</tbody>
@@ -235,9 +259,9 @@
 <section class="mt-6 card p-5" aria-labelledby="costs-title">
 	<h2 id="costs-title" class="text-base font-semibold">Costs and margin per month</h2>
 	<p class="mt-1 text-sm text-muted">
-		Learner VMs: every started hour of a lab machine, warm or in use, at Hetzner's net price.
-		Servers: the platform project's servers, capped at their monthly price, with backups. Profit is
-		net minus costs; margin is profit over what customers paid after refunds and tax.
+		In CHF. Learner VMs: every started hour of a lab machine, warm or in use, at Hetzner's net
+		price. Servers: the platform project's servers, capped at their monthly price, with backups.
+		Profit is net minus costs; margin is profit over what customers paid after refunds and tax.
 	</p>
 	<ul class="mt-3 space-y-1 text-sm">
 		<li class="flex gap-2">
@@ -252,16 +276,12 @@
 						)}: check HCLOUD_TYPES{/if}
 				</span>
 			{:else}
-				<span class="text-warning-700">
-					{NC}: {data.hetzner.reason} Add a read-only API token of the platform project as HCLOUD_READ_TOKEN.
-				</span>
+				<span class="text-warning-700">not connected, see above</span>
 			{/if}
 		</li>
 		<li class="flex gap-2">
 			<span class="font-medium">Object Storage:</span>
-			<span class="text-warning-700">
-				{NC}: Hetzner's API has no Object Storage prices or usage. Costs leave it out.
-			</span>
+			<span class="text-fg-2">left out, Hetzner's API has no prices or usage for it</span>
 		</li>
 	</ul>
 	{#if data.months.length === 0}
@@ -273,13 +293,13 @@
 				<thead class="bg-subtle text-xs text-muted">
 					<tr>
 						<th scope="col" class="px-3 py-2 text-left font-medium">Month (UTC)</th>
-						<th scope="col" class="px-3 py-2 text-right font-medium">Lab hours</th>
-						<th scope="col" class="px-3 py-2 text-right font-medium">Learner VMs, CHF</th>
-						<th scope="col" class="px-3 py-2 text-right font-medium">Servers</th>
+						<th scope="col" class="px-3 py-2 text-right font-medium {wide}">Lab hours</th>
+						<th scope="col" class="px-3 py-2 text-right font-medium {wide}">Learner VMs</th>
+						<th scope="col" class="px-3 py-2 text-right font-medium {wide}">Servers</th>
 						<th scope="col" class="px-3 py-2 text-right font-medium">Costs</th>
-						<th scope="col" class="px-3 py-2 text-right font-medium">Profit, {cur}</th>
+						<th scope="col" class="px-3 py-2 text-right font-medium">Profit</th>
 						<th scope="col" class="px-3 py-2 text-right font-medium">Margin</th>
-						<th scope="col" class="px-3 py-2 text-right font-medium">Cost per learner</th>
+						<th scope="col" class="px-3 py-2 text-right font-medium {wide}">Cost per learner</th>
 					</tr>
 				</thead>
 				<tbody>
@@ -288,12 +308,14 @@
 							<th scope="row" class="px-3 py-2.5 text-left font-medium whitespace-nowrap">
 								{label(m.month)}
 							</th>
-							<td class="px-3 text-right tabular-nums">{m.labHours ?? '–'}</td>
-							<td class="px-3 text-right text-fg-2 tabular-nums">
-								{m.lab === null ? (m.labHours === null ? '–' : NC) : amt(m.lab)}
+							<td class="px-3 text-right tabular-nums {wide}">
+								{m.labHours === null ? '–' : n(m.labHours)}
 							</td>
-							<td class="px-3 text-right text-fg-2 tabular-nums">
-								{m.servers === null ? NC : amt(m.servers)}
+							<td class="px-3 text-right text-fg-2 tabular-nums {wide}">
+								{m.lab === null ? '–' : amt(m.lab)}
+							</td>
+							<td class="px-3 text-right text-fg-2 tabular-nums {wide}">
+								{m.servers === null ? '–' : amt(m.servers)}
 							</td>
 							<td class="px-3 text-right tabular-nums">{m.costs === null ? '–' : amt(m.costs)}</td>
 							<td class="px-3 text-right tabular-nums">
@@ -315,7 +337,7 @@
 							<td class="px-3 text-right tabular-nums">
 								{m.margin === null ? '–' : pct.format(m.margin)}
 							</td>
-							<td class="px-3 text-right tabular-nums">
+							<td class="px-3 text-right tabular-nums {wide}">
 								{m.perLearner === null ? '–' : amt(m.perLearner)}
 							</td>
 						</tr>
@@ -324,9 +346,8 @@
 			</table>
 		</div>
 		<p class="mt-2 text-sm text-muted">
-			Lab machine records are kept {data.vmDays} days, so older months show no lab hours. Costs are in
-			CHF, converted from Hetzner's EUR. Cost per learner divides costs by the active learners of the
-			month.
+			Lab machine records are kept {data.vmDays} days, so older months show no lab hours. Costs are converted
+			from Hetzner's EUR. Cost per learner divides costs by the active learners of the month.
 		</p>
 	{/if}
 </section>
@@ -334,10 +355,10 @@
 <section class="mt-6 card p-5" aria-labelledby="plans-title">
 	<h2 id="plans-title" class="text-base font-semibold">Per plan, last 30 days</h2>
 	<p class="mt-1 text-sm text-muted">
-		Learner VM costs split by each plan's share of lab hours, by the learner's plan today. Revenue a
-		month is MRR, and Exam Passes spread over their days, after fees, tax and refunds at the share
-		of net above. Hour packs are left out: their hours run on the buyer's plan. Workshops are
-		invoiced by hand.
+		In CHF. Learner VM costs split by each plan's share of lab hours, by the learner's plan today.
+		Revenue a month is MRR, and Exam Passes spread over their days, after fees, tax and refunds at
+		the share of net above. Hour packs are left out: their hours run on the buyer's plan. Workshops
+		are invoiced by hand.
 	</p>
 	{#if !data.hasUsage}
 		<p class="mt-6 text-sm text-muted">No lab hours in the last 30 days.</p>
@@ -348,10 +369,10 @@
 				<thead class="bg-subtle text-xs text-muted">
 					<tr>
 						<th scope="col" class="px-3 py-2 text-left font-medium">Plan</th>
-						<th scope="col" class="px-3 py-2 text-right font-medium">Learners with labs</th>
+						<th scope="col" class="px-3 py-2 text-right font-medium {wide}">Learners with labs</th>
 						<th scope="col" class="px-3 py-2 text-right font-medium">Lab hours</th>
-						<th scope="col" class="px-3 py-2 text-right font-medium">VM cost, CHF</th>
-						<th scope="col" class="px-3 py-2 text-right font-medium">Cost per learner</th>
+						<th scope="col" class="px-3 py-2 text-right font-medium {wide}">VM cost</th>
+						<th scope="col" class="px-3 py-2 text-right font-medium {wide}">Cost per learner</th>
 						<th scope="col" class="px-3 py-2 text-right font-medium">Revenue a month</th>
 						<th scope="col" class="px-3 py-2 text-right font-medium">Margin a month</th>
 					</tr>
@@ -362,12 +383,12 @@
 							<th scope="row" class="px-3 py-2.5 text-left font-medium whitespace-nowrap">
 								{p.plan}
 							</th>
-							<td class="px-3 text-right tabular-nums">{p.learners}</td>
-							<td class="px-3 text-right tabular-nums">{Math.round(p.hours)}</td>
-							<td class="px-3 text-right text-fg-2 tabular-nums">
-								{p.cost === null ? NC : amt(p.cost)}
+							<td class="px-3 text-right tabular-nums {wide}">{n(p.learners)}</td>
+							<td class="px-3 text-right tabular-nums">{n(Math.round(p.hours))}</td>
+							<td class="px-3 text-right text-fg-2 tabular-nums {wide}">
+								{p.cost === null ? '–' : amt(p.cost)}
 							</td>
-							<td class="px-3 text-right text-fg-2 tabular-nums">
+							<td class="px-3 text-right text-fg-2 tabular-nums {wide}">
 								{p.perLearner === null ? '–' : amt(p.perLearner)}
 							</td>
 							<td class="px-3 text-right tabular-nums">

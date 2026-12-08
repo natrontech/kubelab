@@ -23,7 +23,7 @@
 					label: 'Labs running',
 					value: p.running,
 					href: '/admin/fleet',
-					note: `${p.machines} of ${data.cap} machines in use`,
+					note: `${p.machines} machines, cap ${data.cap}`,
 					meter: Math.round((p.machines / data.cap) * 100)
 				},
 				{
@@ -83,6 +83,9 @@
 	const series = (f: (d: Day) => number | null) =>
 		data.days.map((d) => ({ date: d.day, value: f(d) }));
 	const one = (v: number) => (Math.round(v * 10) / 10).toLocaleString('en-US');
+	const int = (v: number) => Math.round(v).toLocaleString('en-US');
+	// One unit per chart: minutes only once a day's median passes 5 minutes.
+	const slow = $derived(data.days.some((d) => (d.ready ?? 0) > 300));
 	const charts = $derived([
 		{ label: 'Lab starts', points: series((d) => d.starts) },
 		{
@@ -94,12 +97,12 @@
 		{
 			label: 'Median time to ready',
 			kind: 'line' as const,
-			format: (v: number) => (v < 90 ? `${Math.round(v)} s` : `${one(v / 60)} min`),
+			format: (v: number) => (slow ? `${one(v / 60)} min` : `${Math.round(v)} s`),
 			points: series((d) => d.ready)
 		},
 		{ label: 'Lab hours', format: one, points: series((d) => d.hours) },
 		// A learner active on two days counts twice in a sum: show the average.
-		{ label: 'Active learners', total: false, format: one, points: series((d) => d.active) },
+		{ label: 'Active learners', total: false, format: int, points: series((d) => d.active) },
 		{ label: 'Sign-ups', points: series((d) => d.signups) },
 		{ label: 'First passing check', points: series((d) => d.firstPass) },
 		{
@@ -177,8 +180,8 @@
 						<th scope="col" class="px-3 py-2 text-left font-medium">Size</th>
 						<th scope="col" class="px-3 py-2 text-right font-medium">Warm</th>
 						<th scope="col" class="px-3 py-2 text-right font-medium">Claimed</th>
-						<th scope="col" class="px-3 py-2 text-right font-medium">Starting</th>
-						<th scope="col" class="px-3 py-2 text-right font-medium">Deleting</th>
+						<th scope="col" class="px-3 py-2 text-right font-medium max-sm:hidden">Starting</th>
+						<th scope="col" class="px-3 py-2 text-right font-medium max-sm:hidden">Deleting</th>
 						<th scope="col" class="px-3 py-2 text-right font-medium">Failed, 1 h</th>
 					</tr>
 				</thead>
@@ -188,8 +191,8 @@
 							<th scope="row" class="px-3 py-2.5 text-left font-medium capitalize">{f.size}</th>
 							<td class="px-3 text-right tabular-nums">{f.warm}</td>
 							<td class="px-3 text-right tabular-nums">{f.claimed}</td>
-							<td class="px-3 text-right tabular-nums">{f.starting}</td>
-							<td class="px-3 text-right tabular-nums">{f.deleting}</td>
+							<td class="px-3 text-right tabular-nums max-sm:hidden">{f.starting}</td>
+							<td class="px-3 text-right tabular-nums max-sm:hidden">{f.deleting}</td>
 							<td class="px-3 text-right tabular-nums">
 								{#if f.failed > 0}
 									<span
@@ -223,7 +226,7 @@
 			{#each c.sizes as s (s)}
 				<div>
 					<dt class="text-sm text-muted capitalize">{s}</dt>
-					<dd class="text-2xl font-semibold tabular-nums">{c.totals[s] ?? 0} h</dd>
+					<dd class="text-2xl font-semibold tabular-nums">{int(c.totals[s] ?? 0)} h</dd>
 				</div>
 			{/each}
 			{#if c.price}
@@ -267,9 +270,11 @@
 							<th scope="row" class="py-1.5 pr-3 text-left font-normal whitespace-nowrap text-fg-2">
 								{dayFmt.format(new Date(d.day))}
 							</th>
-							<td class="py-1.5 tabular-nums">{d.total}</td>
+							<td class="py-1.5 tabular-nums">{int(d.total)}</td>
 							{#each c.sizes as s (s)}
-								<td class="py-1.5 pl-3 text-right text-fg-2 tabular-nums">{d.hours[s] ?? 0}</td>
+								<td class="py-1.5 pl-3 text-right text-fg-2 tabular-nums">
+									{int(d.hours[s] ?? 0)}
+								</td>
 							{/each}
 							{#if c.price}
 								<td class="py-1.5 pl-3 text-right text-fg-2 tabular-nums">{cost(d.cost ?? 0)}</td>

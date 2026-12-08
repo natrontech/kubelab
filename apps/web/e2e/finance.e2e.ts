@@ -23,11 +23,13 @@ test('an admin reads customers and money on the finance page', async ({ page }) 
 
 	await test.step('costs say what is not connected instead of guessing', async () => {
 		const costs = page.getByRole('region', { name: 'Costs and margin per month' });
+		await expect(costs.getByText("left out, Hetzner's API has no prices")).toBeVisible();
+		// make e2e and CI have no Hetzner token: one callout says so, the tables show dashes.
 		await expect(
-			costs.getByText("not connected: Hetzner's API has no Object Storage")
-		).toBeVisible();
-		// make e2e and CI have no Hetzner token.
-		await expect(costs.getByText(/HCLOUD_READ_TOKEN is not set/)).toBeVisible();
+			page.getByRole('status').filter({ hasText: 'Hetzner is not connected' })
+		).toContainText('HCLOUD_READ_TOKEN is not set.');
+		await expect(costs.getByText('not connected, see above')).toBeVisible();
+		await expect(costs.getByText('not connected', { exact: true })).toHaveCount(0);
 		await expect(page.getByRole('heading', { name: 'Per plan, last 30 days' })).toBeVisible();
 	});
 
