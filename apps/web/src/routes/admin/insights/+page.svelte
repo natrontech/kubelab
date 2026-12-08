@@ -1,9 +1,11 @@
 <script lang="ts">
+	import RangeTabs from '#lib/components/admin/RangeTabs.svelte';
 	import { MIN_SAMPLE } from '#lib/content-status.ts';
 	import { duration, RANGES } from '#lib/insights.ts';
 
 	let { data } = $props();
 
+	const ranges = Object.fromEntries(Object.entries(RANGES).map(([id, n]) => [id, `${n} days`]));
 	const pct = (r: number | null) => (r === null ? '–' : `${Math.round(r * 100)}%`);
 	const dayFmt = new Intl.DateTimeFormat('en-GB', {
 		day: 'numeric',
@@ -82,19 +84,7 @@
 			Updated {timeFmt.format(data.at)} UTC, every 5 minutes. Admin accounts are left out.
 		</p>
 	</div>
-	<nav aria-label="Time range" class="inline-flex rounded-md bg-subtle p-1">
-		{#each Object.keys(RANGES) as id (id)}
-			<a
-				href="?range={id}"
-				class="rounded-sm px-3 py-1 text-sm font-medium {data.range === id
-					? 'bg-surface text-fg shadow-xs'
-					: 'text-muted hover:text-fg'}"
-				aria-current={data.range === id ? 'page' : undefined}
-			>
-				{RANGES[id as keyof typeof RANGES]} days
-			</a>
-		{/each}
-	</nav>
+	<RangeTabs {ranges} current={data.range} />
 </div>
 
 <section class="mt-6 card p-5" aria-labelledby="funnel-title">
