@@ -1,6 +1,7 @@
 // Web side of the lab plane: plans, environments, terminal tokens, scripts.
 import {
 	and,
+	count,
 	desc,
 	eq,
 	gt,
@@ -348,9 +349,26 @@ export async function onHold(userId: string) {
 }
 
 /** fresh deletes the saved lab first, once the plan allows the start. */
+const STARTS_PER_HOUR = 20;
+
 export async function startEnv(userId: string, size: Size = 'small', fresh = false) {
 	const existing = await activeEnv(userId);
 	if (existing) return existing;
+	// Stopping before ready costs no minutes, but each start takes a warm VM that then
+	// needs a rebuild: a loop of starts would keep the pool empty for everyone.
+	const [{ n }] = await db
+		.select({ n: count() })
+		.from(environment)
+		.where(
+			and(
+				eq(environment.userId, userId),
+				gt(environment.requestedAt, sql`now() - interval '1 hour'`)
+			)
+		);
+	if (n >= STARTS_PER_HOUR)
+		throw new LabError(
+			`You started ${STARTS_PER_HOUR} labs in the last hour. Wait a few minutes, then start again.`
+		);
 	const [paused] = await db
 		.select({ v: setting.value })
 		.from(setting)
