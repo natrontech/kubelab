@@ -118,6 +118,10 @@
 			A passkey signs you in with your fingerprint, face or device PIN, without a code from your
 			email.{data.admin ? ' As an admin, you sign in only with a passkey.' : ''}
 		</p>
+		<!-- After a sign-in round trip, or on a shared browser: say whose passkeys these are. -->
+		<p class="mt-2 text-sm text-muted">
+			Signed in as <span class="font-medium break-all text-fg">{data.user?.email}</span>.
+		</p>
 
 		{#if data.passkeys.length}
 			<ul class="mt-4 divide-y divide-line">
@@ -197,8 +201,13 @@
 				action="?/reauth{data.adminRequired ? '&required=admin' : ''}"
 				class="mt-4 flex flex-wrap items-center justify-between gap-3"
 			>
+				<!-- An admin with a passkey signs in only with it (ADR 0011): without it, the button locks them out. -->
 				<p id="reauth-why" class="text-sm text-muted">
-					A new passkey needs a sign-in from the last 10 minutes. You come back to this page.
+					A new passkey needs a sign-in from the last 10 minutes. The button signs you out here and
+					asks you to sign in again. You come back to this page.
+					{#if data.admin && data.passkeys.length}
+						That sign-in needs a passkey you already have. Without one at hand, stay signed in.
+					{/if}
 				</p>
 				<button id="reauth" class="btn-primary" aria-describedby="reauth-why">
 					Sign in again to add a passkey
