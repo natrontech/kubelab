@@ -956,6 +956,8 @@ func (s *Server) PruneArchives(ctx context.Context) (int, error) {
 		}
 		n++
 	}
+	var gone []string
+	kept := 0
 	for obj := range s.cfg.S3.ListObjects(ctx, s.cfg.Bucket, minio.ListObjectsOptions{Prefix: "state/"}) {
 		if obj.Err != nil {
 			return n, obj.Err
@@ -965,12 +967,24 @@ func (s *Server) PruneArchives(ctx context.Context) (int, error) {
 		if err := s.cfg.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM "user" WHERE id = $1)`, user).Scan(&exists); err != nil {
 			return n, err
 		}
-		if !exists {
-			if err := s.cfg.S3.RemoveObject(ctx, s.cfg.Bucket, obj.Key, minio.RemoveObjectOptions{}); err != nil {
-				return n, err
-			}
-			n++
+		if exists {
+			kept++
+		} else {
+			gone = append(gone, obj.Key)
 		}
+	}
+	// The floor: accounts go one at a time. When most saved labs have no account,
+	// this is the wrong database or an empty one (a new node before its restore),
+	// and a deleted saved lab does not come back. Most, not all: one lab saved
+	// against the wrong database must not open the door for the rest.
+	if len(gone) >= 2 && len(gone) > kept {
+		return n, fmt.Errorf("refused: %d of %d saved labs have no account in this database, none deleted", len(gone), len(gone)+kept)
+	}
+	for _, key := range gone {
+		if err := s.cfg.S3.RemoveObject(ctx, s.cfg.Bucket, key, minio.RemoveObjectOptions{}); err != nil {
+			return n, err
+		}
+		n++
 	}
 	return n, nil
 }
