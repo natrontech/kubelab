@@ -69,7 +69,8 @@
 	{/if}
 {/snippet}
 
-<div class="mt-4 grid gap-8 lg:grid-cols-[1fr_300px]">
+<!-- grid-cols-1 is minmax(0, 1fr): the implicit track would grow to the truncated Up next line. -->
+<div class="mt-4 grid grid-cols-1 gap-8 lg:grid-cols-[1fr_300px]">
 	<div class="min-w-0">
 		<header
 			class="relative isolate overflow-hidden rounded-lg bg-(--hue-soft) p-6"

@@ -91,7 +91,7 @@
 	<ArrowLeft class="size-4" aria-hidden="true" /> All exams
 </a>
 
-<div class="mt-4 grid gap-8 lg:grid-cols-[1fr_22rem]">
+<div class="mt-4 grid grid-cols-1 gap-8 lg:grid-cols-[1fr_22rem]">
 	<div>
 		<p class="eyebrow">Practice exam</p>
 		<h1 class="mt-1 text-2xl font-semibold text-balance">{e.title}</h1>
