@@ -108,3 +108,16 @@ test('a name without spaces stays inside the page on a phone', async ({ page }) 
 	await expect(page.getByRole('heading', { level: 1 })).toContainText(name);
 	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
 });
+
+test('a course page fits a 320 px phone, however long the next exercise title', async ({
+	page
+}) => {
+	await login(page, 'learner@example.test');
+	await page.setViewportSize({ width: 320, height: 800 });
+	// The progress card truncates "Up next: Lock down a namespace with NetworkPolicies" to one line.
+	for (const id of ['kubernetes-security', 'cluster-administration']) {
+		await page.goto(`/app/courses/${id}`);
+		await page.waitForLoadState('networkidle');
+		expect(await page.evaluate(() => document.documentElement.scrollWidth), id).toBe(320);
+	}
+});
