@@ -14,7 +14,8 @@ test('every highlight links to a page that exists', () => {
 		...help.map((d) => `/help/${d.slug}`),
 		'/app',
 		'/app/exams',
-		'/app/settings'
+		'/app/settings',
+		'/app/settings/notifications'
 	]);
 	expect(highlights.length).toBeGreaterThan(0);
 	for (const h of highlights) expect(pages, h.title).toContain(h.href.split('#')[0]);

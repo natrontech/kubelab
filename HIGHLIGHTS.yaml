@@ -11,6 +11,18 @@
 # plan: optional, the smallest plan that opens it: free, pro or team
 
 - date: 2026-12-08
+  kind: feature
+  title: Help without leaving the lab
+  body: The Help button on every app page sends us a bug, question, idea or billing note, and our answer shows up in the same panel.
+  href: /app
+
+- date: 2026-12-08
+  kind: feature
+  title: Know when your lab is ready
+  body: Turn on browser notifications and KubeLab tells you when your lab is ready, when a session is about to end, and how much time a practice exam has left.
+  href: /app/settings/notifications
+
+- date: 2026-12-08
   kind: course
   title: Four new CKA exercises
   body: Keep pods running with a ReplicaSet, repair a Service its client cannot reach, provision volumes with a CSI driver, and back up and restore etcd.
