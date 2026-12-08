@@ -74,6 +74,7 @@ checks:
     fail: 'The container of {{app}} requests {{object.spec.template.spec.containers.0.resources.requests.cpu}} CPU and limits memory to {{object.spec.template.spec.containers.0.resources.limits.memory}}. Expected {{cpu}} and {{mem}}. Apply the overlay with kubectl apply -k.'
   - id: rolled-out
     title: The rollout of {{app}} has finished
+    guard: true
     k8s: { kind: deployment, name: '{{app}}', namespace: 'kustomize-{{app}}' }
     expect: >-
       exists &&
