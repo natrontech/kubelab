@@ -282,7 +282,7 @@ export async function systemChecks(): Promise<Check[]> {
 		checks.push({
 			name: 'Learner VMs',
 			level: notes.length ? 'warn' : 'ok',
-			value: `${sum('inUse')} in use, ${sum('warm')} warm, ${sum('starting')} starting. ${total} of ${cap}`,
+			value: `${total} VMs, cap ${cap}: ${sum('inUse')} in use, ${sum('warm')} warm, ${sum('starting')} starting`,
 			detail: notes.join(' ') || undefined,
 			runbook: 'learner-vms',
 			more: fleet

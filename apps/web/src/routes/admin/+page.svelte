@@ -30,8 +30,8 @@
 					label: 'Open support',
 					value: p.support,
 					href: '/admin/support',
-					note: p.escalated ? `${p.escalated} escalated` : 'None escalated',
-					alarm: p.escalated > 0
+					// The strip above says when support waits; the card stays neutral.
+					note: p.escalated ? `${p.escalated} escalated` : 'None escalated'
 				},
 				{
 					label: 'Live workshops',
@@ -43,8 +43,7 @@
 					label: 'Failed lab starts, 24 h',
 					value: p.failed24,
 					href: '/admin/fleet',
-					note: p.failed24 ? 'Check the fleet' : 'All labs started',
-					alarm: p.failed24 > 0
+					note: p.failed24 ? 'Check the fleet' : 'All labs started'
 				}
 			]
 		},
