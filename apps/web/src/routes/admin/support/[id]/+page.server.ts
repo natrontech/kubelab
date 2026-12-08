@@ -1,6 +1,6 @@
 import { error } from '@sveltejs/kit';
 import { requireAdmin } from '#lib/server/admin.ts';
-import { refused, replySupport, setSupportStatus } from '#lib/server/admin-act.ts';
+import { refused, replySupport, supportStatusForm } from '#lib/server/admin-act.ts';
 import { SUPPORT_STATUSES, supportThread } from '#lib/server/admin-read.ts';
 
 export const load = async ({ locals, params }) => {
@@ -13,13 +13,11 @@ export const load = async ({ locals, params }) => {
 export const actions = {
 	status: async ({ locals, params, request }) => {
 		const admin = requireAdmin(locals);
-		const status = String((await request.formData()).get('status') ?? '');
 		try {
-			await setSupportStatus(admin.id, params.id, status);
+			return await supportStatusForm(admin.id, params.id, await request.formData());
 		} catch (e) {
 			return refused(e);
 		}
-		return { done: 'Status saved.' };
 	},
 	reply: async ({ locals, params, request }) => {
 		const admin = requireAdmin(locals);

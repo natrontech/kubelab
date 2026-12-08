@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { address, verifySvix } from './inbound.ts';
+import { address, spam, verifySvix } from './inbound.ts';
 
 const secret = 'whsec_' + Buffer.from('test-secret-0123456789').toString('base64');
 const body = '{"type":"email.received"}';
@@ -31,6 +31,38 @@ describe('verifySvix', () => {
 			false
 		);
 		expect(verifySvix(secret, body, new Headers(), now)).toBe(false);
+	});
+});
+
+describe('spam', () => {
+	const mail = { from: 'ada@example.test', account: false, known: false, attachments: 0 };
+	it('files strangers who write from a no-reply address, whatever DMARC says', () => {
+		for (const from of [
+			'no-reply@shortlink.example',
+			'noreply@x.test',
+			'do_not_reply@x.test',
+			''
+		])
+			expect(spam({ ...mail, from, dmarc: 'pass' }), from).toBe(true);
+	});
+	it('files a file from a stranger nobody vouches for', () => {
+		expect(spam({ ...mail, attachments: 1, dmarc: 'gray' })).toBe(true);
+		// No API key, no verdict.
+		expect(spam({ ...mail, attachments: 1 })).toBe(true);
+	});
+	it('files a mail that fails DMARC, whoever the From says it is', () => {
+		expect(spam({ ...mail, account: true, dmarc: 'fail' })).toBe(true);
+		expect(spam({ ...mail, known: true, dmarc: 'fail' })).toBe(true);
+	});
+	it('leaves the rest in the inbox', () => {
+		expect(spam({ ...mail, dmarc: 'gray' })).toBe(false);
+		expect(spam(mail)).toBe(false);
+		expect(spam({ ...mail, from: 'norbert@x.test' })).toBe(false);
+		// A PDF from a private address that passes DMARC: a withdrawal, an order.
+		expect(spam({ ...mail, attachments: 1, dmarc: 'pass' })).toBe(false);
+		expect(spam({ ...mail, account: true, attachments: 2, dmarc: 'gray' })).toBe(false);
+		// An earlier mail from this address is in the inbox.
+		expect(spam({ ...mail, known: true, attachments: 1, dmarc: 'gray' })).toBe(false);
 	});
 });
 
