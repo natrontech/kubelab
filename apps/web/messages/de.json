@@ -82,7 +82,6 @@
 	"plan_opening_checkout": "Checkout wird geöffnet",
 	"plan_get_pro": "Pro wählen",
 	"plan_buy_pass": "Exam Pass kaufen",
-	"plan_checkout_failed": "Der Checkout hat sich nicht geöffnet. Versuch es nochmals. Klappt es zweimal nicht, schreib an support@kubelab.ch.",
 	"plan_recommended": "Empfohlen",
 	"plan_pass_vs_pro": "Günstiger als {months} Monate Pro.",
 	"plan_trust_cancel": "Jederzeit kündbar. Pro läuft bis zum Ende der bezahlten Periode.",

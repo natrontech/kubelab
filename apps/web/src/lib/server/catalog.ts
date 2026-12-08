@@ -141,4 +141,3 @@ export function summarize(c: Course, done: Done) {
 		nextTitle: next?.title ?? null
 	};
 }
-export type CourseSummary = ReturnType<typeof summarize>;
