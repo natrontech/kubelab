@@ -184,28 +184,37 @@
 		run();
 		const mo = new MutationObserver(run);
 		mo.observe(node, { childList: true, subtree: true });
+		const copied = (b: HTMLElement) => {
+			b.dataset.copied = '';
+			if (b.matches('.copy-block')) b.textContent = 'Copied';
+			announce = 'Copied';
+			setTimeout(() => {
+				delete b.dataset.copied;
+				if (b.matches('.copy-block')) b.textContent = 'Copy';
+			}, 1500);
+		};
 		const click = (e: MouseEvent) => {
 			const copy = (e.target as HTMLElement).closest<HTMLElement>(
 				'button.copy-code, button.copy-block'
 			);
 			if (copy) {
 				const text = (copy.closest('pre')?.querySelector('code') ?? copy).textContent?.trim() ?? '';
-				void navigator.clipboard.writeText(text).then(() => {
-					copy.dataset.copied = '';
-					if (copy.matches('.copy-block')) copy.textContent = 'Copied';
-					announce = 'Copied';
-					setTimeout(() => {
-						delete copy.dataset.copied;
-						if (copy.matches('.copy-block')) copy.textContent = 'Copy';
-					}, 1500);
-				});
+				void navigator.clipboard.writeText(text).then(() => copied(copy));
 				return;
 			}
 			const b = (e.target as HTMLElement).closest<HTMLElement>('button.file-link');
-			if (!b?.dataset.path) return;
-			filesOpen = true;
-			tab = 'files';
-			files?.open(b.dataset.path);
+			const p = b?.dataset.path;
+			if (!b || !p || !files) return;
+			// A path the editor cannot open, like a folder in a container, copies instead.
+			// Safari copies only inside the click, so the clipboard waits for the answer.
+			const text = files
+				.open(p, () => ((filesOpen = true), (tab = 'files')))
+				.then((opened) => (opened ? Promise.reject() : new Blob([p], { type: 'text/plain' })));
+			text.catch(() => {});
+			navigator.clipboard.write([new ClipboardItem({ 'text/plain': text })]).then(
+				() => copied(b),
+				() => {}
+			);
 		};
 		node.addEventListener('click', click);
 		return { destroy: () => (mo.disconnect(), node.removeEventListener('click', click)) };
