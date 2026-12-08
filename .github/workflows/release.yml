@@ -47,8 +47,10 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: VERSION=${{ github.ref_name }}
-          cache-from: type=gha,scope=${{ matrix.name }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+          # Build from scratch: no release image takes a layer from the CI cache on
+          # main, and web and env pick up current Debian packages. Caches written on
+          # a tag are unreadable for later releases, so none is exported.
+          no-cache: true
 
   release:
     name: GitHub release
@@ -64,6 +66,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
+        # The tag's CHANGELOG.md section, as /changelog shows it. Without one,
+        # the conventional commits since the previous tag.
         run: |
-          scripts/release-notes.sh "$TAG" > notes.md
+          awk -v t="$TAG" '/^## /{p = ($2 == t); next} p' CHANGELOG.md > notes.md
+          prev=$(git describe --tags --abbrev=0 --match '[0-9]*' "$TAG^" 2>/dev/null || true)
+          if grep -q '[^[:space:]]' notes.md; then
+            [ -z "$prev" ] || printf '\n**Full changelog:** https://github.com/%s/compare/%s...%s\n' "$GITHUB_REPOSITORY" "$prev" "$TAG" >> notes.md
+          else
+            scripts/release-notes.sh "$TAG" > notes.md
+          fi
+          printf '\n**Images:** `ghcr.io/%s-{web,lab,env,demo}:%s`\n' "$GITHUB_REPOSITORY" "$TAG" >> notes.md
           gh release create "$TAG" --verify-tag --title "$TAG" --notes-file notes.md

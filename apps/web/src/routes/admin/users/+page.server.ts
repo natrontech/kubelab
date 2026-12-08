@@ -40,7 +40,7 @@ export const load = async ({ locals, url }) => {
 	const role = pick(p.get('role'), ['admin', 'trainer', 'user'] as const);
 	const verified = pick(p.get('verified'), ['yes', 'no'] as const);
 	const sort = p.get('sort') === 'signin' ? 'signin' : 'signup';
-	const dir = p.get('dir') === 'asc' ? 'asc' : 'desc';
+	const dir: 'asc' | 'desc' = p.get('dir') === 'asc' ? 'asc' : 'desc';
 
 	const like = `%${likeEscape(q)}%`;
 	const where = [

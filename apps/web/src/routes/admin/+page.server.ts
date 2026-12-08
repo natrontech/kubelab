@@ -7,11 +7,11 @@ import {
 	RANGES,
 	daily,
 	fleet,
-	kpis,
+	labCap,
 	labsPaused,
 	period,
+	pulse,
 	requireAdmin,
-	snapshot,
 	vmHours,
 	type Range
 } from '#lib/server/admin.ts';
@@ -22,21 +22,17 @@ export const load = async ({ locals, url }) => {
 	requireAdmin(locals);
 	const q = url.searchParams.get('range') ?? '7d';
 	const range: Range = q in RANGES ? (q as Range) : '7d';
-	const p = period(range);
-	const [now, before, snap, days, vms, kill, hours] = await Promise.all([
-		kpis(p.from, p.to),
-		kpis(p.prevFrom, p.prevTo),
-		snapshot(),
-		daily(p.from),
+	const [now, days, vms, kill, hours] = await Promise.all([
+		pulse(),
+		daily(period(range).from),
 		fleet(),
 		labsPaused(),
 		vmHours()
 	]);
 	return {
 		range,
-		kpis: now,
-		prev: before,
-		snap,
+		pulse: now,
+		cap: labCap(),
 		days: days.map((d) => ({ ...d })),
 		fleet: vms.map((r) => ({ ...r })),
 		kill,

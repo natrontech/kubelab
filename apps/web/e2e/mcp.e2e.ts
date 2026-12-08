@@ -177,6 +177,19 @@ test('an admin connects Claude to the admin MCP and reads', async ({ page, reque
 			});
 		});
 
+		await test.step('every tool without arguments answers', async () => {
+			const bare = [
+				'overview',
+				'orgs_list',
+				'workshops_list',
+				'support_list',
+				'content_stats',
+				'fleet_status'
+			];
+			for (const n of bare) expect((await call(n)).isError, n).toBeFalsy();
+			expect(json(await call('overview'))).toMatchObject({ signups7: expect.any(Number) });
+		});
+
 		await test.step('pages hold 25 rows, and there are 4', async () => {
 			const r = json(await call('users_search', { query: 'example.test' }));
 			expect(r.users.length).toBeLessThanOrEqual(25);
