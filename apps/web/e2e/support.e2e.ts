@@ -208,7 +208,9 @@ const PNG = Buffer.from(
 	'base64'
 );
 
-test('a screenshot is opt-in, shown before sending and only admins see it', async ({ browser }) => {
+test('a screenshot is opt-in, shown before sending and only its sender and admins see it', async ({
+	browser
+}) => {
 	const t = Date.now();
 	const id = `e2e-support-shot-${t}`;
 	await sql`INSERT INTO "user" (id, name, email, email_verified, created_at, updated_at)
@@ -280,7 +282,7 @@ test('a screenshot is opt-in, shown before sending and only admins see it', asyn
 			JOIN support_screenshot s ON s.message_id = m.id WHERE m.user_id = ${id}`;
 		expect([...msg.jpeg.subarray(0, 3)]).toEqual([0xff, 0xd8, 0xff]);
 
-		// Not for the learner, not even their own: the route is the admin's.
+		// The admin route stays the admin's, also for the learner's own screenshot.
 		const own = await learner.request.get(`/admin/support/${msg.id}/screenshot`, {
 			maxRedirects: 0
 		});
@@ -296,10 +298,13 @@ test('a screenshot is opt-in, shown before sending and only admins see it', asyn
 			headers: { origin: new URL(learner.url()).origin }
 		});
 		expect(fake.status()).toBe(400);
-		// The learner's own copy: the data export carries it as base64, encoded by Postgres.
+		// The learner's own copy: the data export links it, and only the owner opens it.
 		const exported = await (await learner.request.get('/app/settings/account/export')).json();
 		const [copy] = exported.supportScreenshots;
-		expect(Buffer.from(copy.jpeg, 'base64').equals(msg.jpeg)).toBe(true);
+		expect(copy.url).toMatch(new RegExp(`/api/support/${msg.id}/screenshot$`));
+		const mine = await learner.request.get(`/api/support/${msg.id}/screenshot`);
+		expect(mine.headers()['content-type']).toBe('image/jpeg');
+		expect((await mine.body()).equals(msg.jpeg)).toBe(true);
 
 		// An unconfirmed address sends text only: screenshots are what fill the disk.
 		await sql`UPDATE "user" SET email_verified = false WHERE id = ${id}`;
@@ -323,6 +328,8 @@ test('a screenshot is opt-in, shown before sending and only admins see it', asyn
 		const img = await admin.request.get(`/admin/support/${msg.id}/screenshot`);
 		expect(img.headers()['content-type']).toBe('image/jpeg');
 		expect(img.headers()['x-content-type-options']).toBe('nosniff');
+		// The learner route serves only the sender, admins included.
+		expect((await admin.request.get(`/api/support/${msg.id}/screenshot`)).status()).toBe(404);
 		await admin.context().close();
 	} finally {
 		await sql`DELETE FROM support_message WHERE user_id = ${id}`;

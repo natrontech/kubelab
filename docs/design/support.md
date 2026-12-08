@@ -55,7 +55,7 @@ Browser     Firefox 133 on macOS
 Screen      1440 x 900
 ```
 
-The plan name is always attached. Opt-in, off by default: the screenshot, as a chip with a thumbnail (opens full size) and Remove. It is re-encoded in the browser as a JPEG of at most 1600 px, so no photo location or other metadata leaves the device. Only a confirmed address can add one, at most 20 per account while they are kept, and only admins can open it (`/admin/support/[id]/screenshot`). The admin MCP sees only that there is one. Never attached: terminal output, files, tokens, other learners' data.
+The plan name is always attached. Opt-in, off by default: the screenshot, as a chip with a thumbnail (opens full size) and Remove. It is re-encoded in the browser as a JPEG of at most 1600 px, so no photo location or other metadata leaves the device. Only a confirmed address can add one, at most 20 per account while they are kept, and only the sender and admins can open it (`/api/support/[id]/screenshot`, `/admin/support/[id]/screenshot`). The thread and the data export link it. The export carries no image bytes. The admin MCP sees only that there is one. Never attached: terminal output, files, tokens, other learners' data.
 
 ## States
 
@@ -106,6 +106,7 @@ Drafts persist per tab in `sessionStorage` until sent, so closing the sheet by m
 | Disclosure            | What we attach                                    |
 | Screenshot            | Add a screenshot, or paste or drop one            |
 | Screenshot chip       | Screenshot. Only KubeLab support sees it.         |
+| Sent screenshot       | Screenshot attached (opens it)                    |
 | Send                  | Send                                              |
 | Footer                | Replies go to {email} and appear here.            |
 | Docs link             | Read the docs                                     |

@@ -189,6 +189,29 @@ export function jpegSize(b: Buffer) {
 	return null;
 }
 
+/** A stored screenshot as a response: never sniffed, never run, never cached. */
+export const jpegResponse = (jpeg: Buffer) =>
+	new Response(new Uint8Array(jpeg), {
+		headers: {
+			'content-type': 'image/jpeg',
+			'content-disposition': 'inline; filename="screenshot.jpg"',
+			'cache-control': 'private, no-store',
+			'content-security-policy': "default-src 'none'; sandbox",
+			'x-content-type-options': 'nosniff'
+		}
+	});
+
+/** The screenshot on one of the learner's own messages, or null. */
+export async function ownScreenshot(userId: string, id: string) {
+	if (!UUID.test(id)) return null;
+	const [r] = await db
+		.select({ jpeg: supportScreenshot.jpeg })
+		.from(supportScreenshot)
+		.innerJoin(supportMessage, eq(supportMessage.id, supportScreenshot.messageId))
+		.where(and(eq(supportScreenshot.messageId, id), eq(supportMessage.userId, userId)));
+	return r?.jpeg ?? null;
+}
+
 type Author = { id: string; email: string; emailVerified: boolean };
 
 /** Files a message from the Help panel into the support queue. */

@@ -724,12 +724,14 @@
 										</p>
 										<p class="mt-1 text-sm break-words whitespace-pre-wrap">{r.text}</p>
 										{#if r.id === current.id && current.screenshot}
-											<p
-												class="mt-2 inline-flex items-center gap-1.5 rounded-full bg-surface px-2 py-0.5 text-xs text-fg-2"
+											<a
+												class="mt-2 inline-flex items-center gap-1.5 rounded-full bg-surface px-2 py-0.5 text-xs text-fg-2 hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-600"
+												href="/api/support/{current.id}/screenshot"
+												target="_blank"
+												rel="noopener"
 											>
-												<ImageIcon class="size-3.5" aria-hidden="true" /> Screenshot attached. Only KubeLab
-												support sees it.
-											</p>
+												<ImageIcon class="size-3.5" aria-hidden="true" /> Screenshot attached
+											</a>
 										{/if}
 									</li>
 								{/each}
