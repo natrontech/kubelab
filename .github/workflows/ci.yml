@@ -199,12 +199,18 @@ jobs:
       - run: sh deploy/egress/test.sh
 
   content:
-    name: Content in real environments
-    needs: [changes, lab]
+    name: Content in real environments (${{ matrix.shard }}/4)
+    needs: [changes]
     if: needs.changes.outputs.content == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 45
+    # Four runners with two environments each.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     env:
+      CONTENT_TEST_SHARD: ${{ matrix.shard }}/4
       LAB_DRIVER: docker
       LAB_GATEWAY_PUBLIC: http://host.docker.internal:8081
       LAB_GATEWAY_API: http://127.0.0.1:8081
@@ -234,7 +240,8 @@ jobs:
           tags: kubelab-env:dev
           load: true
           cache-from: type=gha,scope=env
-          cache-to: type=gha,mode=max,scope=env
+          # One writer: the shards build the same image.
+          cache-to: ${{ matrix.shard == 1 && 'type=gha,mode=max,scope=env' || '' }}
       - name: Stack
         run: |
           sed -i 's/127.0.0.1:55433:5432/127.0.0.1:5432:5432/' compose.yaml
@@ -251,3 +258,17 @@ jobs:
       - name: Lab plane logs
         if: failure()
         run: tail -n 200 /tmp/gateway.log /tmp/orchestrator.log
+
+  # One check under the old name for the shards, so it can be watched or required as before.
+  # Shards skipped because no input changed pass; a failed or cancelled shard fails it.
+  # always(), not !cancelled(): a skipped check would count as passed if it were required.
+  content-result:
+    name: Content in real environments
+    needs: [changes, content]
+    if: always()
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          test "${{ needs.changes.result }}" = success
+          test "${{ needs.content.result }}" = success -o "${{ needs.content.result }}" = skipped
