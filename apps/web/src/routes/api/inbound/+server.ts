@@ -26,7 +26,9 @@ export const POST = async ({ request }) => {
 	const evt = JSON.parse(body) as Received;
 	if (evt.type !== 'email.received' || !evt.data?.email_id) return json({ ignored: true });
 
-	const from = address(String(evt.data.from ?? ''));
+	// Postgres refuses a NUL in text, and Resend would retry that mail for hours.
+	const clean = (s: string) => s.replaceAll('\0', '');
+	const from = clean(address(String(evt.data.from ?? '')));
 	let subject = String(evt.data.subject ?? '');
 	let text = '';
 	let dmarc: string | undefined;
@@ -72,13 +74,11 @@ export const POST = async ({ request }) => {
 				.limit(1)
 		: [];
 	const files = Array.isArray(evt.data.attachments) ? evt.data.attachments : [];
-	// Postgres refuses a NUL in text, and Resend would retry that mail for hours.
-	const clean = (s: string) => s.replaceAll('\0', '');
 	await db
 		.insert(supportMessage)
 		.values({
 			resendId: id,
-			fromAddress: clean(from) || '(unknown)',
+			fromAddress: from || '(unknown)',
 			subject: clean(subject).slice(0, 300) || '(no subject)',
 			text: clean(text).slice(0, 50_000),
 			// A mail that fails DMARC is not the account's: no link, so not in its data export.

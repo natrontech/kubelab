@@ -157,10 +157,12 @@ describe.skipIf(!up && !process.env.CI)('inbound mail', () => {
 	});
 
 	it('stores a mail with NUL characters instead of failing every retry', async () => {
-		expect((await receive({ from: 'dave@example.test', subject: 'Hi\0 there' })).status).toBe(
+		expect((await receive({ from: 'da\0ve@example.test', subject: 'Hi\0 there' })).status).toBe(
 			'new'
 		);
-		expect(await sql`select subject from support_message`).toEqual([{ subject: 'Hi there' }]);
+		expect(await sql`select from_address, subject from support_message`).toEqual([
+			{ from_address: 'dave@example.test', subject: 'Hi there' }
+		]);
 	});
 
 	it('deletes spam after 30 days and other mail after 12 months', async () => {
