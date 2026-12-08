@@ -3,11 +3,14 @@ package orchestrator
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/natrontech/kubelab/services/lab/internal/driver"
 )
 
 // count runs one alert's query. The shared test database may hold other
@@ -88,6 +91,28 @@ func TestAlertCountsLabsThatDidNotStart(t *testing.T) {
 	}
 }
 
+func TestAlertCountsLabsWithoutAVM(t *testing.T) {
+	o := New(Config{DB: testDB(t)})
+	i := alertIndex(t, "Labs get no VM")
+	before := count(t, o, i)
+	alertEnv(t, o, "failed", "no capacity", "", "1 minute")
+	alertEnv(t, o, "failed", "no capacity", "", "29 minutes")
+	alertEnv(t, o, "failed", "no capacity", "", "31 minutes")
+	alertEnv(t, o, "stopped", "did not start in time", "1 minute", "1 minute")
+	if n := count(t, o, i) - before; n != 2 {
+		t.Fatalf("counted %d new labs without a VM, want 2", n)
+	}
+}
+
+// The test database archives no WAL (archive_mode off), so nothing can fail:
+// this only proves that the orchestrator may run the query.
+func TestAlertReadsTheWALArchiver(t *testing.T) {
+	o := New(Config{DB: testDB(t)})
+	if n := count(t, o, alertIndex(t, "WAL archiving fails")); n != 0 {
+		t.Fatalf("counted %d failing archivers on a database that archives nothing", n)
+	}
+}
+
 func TestAlertCountsLabsStuckStopping(t *testing.T) {
 	o := New(Config{DB: testDB(t)})
 	i := alertIndex(t, "Labs hang in stopping")
@@ -96,6 +121,44 @@ func TestAlertCountsLabsStuckStopping(t *testing.T) {
 	alertEnv(t, o, "stopping", "session limit", "5 minutes", "5 minutes")
 	if n := count(t, o, i) - before; n != 1 {
 		t.Fatalf("counted %d new labs stuck in stopping, want 1", n)
+	}
+}
+
+// stuck lists two servers no VM row knows and deletes neither.
+type stuck struct{ driver.Driver }
+
+func (stuck) List(context.Context) ([]driver.Server, error) {
+	return []driver.Server{{ID: "alert-test-1"}, {ID: "alert-test-2"}}, nil
+}
+func (stuck) Delete(context.Context, string) error { return errors.New("stuck") }
+
+// The alert reads what the sweep reported: Sweep, then the status row, then the count.
+func TestAlertCountsServersTheSweepLeft(t *testing.T) {
+	o := New(Config{DB: testDB(t), Driver: stuck{}})
+	ctx := context.Background()
+	i := alertIndex(t, "Servers without a record stay")
+	// The status row is one per database: put back what a local orchestrator wrote.
+	var was *string
+	o.cfg.DB.QueryRow(ctx, `SELECT value FROM setting WHERE key = 'orchestrator_status'`).Scan(&was)
+	t.Cleanup(func() {
+		if was == nil {
+			o.cfg.DB.Exec(ctx, `DELETE FROM setting WHERE key = 'orchestrator_status'`)
+		} else {
+			o.cfg.DB.Exec(ctx, `UPDATE setting SET value = $1 WHERE key = 'orchestrator_status'`, *was)
+		}
+	})
+	if err := o.report(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, o, i); n != 0 {
+		t.Fatalf("counted %d servers before the first sweep, want 0", n)
+	}
+	o.Sweep(ctx)
+	if err := o.report(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, o, i); n != 2 {
+		t.Fatalf("counted %d servers the sweep left, want 2", n)
 	}
 }
 
