@@ -5,7 +5,7 @@ import { error, json, type RequestEvent } from '@sveltejs/kit';
 import { and, asc, desc, eq, gt, isNull, lt, sql } from 'drizzle-orm';
 import { ORIGIN } from '$app/env/private';
 import { db } from '#lib/server/db/index.ts';
-import { supportMessage, supportReply, user } from '#lib/server/db/schema.ts';
+import { supportMessage, supportReply, supportScreenshot, user } from '#lib/server/db/schema.ts';
 import { exerciseById, mayOpen } from '#lib/server/catalog.ts';
 import { lastEnv, planFor } from '#lib/server/lab.ts';
 import { layout, mailError, send } from '#lib/server/email.ts';
@@ -22,6 +22,7 @@ const KIND_LABEL: Record<Kind, string> = {
 	billing: 'Billing'
 };
 export const MAX_TEXT = 4000;
+export const MAX_SHOT = 1_000_000;
 const HOUR = 3600_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** A staff reply the learner has not opened in the app for this long goes out by mail. */
@@ -146,34 +147,61 @@ function limit(key: string, max: number, window: number) {
 		);
 }
 
+/**
+ * The optional screenshot: a JPEG the panel redrew, so anything else is refused, not
+ * converted. The bytes are only ever served as image/jpeg to admins, with nosniff.
+ */
+export async function screenshot(f: unknown) {
+	if (f === undefined || f === null || f === '') return null;
+	const bad = new SupportError('That screenshot could not be read. Remove it and add it again.');
+	if (!(f instanceof File) || f.size < 4) throw bad;
+	if (f.size > MAX_SHOT)
+		throw new SupportError('The screenshot is too large. Try a smaller one.');
+	const b = Buffer.from(await f.arrayBuffer());
+	if (b[0] !== 0xff || b[1] !== 0xd8 || b[2] !== 0xff) throw bad;
+	return b;
+}
+
 type Author = { id: string; email: string };
 
 /** Files a message from the Help panel into the support queue. */
 export async function create(
 	u: Author,
-	input: { kind?: unknown; text?: unknown; page?: unknown; viewport?: unknown; ua: string }
+	input: {
+		kind?: unknown;
+		text?: unknown;
+		page?: unknown;
+		viewport?: unknown;
+		screenshot?: unknown;
+		ua: string;
+	}
 ) {
 	const kind = KINDS.find((k) => k === input.kind);
 	if (!kind) throw new SupportError('Pick what it is about.');
 	const text = cleanText(input.text);
+	const jpeg = await screenshot(input.screenshot);
 	limit(`support:${u.id}`, 5, HOUR);
 	limit(`support-day:${u.id}`, 20, DAY);
 	const ctx = await context(u.id, input);
 	const first = text.split('\n')[0];
-	const [row] = await db
-		.insert(supportMessage)
-		.values({
-			source: 'app',
-			kind,
-			context: ctx,
-			userId: u.id,
-			fromAddress: u.email,
-			subject: `${KIND_LABEL[kind]}: ${first.length > 80 ? `${first.slice(0, 79)}…` : first}`,
-			text,
-			seenAt: new Date()
-		})
-		.returning({ id: supportMessage.id });
-	await track('support_sent', u.id, { kind });
+	const row = await db.transaction(async (tx) => {
+		const [row] = await tx
+			.insert(supportMessage)
+			.values({
+				source: 'app',
+				kind,
+				context: ctx,
+				userId: u.id,
+				fromAddress: u.email,
+				subject: `${KIND_LABEL[kind]}: ${first.length > 80 ? `${first.slice(0, 79)}…` : first}`,
+				text,
+				seenAt: new Date()
+			})
+			.returning({ id: supportMessage.id });
+		if (jpeg) await tx.insert(supportScreenshot).values({ messageId: row.id, jpeg });
+		return row;
+	});
+	await track('support_sent', u.id, { kind, screenshot: !!jpeg });
 	return row.id;
 }
 
@@ -262,6 +290,10 @@ export async function thread(userId: string, id: string, markSeen = true) {
 		.from(supportReply)
 		.where(eq(supportReply.messageId, id))
 		.orderBy(asc(supportReply.createdAt), asc(supportReply.id));
+	const [shot] = await db
+		.select({ id: supportScreenshot.messageId })
+		.from(supportScreenshot)
+		.where(eq(supportScreenshot.messageId, id));
 	if (markSeen)
 		await db
 			.update(supportMessage)
@@ -274,6 +306,7 @@ export async function thread(userId: string, id: string, markSeen = true) {
 		text: msg.text,
 		context: msg.context as Context | null,
 		createdAt: msg.createdAt.getTime(),
+		screenshot: !!shot,
 		replies: replies.map((r) => ({ ...r, createdAt: r.createdAt.getTime() }))
 	};
 }

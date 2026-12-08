@@ -67,6 +67,20 @@
 					<p class="mt-2 max-h-96 overflow-auto text-sm break-words whitespace-pre-wrap">
 						{m.text}
 					</p>
+					{#if m.screenshot}
+						<a
+							class="mt-3 inline-block rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-600"
+							href="/admin/support/{m.id}/screenshot"
+							target="_blank"
+							rel="noopener"
+						>
+							<img
+								src="/admin/support/{m.id}/screenshot"
+								alt="Screenshot the learner attached. Opens full size in a new tab."
+								class="max-h-64 max-w-full rounded-md border border-line"
+							/>
+						</a>
+					{/if}
 				</li>
 				{#each m.replies as r (r.id)}
 					<li class="rounded-xl p-4 {r.staff ? 'ml-6 bg-accent-50' : 'bg-surface'}">

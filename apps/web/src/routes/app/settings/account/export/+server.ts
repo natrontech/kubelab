@@ -162,6 +162,18 @@ export const GET = async (ev) => {
 			.from(t.supportReply)
 			.innerJoin(t.supportMessage, eq(t.supportMessage.id, t.supportReply.messageId))
 			.where(eq(t.supportMessage.userId, id)),
+		// The screenshots you added, as base64 JPEG.
+		supportScreenshots: (
+			await db
+				.select({
+					messageId: t.supportScreenshot.messageId,
+					jpeg: t.supportScreenshot.jpeg,
+					createdAt: t.supportScreenshot.createdAt
+				})
+				.from(t.supportScreenshot)
+				.innerJoin(t.supportMessage, eq(t.supportMessage.id, t.supportScreenshot.messageId))
+				.where(eq(t.supportMessage.userId, id))
+		).map((s) => ({ ...s, jpeg: s.jpeg.toString('base64') })),
 		// Keyed by address: the newsletter needs no account.
 		newsletter: await db
 			.select({

@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import {
 	bigint,
 	boolean,
+	customType,
 	date,
 	index,
 	integer,
@@ -450,6 +451,18 @@ export const supportReply = pgTable(
 	},
 	(t) => [index('support_reply_message').on(t.messageId, t.createdAt)]
 );
+
+const bytea = customType<{ data: Buffer }>({ dataType: () => 'bytea' });
+
+// A screenshot the learner chose to add in the Help panel: a JPEG the browser redrew (no
+// EXIF), at most 1 MB, checked on the server. Only admins see it (/admin/support/[id]/screenshot).
+export const supportScreenshot = pgTable('support_screenshot', {
+	messageId: uuid('message_id')
+		.primaryKey()
+		.references(() => supportMessage.id, { onDelete: 'cascade' }),
+	jpeg: bytea('jpeg').notNull(),
+	createdAt: created()
+});
 
 // Newsletter, double opt-in. Unconfirmed rows go after 7 days (mail-jobs.ts); unsubscribing
 // deletes the row. Links carry the id signed with NEWSLETTER_SECRET (token.ts), never the address.

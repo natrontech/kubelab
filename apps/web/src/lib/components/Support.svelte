@@ -4,7 +4,7 @@
 	import { onMount, tick } from 'svelte';
 	import { page } from '$app/state';
 	import { replaceState } from '$app/navigation';
-	import { ArrowLeft, Check, Inbox, LifeBuoy, LoaderCircle, X } from '@lucide/svelte';
+	import { ArrowLeft, Check, ImagePlus, Inbox, LifeBuoy, LoaderCircle, X } from '@lucide/svelte';
 	import { net, request } from '#lib/net.svelte.ts';
 	import { notify } from '#lib/notify.ts';
 
@@ -35,6 +35,7 @@
 		status: Status;
 		text: string;
 		createdAt: number;
+		screenshot: boolean;
 		replies: { id: string; staff: boolean; text: string; createdAt: number }[];
 	};
 
@@ -59,6 +60,8 @@
 	};
 	const DRAFT = 'kubelab:support-draft';
 	const MAX = 4000;
+	// The server takes up to 1 MB (support.ts MAX_SHOT): this leaves room for the form.
+	const SHOT_MAX = 900_000;
 
 	let dlg = $state<HTMLDialogElement>();
 	let launcher = $state<HTMLButtonElement>();
@@ -78,6 +81,11 @@
 	let unread = $state(0);
 	let waiting = $state(0);
 	let live = $state('');
+	let shot = $state<{ blob: Blob; url: string } | null>(null);
+	let shotError = $state('');
+	let picker = $state<HTMLInputElement>();
+	let addShot = $state<HTMLButtonElement>();
+	let removeShotBtn = $state<HTMLButtonElement>();
 
 	const me = $derived(
 		page.data.user as { id: string; email: string; emailVerified: boolean } | null
@@ -169,6 +177,54 @@
 		await focusView();
 	}
 
+	/**
+	 * Opt-in only: a file the learner picks or pastes. The browser redraws it as a JPEG of at
+	 * most 1600 px, which drops EXIF data such as the location, and the preview shows exactly
+	 * what goes out.
+	 */
+	async function attach(file: File | undefined) {
+		shotError = '';
+		if (!file) return;
+		try {
+			if (!file.type.startsWith('image/')) throw new Error();
+			const img = await createImageBitmap(file);
+			const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
+			const c = document.createElement('canvas');
+			c.width = Math.max(1, Math.round(img.width * scale));
+			c.height = Math.max(1, Math.round(img.height * scale));
+			const g = c.getContext('2d')!;
+			g.fillStyle = '#fff'; // a transparent PNG turns black in a JPEG otherwise
+			g.fillRect(0, 0, c.width, c.height);
+			g.drawImage(img, 0, 0, c.width, c.height);
+			img.close();
+			let blob: Blob | null = null;
+			for (const q of [0.85, 0.7, 0.5, 0.35]) {
+				blob = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/jpeg', q));
+				if (blob && blob.size <= SHOT_MAX) break;
+			}
+			if (!blob || blob.size > SHOT_MAX) throw new Error();
+			dropShot();
+			shot = { blob, url: URL.createObjectURL(blob) };
+			live = 'Screenshot added';
+			await tick();
+			removeShotBtn?.focus();
+		} catch {
+			shotError = 'That file could not be added. Try a PNG or JPEG image.';
+		}
+	}
+
+	function dropShot() {
+		if (shot) URL.revokeObjectURL(shot.url);
+		shot = null;
+	}
+
+	function pasted(e: ClipboardEvent) {
+		const f = [...(e.clipboardData?.files ?? [])].find((f) => f.type.startsWith('image/'));
+		if (!f) return;
+		e.preventDefault();
+		attach(f);
+	}
+
 	async function send(e?: SubmitEvent) {
 		e?.preventDefault();
 		if (busy || blocked) return;
@@ -179,15 +235,13 @@
 		busy = true;
 		error = '';
 		live = 'Sending';
-		const r = await request('/api/support', {
-			method: 'POST',
-			json: {
-				kind,
-				text,
-				page: page.url.pathname,
-				viewport: `${innerWidth}x${innerHeight}`
-			}
-		});
+		const body = new FormData();
+		body.set('kind', kind);
+		body.set('text', text);
+		body.set('page', page.url.pathname);
+		body.set('viewport', `${innerWidth}x${innerHeight}`);
+		if (shot) body.set('screenshot', shot.blob, 'screenshot.jpg');
+		const r = await request('/api/support', { method: 'POST', body, timeout: 30_000 });
 		busy = false;
 		if (!r.ok) {
 			live = '';
@@ -197,6 +251,7 @@
 		}
 		sentId = r.data.id;
 		text = '';
+		dropShot();
 		waiting++;
 		items = null;
 		live = 'Sent';
@@ -393,9 +448,64 @@
 								bind:value={text}
 								oninput={() => (error = '')}
 								onkeydown={submitKey}
+								onpaste={pasted}
 								aria-invalid={error ? true : undefined}
 								aria-describedby={error ? 'support-error' : undefined}
 								readonly={busy}></textarea>
+
+							<div class="mt-3">
+								{#if shot}
+									<div class="flex items-start gap-3">
+										<img
+											src={shot.url}
+											alt="The screenshot you are sending"
+											class="h-20 w-32 shrink-0 rounded-md border border-line object-cover object-top"
+										/>
+										<div class="min-w-0 text-sm">
+											<p class="text-fg-2">Screenshot added. Only KubeLab support sees it.</p>
+											<button
+												type="button"
+												class="mt-1 -ml-2 btn-ghost btn-sm"
+												bind:this={removeShotBtn}
+												onclick={async () => {
+													dropShot();
+													live = 'Screenshot removed';
+													await tick();
+													addShot?.focus();
+												}}
+											>
+												Remove screenshot
+											</button>
+										</div>
+									</div>
+								{:else}
+									<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+										<button
+											type="button"
+											class="btn-secondary btn-sm"
+											bind:this={addShot}
+											onclick={() => picker?.click()}
+											disabled={busy}
+										>
+											<ImagePlus class="size-4" aria-hidden="true" /> Add a screenshot
+										</button>
+										<span class="text-xs text-muted">or paste one into the message</span>
+									</div>
+								{/if}
+								<input
+									type="file"
+									accept="image/*"
+									hidden
+									bind:this={picker}
+									onchange={(e) => {
+										attach(e.currentTarget.files?.[0]);
+										e.currentTarget.value = '';
+									}}
+								/>
+								{#if shotError}<p class="mt-1 text-sm text-danger-700" role="alert">
+										{shotError}
+									</p>{/if}
+							</div>
 
 							<details class="group mt-4 rounded-xl border border-line text-sm">
 								<summary class="cursor-pointer px-4 py-2.5 font-medium text-fg-2 hover:text-fg">
@@ -418,6 +528,8 @@
 											<dd>
 												{ctx.browser}{ctx.viewport ? `, ${ctx.viewport.replace('x', ' × ')}` : ''}
 											</dd>
+											<dt class="text-muted">Screenshot</dt>
+											<dd>{shot ? 'The one above' : 'None, unless you add one'}</dd>
 										</dl>
 									{:else}
 										<p class="text-muted">Loading…</p>
@@ -561,6 +673,9 @@
 											· {ago(r.createdAt)}
 										</p>
 										<p class="mt-1 text-sm break-words whitespace-pre-wrap">{r.text}</p>
+										{#if r.id === current.id && current.screenshot}
+											<p class="mt-1 text-xs text-muted">With a screenshot</p>
+										{/if}
 									</li>
 								{/each}
 							</ol>

@@ -201,3 +201,76 @@ test('an admin signed in as the learner reads without a trace and cannot write',
 		await sql`DELETE FROM "user" WHERE id = ${id}`;
 	}
 });
+
+// A 1×1 PNG: the panel redraws it as a JPEG before it leaves the browser.
+const PNG = Buffer.from(
+	'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+	'base64'
+);
+
+test('a screenshot is opt-in, shown before sending and only admins see it', async ({ browser }) => {
+	const t = Date.now();
+	const id = `e2e-support-shot-${t}`;
+	await sql`INSERT INTO "user" (id, name, email, email_verified, created_at, updated_at)
+		VALUES (${id}, 'E2E Support', ${`${id}@example.test`}, true, now(), now())`;
+	try {
+		const learner = await (await browser.newContext()).newPage();
+		await login(learner, `${id}@example.test`, '/app/exams');
+		await learner.getByRole('button', { name: 'Help', exact: true }).click();
+		const sheet = learner.getByRole('dialog', { name: 'Support' });
+		await sheet.getByLabel('Message', { exact: true }).fill(`See the screenshot ${t}`);
+		await sheet.locator('input[type=file]').setInputFiles({
+			name: 'shot.png',
+			mimeType: 'image/png',
+			buffer: PNG
+		});
+		await expect(
+			sheet.getByRole('img', { name: 'The screenshot you are sending' })
+		).toBeVisible();
+		await expect(sheet.getByRole('button', { name: 'Remove screenshot' })).toBeFocused();
+		await sheet.getByRole('button', { name: 'Remove screenshot' }).click();
+		await expect(sheet.getByRole('button', { name: 'Add a screenshot' })).toBeFocused();
+		await sheet.locator('input[type=file]').setInputFiles({
+			name: 'shot.png',
+			mimeType: 'image/png',
+			buffer: PNG
+		});
+		await sheet.getByRole('button', { name: 'Send', exact: true }).click();
+		await expect(sheet.getByRole('heading', { name: 'Sent' })).toBeVisible();
+
+		const [msg] = await sql`SELECT m.id, s.jpeg FROM support_message m
+			JOIN support_screenshot s ON s.message_id = m.id WHERE m.user_id = ${id}`;
+		expect([...msg.jpeg.subarray(0, 3)]).toEqual([0xff, 0xd8, 0xff]);
+
+		// Not for the learner, not even their own: the route is the admin's.
+		const own = await learner.request.get(`/admin/support/${msg.id}/screenshot`, {
+			maxRedirects: 0
+		});
+		expect(own.headers()['content-type']).not.toBe('image/jpeg');
+
+		// Only a JPEG gets in: the panel always sends one.
+		const fake = await learner.request.post('/api/support', {
+			multipart: {
+				kind: 'bug',
+				text: 'x',
+				screenshot: { name: 'x.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('<svg/>') }
+			},
+			headers: { origin: new URL(learner.url()).origin }
+		});
+		expect(fake.status()).toBe(400);
+		await learner.context().close();
+
+		const admin = await (await browser.newContext()).newPage();
+		await login(admin, 'admin@example.test', `/admin/support/${msg.id}`);
+		await expect(
+			admin.getByRole('img', { name: /Screenshot the learner attached/ })
+		).toBeVisible();
+		const img = await admin.request.get(`/admin/support/${msg.id}/screenshot`);
+		expect(img.headers()['content-type']).toBe('image/jpeg');
+		expect(img.headers()['x-content-type-options']).toBe('nosniff');
+		await admin.context().close();
+	} finally {
+		await sql`DELETE FROM support_message WHERE user_id = ${id}`;
+		await sql`DELETE FROM "user" WHERE id = ${id}`;
+	}
+});
