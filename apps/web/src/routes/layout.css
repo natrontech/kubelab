@@ -34,6 +34,8 @@
 	--color-accent-500: #3b6ff0; /* fills, progress, XP; not for text on white */
 	--color-accent-600: #2557d6; /* links, focus ring, text on white (6.0:1) */
 	--color-accent-700: #1d46b0; /* hover and pressed, text on accent-50 */
+	/* Second chart series beside accent-500: orange, 3:1 on subtle, CVD-checked against the blue. */
+	--color-chart-2: #c4570c;
 
 	/* Pop color: the XP pill, the flask and checkmarks on the blue field, never text on white */
 	--color-pop-yellow: #ffd23f;
@@ -337,6 +339,7 @@
 		--color-accent-500: #5b8cff;
 		--color-accent-600: #7aa2ff;
 		--color-accent-700: #a3bfff;
+		--color-chart-2: #e0793a;
 		--color-success-50: #0f2418;
 		--color-success-200: #1d4a2f;
 		--color-success-600: #5bd68a;

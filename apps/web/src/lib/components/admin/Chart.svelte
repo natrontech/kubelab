@@ -31,9 +31,9 @@
 	let w = $state(560);
 	let at = $state<number | null>(null);
 
-	/** 1, 2, 2.5 or 5 times a power of ten, at least v. */
+	/** 1, 2, 2.5 or 5 times a power of ten, at least v. At least 2: the half line stays whole. */
 	function nice(v: number) {
-		if (v <= 0) return 1;
+		if (v <= 2) return 2;
 		const p = 10 ** Math.floor(Math.log10(v));
 		return ([1, 2, 2.5, 5, 10].find((m) => m * p >= v) ?? 10) * p;
 	}
@@ -48,7 +48,7 @@
 
 	const day = (d: string, weekday = false) =>
 		new Date(`${d}T00:00:00Z`).toLocaleDateString(
-			'en-GB',
+			'en-US',
 			month
 				? { month: 'short', year: 'numeric', timeZone: 'UTC' }
 				: {
@@ -117,8 +117,8 @@
 
 <div>
 	<p class="text-sm text-fg-2">{label}</p>
-	<p class="mt-1 flex items-baseline gap-2" aria-live="polite">
-		<span class="text-2xl font-semibold tabular-nums">{headline}</span>
+	<p class="mt-1 flex flex-wrap items-baseline gap-x-2" aria-live="polite">
+		<span class="text-2xl font-semibold whitespace-nowrap tabular-nums">{headline}</span>
 		<span class="text-xs text-muted tabular-nums">{sub}</span>
 	</p>
 	<!-- A focusable group so the keyboard reads the chart one point at a time. -->

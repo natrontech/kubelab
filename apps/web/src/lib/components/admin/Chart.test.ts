@@ -17,10 +17,19 @@ describe('Chart', () => {
 		});
 		expect(out).toContain('>13<');
 		expect(out).toContain(
-			'aria-label="Lab starts per day, 6 Dec to 8 Dec. Total 13. Peak 9 on 7 Dec."'
+			'aria-label="Lab starts per day, Dec 6 to Dec 8. Total 13. Peak 9 on Dec 7."'
 		);
 		// Gridlines at 0, half and a round maximum above the peak.
 		expect(out).toMatch(/>10\s*</);
+	});
+
+	it('keeps the half gridline whole for a count of 1', () => {
+		const out = html({
+			label: 'First passing check',
+			points: [{ date: '2026-12-08', value: 1 }]
+		});
+		expect(out).toMatch(/>2\s*</);
+		expect(out).not.toMatch(/>0\.5\s*</);
 	});
 
 	it('averages a line and breaks it at days without a value', () => {

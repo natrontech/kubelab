@@ -42,7 +42,7 @@
 		{/if}
 	</span>
 	<span class="mt-2 text-3xl font-semibold tabular-nums {alarm ? 'text-danger-700' : ''}">
-		{value}
+		{typeof value === 'number' ? value.toLocaleString('en-US') : value}
 	</span>
 	{#if delta}
 		<span

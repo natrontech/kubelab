@@ -17,11 +17,10 @@
 		for (const p of points.slice(1)) d += `H${x(p.at)}V${y(p[key])}`;
 		return `${d}H${W}`;
 	}
-	// Blue and orange pass the color-vision checks; orange is under 3:1, so the
-	// legend, the readout and the table carry the values.
+	// Blue and orange pass the color-vision checks and 3:1 on the card, light and dark.
 	const series = [
 		{ key: 'idle', label: 'Idle', color: 'var(--color-accent-500)', dash: '' },
-		{ key: 'busy', label: 'In use', color: '#f47230', dash: '' },
+		{ key: 'busy', label: 'In use', color: 'var(--color-chart-2)', dash: '' },
 		{ key: 'target', label: 'Target', color: 'var(--color-muted)', dash: '5 4' }
 	] as const;
 	const hhmm = (t: number) =>
@@ -71,8 +70,9 @@
 	</span>
 </div>
 <div class="mt-1 flex gap-2">
+	<!-- Text half a line taller than the plot on each side: each label centers on its line. -->
 	<div
-		class="flex h-28 flex-col justify-between text-right text-xs text-muted tabular-nums"
+		class="-my-1.5 flex h-31 flex-col justify-between text-right text-xs leading-none text-muted tabular-nums"
 		aria-hidden="true"
 	>
 		<span>{max}</span><span>0</span>

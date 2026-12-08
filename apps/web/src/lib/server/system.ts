@@ -275,14 +275,14 @@ export async function systemChecks(): Promise<Check[]> {
 		const cap = labCap();
 		const notes = [
 			total >= cap &&
-				'All VMs are in use or starting: new learners wait for a free one. Raise LAB_MAX_VMS if this happens often.',
+				'The fleet is at its cap: no new VM starts until one is deleted, so learners wait when no warm VM is left. Raise LAB_MAX_VMS if this happens often.',
 			d.stuck > 0 &&
 				`${d.stuck} VM${d.stuck === 1 ? ' has' : 's have'} been deleting for over 10 minutes. The server keeps costing money until the delete goes through.`
 		].filter(Boolean);
 		checks.push({
 			name: 'Learner VMs',
 			level: notes.length ? 'warn' : 'ok',
-			value: `${total} VMs, cap ${cap}: ${sum('inUse')} in use, ${sum('warm')} warm, ${sum('starting')} starting`,
+			value: `${total} VMs, ${total > cap ? `${total - cap} over the cap of ${cap}` : `cap ${cap}`}: ${sum('inUse')} in use, ${sum('warm')} warm, ${sum('starting')} starting`,
 			detail: notes.join(' ') || undefined,
 			runbook: 'learner-vms',
 			more: fleet
