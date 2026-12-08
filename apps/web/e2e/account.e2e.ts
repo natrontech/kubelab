@@ -279,6 +279,18 @@ test('Pro and hour pack checkouts open through Stripe', async ({ page }) => {
 	}
 });
 
+test('the review page says why its pay button is disabled', async ({ page }) => {
+	await login(page, 'new@example.test', '/app/checkout?plan=pass');
+	const go = page.getByRole('button', { name: 'Continue to payment' });
+	const why = page.getByText('Tick the box above to continue.');
+	await expect(go).toBeDisabled();
+	await expect(why).toBeVisible();
+	await expect(go).toHaveAccessibleDescription('Tick the box above to continue.');
+	await page.getByRole('checkbox', { name: /I ask KubeLab to start at once/ }).check();
+	await expect(go).toBeEnabled();
+	await expect(why).toBeHidden();
+});
+
 test('back from checkout, the plan cards wait until the purchase shows', async ({ page }) => {
 	// Alan has no plan. Stripe sent him back, but the webhook has not landed.
 	await login(page, 'new@example.test');
