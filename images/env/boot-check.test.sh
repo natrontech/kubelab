@@ -7,8 +7,8 @@ bin=$(mktemp -d)
 trap 'rm -f "$bin"/*; rmdir "$bin"' EXIT
 # The fake keeps the project's servers and firewalls in two files, and what a
 # red check writes on the snapshot in a third. STATUS is what describe answers,
-# call by call, and the last word stays. CREATE=no, DELETE=no and RELABEL=no
-# fail those calls.
+# call by call, and the last word stays: "gone" is a server that is no longer
+# there, so describe fails. CREATE=no, DELETE=no and RELABEL=no fail those calls.
 cat >"$bin/hcloud" <<'FAKE'
 #!/bin/sh
 d=$(dirname "$0")
@@ -21,8 +21,8 @@ case "$1 $2" in
 "image add-label") [ "${RELABEL:-}" != no ] && shift 2 && echo "$*" >"$d/labels" ;;
 "server describe")
 	read -r now rest <"$d/status"
-	echo "$now"
 	[ -z "$rest" ] || echo "$rest" >"$d/status"
+	[ "$now" != gone ] && echo "$now"
 	;;
 esac
 FAKE
@@ -55,6 +55,7 @@ STATUS=running check "a server that stays up fails and marks the snapshot" 1 "sn
 	"--overwrite 42 kubelab/version=does-not-boot kubelab/image=env-does-not-boot"
 STATUS=running RELABEL=no check "a snapshot it cannot mark fails and says so" 1 "snapshot 42 does not boot: do not deploy it, its labels are unchanged"
 STATUS=off check "a server that never ran proves nothing" 1 "snapshot 42 is not proven to boot"
+STATUS="running gone" check "a server that disappears mid-wait proves nothing" 1 "snapshot 42 is not proven to boot"
 STATUS=off CREATE=no check "no server proves nothing" 1 "snapshot 42 is not proven to boot"
 STATUS="running off" LEFT=yes DELETE=no check "a start with leftovers it cannot delete proves nothing" 1 "snapshot 42 is not proven to boot"
 STATUS="running off" DELETE=no check "a server it cannot delete fails a green check" 1 "delete it by hand"

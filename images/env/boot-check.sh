@@ -22,6 +22,7 @@ unproven() { echo "snapshot $id is not proven to boot, the check has no $1: do n
 
 # Deletes every check server and firewall of the project: this run's, and what
 # a killed run left behind. So one check at a time per project.
+# shellcheck disable=SC2086 # the ids are one argument each
 sweep() {
 	local ids
 	ids=$(hcloud server list -l "$label" -o noheader -o columns=id) || return
@@ -65,16 +66,20 @@ poweroff -f
 GUEST
 
 echo "boot check: $name is up, waiting up to 5 minutes for it to power off"
-ran=
+ran='' last=''
 for _ in $(seq 60); do
-	case $(hcloud server describe "$name" -o format='{{.Status}}' 2>/dev/null || true) in
+	last=$(hcloud server describe "$name" -o format='{{.Status}}' 2>/dev/null || true)
+	case $last in
 	running) ran=1 ;;
 	# Only after it ran: a server that never started is off too.
 	off) [ -z "$ran" ] || { echo "snapshot $id boots: lab runs, the agent unit starts and stays up, k3s has a Ready node"; exit 0; } ;;
 	esac
 	sleep 5
 done
-[ -n "$ran" ] || unproven "running server"
+# Red only for a server that is still there and running. A status that could
+# not be read, or a server that another run's sweep deleted, says nothing
+# about the snapshot.
+[ "$last" = running ] || unproven "running server at the end"
 # The verdict sticks to the snapshot. The dev deploy takes the newest
 # kubelab/image=env, the prod deploy only a kubelab/version that is its
 # release (deploy/platform.sh): neither takes this one any more.
