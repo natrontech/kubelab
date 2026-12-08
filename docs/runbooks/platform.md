@@ -190,7 +190,7 @@ This is the in-app column of ADR 0020. It does not notice a dead node or a dead 
 | Provider calls fail | more than 5 failed provider calls in 15 minutes | `./deploy/platform.sh metrics prod \| grep kubelab_provider_errors_total` names the call (`create`, `rebuild`, `delete`, `list`, `firewall`). Check the provider's status page and the token in `kubelab-orchestrator`. Failed creates are often a location without capacity: `pool fill stopped` in the orchestrator log. |
 | WAL archiving fails | the last attempt to archive a WAL segment failed | A restore would lose every change since the last archived segment. See [WAL archiving](#wal-archiving): the `ContinuousArchiving` condition names the error, and a wrong or rotated storage key is the usual cause. Green again after the next segment that goes through. |
 
-The next seven count lines in the log store ([Logs](#logs), ADR 0024). They need `LAB_LOGS_URL`, set by the overlay that deploys the log stack; the `orchestrator started` line then says `log_alerts=true`. The queries are in `services/lab/internal/orchestrator/alert.go`, and `make logs-test` runs each against planted lines. Open the search with `./deploy/platform.sh logs ENV` for the first steps. The orchestrator runs on the node it watches: who is root there can stop it before the next minute.
+The next seven count lines in the log store ([Logs](#logs), ADR 0024). They need `LAB_LOGS_URL`, which the platform overlay sets; the `orchestrator started` line then says `log_alerts=true`. The queries are in `services/lab/internal/orchestrator/alert.go`, and `make logs-test` runs each against planted lines. Open the search with `./deploy/platform.sh logs ENV` for the first steps. The orchestrator runs on the node it watches: who is root there can stop it before the next minute.
 
 | Alert | Red when | First step |
 |---|---|---|
@@ -291,7 +291,7 @@ The job names matter: the rules select on them. Load `deploy/alerts.yaml` as a r
 
 One collector (Vector) reads every pod's log, Traefik's access log, the node's journal and the Kubernetes audit log. It redacts each line and writes it to one store (VictoriaLogs) on the node and to an archive bucket (ADR 0024). Nothing from inside a learner VM is collected, and no terminal input or output.
 
-It runs on the dev node. Production gets it with the owner's yes: `../logs` and `LAB_LOGS_URL` move from `deploy/dev/kustomization.yaml` to the platform overlay, and the three `[ "$env" = dev ]` conditions marked ADR 0024 in `deploy/platform.sh` go. The first deploy after that restarts k3s once (audit log) and rolls Traefik once (access log), so open terminals reconnect.
+The first deploy with it restarts k3s once (audit log) and rolls Traefik once (access log), so open terminals reconnect. Later deploys change nothing on the node.
 
 ### Search
 

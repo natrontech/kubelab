@@ -1,6 +1,6 @@
 # 0024: Central logs
 
-Status: built and on the dev overlay only (2026-12-08). Production and the open points at the end wait for the owner.
+Status: accepted, in production with the owner's yes. The open points at the end wait for the owner.
 
 Builds on: 0002 (platform node), 0004 (lab security), 0020 (observability).
 
@@ -154,4 +154,4 @@ Measured in the dev rehearsal. Limits: 256 Mi for the collector, 512 Mi for the 
 1. **Archive.** A bucket and a key for it, and how long the archive lives. 30 days matches the privacy policy as it is. 90 days matches the lab assignment log and needs a new sentence there. Until the Secret exists, the archive is off and everything else works.
 2. **Email addresses.** Masked by default. Unmasked would make "what happened to this learner" a search, and puts addresses in the store and in the archive.
 3. **The privacy policy.** It names the logs of the web app, the gateway and the egress proxy. The node's system logs and the audit log are new. A pull request with the sentence waits for sign-off.
-4. **Production.** Nothing here deploys to production without a yes. Until then the dev overlay holds the stack, and `deploy/platform.sh` runs the node settings and the checks for dev only, so a release from `main` changes nothing in production.
+4. **Production.** Answered with the pull request that moved the stack from the dev overlay to the platform overlay.

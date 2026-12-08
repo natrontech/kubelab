@@ -213,13 +213,10 @@ deploy() {
 			docker save kubelab-web:$tag kubelab-lab:$tag | k3s ctr images import - >/dev/null"
 	fi
 
-	# ADR 0024, on dev until the owner's yes for production: the Kubernetes audit
-	# log and Traefik's access log. Before the apply, so a k3s that does not come
-	# back stops the deploy with nothing applied.
-	if [ "$env" = dev ]; then
-		echo "== node settings"
-		r sh -s <deploy/logs/node.sh
-	fi
+	# ADR 0024: the Kubernetes audit log and Traefik's access log. Before the
+	# apply, so a k3s that does not come back stops the deploy with nothing applied.
+	echo "== node settings"
+	r sh -s <deploy/logs/node.sh
 	[ "$env" = dev ] && restore_certs
 	# Prod checks its Secrets before the first apply: the ScheduledBackup fires its
 	# immediate backup once, and without credentials that backup fails for good.
@@ -319,7 +316,7 @@ EOF
 	done
 	k -n kubelab-node rollout status ds/node-exporter --timeout=120s >/dev/null || { echo "not ready: kubelab-node/node-exporter"; ok=0; }
 	# Logs never fail a deploy: the smoke test warns when no line arrives.
-	[ "$env" != dev ] || k -n kubelab-logs rollout status deploy/victorialogs ds/vector --timeout=120s >/dev/null || echo "not ready: kubelab-logs (the release goes on without log search)"
+	k -n kubelab-logs rollout status deploy/victorialogs ds/vector --timeout=120s >/dev/null || echo "not ready: kubelab-logs (the release goes on without log search)"
 	local again=''
 	if [ $ok = 1 ] && ! smoke; then
 		echo "== a check failed: all of them once more in 20 s, one miss can be the network"
@@ -387,15 +384,12 @@ smoke() {
 	check "proxy cannot reach a cluster pod over IPv4" blocked "$($e nc -z -w 3 "$(k -n kubelab get pod kubelab-db-1 -o jsonpath='{.status.podIP}')" 5432 >/dev/null 2>&1 && echo open || echo blocked)"
 	# k3s does not enforce the pod's IPv6 rules, so nginx must not resolve AAAA.
 	check "proxy resolves upstreams over IPv4 only" 2 "$($e grep -c 'ipv6=off' /run/egress/nginx.conf)"
-	# ADR 0024, on dev until the owner's yes for production: the log store has no
-	# login. Only the collector, the orchestrator and the node reach it. A store
+	# ADR 0024: the log store has no login. Only the collector, the orchestrator and the node reach it. A store
 	# without an address and missing lines only warn: a broken log pipeline must
 	# not revert a good release.
-	if [ "$env" = dev ]; then
-		read -r v4 v6 _ <<<"$(k -n kubelab-logs get pod -l app.kubernetes.io/name=victorialogs -o "jsonpath='{.items[0].status.podIPs[*].ip}'" 2>/dev/null)"
-		warn "the log store has a pod address" yes "$([ -n "$v4" ] && echo yes || echo no)"
-	fi
-	if [ "$env" = dev ] && [ -n "$v4" ]; then
+	read -r v4 v6 _ <<<"$(k -n kubelab-logs get pod -l app.kubernetes.io/name=victorialogs -o "jsonpath='{.items[0].status.podIPs[*].ip}'" 2>/dev/null)"
+	warn "the log store has a pod address" yes "$([ -n "$v4" ] && echo yes || echo no)"
+	if [ -n "$v4" ]; then
 		check "a pod cannot read the log store over IPv4" blocked "$(reach "http://$v4:9428/health")"
 		[ -z "$v6" ] || check "a pod cannot read the log store over IPv6" blocked "$(reach "http://[$v6]:9428/health")"
 		arrived() { r "curl -s -m 5 http://$v4:9428/select/logsql/stats_query --data-urlencode 'query=_time:5m source:$1 | stats count() n'" | jq -r '(.data.result[0].value[1] // "0" | tonumber) > 0' 2>/dev/null; }
