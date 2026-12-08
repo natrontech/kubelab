@@ -14,10 +14,21 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 		).toBeVisible();
 	});
 
-	await test.step('the 7 days are the 7 UTC days of the daily table', async () => {
+	await test.step('the charts cover the last 30 UTC days', async () => {
+		const chart = page.getByRole('group', { name: /^Sign-ups\./ });
+		await expect(chart.getByRole('img')).toHaveAccessibleName(/^Sign-ups per day, /);
+		await page.getByRole('listitem').filter({ has: chart }).getByText('Show as table').click();
 		await expect(
-			page.getByRole('region', { name: 'Sign-ups by day' }).getByRole('rowheader')
-		).toHaveCount(7);
+			page.getByRole('table', { name: 'Sign-ups per day' }).getByRole('rowheader')
+		).toHaveCount(30);
+		// The readout reads one day at a time: Home is the first day, End is today.
+		const days = page.getByRole('table', { name: 'Sign-ups per day' }).getByRole('rowheader');
+		const readout = page.getByRole('listitem').filter({ has: chart }).locator('[aria-live]');
+		await chart.focus();
+		await page.keyboard.press('Home');
+		await expect(readout).toContainText(await days.first().innerText());
+		await page.keyboard.press('End');
+		await expect(readout).toContainText(`${await days.last().innerText()}, so far`);
 	});
 
 	await test.step('the overview fits a phone', async () => {
