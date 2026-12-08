@@ -9,6 +9,7 @@ resources:
   - ../../base
   - postgres.yaml
   - ingress.yaml
+  - scrape.yaml # ADR 0020
 images: # a release tag, filled by deploy/platform.sh
   - { name: ghcr.io/natrontech/kubelab-web, newTag: TAG-PLACEHOLDER }
   - { name: ghcr.io/natrontech/kubelab-lab, newTag: TAG-PLACEHOLDER }
@@ -32,3 +33,16 @@ patches:
   - target: { kind: Deployment, name: kubelab-orchestrator }
     patch: |-
       - { op: add, path: /spec/template/metadata/annotations, value: { kubelab/snapshot: '@HCLOUD_IMAGE@' } }
+  # ADR 0020: metrics on the pod address for the scrape route (scrape.yaml),
+  # which its NetworkPolicies open to Traefik only.
+  - target: { kind: Deployment, name: kubelab-orchestrator }
+    patch: |-
+      - { op: add, path: /spec/template/spec/containers/0/ports, value: [{ name: metrics, containerPort: 9090 }] }
+      - { op: add, path: /spec/template/spec/containers/0/env/-, value: { name: LAB_METRICS_ADDR, value: ':9090' } }
+  - target: { kind: Deployment, name: kubelab-gateway }
+    patch: |-
+      - { op: add, path: /spec/template/spec/containers/0/ports/-, value: { name: metrics, containerPort: 9091 } }
+      - { op: add, path: /spec/template/spec/containers/0/env/-, value: { name: LAB_METRICS_ADDR, value: ':9091' } }
+  - target: { kind: Service, name: kubelab-gateway }
+    patch: |-
+      - { op: add, path: /spec/ports/-, value: { name: metrics, port: 9091, targetPort: metrics } }

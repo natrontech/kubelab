@@ -1,0 +1,125 @@
+# ADR 0020: the owner's Prometheus scrapes the orchestrator, the gateway,
+# Postgres and the node through one route, https://gateway.@HOST@/scrape/<target>.
+# Two things guard it, and both come from sops in kubelab-ops, because neither
+# the scraper's addresses nor the password belong in this repo:
+#   - the Middleware scrape-from: an ipAllowList of the scraper's addresses
+#   - the Secret kubelab-scrape: basic auth, htpasswd lines under the key users
+# While either is missing, Traefik drops the route and it answers 404.
+# platform.sh's smoke test checks that it refuses without them.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: kubelab-scrape
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: kubelab-scrape-from@kubernetescrd,kubelab-scrape-auth@kubernetescrd,kubelab-scrape-path@kubernetescrd
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts: [gateway.@HOST@]
+      secretName: kubelab-tls
+  rules:
+    - host: gateway.@HOST@
+      http:
+        paths:
+          - path: /scrape/orchestrator
+            pathType: Exact
+            backend: { service: { name: kubelab-orchestrator, port: { name: metrics } } }
+          - path: /scrape/gateway
+            pathType: Exact
+            backend: { service: { name: kubelab-gateway, port: { name: metrics } } }
+          - path: /scrape/postgres
+            pathType: Exact
+            backend: { service: { name: kubelab-db-metrics, port: { name: metrics } } }
+          - path: /scrape/node
+            pathType: Exact
+            backend: { service: { name: kubelab-node, port: { name: metrics } } }
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: scrape-auth
+spec:
+  basicAuth:
+    secret: kubelab-scrape
+    removeHeader: true # the password never reaches the backends
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: scrape-path
+spec:
+  replacePathRegex: { regex: '^/scrape/[a-z]+$', replacement: /metrics }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kubelab-orchestrator
+spec:
+  selector: { app.kubernetes.io/name: kubelab-orchestrator }
+  ports:
+    - { name: metrics, port: 9090, targetPort: metrics }
+---
+# CloudNativePG serves its metrics on 9187, including WAL archiving and the
+# Barman Cloud plugin's last backup. No NetworkPolicy on the Postgres pod: one
+# that admitted only Traefik would also have to list every client of 5432 and
+# the operator's status port. The metrics hold no personal data.
+apiVersion: v1
+kind: Service
+metadata:
+  name: kubelab-db-metrics
+spec:
+  selector: { cnpg.io/cluster: kubelab-db, cnpg.io/instanceRole: primary }
+  ports:
+    - { name: metrics, port: 9187, targetPort: 9187 }
+---
+# The node exporter runs on the host network on the node's IPv4
+# (node-exporter.yaml). The cloud firewall admits only 22, 80, 443 and 53, so
+# only pods reach it, and the egress proxy's NetworkPolicy excludes the node.
+apiVersion: v1
+kind: Service
+metadata:
+  name: kubelab-node
+spec:
+  ports:
+    - { name: metrics, port: 9100, targetPort: 9100 }
+---
+apiVersion: discovery.k8s.io/v1
+kind: EndpointSlice
+metadata:
+  name: kubelab-node
+  labels: { kubernetes.io/service-name: kubelab-node }
+addressType: IPv4
+ports:
+  - { name: metrics, port: 9100, protocol: TCP }
+endpoints:
+  - addresses: ['@IPV4@']
+---
+# Metrics listen on every pod address now (LAB_METRICS_ADDR, kustomization.yaml).
+# Only Traefik may connect to them. k3s enforces these rules for IPv4 only, and
+# pods reach Services over IPv4.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: kubelab-orchestrator
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/name: kubelab-orchestrator } }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+          podSelector: { matchLabels: { app.kubernetes.io/name: traefik } }
+      ports: [{ port: metrics }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: kubelab-gateway
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/name: kubelab-gateway } }
+  policyTypes: [Ingress]
+  ingress:
+    - ports: [{ port: http }] # agents and terminals through Traefik, /internal from the web app and the orchestrator
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+          podSelector: { matchLabels: { app.kubernetes.io/name: traefik } }
+      ports: [{ port: metrics }]

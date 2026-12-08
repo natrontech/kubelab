@@ -178,7 +178,7 @@ This is the in-app column of ADR 0020. It does not notice a dead node or a dead 
 
 ## Metrics
 
-The orchestrator and the gateway serve Prometheus metrics on the pod's loopback: orchestrator `127.0.0.1:9090`, gateway `127.0.0.1:9091` (`LAB_METRICS_ADDR`, `off` turns them off). No Service, Ingress, other pod or learner VM reaches them. The gateway's public listener (8081) has no `/metrics`, and the smoke test checks that `https://gateway.<host>/metrics` answers 404.
+The orchestrator and the gateway serve Prometheus metrics on `9090` and `9091` (`LAB_METRICS_ADDR`, `off` turns them off). Locally and in kind they listen on the pod's loopback. On the platform node they listen on the pod address for the scrape route (see [Alerts](#alerts)), and NetworkPolicies admit only Traefik. The gateway's public listener (8081) has no `/metrics`, and the smoke test checks that `https://gateway.<host>/metrics` answers 404.
 
 ```sh
 ./deploy/platform.sh metrics prod | grep '^kubelab_'          # orchestrator
@@ -187,7 +187,7 @@ The orchestrator and the gateway serve Prometheus metrics on the pod's loopback:
 
 The command port-forwards on the node, reads `/metrics` once and closes the forward. It changes nothing, so prod needs no `CONFIRM`. Locally, `make dev` serves the same on `localhost:9090` and `localhost:9091`.
 
-Nothing scrapes them yet. A Prometheus server, Grafana or any other new component needs an ADR and the owner. A scraper would also need `LAB_METRICS_ADDR=:9090` and a NetworkPolicy that admits only the scraper. The web app has no `/metrics`: its logs and the lab plane's metrics cover launch.
+The owner's Prometheus scrapes them (ADR 0020, [Alerts](#alerts)). The web app has no `/metrics`: the probe of `/healthz` and the error groups cover it.
 
 | Metric | Labels | Meaning |
 |---|---|---|
@@ -207,20 +207,59 @@ Nothing scrapes them yet. A Prometheus server, Grafana or any other new componen
 
 Label values are fixed strings or plan sizes. A user, VM, environment, address or anything an agent sends never becomes a label, so a learner VM cannot create series. The orchestrator reads the VM, pool and environment counts from Postgres when `/metrics` is read. Counters and histograms start at zero when a pod restarts.
 
-Alert ideas, for when a scraper exists:
+## Alerts
 
-- `kubelab_learner_firewall_ok == 0` for 5 minutes: no VM is created or rebuilt.
-- `increase(kubelab_environment_failures_total{reason="no_capacity"}[1h]) > 0`: a learner waited 10 minutes and got no lab.
-- `kubelab_pool_ready < kubelab_pool_target` for 15 minutes while `kubelab_labs_paused == 0`: the pool does not fill (VM cap, provider errors).
-- `histogram_quantile(0.95, rate(kubelab_environment_ready_seconds_bucket[1h])) > 180`.
-- `increase(kubelab_provider_errors_total[15m]) > 5`, or any `kubelab_reconcile_errors_total` increase over 10 minutes.
-- `kubelab_vms{state="deleting"} > 0` for 10 minutes: a delete hangs and the server keeps costing money.
-- `sum(kubelab_vms)` at `LAB_MAX_VMS`: new learners queue.
-- `kubelab_gateway_agents == 0` while `sum(kubelab_vms{state="ready"}) > 0` for 5 minutes: agents cannot reach the gateway.
-- `kubelab_gateway_scripts_total` with result `offline` or `error` above 5 % of all over 15 minutes.
-- A jump in `kubelab_gateway_agent_rejected_total{reason=~"bad_key|address|unknown_vm"}`: someone probes the agent endpoint.
-- `increase(kubelab_sweeper_deleted_total[1d]) > 0`: an orphan server existed. Find out why.
-- `kubelab_labs_paused == 1` for an hour: the kill switch is still on.
+The owner's Prometheus scrapes the lab plane, Postgres and the node, probes the two health endpoints, and loads `deploy/alerts.yaml` (ADR 0020). It notices what the orchestrator's Slack alerts cannot: a dead node or app, a full disk, failed WAL archiving, an old base backup, an expiring certificate. `make alerts-test` unit-tests the rules, and CI runs it when they change.
+
+### Scrape route
+
+`https://gateway.<host>/scrape/<target>` with `orchestrator`, `gateway`, `postgres` and `node` (`deploy/platform/app/scrape.yaml`). Traefik rewrites each path to `/metrics`. Two things guard it, and both come from sops in kubelab-ops, `secrets/prod/kubelab-scrape.yaml`:
+
+- the Middleware `scrape-from` in namespace `kubelab`: an `ipAllowList` with the scraper's egress addresses
+- the Secret `kubelab-scrape` in namespace `kubelab`: basic auth, `htpasswd -nbB prometheus <password>` lines under the key `users`
+
+While either is missing, Traefik drops the route and it answers 404. From an address outside the list it answers 403, and without the password 401. The smoke test checks that it refuses, that the web pod cannot reach the orchestrator's metrics port, and that the node exporter answers on the node but not from outside.
+
+The node exporter (`deploy/platform/node-exporter.yaml`) runs on the host network, bound to the node's IPv4 on 9100. The cloud firewall keeps 9100 closed. Postgres serves CloudNativePG's metrics on 9187, including the Barman Cloud plugin's `barman_cloud_cloudnative_pg_io_last_available_backup_timestamp`.
+
+### Scraper setup
+
+On the owner's Prometheus, with the password from kubelab-ops:
+
+```yaml
+scrape_configs:
+  - job_name: kubelab-orchestrator # one job per target: kubelab-gateway, kubelab-postgres and kubelab-node alike
+    scrape_interval: 30s
+    scheme: https
+    metrics_path: /scrape/orchestrator
+    basic_auth: { username: prometheus, password_file: /etc/prometheus/secrets/kubelab }
+    static_configs: [{ targets: [gateway.kubelab.ch] }]
+  - job_name: kubelab-probe
+    metrics_path: /probe
+    params: { module: [http_2xx] }
+    static_configs: [{ targets: ['https://kubelab.ch/healthz', 'https://gateway.kubelab.ch/healthz'] }]
+    relabel_configs:
+      - { source_labels: [__address__], target_label: __param_target }
+      - { source_labels: [__param_target], target_label: instance }
+      - { target_label: __address__, replacement: <blackbox exporter> }
+```
+
+The job names matter: the rules select on them. Load `deploy/alerts.yaml` as a rule file. Alertmanager routes `severity: page` to on-call and `severity: ticket` to a channel or the `ops` label.
+
+### What each alert means
+
+| Alert | First step |
+|---|---|
+| KubeLabScrapeFails, KubeLabProbeFails | All targets and both probes down: the node. Check it in the Hetzner console. One target: `kubectl -n kubelab get pods`, then the pod's logs and `rollout restart` |
+| KubeLabScrapeMissing | The scrape config on the owner's Prometheus changed or lost its password |
+| KubeLabWALArchivingFails, KubeLabWALArchivingStale | `kubectl -n kubelab describe cluster kubelab-db`, then the Postgres pod's log. Usually the storage key in `kubelab-backup-s3` |
+| KubeLabBackupStale | `kubectl -n kubelab get backup`: the last one's phase and error |
+| KubeLabLearnerFirewallDown | Restart the orchestrator once. Then the orchestrator log and the provider token |
+| KubeLabAgentsDisconnected | Restart the gateway once. Then its log, the gateway certificate and the learner firewall |
+| KubeLabDiskFull | `df -h /`, then `k3s crictl rmi --prune` for old images and Postgres's WAL directory |
+| KubeLabVMDeleteHangs | The sweep runs every 5 minutes. Look at the VM in the Hetzner console and the orchestrator log |
+| KubeLabNoCapacity, KubeLabPoolBelowTarget | `/admin/system`: VM cap, provider errors and the pool log |
+| KubeLabCertificateExpires | `kubectl get certificate,challenge -A` and the cert-manager log |
 
 ## Load test
 

@@ -250,6 +250,7 @@ EOF
 	for d in kubelab/kubelab-web kubelab/kubelab-gateway kubelab/kubelab-orchestrator kubelab-egress/kubelab-egress $([ "$env" = dev ] && echo kubelab/mailpit); do
 		k -n "${d%/*}" rollout status "deploy/${d#*/}" --timeout=300s >/dev/null || { echo "not ready: $d"; ok=0; }
 	done
+	k -n kubelab-node rollout status ds/node-exporter --timeout=120s >/dev/null || { echo "not ready: kubelab-node/node-exporter"; ok=0; }
 	[ $ok = 1 ] && smoke || {
 		echo "== failed: rolling back the apps"
 		k -n kubelab get pods
@@ -281,6 +282,16 @@ smoke() {
 	check "gateway health" 200 "$(curl -s -o /dev/null -w '%{http_code}' "https://gateway.$host/healthz")"
 	check "gateway /internal stays inside" 404 "$(curl -s -o /dev/null -w '%{http_code}' "https://gateway.$host/internal/agents")"
 	check "gateway /metrics stays inside" 404 "$(curl -s -o /dev/null -w '%{http_code}' "https://gateway.$host/metrics")"
+	# ADR 0020: the scrape route answers only the owner's Prometheus, with its password
+	# (404 until kubelab-ops supplies both), and only Traefik reaches the metrics ports.
+	local scrape
+	scrape=$(curl -s -o /dev/null -w '%{http_code}' "https://gateway.$host/scrape/orchestrator")
+	check "scrape route refuses without the scraper's address and password" refused "$(case $scrape in 401 | 403 | 404) echo refused ;; *) echo "$scrape" ;; esac)"
+	# Single quotes for the node's shell: k runs kubectl over ssh.
+	local js='fetch("http://kubelab-orchestrator:9090/metrics", { signal: AbortSignal.timeout(3000) }).then(() => console.log("open"), () => console.log("blocked"))'
+	check "a pod cannot read the orchestrator's metrics" blocked "$(k -n kubelab exec deploy/kubelab-web -c web -- node -e "'$js'")"
+	check "node exporter answers on the node" 200 "$(r curl -s -o /dev/null -w '%{http_code}' "http://$IPV4:9100/metrics")"
+	check "node exporter is closed from outside" blocked "$(nc -z -w 3 "$IPV4" 9100 >/dev/null 2>&1 && echo open || echo blocked)"
 	check "resolver answers allowlisted names with the egress address" "$EGRESS6" "$(r dig +short +time=3 "@$EGRESS6" github.com AAAA)"
 	check "resolver refuses other names" NXDOMAIN "$(r dig +time=3 "@$EGRESS6" example.com | sed -n 's/.*status: \([A-Z]*\).*/\1/p')"
 	for _ in $(seq 12); do quiet r curl -fsS --resolve "mirror.$host:443:[$EGRESS6]" "https://mirror.$host/v2/" && break; sleep 10; done

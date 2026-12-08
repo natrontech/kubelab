@@ -1,6 +1,6 @@
 # 0020: Observability
 
-Status: proposed (2026-12-07). Nothing here is built until the owner says yes.
+Status: accepted (2026-12-08). Built as described below, with the changes listed under "As built".
 
 Builds on: 0002 (platform node), 0019 (agent operations).
 
@@ -25,7 +25,7 @@ Builds on: 0002 (platform node), 0019 (agent operations).
 
 Examples of the hosted option: Grafana Cloud in its EU region, Better Stack, Sentry with EU data residency.
 
-## Decision (proposed)
+## Decision
 
 Scrape the lab plane and Postgres from the owner's existing Prometheus, and keep the in-app pages.
 
@@ -36,13 +36,22 @@ Scrape the lab plane and Postgres from the owner's existing Prometheus, and keep
 
 Logs stay on stdout for now, with the in-app error groups. Shipping them to the owner's existing Loki is a later step with its own amendment here: it needs a scrub of client addresses and a retention of at most 14 days.
 
-### How, once approved
+### How
 
 1. Orchestrator and gateway: `LAB_METRICS_ADDR=:9090` and `:9091` in the pod. A NetworkPolicy admits only Traefik on those ports.
 2. One Ingress on a host of its own with two Traefik middlewares: an allowlist of the scraper's egress addresses and basic auth. It routes to the orchestrator, the gateway and CloudNativePG's metrics port (9187), which reports WAL archiving. Whether the pinned Barman Cloud plugin reports the last base backup there too needs a check before step 5; if not, the backup alert reads the Backup objects instead. The smoke test checks that it answers 401 or 403 without credentials, as it checks `/metrics` on the gateway today.
 3. A node exporter on the node, reachable only through the same route, for disk, memory and load.
 4. The external Prometheus scrapes every 30 seconds and probes `https://kubelab.ch/healthz` and `https://gateway.kubelab.ch/healthz` with its blackbox exporter.
 5. Alert rules live in this repo (`deploy/alerts.yaml`), so changes get a review. The owner's stack loads them.
+
+### As built
+
+- **A path, not a host.** The route is `https://gateway.<host>/scrape/<target>`. A host of its own would have needed a DNS record and a certificate of its own. cert-manager backs off for up to a day when the record is missing at the first deploy.
+- **The allowlist and the password live in kubelab-ops.** The scraper's addresses are internal, so the `ipAllowList` Middleware comes from sops with the basic-auth Secret. Without either, Traefik drops the route and it answers 404.
+- **The node exporter runs on the host network**, bound to the node's IPv4, behind the cloud firewall. A pod network address would have needed an Ingress in its own namespace and node counters seen from a pod.
+- **No NetworkPolicy on the Postgres pod.** One that admits only Traefik on 9187 must also list every client of 5432 and the operator's status port. Its metrics hold no personal data.
+- **The Barman Cloud plugin reports the last base backup** on 9187, so the backup alert needs no reader of the Backup objects.
+- **Failed provider calls are not here.** The orchestrator posts them to Slack, with failed starts, VMs that do not boot and hung stops (`LAB_ALERT_WEBHOOK`).
 
 ## First alerts
 

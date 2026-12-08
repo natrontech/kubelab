@@ -7,4 +7,5 @@ kind: Kustomization
 resources:
   - system.yaml
   - app
+  - node-exporter.yaml
   - ../egress
