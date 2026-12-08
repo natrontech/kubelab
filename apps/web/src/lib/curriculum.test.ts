@@ -39,14 +39,15 @@ describe('practiced', () => {
 				weight: 30,
 				competencies: [
 					{ name: 'y', exercises: [...ex('a'), ...ex('b')] },
-					{ name: 'z', exercises: ex('c') },
+					{ name: 'z', exercises: [...ex('b'), ...ex('c')] },
 					{ name: 'none', exercises: [] }
 				]
 			}
 		];
+		// b solves y and z; a is open in light; "none" has no exercise and is not counted.
 		expect(practiced(domains, (id) => id === 'b')).toEqual([
-			{ name: 'heavy', weight: 30, done: 1, total: 3 },
-			{ name: 'light', weight: 20, done: 0, total: 1 }
+			{ name: 'heavy', weight: 30, done: 2, total: 2, uncovered: 1, next: null },
+			{ name: 'light', weight: 20, done: 0, total: 1, uncovered: 0, next: 'a' }
 		]);
 	});
 });

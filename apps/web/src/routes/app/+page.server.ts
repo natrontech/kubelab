@@ -8,7 +8,7 @@ import { userPref } from '#lib/server/db/schema.ts';
 import { GOALS, isGoal, pickNext, plan, type Goal, type Why } from '#lib/next-step.ts';
 import { exams } from '#lib/exams.ts';
 import { coverage } from '#lib/server/curriculum.ts';
-import { practiced, tally } from '#lib/curriculum.ts';
+import { practiced } from '#lib/curriculum.ts';
 import { steps } from '#lib/path.ts';
 import { FRESH_SIGN_IN, hasPasskey } from '#lib/server/auth.ts';
 
@@ -155,9 +155,7 @@ export const load = async ({ locals }) => {
 };
 
 function topicsFor(exam: Goal, solved: (id: string) => boolean) {
-	const { domains } = coverage(exam);
-	const t = tally(domains);
-	return { domains: practiced(domains, solved), uncovered: t.total - t.covered };
+	return practiced(coverage(exam).domains, solved);
 }
 
 export const actions = {

@@ -19,14 +19,23 @@ export function tally(domains: Domain[]) {
 	return { covered: all.filter((c) => c.exercises.length).length, total: all.length };
 }
 
-/** Per domain, heaviest first: topics a solved exercise covers, of all topics. */
+/**
+ * Per domain, heaviest first: topics a solved exercise covers, of the topics an exercise covers
+ * at all (the rest are `uncovered`), and the first exercise of a topic not practiced yet.
+ */
 export function practiced(domains: Domain[], solved: (id: string) => boolean) {
 	return domains
-		.map((d) => ({
-			name: d.name,
-			weight: d.weight,
-			done: d.competencies.filter((c) => c.exercises.some((e) => solved(e.id))).length,
-			total: d.competencies.length
-		}))
+		.map((d) => {
+			const open = d.competencies.filter((c) => c.exercises.length);
+			const todo = open.filter((c) => !c.exercises.some((e) => solved(e.id)));
+			return {
+				name: d.name,
+				weight: d.weight,
+				done: open.length - todo.length,
+				total: open.length,
+				uncovered: d.competencies.length - open.length,
+				next: todo[0]?.exercises.find((e) => !solved(e.id))?.id ?? null
+			};
+		})
 		.sort((a, b) => b.weight - a.weight);
 }
