@@ -9,7 +9,6 @@
 	import Section from '#lib/components/admin/Section.svelte';
 	import StatCard from '#lib/components/admin/StatCard.svelte';
 	import Table from '#lib/components/admin/Table.svelte';
-	import { money } from '#lib/money.ts';
 
 	let { data, form } = $props();
 
@@ -115,15 +114,6 @@
 		},
 		{ label: 'New error groups', points: series((d) => d.errors) }
 	]);
-	const dayFmt = new Intl.DateTimeFormat('en-US', {
-		day: 'numeric',
-		month: 'short',
-		timeZone: 'UTC'
-	});
-
-	const c = $derived(data.costs);
-	const costDays = $derived([...c.days].reverse());
-	const cost = (n: number) => money(n, c.price?.currency);
 
 	/** Phones show the first three charts until asked for the rest. */
 	let more = $state(false);
@@ -226,80 +216,6 @@
 		{/if}
 	</Section>
 </div>
-
-<Section
-	title="Lab machine hours, last 30 days"
-	description="Billed hours: every started hour counts while a machine exists, warm or claimed."
-	class="mt-6"
->
-	{#if c.total === 0}
-		<EmptyState title="No billed machine hours in the last 30 days" icon={Server} />
-	{:else}
-		<dl class="mt-4 flex flex-wrap gap-x-8 gap-y-3">
-			{#each c.sizes as s (s)}
-				<div>
-					<dt class="text-sm text-muted capitalize">{s}</dt>
-					<dd class="text-2xl font-semibold tabular-nums">{int(c.totals[s] ?? 0)} h</dd>
-				</div>
-			{/each}
-			{#if c.price}
-				<div>
-					<dt class="text-sm text-muted">Estimated cost</dt>
-					<dd class="text-2xl font-semibold tabular-nums">{cost(c.price.total)}</dd>
-				</div>
-			{/if}
-		</dl>
-		{#if c.price?.unpriced.length}
-			<p class="mt-2 text-sm text-warning-700">
-				No price set for {c.price.unpriced.join(', ')}. The estimate leaves those hours out.
-			</p>
-		{/if}
-		<div class="mt-4">
-			<Chart
-				label="Billed machine hours"
-				format={(v: number) => `${int(v)} h`}
-				points={c.days.map((d) => ({ date: d.day, value: d.total }))}
-			/>
-		</div>
-		<details class="mt-4">
-			<summary class="cursor-pointer text-sm font-medium text-accent-600">
-				Hours{c.price ? ' and cost' : ''} by day and size
-			</summary>
-			<Table label="Machine hours by day">
-				<thead class="text-xs text-muted">
-					<tr>
-						<th scope="col" class="py-1.5 pr-3 text-left font-medium">Day (UTC)</th>
-						<th scope="col" class="py-1.5 text-left font-medium">Hours</th>
-						{#each c.sizes as s (s)}
-							<th scope="col" class="py-1.5 pl-3 text-right font-medium capitalize">{s}</th>
-						{/each}
-						{#if c.price}
-							<th scope="col" class="py-1.5 pl-3 text-right font-medium">Estimate</th>
-						{/if}
-					</tr>
-				</thead>
-				<tbody>
-					{#each costDays as d (d.day)}
-						<tr class="border-t border-line">
-							<th scope="row" class="py-1.5 pr-3 text-left font-normal whitespace-nowrap text-fg-2">
-								{dayFmt.format(new Date(d.day))}
-							</th>
-							<td class="py-1.5 tabular-nums">{int(d.total)}</td>
-							{#each c.sizes as s (s)}
-								<td class="py-1.5 pl-3 text-right text-fg-2 tabular-nums">
-									{int(d.hours[s] ?? 0)}
-								</td>
-							{/each}
-							{#if c.price}
-								<td class="py-1.5 pl-3 text-right text-fg-2 tabular-nums">{cost(d.cost ?? 0)}</td>
-							{/if}
-						</tr>
-					{/each}
-				</tbody>
-			</Table>
-		</details>
-	{/if}
-</Section>
 
 <section
 	class="mt-8 rounded-lg border border-danger-200 bg-surface p-5 shadow-xs"
