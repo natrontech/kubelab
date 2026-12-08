@@ -420,7 +420,8 @@ export const supportMessage = pgTable(
 		status: text('status').notNull().default('new'), // new | answered | escalated | closed
 		// A reply Claude drafted (admin MCP, support scope). An admin sends it from /admin/support.
 		draft: text('draft'),
-		// 'app': a signed-in learner wrote it in the Help panel, so userId is proven. Else mail.
+		// 'app': a signed-in learner wrote it in the Help panel. Else mail. Until the account's
+		// address is confirmed, userId proves the account, not the address.
 		source: text('source').notNull().default('mail'),
 		kind: text('kind'), // bug | question | idea | billing, from the Help panel
 		// What the Help panel attached, built on the server from our own rows (support.ts context()).

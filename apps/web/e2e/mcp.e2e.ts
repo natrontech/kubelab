@@ -361,11 +361,11 @@ test('with the act scopes ticked, Claude acts, and each call is audited', async 
 					}
 				}
 			]);
-			await page.goto('/admin/support?show=all');
-			await page.getByText('Reply draft from Claude').first().click();
-			await expect(
-				page.getByRole('link', { name: 'Open in your mail app' }).first()
-			).toHaveAttribute('href', /^mailto:someone@example\.test\?subject=Re%3A%20Ignore/);
+			await page.goto(`/admin/support/${msg.id}`);
+			await expect(page.getByRole('link', { name: 'Open in your mail app' })).toHaveAttribute(
+				'href',
+				/^mailto:someone@example\.test\?subject=Re%3A%20Ignore/
+			);
 		});
 
 		await test.step('account fixes refuse what the page refuses', async () => {

@@ -6,7 +6,7 @@ import { and, asc, desc, eq, gt, isNull, lt, sql } from 'drizzle-orm';
 import { ORIGIN } from '$app/env/private';
 import { db } from '#lib/server/db/index.ts';
 import { supportMessage, supportReply, user } from '#lib/server/db/schema.ts';
-import { exerciseById } from '#lib/server/catalog.ts';
+import { exerciseById, mayOpen } from '#lib/server/catalog.ts';
 import { lastEnv, planFor } from '#lib/server/lab.ts';
 import { layout, mailError, send } from '#lib/server/email.ts';
 import { DAY, wait } from '#lib/server/limit.ts';
@@ -23,6 +23,7 @@ const KIND_LABEL: Record<Kind, string> = {
 };
 export const MAX_TEXT = 4000;
 const HOUR = 3600_000;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** A staff reply the learner has not opened in the app for this long goes out by mail. */
 export const MAIL_AFTER = 10 * 60_000;
 
@@ -102,8 +103,14 @@ export async function context(
 	input: { page?: unknown; viewport?: unknown; ua: string }
 ): Promise<Context> {
 	const page = cleanPage(input.page);
-	const ex = page.startsWith('/app/learn/') ? exerciseById(page.slice(11)) : undefined;
-	const [{ plan }, env] = await Promise.all([planFor(userId), lastEnv(userId)]);
+	const found = page.startsWith('/app/learn/') ? exerciseById(page.slice(11)) : undefined;
+	// A private course's exercise title is not the learner's to attach unless they may open it.
+	const [{ plan }, env, open] = await Promise.all([
+		planFor(userId),
+		lastEnv(userId),
+		found ? mayOpen(userId, found.courseId) : false
+	]);
+	const ex = open ? found : undefined;
 	return {
 		page,
 		...(ex ? { exercise: { id: ex.id, title: ex.title } } : {}),
@@ -117,7 +124,14 @@ export async function context(
 }
 
 function cleanText(t: unknown) {
-	const s = typeof t === 'string' ? t.replace(/\r\n/g, '\n').trim() : '';
+	// Bidi controls can make a message read differently in the admin queue than it was sent.
+	const s =
+		typeof t === 'string'
+			? t
+					.replace(/\r\n/g, '\n')
+					.replace(/[\u202A-\u202E\u2066-\u2069]/g, '')
+					.trim()
+			: '';
 	if (!s) throw new SupportError('Write a message first.');
 	if (s.length > MAX_TEXT) throw new SupportError(`Keep it under ${MAX_TEXT} characters.`);
 	return s;
@@ -220,7 +234,7 @@ export async function badge(userId: string) {
 }
 
 async function own(userId: string, id: string) {
-	if (!/^[0-9a-f-]{36}$/i.test(id)) throw new SupportError('Not found.', 404);
+	if (!UUID.test(id)) throw new SupportError('Not found.', 404);
 	const [msg] = await db
 		.select()
 		.from(supportMessage)
@@ -267,8 +281,10 @@ export async function thread(userId: string, id: string, markSeen = true) {
 /** The learner answers in their thread: it goes back into the queue as new. */
 export async function answer(userId: string, id: string, input: unknown) {
 	const text = cleanText(input);
-	await own(userId, id);
+	// Counted before the lookup: guessing ids costs the same as answering.
 	limit(`support-reply:${userId}`, 30, HOUR);
+	limit(`support-reply-day:${userId}`, 100, DAY);
+	await own(userId, id);
 	await db.transaction(async (tx) => {
 		await tx.insert(supportReply).values({ messageId: id, staff: false, userId, text });
 		await tx
@@ -298,6 +314,8 @@ export async function mailUnread(now = new Date()) {
 			and(
 				eq(supportReply.staff, true),
 				isNull(supportReply.mailedAt),
+				// An unconfirmed address may belong to someone else: the reply waits in the app.
+				eq(user.emailVerified, true),
 				lt(supportReply.createdAt, new Date(now.getTime() - MAIL_AFTER)),
 				gt(supportReply.createdAt, new Date(now.getTime() - 7 * DAY)),
 				sql`${supportReply.createdAt} > coalesce(${supportMessage.seenAt}, 'epoch')`

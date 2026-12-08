@@ -27,6 +27,7 @@
 			: null;
 
 	let busy = $state('');
+	let box = $state<HTMLTextAreaElement>();
 	// update() resets a form only after success: a refused reply keeps its text.
 	const submit =
 		(name: string, reset = true) =>
@@ -56,7 +57,11 @@
 				<li class="rounded-xl bg-surface p-4">
 					<p class="text-xs text-muted">
 						<span class="font-medium text-fg-2">{m.fromAddress}</span>
-						{app ? '(signed in)' : '(sender not verified)'} · {when(m.createdAt)}
+						{!app
+							? '(sender not verified)'
+							: m.verified
+								? '(signed in)'
+								: '(signed in, address not confirmed)'} · {when(m.createdAt)}
 					</p>
 					<!-- Untrusted text: only ever rendered as text. -->
 					<p class="mt-2 max-h-96 overflow-auto text-sm break-words whitespace-pre-wrap">
@@ -85,8 +90,28 @@
 		{#if app}
 			<Section
 				title="Reply"
-				description="The learner reads it in the app. If they have not opened it after 10 minutes, it goes to their address by mail."
+				description={m.verified
+					? 'The learner reads it in the app. If they have not opened it after 10 minutes, it goes to their address by mail.'
+					: 'The learner reads it in the app. Their address is not confirmed, so it never goes out by mail.'}
 			>
+				<!-- Claude's draft goes into the box only on a click: it may have read injected text. -->
+				{#if m.draft}
+					<div class="mt-4 rounded-md bg-surface p-3">
+						<p class="text-xs text-muted">Claude drafted a reply. Check it before you use it.</p>
+						<pre
+							class="mt-2 max-h-60 overflow-auto font-sans text-sm break-words whitespace-pre-wrap text-fg-2">{m.draft}</pre>
+						<button
+							type="button"
+							class="mt-2 btn-secondary"
+							onclick={() => {
+								box!.value = m.draft ?? '';
+								box!.focus();
+							}}
+						>
+							Use Claude's draft
+						</button>
+					</div>
+				{/if}
 				<form method="POST" action="?/reply" class="mt-4" use:enhance={submit('reply')}>
 					<label class="sr-only" for="reply-text">Reply to the learner</label>
 					<textarea
@@ -96,10 +121,7 @@
 						rows="6"
 						maxlength="4000"
 						required
-						value={m.draft ?? ''}></textarea>
-					{#if m.draft}<p class="mt-2 text-xs text-muted">
-							Prefilled with Claude's draft. Check it before you send it.
-						</p>{/if}
+						bind:this={box}></textarea>
 					<button class="mt-3 btn-primary" disabled={busy === 'reply'}>Send reply</button>
 				</form>
 			</Section>

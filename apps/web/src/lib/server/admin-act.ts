@@ -53,7 +53,10 @@ export async function setLabsPaused(adminId: string, pause: boolean, via: Via = 
 }
 
 export async function setSupportStatus(adminId: string, id: string, status: string, via: Via = {}) {
-	if (!/^[0-9a-f-]{36}$/i.test(id) || !SUPPORT_STATUSES.includes(status))
+	if (
+		!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) ||
+		!SUPPORT_STATUSES.includes(status)
+	)
 		throw new ActError('Pick a valid status.');
 	const saved = await db
 		.update(supportMessage)
@@ -85,7 +88,8 @@ export async function saveDraft(adminId: string, id: string, text: string, via: 
 export async function replySupport(adminId: string, id: string, text: string) {
 	const t = text.trim();
 	if (!t || t.length > MAX_DRAFT) throw new ActError(`A reply has 1 to ${MAX_DRAFT} characters.`);
-	if (!/^[0-9a-f-]{36}$/i.test(id)) throw new ActError('This message no longer exists.', 404);
+	if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))
+		throw new ActError('This message no longer exists.', 404);
 	const [msg] = await db
 		.select({ source: supportMessage.source, userId: supportMessage.userId })
 		.from(supportMessage)

@@ -13,6 +13,6 @@ export const POST = (event) =>
 	answered(async () => {
 		const u = learner(event);
 		const b = await event.request.json().catch(() => ({}));
-		await answer(u.id, event.params.id, b.text);
+		await answer(u.id, event.params.id, b?.text);
 		return { ok: true };
 	});

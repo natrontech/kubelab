@@ -79,7 +79,13 @@
 	let waiting = $state(0);
 	let live = $state('');
 
-	const email = $derived((page.data.user as { email?: string } | null)?.email ?? 'your address');
+	const me = $derived(
+		page.data.user as { id: string; email: string; emailVerified: boolean } | null
+	);
+	// Replies go out by mail only to a confirmed address (support.ts mailUnread).
+	const mailTo = $derived(me?.emailVerified ? me.email : null);
+	// Per account: a shared computer's next learner must not find the last one's draft.
+	const draftKey = $derived(`${DRAFT}:${me?.id}`);
 	const listTab = $derived(view === 'list' || view === 'thread');
 	const blocked = $derived(!net.online || !!limited);
 
@@ -243,8 +249,8 @@
 	// error from the terminal and come back.
 	$effect(() => {
 		try {
-			if (text) sessionStorage.setItem(DRAFT, JSON.stringify({ kind, text }));
-			else sessionStorage.removeItem(DRAFT);
+			if (text) sessionStorage.setItem(draftKey, JSON.stringify({ kind, text }));
+			else sessionStorage.removeItem(draftKey);
 		} catch {
 			// no storage: the draft lasts while the page is open
 		}
@@ -252,7 +258,7 @@
 
 	onMount(() => {
 		try {
-			const d = JSON.parse(sessionStorage.getItem(DRAFT) ?? 'null');
+			const d = JSON.parse(sessionStorage.getItem(draftKey) ?? 'null');
 			if (d && d.kind in KINDS && typeof d.text === 'string') [kind, text] = [d.kind, d.text];
 			else if (page.error) kind = 'bug';
 		} catch {
@@ -263,7 +269,7 @@
 		const timer = setInterval(() => waiting && badge(), 60_000);
 		// The reply mail links to /app?support=<id>.
 		const id = page.url.searchParams.get('support');
-		if (id && /^[0-9a-f-]{36}$/i.test(id)) {
+		if (id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
 			const url = new URL(page.url.href);
 			url.searchParams.delete('support');
 			replaceState(url, page.state);
@@ -306,286 +312,296 @@
 	}}
 	onclick={(e) => e.target === dlg && close()}
 >
-	<div class="flex h-full flex-col">
-		<p class="sr-only" aria-live="polite">{open ? live : ''}</p>
-		<header class="flex h-14 shrink-0 items-center gap-1 border-b border-line pr-2 pl-5">
-			<h2 id="support-title" class="font-semibold">Support</h2>
-			<a class="ml-auto btn-ghost btn-sm text-muted" href="/help">Read the docs</a>
-			<button class="btn-ghost size-11 p-0 sm:size-9" onclick={close} aria-label="Close support">
-				<X class="size-5" aria-hidden="true" />
-			</button>
-		</header>
-
-		<div
-			role="tablist"
-			aria-label="Support"
-			class="mx-5 mt-4 grid shrink-0 grid-cols-2 rounded-full bg-subtle p-1"
-		>
-			{#each [[false, 'New message'], [true, 'Your messages']] as const as [list, label] (label)}
-				<button
-					role="tab"
-					id="support-tab-{list ? 'list' : 'new'}"
-					aria-selected={listTab === list}
-					aria-controls="support-panel"
-					tabindex={listTab === list ? 0 : -1}
-					class="h-8 rounded-full text-sm font-medium {listTab === list
-						? 'bg-surface text-fg shadow-xs dark:bg-line-strong'
-						: 'text-muted hover:text-fg'}"
-					onclick={() => go(list ? 'list' : 'new')}
-					onkeydown={tabKey}
-				>
-					{label}{#if list && unread}<span class="ml-1.5 badge h-5 px-1.5">{unread}</span>{/if}
+	<!-- Only while open: closed, its fields would sit in the page under labels like "Message". -->
+	{#if open}<div class="flex h-full flex-col">
+			<p class="sr-only" aria-live="polite">{live}</p>
+			<header class="flex h-14 shrink-0 items-center gap-1 border-b border-line pr-2 pl-5">
+				<h2 id="support-title" class="font-semibold">Support</h2>
+				<a class="ml-auto btn-ghost btn-sm text-muted" href="/help">Read the docs</a>
+				<button class="btn-ghost size-11 p-0 sm:size-9" onclick={close} aria-label="Close support">
+					<X class="size-5" aria-hidden="true" />
 				</button>
-			{/each}
-		</div>
+			</header>
 
-		<div
-			id="support-panel"
-			role="tabpanel"
-			aria-labelledby="support-tab-{listTab ? 'list' : 'new'}"
-			class="flex min-h-0 flex-1 flex-col"
-		>
-			{#if view === 'new'}
-				<form class="flex min-h-0 flex-1 flex-col" onsubmit={send} novalidate>
-					<div class="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-						<fieldset>
-							<legend class="label">What is it about?</legend>
-							<div class="grid grid-cols-4 gap-1 rounded-xl bg-subtle p-1">
-								{#each Object.entries(KINDS) as [k, [label]] (k)}
-									<label class="relative">
-										<input
-											type="radio"
-											name="support-kind"
-											value={k}
-											bind:group={kind}
-											class="peer sr-only"
-											data-focus={kind === k ? '' : undefined}
-										/>
-										<span
-											class="flex h-8 cursor-pointer items-center justify-center rounded-lg text-sm font-medium text-muted peer-checked:bg-surface peer-checked:text-fg peer-checked:shadow-xs peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent-600 hover:text-fg dark:peer-checked:bg-line-strong"
-										>
-											{label}
-										</span>
-									</label>
-								{/each}
-							</div>
-						</fieldset>
-
-						<div class="mt-4 flex items-baseline justify-between">
-							<label class="label" for="support-text">Message</label>
-							{#if text.length > MAX - 400}<span class="text-xs text-muted tabular-nums">
-									{text.length} / {MAX}
-								</span>{/if}
-						</div>
-						<textarea
-							id="support-text"
-							class="field [field-sizing:content] h-auto max-h-80 min-h-36 resize-y py-2 leading-relaxed"
-							rows="6"
-							maxlength={MAX}
-							placeholder={KINDS[kind][1]}
-							bind:value={text}
-							oninput={() => (error = '')}
-							onkeydown={submitKey}
-							aria-invalid={error ? true : undefined}
-							aria-describedby={error ? 'support-error' : undefined}
-							readonly={busy}></textarea>
-
-						<details class="group mt-4 rounded-xl border border-line text-sm">
-							<summary class="cursor-pointer px-4 py-2.5 font-medium text-fg-2 hover:text-fg">
-								What we attach
-							</summary>
-							<div class="border-t border-line px-4 py-3">
-								{#if ctx}
-									<dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5">
-										<dt class="text-muted">Page</dt>
-										<dd class="font-mono text-xs leading-5 break-words">
-											{#each ctx.page.split('/').slice(1) as part, i (i)}/{part}<wbr />{/each}
-										</dd>
-										{#if ctx.exercise}<dt class="text-muted">Exercise</dt>
-											<dd>{ctx.exercise.title}</dd>{/if}
-										<dt class="text-muted">Lab</dt>
-										<dd>{ctx.lab ? lab(ctx.lab) : 'None yet'}</dd>
-										<dt class="text-muted">Plan</dt>
-										<dd>{ctx.plan}</dd>
-										<dt class="text-muted">Browser</dt>
-										<dd>
-											{ctx.browser}{ctx.viewport ? `, ${ctx.viewport.replace('x', ' × ')}` : ''}
-										</dd>
-									</dl>
-								{:else}
-									<p class="text-muted">Loading…</p>
-								{/if}
-								<p class="mt-3 text-xs text-muted">
-									Never attached: what is in your terminal or your files. Paste an error into the
-									message if it helps.
-								</p>
-							</div>
-						</details>
-					</div>
-
-					<div class="shrink-0 border-t border-line px-5 py-3">
-						{#if error}
-							<p id="support-error" class="mb-2 text-sm text-danger-700" role="alert">{error}</p>
-						{:else if limited}
-							<p class="mb-2 text-sm text-warning-700" role="alert">{limited}</p>
-						{:else if !net.online}
-							<p class="mb-2 text-sm text-warning-700" role="status">
-								You are offline. Your draft stays here until you are back.
-							</p>
-						{/if}
-						<div class="flex items-center gap-3">
-							<p class="min-w-0 flex-1 text-xs text-muted">
-								Replies appear here and go to <span class="break-words text-fg-2">{email}</span> if you
-								are away.
-							</p>
-							<button class="btn-primary shrink-0" disabled={blocked} aria-disabled={busy}>
-								{#if busy}<LoaderCircle class="size-4 animate-spin" aria-hidden="true" /> Sending{:else}Send{/if}
-							</button>
-						</div>
-					</div>
-				</form>
-			{:else if view === 'sent'}
-				<div class="flex flex-1 flex-col items-center px-5 py-12 text-center">
-					<span class="grid size-12 place-items-center rounded-full bg-success-50">
-						<Check class="size-6 text-success-600" aria-hidden="true" />
-					</span>
-					<h3 class="mt-4 text-lg font-semibold" tabindex="-1" data-focus>Sent</h3>
-					<p class="mt-1 max-w-xs text-sm text-fg-2">
-						We answer here. If you are away, the reply also goes to {email}.
-					</p>
-					<div class="mt-6 flex gap-2">
-						<button class="btn-secondary" onclick={() => openThread(sentId)}>View message</button>
-						<button class="btn-primary" onclick={close}>Done</button>
-					</div>
-				</div>
-			{:else if view === 'list'}
-				<div class="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-					{#if error}<p class="mb-3 text-sm text-danger-700" role="alert">{error}</p>{/if}
-					{#if items === null}
-						<ul class="card-list" aria-label="Loading your messages">
-							{#each [1, 2, 3] as n (n)}
-								<li class="space-y-2 px-4 py-3">
-									<div class="h-3 w-24 animate-pulse rounded bg-fg/10"></div>
-									<div class="h-3 w-full animate-pulse rounded bg-fg/10"></div>
-								</li>
-							{/each}
-						</ul>
-					{:else if !items.length}
-						<div class="flex flex-col items-center py-12 text-center">
-							<span class="grid size-10 place-items-center rounded-full bg-subtle">
-								<Inbox class="size-5 text-faint" aria-hidden="true" />
-							</span>
-							<p class="mt-3 text-sm font-semibold">No messages yet</p>
-							<p class="mt-1 max-w-xs text-sm text-muted">
-								A question about an exercise, a bug, an idea: write to us.
-							</p>
-							<button class="mt-4 btn-secondary btn-sm" onclick={() => go('new')} data-focus>
-								New message
-							</button>
-						</div>
-					{:else}
-						<ul class="card-list">
-							{#each items as t, i (t.id)}
-								<li>
-									<button
-										class="block w-full px-4 py-3 text-left hover:bg-accent-50"
-										onclick={() => openThread(t.id)}
-										data-focus={i === 0 ? '' : undefined}
-									>
-										<span class="line-clamp-2 text-sm {t.unread ? 'font-semibold' : 'text-fg-2'}">
-											{t.excerpt}
-										</span>
-										<span
-											class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted"
-										>
-											<span class="font-medium text-fg-2">{KINDS[t.kind]?.[0] ?? t.kind}</span>
-											<span aria-hidden="true">·</span>
-											{ago(t.last)}
-											<span class="rounded-full px-2 py-0.5 font-medium {STATUS[t.status][1]}">
-												{STATUS[t.status][0]}
-											</span>
-											{#if t.unread}<span class="badge h-5">New reply</span>{/if}
-										</span>
-									</button>
-								</li>
-							{/each}
-						</ul>
-					{/if}
-				</div>
-			{:else}
-				<div class="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+			<div
+				role="tablist"
+				aria-label="Support"
+				class="mx-5 mt-4 grid shrink-0 grid-cols-2 rounded-full bg-subtle p-1"
+			>
+				{#each [[false, 'New message'], [true, 'Your messages']] as const as [list, label] (label)}
 					<button
-						class="-ml-2 btn-ghost btn-sm"
-						onclick={() => go('list')}
-						data-focus={current ? undefined : ''}
+						role="tab"
+						id="support-tab-{list ? 'list' : 'new'}"
+						aria-selected={listTab === list}
+						aria-controls="support-panel"
+						tabindex={listTab === list ? 0 : -1}
+						class="h-8 rounded-full text-sm font-medium {listTab === list
+							? 'bg-surface text-fg shadow-xs dark:bg-line-strong'
+							: 'text-muted hover:text-fg'}"
+						onclick={() => go(list ? 'list' : 'new')}
+						onkeydown={tabKey}
 					>
-						<ArrowLeft class="size-4" aria-hidden="true" /> All messages
+						{label}{#if list && unread}<span class="ml-1.5 badge h-5 px-1.5">{unread}</span>{/if}
 					</button>
-					{#if !current}
-						<p class="mt-6 flex items-center gap-2 text-sm text-muted">
-							<LoaderCircle class="size-4 animate-spin" aria-hidden="true" /> Loading
-						</p>
-					{:else}
-						<div class="mt-3 flex items-center gap-2">
-							<h3 class="font-semibold" tabindex="-1" data-focus>
-								{KINDS[current.kind]?.[0] ?? 'Message'}
-							</h3>
-							<span
-								class="rounded-full px-2 py-0.5 text-xs font-medium {STATUS[current.status][1]}"
-							>
-								{STATUS[current.status][0]}
-							</span>
-						</div>
-						<ol class="mt-4 space-y-3" aria-label="Conversation">
-							{#each [{ id: current.id, staff: false, text: current.text, createdAt: current.createdAt }, ...current.replies] as r (r.id)}
-								<li
-									class="rounded-2xl px-4 py-3 {r.staff ? 'mr-8 bg-subtle' : 'ml-8 bg-accent-50'}"
-								>
-									<p class="text-xs text-muted">
-										<span class="font-medium text-fg-2">{r.staff ? 'KubeLab support' : 'You'}</span>
-										· {ago(r.createdAt)}
+				{/each}
+			</div>
+
+			<div
+				id="support-panel"
+				role="tabpanel"
+				aria-labelledby="support-tab-{listTab ? 'list' : 'new'}"
+				class="flex min-h-0 flex-1 flex-col"
+			>
+				{#if view === 'new'}
+					<form class="flex min-h-0 flex-1 flex-col" onsubmit={send} novalidate>
+						<div class="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+							<fieldset>
+								<legend class="label">What is it about?</legend>
+								<div class="grid grid-cols-4 gap-1 rounded-xl bg-subtle p-1">
+									{#each Object.entries(KINDS) as [k, [label]] (k)}
+										<label class="relative">
+											<input
+												type="radio"
+												name="support-kind"
+												value={k}
+												bind:group={kind}
+												class="peer sr-only"
+												data-focus={kind === k ? '' : undefined}
+											/>
+											<span
+												class="flex h-8 cursor-pointer items-center justify-center rounded-lg text-sm font-medium text-muted peer-checked:bg-surface peer-checked:text-fg peer-checked:shadow-xs peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent-600 hover:text-fg dark:peer-checked:bg-line-strong"
+											>
+												{label}
+											</span>
+										</label>
+									{/each}
+								</div>
+							</fieldset>
+
+							<div class="mt-4 flex items-baseline justify-between">
+								<label class="label" for="support-text">Message</label>
+								{#if text.length > MAX - 400}<span class="text-xs text-muted tabular-nums">
+										{text.length} / {MAX}
+									</span>{/if}
+							</div>
+							<textarea
+								id="support-text"
+								class="field [field-sizing:content] h-auto max-h-80 min-h-36 resize-y py-2 leading-relaxed"
+								rows="6"
+								maxlength={MAX}
+								placeholder={KINDS[kind][1]}
+								bind:value={text}
+								oninput={() => (error = '')}
+								onkeydown={submitKey}
+								aria-invalid={error ? true : undefined}
+								aria-describedby={error ? 'support-error' : undefined}
+								readonly={busy}></textarea>
+
+							<details class="group mt-4 rounded-xl border border-line text-sm">
+								<summary class="cursor-pointer px-4 py-2.5 font-medium text-fg-2 hover:text-fg">
+									What we attach
+								</summary>
+								<div class="border-t border-line px-4 py-3">
+									{#if ctx}
+										<dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5">
+											<dt class="text-muted">Page</dt>
+											<dd class="font-mono text-xs leading-5 break-words">
+												{#each ctx.page.split('/').slice(1) as part, i (i)}/{part}<wbr />{/each}
+											</dd>
+											{#if ctx.exercise}<dt class="text-muted">Exercise</dt>
+												<dd>{ctx.exercise.title}</dd>{/if}
+											<dt class="text-muted">Lab</dt>
+											<dd>{ctx.lab ? lab(ctx.lab) : 'None yet'}</dd>
+											<dt class="text-muted">Plan</dt>
+											<dd>{ctx.plan}</dd>
+											<dt class="text-muted">Browser</dt>
+											<dd>
+												{ctx.browser}{ctx.viewport ? `, ${ctx.viewport.replace('x', ' × ')}` : ''}
+											</dd>
+										</dl>
+									{:else}
+										<p class="text-muted">Loading…</p>
+									{/if}
+									<p class="mt-3 text-xs text-muted">
+										Never attached: what is in your terminal or your files. Paste an error into the
+										message if it helps.
 									</p>
-									<p class="mt-1 text-sm break-words whitespace-pre-wrap">{r.text}</p>
-								</li>
-							{/each}
-						</ol>
-					{/if}
-				</div>
-				{#if current}
-					<form class="shrink-0 border-t border-line px-5 py-3" onsubmit={answer} novalidate>
-						<label class="sr-only" for="support-reply">Write a reply</label>
-						<textarea
-							id="support-reply"
-							class="field [field-sizing:content] h-auto max-h-48 min-h-20 resize-y py-2"
-							rows="3"
-							maxlength={MAX}
-							placeholder="Write a reply"
-							bind:value={reply}
-							oninput={() => (error = '')}
-							onkeydown={submitKey}
-							readonly={busy}></textarea>
-						{#if error}
-							<p class="mt-2 text-sm text-danger-700" role="alert">{error}</p>
-						{:else if limited}
-							<p class="mt-2 text-sm text-warning-700" role="alert">{limited}</p>
-						{:else if !net.online}
-							<p class="mt-2 text-sm text-warning-700" role="status">
-								You are offline. Your reply stays here until you are back.
-							</p>
-						{/if}
-						<div class="mt-2 flex items-center gap-3">
-							<p class="min-w-0 flex-1 text-xs text-muted">
-								{current.status === 'closed' ? 'Replying opens this conversation again.' : ''}
-							</p>
-							<button class="btn-primary btn-sm shrink-0" disabled={blocked} aria-disabled={busy}>
-								{#if busy}<LoaderCircle class="size-4 animate-spin" aria-hidden="true" />{/if} Send reply
-							</button>
+								</div>
+							</details>
+						</div>
+
+						<div class="shrink-0 border-t border-line px-5 py-3">
+							{#if error}
+								<p id="support-error" class="mb-2 text-sm text-danger-700" role="alert">{error}</p>
+							{:else if limited}
+								<p class="mb-2 text-sm text-warning-700" role="alert">{limited}</p>
+							{:else if !net.online}
+								<p class="mb-2 text-sm text-warning-700" role="status">
+									You are offline. Your draft stays here until you are back.
+								</p>
+							{/if}
+							<div class="flex items-center gap-3">
+								<p class="min-w-0 flex-1 text-xs text-muted">
+									{#if mailTo}
+										Replies appear here and go to <span class="break-words text-fg-2">
+											{mailTo}
+										</span> if you are away.
+									{:else}
+										Replies appear here.
+									{/if}
+								</p>
+								<button class="btn-primary shrink-0" disabled={blocked} aria-disabled={busy}>
+									{#if busy}<LoaderCircle class="size-4 animate-spin" aria-hidden="true" /> Sending{:else}Send{/if}
+								</button>
+							</div>
 						</div>
 					</form>
+				{:else if view === 'sent'}
+					<div class="flex flex-1 flex-col items-center px-5 py-12 text-center">
+						<span class="grid size-12 place-items-center rounded-full bg-success-50">
+							<Check class="size-6 text-success-600" aria-hidden="true" />
+						</span>
+						<h3 class="mt-4 text-lg font-semibold" tabindex="-1" data-focus>Sent</h3>
+						<p class="mt-1 max-w-xs text-sm text-fg-2">
+							We answer here.{#if mailTo}
+								If you are away, the reply also goes to {mailTo}.{/if}
+						</p>
+						<div class="mt-6 flex gap-2">
+							<button class="btn-secondary" onclick={() => openThread(sentId)}>View message</button>
+							<button class="btn-primary" onclick={close}>Done</button>
+						</div>
+					</div>
+				{:else if view === 'list'}
+					<div class="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+						{#if error}<p class="mb-3 text-sm text-danger-700" role="alert">{error}</p>{/if}
+						{#if items === null}
+							<ul class="card-list" aria-label="Loading your messages">
+								{#each [1, 2, 3] as n (n)}
+									<li class="space-y-2 px-4 py-3">
+										<div class="h-3 w-24 animate-pulse rounded bg-fg/10"></div>
+										<div class="h-3 w-full animate-pulse rounded bg-fg/10"></div>
+									</li>
+								{/each}
+							</ul>
+						{:else if !items.length}
+							<div class="flex flex-col items-center py-12 text-center">
+								<span class="grid size-10 place-items-center rounded-full bg-subtle">
+									<Inbox class="size-5 text-faint" aria-hidden="true" />
+								</span>
+								<p class="mt-3 text-sm font-semibold">No messages yet</p>
+								<p class="mt-1 max-w-xs text-sm text-muted">
+									A question about an exercise, a bug, an idea: write to us.
+								</p>
+								<button class="mt-4 btn-secondary btn-sm" onclick={() => go('new')} data-focus>
+									New message
+								</button>
+							</div>
+						{:else}
+							<ul class="card-list">
+								{#each items as t, i (t.id)}
+									<li>
+										<button
+											class="block w-full px-4 py-3 text-left hover:bg-accent-50"
+											onclick={() => openThread(t.id)}
+											data-focus={i === 0 ? '' : undefined}
+										>
+											<span class="line-clamp-2 text-sm {t.unread ? 'font-semibold' : 'text-fg-2'}">
+												{t.excerpt}
+											</span>
+											<span
+												class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted"
+											>
+												<span class="font-medium text-fg-2">{KINDS[t.kind]?.[0] ?? t.kind}</span>
+												<span aria-hidden="true">·</span>
+												{ago(t.last)}
+												<span class="rounded-full px-2 py-0.5 font-medium {STATUS[t.status][1]}">
+													{STATUS[t.status][0]}
+												</span>
+												{#if t.unread}<span class="badge h-5">New reply</span>{/if}
+											</span>
+										</button>
+									</li>
+								{/each}
+							</ul>
+						{/if}
+					</div>
+				{:else}
+					<div class="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+						<button
+							class="-ml-2 btn-ghost btn-sm"
+							onclick={() => go('list')}
+							data-focus={current ? undefined : ''}
+						>
+							<ArrowLeft class="size-4" aria-hidden="true" /> All messages
+						</button>
+						{#if !current}
+							<p class="mt-6 flex items-center gap-2 text-sm text-muted">
+								<LoaderCircle class="size-4 animate-spin" aria-hidden="true" /> Loading
+							</p>
+						{:else}
+							<div class="mt-3 flex items-center gap-2">
+								<h3 class="font-semibold" tabindex="-1" data-focus>
+									{KINDS[current.kind]?.[0] ?? 'Message'}
+								</h3>
+								<span
+									class="rounded-full px-2 py-0.5 text-xs font-medium {STATUS[current.status][1]}"
+								>
+									{STATUS[current.status][0]}
+								</span>
+							</div>
+							<ol class="mt-4 space-y-3" aria-label="Conversation">
+								{#each [{ id: current.id, staff: false, text: current.text, createdAt: current.createdAt }, ...current.replies] as r (r.id)}
+									<li
+										class="rounded-2xl px-4 py-3 {r.staff ? 'mr-8 bg-subtle' : 'ml-8 bg-accent-50'}"
+									>
+										<p class="text-xs text-muted">
+											<span class="font-medium text-fg-2">
+												{r.staff ? 'KubeLab support' : 'You'}
+											</span>
+											· {ago(r.createdAt)}
+										</p>
+										<p class="mt-1 text-sm break-words whitespace-pre-wrap">{r.text}</p>
+									</li>
+								{/each}
+							</ol>
+						{/if}
+					</div>
+					{#if current}
+						<form class="shrink-0 border-t border-line px-5 py-3" onsubmit={answer} novalidate>
+							<label class="sr-only" for="support-reply">Write a reply</label>
+							<textarea
+								id="support-reply"
+								class="field [field-sizing:content] h-auto max-h-48 min-h-20 resize-y py-2"
+								rows="3"
+								maxlength={MAX}
+								placeholder="Write a reply"
+								bind:value={reply}
+								oninput={() => (error = '')}
+								onkeydown={submitKey}
+								readonly={busy}></textarea>
+							{#if error}
+								<p class="mt-2 text-sm text-danger-700" role="alert">{error}</p>
+							{:else if limited}
+								<p class="mt-2 text-sm text-warning-700" role="alert">{limited}</p>
+							{:else if !net.online}
+								<p class="mt-2 text-sm text-warning-700" role="status">
+									You are offline. Your reply stays here until you are back.
+								</p>
+							{/if}
+							<div class="mt-2 flex items-center gap-3">
+								<p class="min-w-0 flex-1 text-xs text-muted">
+									{current.status === 'closed' ? 'Replying opens this conversation again.' : ''}
+								</p>
+								<button class="btn-primary btn-sm shrink-0" disabled={blocked} aria-disabled={busy}>
+									{#if busy}<LoaderCircle class="size-4 animate-spin" aria-hidden="true" />{/if} Send
+									reply
+								</button>
+							</div>
+						</form>
+					{/if}
 				{/if}
-			{/if}
-		</div>
-	</div>
+			</div>
+		</div>{/if}
 </dialog>
 
 <style>

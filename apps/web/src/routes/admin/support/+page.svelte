@@ -67,7 +67,11 @@
 							</p>
 							<p class="text-sm break-words text-muted">
 								{m.fromAddress}
-								{m.source === 'app' ? '(signed in)' : '(sender not verified)'} · {when(m.createdAt)}
+								{m.source !== 'app'
+									? '(sender not verified)'
+									: m.verified
+										? '(signed in)'
+										: '(signed in, address not confirmed)'} · {when(m.createdAt)}
 								{#if m.draft}· Claude drafted a reply{/if}
 							</p>
 							<!-- An app message's subject is its first line: show the text only when it adds to it. -->

@@ -22,14 +22,19 @@ export async function open(page: Page, path: string) {
  * pages have rate limits the suite would hit; auth.e2e.ts tests them for real. An admin also
  * gets a stand-in passkey, which /admin needs (ADR 0011).
  */
-export async function login(page: Page, email: string, landing = '/app') {
+export async function login(
+	page: Page,
+	email: string,
+	landing = '/app',
+	impersonatedBy: string | null = null
+) {
 	const [u] = await sql<{ id: string; role: string | null }[]>`
 		SELECT id, role FROM "user" WHERE email = ${email.toLowerCase()}`;
 	if (!u) throw new Error(`no account ${email}`);
 	if (u.role === 'admin') await adminPasskey(u.id);
 	const token = randomBytes(24).toString('base64url');
-	await sql`INSERT INTO session (id, token, user_id, expires_at, created_at, updated_at, user_agent)
-		VALUES (${randomUUID()}, ${token}, ${u.id}, now() + interval '1 day', now(), now(), 'e2e')`;
+	await sql`INSERT INTO session (id, token, user_id, impersonated_by, expires_at, created_at, updated_at, user_agent)
+		VALUES (${randomUUID()}, ${token}, ${u.id}, ${impersonatedBy}, now() + interval '1 day', now(), now(), 'e2e')`;
 	const signature = createHmac('sha256', SECRET).update(token).digest('base64');
 	const { baseURL } = test.info().project.use;
 	await page.context().addCookies([

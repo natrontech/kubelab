@@ -177,12 +177,12 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 				('a@example.test', ${`Open ${t}`}, 'help', 'new'),
 				('b@example.test', ${`Done ${t}`}, 'thanks', 'closed')`;
 			await open(page, '/admin/support');
-			const mail = page.getByRole('region', { name: 'Mail' });
+			const mail = page.getByRole('region', { name: 'Messages' });
 			await expect(mail.getByText(`Open ${t}`, { exact: true })).toBeVisible();
 			await expect(mail.getByText(`Done ${t}`, { exact: true })).toHaveCount(0);
 			const row = mail.getByRole('listitem').filter({ hasText: `Open ${t}` });
 			await row.getByLabel('Status').click();
-			await page.getByRole('option', { name: 'closed' }).click();
+			await page.getByRole('option', { name: 'Closed' }).click();
 			await row.getByRole('button', { name: `Save status of Open ${t}` }).click();
 			await expect(page.getByText('Status saved.')).toBeVisible();
 			await expect(mail.getByText(`Open ${t}`, { exact: true })).toHaveCount(0);

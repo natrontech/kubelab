@@ -61,13 +61,17 @@ test('a learner asks in the app and reads the answer there', async ({ browser, r
 		expect(msg.context.browser).toMatch(/ on /);
 
 		await test.step('an admin answers in the support queue', async () => {
+			// Claude's draft goes into the box only on a click (ADR 0022).
+			await sql`UPDATE support_message SET draft = 'Start the lab again, then run the check.'
+				WHERE id = ${msg.id}`;
 			const admin = await (await browser.newContext()).newPage();
 			await login(admin, 'admin@example.test', '/admin/support');
 			await admin.getByRole('link', { name: `Bug: ${text}` }).click();
 			await expect(admin.getByText('/app/exams')).toBeVisible();
-			await admin
-				.getByLabel('Reply to the learner')
-				.fill('Start the lab again, then run the check.');
+			const box = admin.getByLabel('Reply to the learner');
+			await expect(box).toHaveValue('');
+			await admin.getByRole('button', { name: "Use Claude's draft" }).click();
+			await expect(box).toHaveValue('Start the lab again, then run the check.');
 			await admin.getByRole('button', { name: 'Send reply' }).click();
 			await expect(admin.getByText('Reply sent.')).toBeVisible();
 			await expect(admin.getByText('not read yet')).toBeVisible();
@@ -101,9 +105,18 @@ test('an unread reply goes out by mail once', async ({ request }) => {
 	const t = Date.now();
 	const id = `e2e-support-mail-${t}`;
 	const email = `${id}@example.test`;
+	// An unconfirmed address may be someone else's: its reply stays in the app.
+	const unconfirmed = `e2e-support-unconfirmed-${t}`;
 	await sql`INSERT INTO "user" (id, name, email, email_verified, created_at, updated_at)
-		VALUES (${id}, 'E2E Support Mail', ${email}, true, now(), now())`;
+		VALUES (${id}, 'E2E Support Mail', ${email}, true, now(), now()),
+			(${unconfirmed}, 'E2E Support Mail', ${`${unconfirmed}@example.test`}, false, now(), now())`;
 	try {
+		const [u] = await sql<{ id: string }[]>`INSERT INTO support_message
+			(source, kind, user_id, from_address, subject, text, status, seen_at)
+			VALUES ('app', 'question', ${unconfirmed}, ${`${unconfirmed}@example.test`}, 'Question: e2e', 'e2e', 'answered', now() - interval '1 hour')
+			RETURNING id`;
+		await sql`INSERT INTO support_reply (message_id, staff, text, created_at)
+			VALUES (${u.id}, true, 'Not by mail', now() - interval '20 minutes')`;
 		const [m] = await sql<{ id: string }[]>`INSERT INTO support_message
 			(source, kind, user_id, from_address, subject, text, status, seen_at)
 			VALUES ('app', 'question', ${id}, ${email}, 'Question: e2e', 'e2e', 'answered', now() - interval '1 hour')
@@ -117,9 +130,11 @@ test('an unread reply goes out by mail once', async ({ request }) => {
 		// Claimed: a second run sends nothing for it.
 		const [r] = await sql`SELECT mailed_at FROM support_reply WHERE message_id = ${m.id}`;
 		expect(r.mailed_at).not.toBeNull();
+		const [n] = await sql`SELECT mailed_at FROM support_reply WHERE message_id = ${u.id}`;
+		expect(n.mailed_at).toBeNull();
 	} finally {
-		await sql`DELETE FROM support_message WHERE user_id = ${id}`;
-		await sql`DELETE FROM "user" WHERE id = ${id}`;
+		await sql`DELETE FROM support_message WHERE user_id IN (${id}, ${unconfirmed})`;
+		await sql`DELETE FROM "user" WHERE id IN (${id}, ${unconfirmed})`;
 	}
 });
 
@@ -153,5 +168,35 @@ test('the support API refuses strangers and other learners', async ({ page, requ
 	} finally {
 		await sql`DELETE FROM support_message WHERE user_id IN (${a}, ${b})`;
 		await sql`DELETE FROM "user" WHERE id IN (${a}, ${b})`;
+	}
+});
+
+test('an admin signed in as the learner reads without a trace and cannot write', async ({
+	page
+}) => {
+	const t = Date.now();
+	const id = `e2e-support-imp-${t}`;
+	await sql`INSERT INTO "user" (id, name, email, email_verified, created_at, updated_at)
+		VALUES (${id}, 'E2E Support', ${`${id}@example.test`}, true, now(), now())`;
+	try {
+		const [m] = await sql<{ id: string }[]>`INSERT INTO support_message
+			(source, kind, user_id, from_address, subject, text, seen_at)
+			VALUES ('app', 'bug', ${id}, ${`${id}@example.test`}, 'Bug: e2e', 'e2e', now() - interval '1 hour')
+			RETURNING id`;
+		await sql`INSERT INTO support_reply (message_id, staff, text) VALUES (${m.id}, true, 'Unread')`;
+		const [admin] = await sql`SELECT id FROM "user" WHERE email = 'admin@example.test'`;
+		await login(page, `${id}@example.test`, '/app/exams', admin.id);
+		expect((await page.request.get(`/api/support/${m.id}`)).ok()).toBe(true);
+		const [after] = await sql`SELECT seen_at < now() - interval '30 minutes' AS old
+			FROM support_message WHERE id = ${m.id}`;
+		expect(after.old).toBe(true);
+		const post = await page.request.post(`/api/support/${m.id}`, {
+			data: { text: 'hi' },
+			headers: { origin: new URL(page.url()).origin }
+		});
+		expect(post.status()).toBe(403);
+	} finally {
+		await sql`DELETE FROM support_message WHERE user_id = ${id}`;
+		await sql`DELETE FROM "user" WHERE id = ${id}`;
 	}
 });
