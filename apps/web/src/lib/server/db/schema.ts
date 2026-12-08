@@ -69,7 +69,7 @@ export const vm = pgTable(
 		provider: text('provider').notNull(),
 		providerId: text('provider_id'),
 		size: text('size').notNull(),
-		// creating | booting | ready | rebuilding | deleting | deleted
+		// creating | booting | ready | rebuilding | quarantined | deleting | deleted
 		state: text('state').notNull(),
 		envId: uuid('env_id'),
 		ip: text('ip'),
@@ -82,7 +82,10 @@ export const vm = pgTable(
 		lastSeenAt: ts('last_seen_at'),
 		deletedAt: ts('deleted_at'),
 		updatedAt: ts('updated_at').notNull().defaultNow(),
-		error: text('error')
+		error: text('error'),
+		// Set by an admin's quarantine (ADR 0021): the VM loses egress at once, is archived as
+		// evidence, never recycled, and deleted once this passes. Hetzner bills it until then.
+		quarantineUntil: ts('quarantine_until')
 	},
 	(t) => [index('vm_state_size').on(t.state, t.size), index('vm_provider_id').on(t.providerId)]
 );

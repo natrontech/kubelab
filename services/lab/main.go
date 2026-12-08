@@ -191,7 +191,7 @@ func runGateway(ctx context.Context) error {
 	go func() {
 		for t := time.NewTicker(time.Hour); ; {
 			if n, err := gw.PruneArchives(ctx); err != nil || n > 0 {
-				slog.Info("pruned saved labs of deleted accounts", "count", n, "err", err)
+				slog.Info("pruned saved labs of deleted accounts and old evidence", "count", n, "err", err)
 			}
 			select {
 			case <-ctx.Done():

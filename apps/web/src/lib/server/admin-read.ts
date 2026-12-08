@@ -91,7 +91,12 @@ export async function userDetail(u: typeof user.$inferSelect) {
 		},
 		plan: { name: q.plan.name, source: q.source, once: Boolean(q.plan.once) },
 		lab: { used: q.used, total: q.total, bonus: q.bonus, packs: q.packs },
-		env: env && { state: env.state, size: env.size, requestedAt: ms(env.requestedAt)! },
+		env: env && {
+			state: env.state,
+			size: env.size,
+			requestedAt: ms(env.requestedAt)!,
+			onVM: Boolean(env.vmId)
+		},
 		// Same rule as FAILED_START: never ready, ended with an error, not a suspension.
 		lastError:
 			!env && last && !last.readyAt && last.error !== 'account suspended' ? last.error : null,
