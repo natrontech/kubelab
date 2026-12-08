@@ -1,8 +1,9 @@
-import { fail } from '@sveltejs/kit';
+import { fail, redirect } from '@sveltejs/kit';
 import { APIError } from 'better-auth/api';
 import { and, asc, desc, eq, gt, isNull } from 'drizzle-orm';
 import { device } from '#lib/device.ts';
-import { auth } from '#lib/server/auth.ts';
+import { withNext } from '#lib/next.ts';
+import { FRESH_SIGN_IN, auth } from '#lib/server/auth.ts';
 import { db } from '#lib/server/db/index.ts';
 import { passkey, session } from '#lib/server/db/schema.ts';
 
@@ -44,6 +45,8 @@ export const load = async ({ locals, url }) => {
 		.sort((a, b) => Number(b.current) - Number(a.current));
 	return {
 		passkeys,
+		// Adding a passkey needs a recent sign-in. auth.ts decides; this only picks what to offer.
+		fresh: Date.now() - new Date(locals.session!.createdAt).getTime() < FRESH_SIGN_IN,
 		sessions: list.slice(0, 10),
 		moreSessions: Math.max(0, list.length - 10),
 		// Support looks, it cannot sign the learner out (hooks refuse the POST).
@@ -54,6 +57,12 @@ export const load = async ({ locals, url }) => {
 };
 
 export const actions = {
+	// A stale sign-in: sign out, and the sign-in page returns here, as /admin/connect does.
+	reauth: async ({ request, url }) => {
+		await auth.api.signOut({ headers: request.headers });
+		const required = url.searchParams.get('required') === 'admin' ? '?required=admin' : '';
+		redirect(303, withNext('/login', `/app/settings/security${required}`));
+	},
 	// A device left signed in somewhere.
 	signOutOthers: async ({ request }) => {
 		try {

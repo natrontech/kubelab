@@ -32,6 +32,16 @@ The same overlay on a throwaway node, with real learner VMs, all in the `kubelab
 
 `make platform-upgrade` installs package updates, moves k3s to the version pinned in `deploy/platform/cloud-init.yaml`, reboots if the kernel asks for it and runs the smoke checks. Run it on dev first, then with `CONFIRM=prod ... ENV=prod`. When and in which order: `docs/runbooks/maintenance.md`.
 
+## Deploys and rollback
+
+`make deploy ENV=prod` runs from a checkout of the release tag: the images come from the tag, the manifests from the checkout. The tag is the one on `origin`. `ALLOW_TREE=1` lifts the check for a fix of `deploy/` on top of the tag, and the deploy then prints which commit the manifests come from.
+
+When a smoke check fails, all checks run once more after 20 seconds: one miss can be the network. If a check fails again, or the apply itself fails, the deploy puts back `kubelab-config` (the snapshot id is one of its values) and undoes the apps whose revision the apply moved. It prints one line per app (`undone`, `kept`, `NOT UNDONE`) and says whether the settings were restored: read those lines, a rollback can fail too. It does not undo migrations, NetworkPolicies, Ingresses, the egress pod or the node exporter. After a rollback, `CONFIRM=prod ./deploy/platform.sh smoke prod` shows what still fails. It changes nothing.
+
+A migration that dropped or renamed something is not undone by any rollback: the previous release then needs a restore (Restore Postgres), so read a release's migrations before you roll back across it.
+
+Rehearse the rollback on dev: `FAIL_SMOKE=1 make deploy ENV=dev`.
+
 ## Production bootstrap
 
 1. Create two Hetzner projects, one for the node and one for learner VMs, and an hcloud context for each: `hcloud context create kubelab-platform`, `hcloud context create kubelab-labs`.
@@ -171,7 +181,7 @@ This is the in-app column of ADR 0020. It does not notice a dead node or a dead 
 
 | Alert | Red when | First step |
 |---|---|---|
-| New lab VMs do not boot | 2 or more VMs reaped as never ready (boot or rebuild) in 30 minutes | Usually the snapshot: it fires without any learner online, because the warm pool keeps creating VMs. Pause new labs on Overview, since each failed boot costs a paid hour. Compare the orchestrator's `HCLOUD_IMAGE` with the last snapshot build. `HCLOUD_CONTEXT=kubelab-labs images/env/boot-check.sh <snapshot id>` says in a few minutes whether the image itself boots: the agent unit starts and k3s has a Ready node. It cannot see the gateway or the mirror. If the new snapshot is broken, deploy again with the previous snapshot id (Production bootstrap, step 6). "Warm pool scaling" shows each `boot_failed`. |
+| New lab VMs do not boot | 2 or more VMs reaped as never ready (boot or rebuild) in 30 minutes | Usually the snapshot: it fires without any learner online, because the warm pool keeps creating VMs. Pause new labs on Overview, since each failed boot costs a paid hour. Compare the orchestrator's `HCLOUD_IMAGE` with the last snapshot build. `HCLOUD_CONTEXT=kubelab-labs images/env/boot-check.sh <snapshot id>` says in a few minutes whether the image itself boots: the agent unit starts and k3s has a Ready node. It cannot see the gateway or the mirror. If the new snapshot is broken, build it again (`make snapshot VERSION=<version>`) and deploy with the new id, or deploy the previous release with its own snapshot from a checkout of its tag: the deploy refuses a snapshot built for another version. "Warm pool scaling" shows each `boot_failed`. |
 | Labs do not start | labs of 3 or more learners ended with `did not start in time` or `cluster did not start` in 30 minutes | If VMs do not boot either, see the alert above. Otherwise check Gateway and Agent connections above, then `k logs deploy/kubelab-orchestrator \| grep -E 'cluster did not start\|restore'`. |
 | Labs hang in stopping | a lab in `stopping` for more than 30 minutes | Release cannot finish. Look for `archive failed`, `recycle failed` or `stop not recorded` in the orchestrator log. A lab that waits for an archive slot can stay up to an hour; if the gateway's archive slots stay taken, check its log. |
 | Provider calls fail | more than 5 failed provider calls in 15 minutes | `./deploy/platform.sh metrics prod \| grep kubelab_provider_errors_total` names the call (`create`, `rebuild`, `delete`, `list`, `firewall`). Check the provider's status page and the token in `kubelab-orchestrator`. Failed creates are often a location without capacity: `pool fill stopped` in the orchestrator log. |

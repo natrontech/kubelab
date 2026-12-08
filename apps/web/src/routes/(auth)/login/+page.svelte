@@ -145,14 +145,16 @@
 
 <svelte:head><title>{m.login_page_title()}</title></svelte:head>
 
+{#snippet passkey()}
+	<button type="button" class="btn-secondary w-full" disabled={busy} onclick={withPasskey}>
+		<KeyRound class="size-4" aria-hidden="true" />
+		{m.login_passkey()}
+	</button>
+{/snippet}
+
 <AuthShell title={m.auth_sign_in()} subtitle={m.login_subtitle()}>
-	<SocialButtons providers={data.providers} {next} />
-	{#if passkeys}
-		<button type="button" class="mb-6 btn-secondary w-full" disabled={busy} onclick={withPasskey}>
-			<KeyRound class="size-4" aria-hidden="true" />
-			{m.login_passkey()}
-		</button>
-	{/if}
+	<!-- The passkey sits with the providers, above the divider: the email field belongs to the form. -->
+	<SocialButtons providers={data.providers} {next} children={passkeys ? passkey : undefined} />
 	<form class="space-y-4" method="POST" onsubmit={submit}>
 		<div>
 			<label class="label" for="email">{m.auth_email()}</label>

@@ -178,6 +178,8 @@ platform-down: ## Delete the dev platform node, its learner VMs and firewalls
 
 release: ## Tag the next CalVer version (yy.m.index, or VERSION=26.12.1) and push it: CI builds the images and writes the release notes
 	@git diff --quiet HEAD || { echo "commit first" >&2; exit 1; }
+	@# A release is main as CI tested it, not a branch or a commit that was never pushed.
+	@git fetch -q origin main; [ "$$(git rev-parse HEAD)" = "$$(git rev-parse origin/main)" ] || { echo "release tags origin/main: git switch --detach origin/main" >&2; exit 1; }
 	@git fetch -q --tags origin; v=$(VERSION); m=$$(date +%y.%-m); \
 	[ -n "$$v" ] || v=$$m.$$(( $$(git tag -l "$$m.*" | sed "s/^$$m\.//" | sort -n | tail -1) + 1 )); \
 	echo "$$v" | grep -Eq '^[0-9]{2}\.([1-9]|1[0-2])\.[0-9]+$$' || { echo "VERSION must be yy.m.index, like 26.12.1" >&2; exit 2; }; \

@@ -123,6 +123,17 @@
 		if (yes) lab(() => setup(p, true));
 	}
 
+	// Stop costs exam time: the lab saves and boots again while the clock runs.
+	async function stopLab() {
+		const yes = await ask({
+			title: 'Stop the lab?',
+			body: 'The exam clock keeps running while your lab is stopped. Your work is saved.',
+			ok: 'Stop lab'
+		});
+		// Time may run out while the dialog is open: the automatic finish has started then.
+		if (yes && !finishing) await env.stop();
+	}
+
 	// Every task is set up right away, the open one first, so switching tasks never waits.
 	let queuedFor = '';
 	$effect(() => {
@@ -532,9 +543,8 @@
 				{#if env.state === 'ready' && !finishing}
 					<button
 						class="ml-auto inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-term-muted hover:bg-white/5 hover:text-term-fg"
-						onclick={() => env.stop()}
+						onclick={stopLab}
 						disabled={env.busy}
-						title="Stop the lab and save your work. The clock keeps running."
 					>
 						<Square class="size-3.5" aria-hidden="true" /> Stop lab
 					</button>

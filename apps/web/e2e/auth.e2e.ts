@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import postgres from 'postgres';
 import {
 	MAILPIT,
@@ -72,6 +72,10 @@ test('an admin adds a passkey before /admin opens, then signs in only with it', 
 		await expect(page.getByRole('alert')).toHaveText(
 			'Admins keep at least one passkey. Add another one first.'
 		);
+		// A stale sign-in warns before the button signs out: only the passkey gets back in.
+		await sql`UPDATE session SET created_at = now() - interval '11 minutes' WHERE user_id = ${id}`;
+		await page.reload();
+		await expect(page.getByText('That sign-in needs a passkey')).toBeVisible();
 
 		// The passkey signs in. Conditional UI may do it from autofill before the button.
 		await page.context().clearCookies();
@@ -101,23 +105,38 @@ test('a passkey signs in on its own', async ({ page }) => {
 	await signUp(page, email);
 	await open(page, '/app/settings/security');
 	await expect(page.getByText('No passkeys yet.')).toBeVisible();
-	await page.getByLabel(/Name for the new passkey/).fill('Test key');
 	// A passkey needs a recent sign-in: an old stolen session cannot add one.
 	const sql = postgres(process.env.DATABASE_URL!);
-	const age = (
-		minutes: number
-	) => sql`UPDATE session SET created_at = now() - make_interval(mins => ${minutes})
+	await sql`UPDATE session SET created_at = now() - interval '11 minutes'
 		WHERE user_id = (SELECT id FROM "user" WHERE email = ${email})`;
-	await age(11);
-	await page.getByRole('button', { name: 'Add a passkey' }).click();
-	await expect(page.getByRole('alert')).toHaveText(
-		'Sign in again first. We ask for a recent sign-in before this change.'
-	);
+	await sql.end();
+	const add = page.getByRole('button', { name: 'Add a passkey', exact: true });
+	const again = page.getByRole('button', { name: 'Sign in again to add a passkey' });
+	// The page was open while the sign-in aged: the server refuses, and the way forward takes the focus.
+	await add.click();
+	await expect(again).toBeFocused();
 	// Refused before the browser made a credential: no orphan passkey in the manager.
 	expect(await device.credentials()).toEqual([]);
-	await age(0);
-	await sql.end();
-	await page.getByRole('button', { name: 'Add a passkey' }).click();
+	// A reload knows the age: no form that can only fail.
+	await page.reload();
+	await expect(again).toBeVisible();
+	await expect(add).toHaveCount(0);
+	// It says what the button does before it signs out, and the old session is gone after it.
+	await expect(page.getByText('The button signs you out here')).toBeVisible();
+	await expect(page.getByText('That sign-in needs a passkey')).toHaveCount(0);
+	const old = (await page.context().cookies()).find((c) => c.name.endsWith('session_token'))!;
+	await again.click();
+	await page.waitForURL(/\/login\?next=%2Fapp%2Fsettings%2Fsecurity$/);
+	const stale = await page.request.get('/api/auth/get-session', {
+		headers: { cookie: `${old.name}=${old.value}` }
+	});
+	expect(await stale.json()).toBeNull();
+	// Signing in again comes back to this page, which names the account, and now the passkey is added.
+	await emailCode(page, email, page.url());
+	await page.waitForURL('**/app/settings/security');
+	await expect(page.getByText(`Signed in as ${email}.`)).toBeVisible();
+	await page.getByLabel(/Name for the new passkey/).fill('Test key');
+	await add.click();
 	await expect(page.getByText('Passkey added')).toBeVisible();
 	await expect(page.getByText('Test key')).toBeVisible();
 
@@ -312,7 +331,7 @@ test('a suspended account is told so, not asked to confirm', async ({ page }) =>
 
 test('a sign-in link to an address the server refuses says so', async ({ page }) => {
 	await open(page, '/login');
-	await page.getByRole('button', { name: 'Email me a link' }).click();
+	await page.getByRole('button', { name: 'Use a link instead' }).click();
 	// The browser accepts an address without a top-level domain; the server does not.
 	await page.getByLabel('Email').fill('anna@gmail');
 	await page.getByRole('button', { name: 'Email me a sign-in link' }).click();
@@ -400,10 +419,10 @@ test('a sign-in link survives a mail scanner and works once, on the button', asy
 test('keyboard focus follows the login steps, and fields point at the error', async ({ page }) => {
 	await open(page, '/login');
 	// A mode button leaves the page when pressed: focus goes to the next step, not to <body>.
-	await page.getByRole('button', { name: 'Email me a link' }).click();
+	await page.getByRole('button', { name: 'Use a link instead' }).click();
 	await expect(page.getByLabel('Email')).toBeFocused();
 	await page.getByLabel('Email').fill(unique('focus'));
-	await page.getByRole('button', { name: 'Email me a code' }).click();
+	await page.getByRole('button', { name: 'Use a code instead' }).click();
 	await expect(page.locator('#login-submit')).toBeFocused();
 	await page.locator('#login-submit').click();
 	await expect(page.locator('#otp')).toBeFocused();
@@ -411,11 +430,20 @@ test('keyboard focus follows the login steps, and fields point at the error', as
 	await expect(page.locator('#login-submit')).toBeFocused();
 
 	// The browser accepts an address without a top-level domain; the server does not.
-	await page.getByRole('button', { name: 'Email me a link' }).click();
+	await page.getByRole('button', { name: 'Use a link instead' }).click();
 	await page.getByLabel('Email').fill('anna@gmail');
 	await page.locator('#login-submit').click();
 	await expect(page.getByRole('alert')).toBeVisible();
 	await expect(page.getByLabel('Email')).toHaveAttribute('aria-describedby', 'login-error');
+});
+
+test('on sign-in, the divider parts the passkey button from the email form', async ({ page }) => {
+	await open(page, '/login');
+	const top = async (l: Locator) => (await l.boundingBox())!.y;
+	const or = await top(page.getByText('or', { exact: true }));
+	const passkey = page.getByRole('button', { name: 'Sign in with a passkey' });
+	expect(await top(passkey)).toBeLessThan(or);
+	expect(await top(page.getByLabel('Email'))).toBeGreaterThan(or);
 });
 
 test('check-email tells someone with an account why no mail comes', async ({ page }) => {
@@ -436,7 +464,7 @@ test('sign-in tells an address without an account why no mail comes', async ({ p
 	);
 
 	await open(page, '/login');
-	await page.getByRole('button', { name: 'Email me a link' }).click();
+	await page.getByRole('button', { name: 'Use a link instead' }).click();
 	await page.getByLabel('Email').fill(nobody);
 	await page.locator('#login-submit').click();
 	await expect(page).toHaveURL(/\/check-email\?link=1/);

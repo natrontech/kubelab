@@ -117,6 +117,19 @@ test.describe('public pages on a phone', () => {
 		expect(cta!.y).toBeLessThan(next!.y);
 	});
 
+	test('a course page offers the start button before its exercise list', async ({ page }) => {
+		await page.goto('/courses/kubernetes-basics');
+		const main = page.getByRole('main');
+		const start = main.getByRole('link', { name: 'Start free' });
+		const list = main.getByRole('list').first();
+		expect((await start.boundingBox())!.y).toBeLessThan((await list.boundingBox())!.y);
+		// On a desktop the card stays beside the list.
+		await page.setViewportSize({ width: 1280, height: 800 });
+		const [card, rows] = [(await start.boundingBox())!, (await list.boundingBox())!];
+		expect(card.x).toBeGreaterThan(rows.x + rows.width);
+		expect(card.y).toBeLessThan(rows.y + rows.height);
+	});
+
 	test('an exercise page sets its section headings in one size', async ({ page }) => {
 		await page.goto('/courses/kubernetes-basics/first-steps/run-pod');
 		const sizes = await page

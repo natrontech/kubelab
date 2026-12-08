@@ -60,7 +60,7 @@ Ask: "Deploy <version> with snapshot <id> to production?" and wait for a plain y
 CONFIRM=prod VERSION=<version> HCLOUD_IMAGE=<snapshot id> make deploy ENV=prod
 ```
 
-It applies, waits, runs the smoke checks and rolls back on a failure. A `WARN` on archives or backups does not roll back: report it the same day. Report the smoke result line by line.
+Run it from the checkout of the tag: the deploy refuses any other tree. It applies, waits and runs the smoke checks, a second time if one fails. If one fails again it puts back the apps it changed and `kubelab-config`. Migrations, policies, routes and the egress pod stay as applied: name them in the report (platform.md, "Deploys and rollback"). A `WARN` on archives or backups does not roll back: report it the same day. Report the smoke result line by line.
 
 Then point the daily maintenance run at the new snapshot. It checks that the live snapshot still exists:
 
