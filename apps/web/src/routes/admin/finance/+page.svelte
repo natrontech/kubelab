@@ -5,26 +5,26 @@
 	let { data } = $props();
 
 	const cur = $derived(data.stripe.ok ? data.stripe.currency : 'CHF');
-	const num = new Intl.NumberFormat('en-CH', {
+	const num = new Intl.NumberFormat('en-US', {
 		minimumFractionDigits: 2,
 		maximumFractionDigits: 2
 	});
-	/** Rappen as "1'234.50", the currency sits in the column header. */
+	/** Rappen as "1,234.50", the currency sits in the table's description. */
 	const amt = (r: number) => num.format(r / 100);
 	const whole = (r: number) =>
-		new Intl.NumberFormat('en-CH', {
+		new Intl.NumberFormat('en-US', {
 			style: 'currency',
 			currency: cur,
 			maximumFractionDigits: 0
 		}).format(r / 100);
-	const monthFmt = new Intl.DateTimeFormat('en-GB', {
+	const monthFmt = new Intl.DateTimeFormat('en-US', {
 		month: 'short',
 		year: 'numeric',
 		timeZone: 'UTC'
 	});
 	const label = (m: string) => monthFmt.format(new Date(`${m}-01T00:00:00Z`));
 	const longMonth = (m: string) =>
-		new Intl.DateTimeFormat('en-GB', { month: 'long', timeZone: 'UTC' }).format(
+		new Intl.DateTimeFormat('en-US', { month: 'long', timeZone: 'UTC' }).format(
 			new Date(`${m}-01T00:00:00Z`)
 		);
 
@@ -43,13 +43,16 @@
 		reads.length ? Math.max(0, Math.round((Date.now() - Math.min(...reads)) / 60_000)) : 0
 	);
 	const anyMoney = $derived(data.months.some((m) => m.money));
-	const pct = new Intl.NumberFormat('en-CH', { style: 'percent', maximumFractionDigits: 0 });
+	const pct = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 0 });
 	const peak = $derived(Math.max(1, ...data.months.map((m) => Math.abs(m.profit ?? 0))));
-	const n = new Intl.NumberFormat('en-CH').format;
+	const n = new Intl.NumberFormat('en-US').format;
 	/** A reason as one sentence: config reasons end in a period, error messages do not. */
 	const said = (r: string) => r.replace(/\.?$/, '.');
 	/** Secondary columns: hidden below 1024 px, the page says so once. */
 	const wide = 'max-lg:hidden';
+	// Without Hetzner every cost column is empty: the costs table shows lab hours only.
+	const cost = $derived(data.hetzner.ok ? '' : 'hidden');
+	const costWide = $derived(data.hetzner.ok ? wide : 'hidden');
 </script>
 
 <svelte:head><title>Finance · Admin · KubeLab</title></svelte:head>
@@ -58,8 +61,8 @@
 	<h1 class="text-2xl font-semibold">Finance</h1>
 	<p class="text-sm text-muted">
 		{#if reads.length}
-			{read.map((r) => r.name).join(' and ')} read {ago === 0 ? 'just now' : `${ago} min ago`}. A
-			reload reads again once 10 minutes have passed.
+			{read.map((r) => r.name).join(' and ')} read {ago === 0 ? 'just now' : `${ago} min ago`}.
+			Reload after 10 min for fresh data.
 		{/if}
 	</p>
 </div>
@@ -94,8 +97,12 @@
 	>
 		<CircleAlert class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
 		<span>
-			Costs and margin are missing: Hetzner is not connected. {said(data.hetzner.reason)} Add a read-only
-			API token of the platform project as HCLOUD_READ_TOKEN.
+			{#if data.hetzner.reason === 'HCLOUD_READ_TOKEN is not set.'}
+				Costs and margin need Hetzner. Set <code>HCLOUD_READ_TOKEN</code> to a read-only API token of
+				the platform project.
+			{:else}
+				Costs and margin need Hetzner, which did not answer: {said(data.hetzner.reason)}
+			{/if}
 		</span>
 	</p>
 {/if}
@@ -264,9 +271,9 @@
 		Profit is net minus costs; margin is profit over what customers paid after refunds and tax.
 	</p>
 	<ul class="mt-3 space-y-1 text-sm">
-		<li class="flex gap-2">
-			<span class="font-medium">Hetzner:</span>
-			{#if data.hetzner.ok}
+		{#if data.hetzner.ok}
+			<li>
+				<span class="font-medium">Hetzner:</span>
 				<span class="text-fg-2">
 					connected, {data.hetzner.servers}
 					{data.hetzner.servers === 1 ? 'server' : 'servers'}{#if data.hetzner.rateDay}, 1 EUR = {data
@@ -275,11 +282,9 @@
 							', '
 						)}: check HCLOUD_TYPES{/if}
 				</span>
-			{:else}
-				<span class="text-warning-700">not connected, see above</span>
-			{/if}
-		</li>
-		<li class="flex gap-2">
+			</li>
+		{/if}
+		<li>
 			<span class="font-medium">Object Storage:</span>
 			<span class="text-fg-2">left out, Hetzner's API has no prices or usage for it</span>
 		</li>
@@ -293,13 +298,15 @@
 				<thead class="bg-subtle text-xs text-muted">
 					<tr>
 						<th scope="col" class="px-3 py-2 text-left font-medium">Month (UTC)</th>
-						<th scope="col" class="px-3 py-2 text-right font-medium {wide}">Lab hours</th>
-						<th scope="col" class="px-3 py-2 text-right font-medium {wide}">Learner VMs</th>
-						<th scope="col" class="px-3 py-2 text-right font-medium {wide}">Servers</th>
-						<th scope="col" class="px-3 py-2 text-right font-medium">Costs</th>
-						<th scope="col" class="px-3 py-2 text-right font-medium">Profit</th>
-						<th scope="col" class="px-3 py-2 text-right font-medium">Margin</th>
-						<th scope="col" class="px-3 py-2 text-right font-medium {wide}">Cost per learner</th>
+						<th scope="col" class="px-3 py-2 text-right font-medium">Lab hours</th>
+						<th scope="col" class="px-3 py-2 text-right font-medium {costWide}">Learner VMs</th>
+						<th scope="col" class="px-3 py-2 text-right font-medium {costWide}">Servers</th>
+						<th scope="col" class="px-3 py-2 text-right font-medium {costWide}">Costs</th>
+						<th scope="col" class="px-3 py-2 text-right font-medium {cost}">Profit</th>
+						<th scope="col" class="px-3 py-2 text-right font-medium {cost}">Margin</th>
+						<th scope="col" class="px-3 py-2 text-right font-medium {costWide}">
+							Cost per learner
+						</th>
 					</tr>
 				</thead>
 				<tbody>
@@ -308,23 +315,27 @@
 							<th scope="row" class="px-3 py-2.5 text-left font-medium whitespace-nowrap">
 								{label(m.month)}
 							</th>
-							<td class="px-3 text-right tabular-nums {wide}">
+							<td class="px-3 text-right tabular-nums">
 								{m.labHours === null ? '–' : n(m.labHours)}
 							</td>
-							<td class="px-3 text-right text-fg-2 tabular-nums {wide}">
+							<td class="px-3 text-right text-fg-2 tabular-nums {costWide}">
 								{m.lab === null ? '–' : amt(m.lab)}
 							</td>
-							<td class="px-3 text-right text-fg-2 tabular-nums {wide}">
+							<td class="px-3 text-right text-fg-2 tabular-nums {costWide}">
 								{m.servers === null ? '–' : amt(m.servers)}
 							</td>
-							<td class="px-3 text-right tabular-nums">{m.costs === null ? '–' : amt(m.costs)}</td>
-							<td class="px-3 text-right tabular-nums">
+							<td class="px-3 text-right tabular-nums {costWide}">
+								{m.costs === null ? '–' : amt(m.costs)}
+							</td>
+							<td class="px-3 text-right tabular-nums {cost}">
 								{#if m.profit === null}
 									–
 								{:else}
 									<span class="flex items-center justify-end gap-2">
 										<span
-											class="h-2 rounded-xs {m.profit < 0 ? 'bg-danger-600' : 'bg-success-600'}"
+											class="h-2 rounded-xs max-sm:hidden {m.profit < 0
+												? 'bg-danger-600'
+												: 'bg-success-600'}"
 											style="width: {(Math.abs(m.profit) / peak) * 48}px"
 											aria-hidden="true"
 										></span>
@@ -334,10 +345,10 @@
 									</span>
 								{/if}
 							</td>
-							<td class="px-3 text-right tabular-nums">
+							<td class="px-3 text-right tabular-nums {cost}">
 								{m.margin === null ? '–' : pct.format(m.margin)}
 							</td>
-							<td class="px-3 text-right tabular-nums {wide}">
+							<td class="px-3 text-right tabular-nums {costWide}">
 								{m.perLearner === null ? '–' : amt(m.perLearner)}
 							</td>
 						</tr>
@@ -356,9 +367,9 @@
 	<h2 id="plans-title" class="text-base font-semibold">Per plan, last 30 days</h2>
 	<p class="mt-1 text-sm text-muted">
 		In CHF. Learner VM costs split by each plan's share of lab hours, by the learner's plan today.
-		Revenue a month is MRR, and Exam Passes spread over their days, after fees, tax and refunds at
-		the share of net above. Hour packs are left out: their hours run on the buyer's plan. Workshops
-		are invoiced by hand.
+		Revenue and margin are a month. Revenue is MRR, and Exam Passes spread over their days, after
+		fees, tax and refunds at the share of net above. Hour packs are left out: their hours run on the
+		buyer's plan. Workshops are invoiced by hand.
 	</p>
 	{#if !data.hasUsage}
 		<p class="mt-6 text-sm text-muted">No lab hours in the last 30 days.</p>
@@ -371,10 +382,12 @@
 						<th scope="col" class="px-3 py-2 text-left font-medium">Plan</th>
 						<th scope="col" class="px-3 py-2 text-right font-medium {wide}">Learners with labs</th>
 						<th scope="col" class="px-3 py-2 text-right font-medium">Lab hours</th>
-						<th scope="col" class="px-3 py-2 text-right font-medium {wide}">VM cost</th>
-						<th scope="col" class="px-3 py-2 text-right font-medium {wide}">Cost per learner</th>
-						<th scope="col" class="px-3 py-2 text-right font-medium">Revenue a month</th>
-						<th scope="col" class="px-3 py-2 text-right font-medium">Margin a month</th>
+						<th scope="col" class="px-3 py-2 text-right font-medium {costWide}">VM cost</th>
+						<th scope="col" class="px-3 py-2 text-right font-medium {costWide}">
+							Cost per learner
+						</th>
+						<th scope="col" class="px-3 py-2 text-right font-medium">Revenue</th>
+						<th scope="col" class="px-3 py-2 text-right font-medium {cost}">Margin</th>
 					</tr>
 				</thead>
 				<tbody>
@@ -385,19 +398,21 @@
 							</th>
 							<td class="px-3 text-right tabular-nums {wide}">{n(p.learners)}</td>
 							<td class="px-3 text-right tabular-nums">{n(Math.round(p.hours))}</td>
-							<td class="px-3 text-right text-fg-2 tabular-nums {wide}">
+							<td class="px-3 text-right text-fg-2 tabular-nums {costWide}">
 								{p.cost === null ? '–' : amt(p.cost)}
 							</td>
-							<td class="px-3 text-right text-fg-2 tabular-nums {wide}">
+							<td class="px-3 text-right text-fg-2 tabular-nums {costWide}">
 								{p.perLearner === null ? '–' : amt(p.perLearner)}
 							</td>
 							<td class="px-3 text-right tabular-nums">
 								{p.revenue === null ? '–' : amt(p.revenue)}
 							</td>
 							<td
-								class="px-3 text-right font-semibold tabular-nums {p.margin !== null && p.margin < 0
-									? 'text-danger-700'
-									: ''}"
+								class="px-3 text-right tabular-nums {cost} {p.margin === null
+									? ''
+									: p.margin < 0
+										? 'font-semibold text-danger-700'
+										: 'font-semibold'}"
 							>
 								{p.margin === null ? '–' : amt(p.margin)}
 							</td>

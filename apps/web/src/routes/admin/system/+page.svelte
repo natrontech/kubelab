@@ -132,9 +132,9 @@
 	{#each data.scaling as s (s.size)}
 		<div class="mt-4 card p-5">
 			<div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-				<h3 class="text-sm font-semibold">{s.size}</h3>
+				<h3 class="text-sm font-semibold capitalize">{s.size}</h3>
 				<p class="text-sm text-fg-2 tabular-nums">
-					{s.idle} idle, {s.busy} in use, target {s.target ?? 'unknown'}
+					Now: {s.idle} idle, {s.busy} in use, target {s.target ?? 'unknown'}
 				</p>
 			</div>
 			<PoolChart size={s.size} points={s.timeline} now={data.at} />

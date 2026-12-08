@@ -11,7 +11,12 @@ test('an admin reads customers and money on the finance page', async ({ page }) 
 	await test.step('customers come from our records', async () => {
 		const pro = page.getByText('Pro subscribers').locator('..');
 		await expect(pro.locator('dd').first()).not.toHaveText('0');
-		await expect(page.getByRole('region', { name: 'Customers table' })).toBeVisible();
+		// A fresh database has no lab or payment yet: then the empty state shows instead.
+		await expect(
+			page
+				.getByRole('region', { name: 'Customers table' })
+				.or(page.getByText('No customers or labs in the last 12 months.'))
+		).toBeVisible();
 	});
 
 	await test.step('money comes from Stripe, or says it is missing', async () => {
@@ -24,11 +29,12 @@ test('an admin reads customers and money on the finance page', async ({ page }) 
 	await test.step('costs say what is not connected instead of guessing', async () => {
 		const costs = page.getByRole('region', { name: 'Costs and margin per month' });
 		await expect(costs.getByText("left out, Hetzner's API has no prices")).toBeVisible();
-		// make e2e and CI have no Hetzner token: one callout says so, the tables show dashes.
+		// make e2e and CI have no Hetzner token: one callout says so, the costs table shows
+		// lab hours only.
 		await expect(
-			page.getByRole('status').filter({ hasText: 'Hetzner is not connected' })
-		).toContainText('HCLOUD_READ_TOKEN is not set.');
-		await expect(costs.getByText('not connected, see above')).toBeVisible();
+			page.getByRole('status').filter({ hasText: 'Costs and margin need Hetzner' })
+		).toContainText('Set HCLOUD_READ_TOKEN to a read-only API token');
+		await expect(costs.getByRole('columnheader', { name: 'Profit' })).toBeHidden();
 		await expect(costs.getByText('not connected', { exact: true })).toHaveCount(0);
 		await expect(page.getByRole('heading', { name: 'Per plan, last 30 days' })).toBeVisible();
 	});

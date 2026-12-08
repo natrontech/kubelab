@@ -23,7 +23,10 @@
 					label: 'Labs running',
 					value: p.running,
 					href: '/admin/fleet',
-					note: `${p.machines} machines, cap ${data.cap}`,
+					note:
+						p.machines > data.cap
+							? `${p.machines} VMs, ${p.machines - data.cap} over the cap of ${data.cap}`
+							: `${p.machines} VMs, cap ${data.cap}`,
 					meter: Math.round((p.machines / data.cap) * 100)
 				},
 				{
@@ -99,7 +102,7 @@
 			format: (v: number) => (slow ? `${one(v / 60)} min` : `${Math.round(v)} s`),
 			points: series((d) => d.ready)
 		},
-		{ label: 'Lab hours', format: one, points: series((d) => d.hours) },
+		{ label: 'Lab hours', format: (v: number) => `${int(v)} h`, points: series((d) => d.hours) },
 		// A learner active on two days counts twice in a sum: show the average.
 		{ label: 'Active learners', total: false, format: int, points: series((d) => d.active) },
 		{ label: 'Sign-ups', points: series((d) => d.signups) },
@@ -112,7 +115,7 @@
 		},
 		{ label: 'New error groups', points: series((d) => d.errors) }
 	]);
-	const dayFmt = new Intl.DateTimeFormat('en-GB', {
+	const dayFmt = new Intl.DateTimeFormat('en-US', {
 		day: 'numeric',
 		month: 'short',
 		timeZone: 'UTC'
@@ -122,6 +125,8 @@
 	const costDays = $derived([...c.days].reverse());
 	const cost = (n: number) => money(n, c.price?.currency);
 
+	/** Phones show the first three charts until asked for the rest. */
+	let more = $state(false);
 	let busy = $state(false);
 	let confirmText = $state('');
 	let killDlg = $state<HTMLDialogElement>();
@@ -161,10 +166,19 @@
 <section class="mt-8" aria-labelledby="trends-title">
 	<h2 id="trends-title" class="text-sm font-medium text-muted">Last 30 days, by UTC day</h2>
 	<ul class="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-		{#each charts as ch (ch.label)}
-			<li class="min-w-0 card p-4"><Chart {...ch} /></li>
+		{#each charts as ch, i (ch.label)}
+			<li class="min-w-0 card p-4 {i >= 3 && !more ? 'max-sm:hidden' : ''}"><Chart {...ch} /></li>
 		{/each}
 	</ul>
+	{#if !more}
+		<button
+			type="button"
+			class="mt-3 text-sm font-medium text-accent-600 hover:underline sm:hidden"
+			onclick={() => (more = true)}
+		>
+			Show {charts.length - 3} more charts
+		</button>
+	{/if}
 </section>
 
 <div class="mt-6">
@@ -243,6 +257,7 @@
 		<div class="mt-4">
 			<Chart
 				label="Billed machine hours"
+				format={(v: number) => `${int(v)} h`}
 				points={c.days.map((d) => ({ date: d.day, value: d.total }))}
 			/>
 		</div>
