@@ -201,8 +201,47 @@ test('a paid hour pack is added once and ends when its payment is refunded', asy
 		expect(
 			(await sql`SELECT state FROM environment WHERE user_id = ${u.id}`).map((r) => r.state)
 		).toEqual(['stopping']);
+
+		// A workshop's lab was not paid by the pack: the refund of a second pack leaves it on.
+		await sql`UPDATE environment SET state = 'stopped' WHERE user_id = ${u.id}`;
+		await sql`INSERT INTO organization (id, name, slug, created_at)
+			VALUES (${`org-pack-${t}`}, 'E2E Pack', ${`e2e-pack-${t}`}, now())`;
+		const [ws] =
+			await sql`INSERT INTO workshop (organization_id, owner_id, title, code, course_id, seats, starts_at, ends_at)
+			VALUES (${`org-pack-${t}`}, ${u.id}, 'E2E pack', ${`E2EP${t}`}, 'kubernetes-basics', 1, now(), now() + interval '2 hours')
+			RETURNING id`;
+		await sql`INSERT INTO environment (user_id, size, state, expires_at, workshop_id)
+			VALUES (${u.id}, 'small', 'ready', now() + interval '1 hour', ${ws.id})`;
+		const second = `pi_pack2_${t}`;
+		expect(
+			(
+				await send(3, 'checkout.session.completed', {
+					...paid,
+					id: `cs_pack2_${t}`,
+					payment_intent: second
+				})
+			).status()
+		).toBe(200);
+		expect(await live()).toEqual([1200]);
+		expect(
+			(
+				await send(4, 'charge.refunded', {
+					...refund,
+					id: `ch2_${t}`,
+					payment_intent: second
+				})
+			).status()
+		).toBe(200);
+		expect(await live()).toEqual([]);
+		expect(
+			(await sql`SELECT state FROM environment WHERE workshop_id = ${ws.id}`).map(
+				(r) => r.state
+			)
+		).toEqual(['ready']);
 	} finally {
 		await sql`DELETE FROM environment WHERE user_id = ${u.id}`;
+		await sql`DELETE FROM workshop WHERE code = ${`E2EP${t}`}`;
+		await sql`DELETE FROM organization WHERE id = ${`org-pack-${t}`}`;
 		await sql`DELETE FROM "user" WHERE id = ${u.id}`;
 		await sql`DELETE FROM event WHERE user_id = ${u.id}`;
 		await sql.end();
