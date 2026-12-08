@@ -1,15 +1,19 @@
-<script lang="ts">
+<script lang="ts" module>
 	import { BookOpen, Sparkle, Timer } from '@lucide/svelte';
+
+	export const kinds = {
+		course: { icon: BookOpen, name: 'Course', open: 'Open the course' },
+		exam: { icon: Timer, name: 'Exam', open: 'See the exam' },
+		feature: { icon: Sparkle, name: 'Feature', open: 'Read more' }
+	};
+</script>
+
+<script lang="ts">
 	import type { Highlight } from '#lib/server/highlights.ts';
 
 	// fresh: how many from the top are new to this learner; they get a dot.
 	let { items, fresh = 0 }: { items: Highlight[]; fresh?: number } = $props();
 
-	const kinds = {
-		course: { icon: BookOpen, name: 'Course' },
-		exam: { icon: Timer, name: 'Exam' },
-		feature: { icon: Sparkle, name: 'Feature' }
-	};
 	const plans = { free: '', pro: 'Pro', team: 'Team' };
 	const day = (d: string) =>
 		new Date(d).toLocaleDateString('en-US', {

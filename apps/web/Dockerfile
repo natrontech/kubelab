@@ -11,8 +11,9 @@ COPY apps/web apps/web
 # /changelog and "What's new" render them; the build inlines them.
 COPY CHANGELOG.md HIGHLIGHTS.yaml ./
 # The build runs the server once to analyse routes. It needs values that
-# parse; none of them end up in the output.
-RUN cd apps/web && DATABASE_URL=postgres://build/build ORIGIN=http://build BETTER_AUTH_SECRET=build NEWSLETTER_SECRET=build-placeholder-not-a-secret-000 \
+# parse; none of them end up in the output. ORIGIN must be https: the MCP
+# plugin refuses a plain-http resource URL that is not localhost.
+RUN cd apps/web && DATABASE_URL=postgres://build/build ORIGIN=https://build BETTER_AUTH_SECRET=build NEWSLETTER_SECRET=build-placeholder-not-a-secret-000 \
     LAB_INTERNAL_TOKEN=build LAB_TERMINAL_SECRET=build pnpm build
 
 FROM base AS deps

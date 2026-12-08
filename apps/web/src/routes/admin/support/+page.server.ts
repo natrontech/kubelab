@@ -1,16 +1,13 @@
 import { fail } from '@sveltejs/kit';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { count, desc, eq, inArray, sql } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { FEEDBACK_DIR } from '$app/env/private';
 import { db } from '#lib/server/db/index.ts';
 import { supportMessage } from '#lib/server/db/schema.ts';
 import { requireAdmin } from '#lib/server/admin.ts';
 import { audit } from '#lib/server/events.ts';
-
-const STATUSES = ['new', 'answered', 'escalated', 'closed'];
-/** Mail that still waits for us. The rest shows under All. */
-const TODO = ['new', 'escalated'];
+import { SUPPORT_STATUSES, supportMessages } from '#lib/server/admin-read.ts';
 
 /** Notes from the feedback button (files in FEEDBACK_DIR), newest first. */
 async function feedback() {
@@ -34,28 +31,8 @@ const LIMIT = 100;
 export const load = async ({ locals, url }) => {
 	requireAdmin(locals);
 	const all = url.searchParams.get('show') === 'all';
-	const [messages, [{ todo }], notes] = await Promise.all([
-		// Open mail first: closed mail must not push an unanswered one out of the newest 100.
-		db
-			.select()
-			.from(supportMessage)
-			.where(all ? undefined : inArray(supportMessage.status, TODO))
-			.orderBy(sql`${supportMessage.status} = 'closed'`, desc(supportMessage.createdAt))
-			.limit(LIMIT + 1),
-		db
-			.select({ todo: count() })
-			.from(supportMessage)
-			.where(inArray(supportMessage.status, TODO)),
-		feedback()
-	]);
-	return {
-		messages: messages.slice(0, LIMIT).map((m) => ({ ...m, createdAt: m.createdAt.getTime() })),
-		more: messages.length > LIMIT,
-		all,
-		todo,
-		notes,
-		statuses: STATUSES
-	};
+	const [inbox, notes] = await Promise.all([supportMessages(all, LIMIT), feedback()]);
+	return { ...inbox, all, notes, statuses: SUPPORT_STATUSES };
 };
 
 export const actions = {
@@ -64,7 +41,7 @@ export const actions = {
 		const f = await request.formData();
 		const id = String(f.get('id') ?? '');
 		const status = String(f.get('status') ?? '');
-		if (!/^[0-9a-f-]{36}$/i.test(id) || !STATUSES.includes(status))
+		if (!/^[0-9a-f-]{36}$/i.test(id) || !SUPPORT_STATUSES.includes(status))
 			return fail(400, { error: 'Pick a valid status.' });
 		const saved = await db
 			.update(supportMessage)

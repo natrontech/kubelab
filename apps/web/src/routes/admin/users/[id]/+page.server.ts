@@ -1,71 +1,28 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { APIError } from 'better-auth/api';
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
-import { member, organization, setting, user } from '#lib/server/db/schema.ts';
+import { setting, user } from '#lib/server/db/schema.ts';
 import { auth } from '#lib/server/auth.ts';
-import { activeEnv, bonusKey, bonusPrefix, lastEnv, quota, stopEnv } from '#lib/server/lab.ts';
+import { activeEnv, bonusKey, bonusPrefix, stopEnv } from '#lib/server/lab.ts';
+import { findUser, userDetail } from '#lib/server/admin-read.ts';
 import { requireAdmin } from '#lib/server/admin.ts';
 import { audit } from '#lib/server/events.ts';
 import { dropAssignments } from '#lib/server/workshop.ts';
 
 const MAX_HOURS = 20;
 
-const ms = (d: Date | null | undefined) => d?.getTime() ?? null;
-
-async function find(id: string) {
-	if (!id || id.length > 100) return null;
-	const [u] = await db.select().from(user).where(eq(user.id, id));
-	return u ?? null;
-}
-
 // One learner, for support: names and emails show because an admin opened this account.
 export const load = async ({ locals, params }) => {
 	const me = requireAdmin(locals);
-	const u = await find(params.id);
+	const u = await findUser(params.id);
 	if (!u) error(404, 'No account with this ID.');
-	const [q, env, last, orgs, [seen]] = await Promise.all([
-		quota(u.id),
-		activeEnv(u.id),
-		lastEnv(u.id),
-		db
-			.select({ id: organization.id, name: organization.name, role: member.role })
-			.from(member)
-			.innerJoin(organization, eq(organization.id, member.organizationId))
-			.where(eq(member.userId, u.id))
-			.orderBy(asc(organization.name)),
-		db.execute<{ last: number | null }>(sql`select (extract(epoch from greatest(
-			(select max(c.created_at) from check_run c where c.user_id = ${u.id}),
-			(select max(e.requested_at) from environment e where e.user_id = ${u.id}),
-			(select max(s.updated_at) from session s where s.user_id = ${u.id} and s.impersonated_by is null)
-		)) * 1000)::float8 as last`)
-	]);
-	return {
-		self: u.id === me.id,
-		user: {
-			id: u.id,
-			name: u.name,
-			email: u.email,
-			role: u.role ?? 'user',
-			banned: Boolean(u.banned),
-			verified: u.emailVerified,
-			createdAt: ms(u.createdAt)!,
-			lastActive: seen?.last ?? null
-		},
-		plan: { name: q.plan.name, source: q.source, once: Boolean(q.plan.once) },
-		lab: { used: q.used, total: q.total, bonus: q.bonus, packs: q.packs },
-		env: env && { state: env.state, size: env.size, requestedAt: ms(env.requestedAt)! },
-		// Same rule as FAILED_START: never ready, ended with an error, not a suspension.
-		lastError:
-			!env && last && !last.readyAt && last.error !== 'account suspended' ? last.error : null,
-		orgs,
-		maxHours: MAX_HOURS
-	};
+	return { self: u.id === me.id, ...(await userDetail(u)), maxHours: MAX_HOURS };
 };
 
 async function target(locals: App.Locals, params: { id: string }) {
 	const me = requireAdmin(locals);
-	const u = await find(params.id);
+	const u = await findUser(params.id);
 	if (!u) error(404, 'No account with this ID.');
 	return { me, u };
 }
