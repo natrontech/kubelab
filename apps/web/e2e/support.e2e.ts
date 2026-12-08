@@ -24,6 +24,7 @@ test('a learner asks in the app and reads the answer there', async ({ browser, r
 			await help.click();
 			const sheet = learner.getByRole('dialog', { name: 'Support' });
 			await expect(sheet).toBeVisible();
+			await expect(sheet.getByText(`go to ${email} if you are away`)).toBeVisible();
 			// The radios are visually hidden: people click their labels.
 			await sheet.getByText('Bug', { exact: true }).click();
 			await expect(sheet.getByRole('radio', { name: 'Bug' })).toBeChecked();
