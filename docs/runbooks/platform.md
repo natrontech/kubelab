@@ -34,9 +34,9 @@ The same overlay on a throwaway node, with real learner VMs, all in the `kubelab
 
 ## Deploys and rollback
 
-`make deploy ENV=prod` runs from a checkout of the release tag: the images come from the tag, the manifests from the checkout. `ALLOW_TREE=1` lifts that for a fix of `deploy/` on top of the tag.
+`make deploy ENV=prod` runs from a checkout of the release tag: the images come from the tag, the manifests from the checkout. The tag is the one on `origin`. `ALLOW_TREE=1` lifts the check for a fix of `deploy/` on top of the tag, and the deploy then prints which commit the manifests come from.
 
-When a smoke check fails, all checks run once more after 20 seconds: one miss can be the network. If a check fails again, the deploy puts back `kubelab-config` (the snapshot id is one of its values) and undoes the apps whose revision the apply moved. It does not undo migrations, NetworkPolicies, Ingresses, the egress pod or the node exporter. After a rollback, `CONFIRM=prod ./deploy/platform.sh smoke prod` shows what still fails. It changes nothing.
+When a smoke check fails, all checks run once more after 20 seconds: one miss can be the network. If a check fails again, or the apply itself fails, the deploy puts back `kubelab-config` (the snapshot id is one of its values) and undoes the apps whose revision the apply moved. It prints one line per app (`undone`, `kept`, `NOT UNDONE`) and says whether the settings were restored: read those lines, a rollback can fail too. It does not undo migrations, NetworkPolicies, Ingresses, the egress pod or the node exporter. After a rollback, `CONFIRM=prod ./deploy/platform.sh smoke prod` shows what still fails. It changes nothing.
 
 A migration that dropped or renamed something is not undone by any rollback: the previous release then needs a restore (Restore Postgres), so read a release's migrations before you roll back across it.
 

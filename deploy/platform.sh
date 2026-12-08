@@ -49,7 +49,9 @@ quiet() { "$@" >/dev/null 2>&1; }
 # addresses() sets node once: a deploy asks the provider for the address once, not per command.
 ip4() { echo "${node:-$(hc server ip "$name")}"; }
 # One connection for the run (a deploy sends some 80 commands): a check fails
-# on the app, not on a handshake.
+# on the app, not on a handshake. Tunnels opt out with ControlPath=none BEFORE
+# these options (ssh keeps the first value): a forward on the shared connection
+# would outlive the command by ControlPersist.
 sshopts=(-i "$key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="$key.known_hosts" -o ConnectTimeout=10 -o ServerAliveInterval=30
 	-o ControlMaster=auto -o ControlPath="$HOME/.ssh/kl-%C" -o ControlPersist=60)
 r() { ssh "${sshopts[@]}" root@"$(ip4)" "$@"; }
@@ -147,8 +149,11 @@ deploy() {
 		git rev-parse -q --verify "refs/tags/$VERSION" >/dev/null || { echo "no tag $VERSION here: git fetch --tags" >&2; exit 1; }
 		# The manifests come from this checkout, the images from the tag: one release, not two.
 		# ALLOW_TREE=1 is for a fix of deploy/ on top of the tag, with the owner's OK.
-		{ [ "$(git rev-parse HEAD)" = "$(git rev-parse "refs/tags/$VERSION^{commit}")" ] && [ -z "$(git status --porcelain -- deploy)" ]; } || [ -n "${ALLOW_TREE:-}" ] ||
-			{ echo "this checkout is not the release $VERSION: git switch --detach $VERSION" >&2; exit 1; }
+		# The tag as origin has it (the peeled commit is the last line): the images were built from that one.
+		if [ "$(git ls-remote origin "refs/tags/$VERSION" "refs/tags/$VERSION^{}" | tail -1 | cut -f1)" != "$(git rev-parse HEAD)" ] || [ -n "$(git status --porcelain -- deploy)" ]; then
+			[ "${ALLOW_TREE:-}" = 1 ] || { echo "this checkout is not the release $VERSION: git switch --detach $VERSION" >&2; exit 1; }
+			echo "ALLOW_TREE: manifests from $(git rev-parse --short HEAD)$([ -z "$(git status --porcelain -- deploy)" ] || echo ' plus uncommitted changes in deploy/'), images from $VERSION"
+		fi
 		meter=$(git tag --contains "$(git log -1 --format=%H "refs/tags/$VERSION" -- services/lab/internal/meter services/lab/go.mod services/lab/go.sum services/lab/Dockerfile ':!*_test.go')" --sort=version:refname |
 			grep -xE '[0-9]{2}\.([1-9]|1[0-2])\.[0-9]+' | head -1 || true)
 		[ -n "$meter" ] || { echo "no release holds the meter of $VERSION" >&2; exit 1; }
@@ -212,16 +217,42 @@ deploy() {
 		{ echo "Secrets missing: create namespace kubelab and apply them from sops first (docs/runbooks/platform.md, Secrets)" >&2; exit 1; }
 	# What a rollback puts back: the settings (the snapshot id among them) and the
 	# apps this apply changes. Empty on the first deploy.
+	# A read that fails stops the deploy here: without it a rollback could not tell
+	# what to put back. A list and --ignore-not-found answer "nothing yet" with success.
 	local before d
-	revs() { k -n kubelab get deploy kubelab-web kubelab-gateway kubelab-orchestrator -o "jsonpath='{range .items[*]}{.metadata.name}={.metadata.annotations.deployment\.kubernetes\.io/revision} {end}'" 2>/dev/null || true; }
-	before=$(revs)
-	{ k -n kubelab get configmap kubelab-config -o json 2>/dev/null || true; } |
-		jq 'del(.metadata.resourceVersion, .metadata.uid, .metadata.creationTimestamp, .metadata.managedFields)' >"$out.cm"
+	revs() { k -n kubelab get deploy -o "jsonpath='{range .items[*]}{.metadata.name}={.metadata.annotations.deployment\.kubernetes\.io/revision} {end}'"; }
+	before=$(revs) || { echo "cannot read the apps' revisions: nothing applied" >&2; exit 1; }
+	k -n kubelab get configmap kubelab-config -o json --ignore-not-found |
+		jq 'del(.metadata.resourceVersion, .metadata.uid, .metadata.creationTimestamp, .metadata.managedFields)' >"$out.cm" ||
+		{ echo "cannot read kubelab-config: nothing applied" >&2; exit 1; }
+	rollback() {
+		echo "== failed: rolling back the apps"
+		k -n kubelab get pods || true
+		# The egress pod waits for the mirror certificate; say which step stalls.
+		k -n kubelab-egress get pods,certificates,challenges -o wide 2>/dev/null || true
+		k -n kubelab-egress get events --sort-by=.lastTimestamp 2>/dev/null | tail -15 || true
+		k -n kubelab logs deploy/kubelab-orchestrator --tail=30 || true
+		# Settings first: the orchestrator reads the snapshot id at start. Then only the
+		# apps whose revision moved: undo on an unchanged one would take it back a release.
+		local now settings='none saved (first deploy)'
+		[ ! -s "$out.cm" ] || { r k3s kubectl replace -f - <"$out.cm" >/dev/null && settings=restored || settings='NOT RESTORED, kubelab-config keeps the new values'; }
+		# No answer from the node: try all three, as a rollback did before, rather than none.
+		now=$(revs 2>/dev/null) && [ -n "$now" ] || now='kubelab-web=? kubelab-gateway=? kubelab-orchestrator=?'
+		for d in $now; do
+			case ${d%%=*} in kubelab-web | kubelab-gateway | kubelab-orchestrator) ;; *) continue ;; esac
+			case " $before " in
+			*" $d "*) echo "kept     ${d%%=*}: this deploy did not change it" ;;
+			*) k -n kubelab rollout undo "deploy/${d%%=*}" >/dev/null 2>&1 && echo "undone   ${d%%=*}" || echo "NOT UNDONE ${d%%=*}: look at it by hand" ;;
+			esac
+		done
+		echo "rollback: settings $settings. Migrations, policies, routes and the egress pod stay as applied (docs/runbooks/platform.md)"
+		exit 1
+	}
 	echo "== apply (CRD-backed objects retry until their add-ons are installed)"
 	local i
 	for i in $(seq 30); do
 		r k3s kubectl apply -f - <"$out" >"$out.log" 2>&1 && break
-		[ "$i" = 30 ] && { tail -20 "$out.log"; exit 1; }
+		[ "$i" = 30 ] && { tail -20 "$out.log"; rollback; }
 		sleep 10
 	done
 
@@ -277,28 +308,15 @@ EOF
 		k -n "${d%/*}" rollout status "deploy/${d#*/}" --timeout=300s >/dev/null || { echo "not ready: $d"; ok=0; }
 	done
 	k -n kubelab-node rollout status ds/node-exporter --timeout=120s >/dev/null || { echo "not ready: kubelab-node/node-exporter"; ok=0; }
+	local again=''
 	if [ $ok = 1 ] && ! smoke; then
 		echo "== a check failed: all of them once more in 20 s, one miss can be the network"
+		again=', a check failed in the first smoke run and passed in the second: see above'
 		sleep 20
 		smoke || ok=0
 	fi
-	[ $ok = 1 ] || {
-		echo "== failed: rolling back the apps"
-		k -n kubelab get pods
-		# The egress pod waits for the mirror certificate; say which step stalls.
-		k -n kubelab-egress get pods,certificates,challenges -o wide 2>/dev/null || true
-		k -n kubelab-egress get events --sort-by=.lastTimestamp 2>/dev/null | tail -15 || true
-		k -n kubelab logs deploy/kubelab-orchestrator --tail=30 || true
-		# Settings first: the orchestrator reads the snapshot id at start. Then only the
-		# apps whose revision moved: undo on an unchanged one would take it back a release.
-		[ ! -s "$out.cm" ] || r k3s kubectl replace -f - <"$out.cm" >/dev/null || echo "settings not restored: kubelab-config keeps the new values"
-		for d in $(revs); do
-			case " $before " in *" $d "*) ;; *) echo "undo ${d%%=*}"; k -n kubelab rollout undo "deploy/${d%%=*}" >/dev/null 2>&1 || true ;; esac
-		done
-		echo "rolled back: apps and settings. Migrations, policies, routes and the egress pod stay as applied (docs/runbooks/platform.md)"
-		exit 1
-	}
-	echo "deploy: $tag on https://$host (gateway.$host, mirror.$host)${warned:+, $warned WARN above: look at it today}"
+	[ $ok = 1 ] || rollback
+	echo "deploy: $tag on https://$host (gateway.$host, mirror.$host)${warned:+, $warned WARN above: look at it today}$again"
 }
 
 smoke() {
@@ -388,7 +406,7 @@ labtest() {
 	gw=$(k -n kubelab get svc kubelab-gateway -o jsonpath='{.spec.clusterIP}')
 	uri=$(k -n kubelab get secret kubelab-db-app -o jsonpath='{.data.uri}' | base64 -d | sed "s#@[^/]*/#@127.0.0.1:$port/#")
 	internal=$(k -n kubelab get secret kubelab-gateway -o jsonpath='{.data.LAB_INTERNAL_TOKEN}' | base64 -d)
-	ssh "${sshopts[@]}" -o ControlPath=none -o ExitOnForwardFailure=yes -N -L "$port:$pg:5432" -L "$((port + 1)):$gw:8081" root@"$(ip4)" &
+	ssh -o ControlPath=none "${sshopts[@]}" -o ExitOnForwardFailure=yes -N -L "$port:$pg:5432" -L "$((port + 1)):$gw:8081" root@"$(ip4)" &
 	tunnel=$!
 	trap 'kill $tunnel 2>/dev/null' EXIT
 	for _ in $(seq 30); do nc -z 127.0.0.1 "$port" 2>/dev/null && nc -z 127.0.0.1 "$((port + 1))" 2>/dev/null && break; sleep 1; done
@@ -439,7 +457,7 @@ EOF
 	for _ in $(seq 60); do quiet k get --raw /readyz && break; sleep 5; done
 	addresses
 	smoke
-	echo "upgrade: $name on k3s $want${warned:+, $warned WARN above: look at it today}"
+	echo "upgrade: $name on k3s $want${warned:+, $warned WARN above: look at it today}$again"
 }
 
 down() {
@@ -481,7 +499,7 @@ upgrade) upgrade ;;
 down) down ;;
 ssh) shift 2; r "$@" ;;
 # The Mailpit UI has no Service: port-forward it on the node, tunnel that here.
-mail) echo "Mailpit: http://localhost:8025"; ssh "${sshopts[@]}" -o ControlPath=none -o ExitOnForwardFailure=yes -L 8025:127.0.0.1:18025 root@"$(ip4)" k3s kubectl -n kubelab port-forward deploy/mailpit 18025:8025 ;;
+mail) echo "Mailpit: http://localhost:8025"; ssh -o ControlPath=none "${sshopts[@]}" -o ExitOnForwardFailure=yes -L 8025:127.0.0.1:18025 root@"$(ip4)" k3s kubectl -n kubelab port-forward deploy/mailpit 18025:8025 ;;
 metrics) metrics "${3:-}" ;;
 *) echo "usage: $0 up|deploy|smoke|test|down|ssh|mail|metrics dev|prod" >&2; exit 2 ;;
 esac

@@ -5,5 +5,5 @@ import { db } from '#lib/server/db/index.ts';
 // rotation. ?db also asks Postgres, for the deploy's smoke check (500 if it fails).
 export const GET = async ({ url }) => {
 	if (url.searchParams.has('db')) await db.execute(sql`select 1`);
-	return new Response('ok');
+	return new Response('ok', { headers: { 'cache-control': 'no-store' } });
 };
