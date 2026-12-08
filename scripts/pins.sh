@@ -3,7 +3,7 @@
 # that has a newer upstream release and exits 1 if there is any. The weekly
 # maintenance run hands the lines to the agent, which bumps, tests and opens
 # pull requests by the rules in docs/runbooks/maintenance.md.
-# Needs gh, curl and gpg; public releases, checksum files and signatures only.
+# Needs gh, curl, jq and gpg; public releases, checksum files and signatures only.
 # A release counts once it is 7 days old: a hijacked release is usually
 # found and pulled within days.
 set -eu
@@ -58,8 +58,12 @@ while read -r repo prefix file regex; do
 	# Joined into one line, so a pattern can span lines (chart, then version).
 	have=$(tr '\n' ' ' <"$file" | sed -nE "s/.*$regex.*/\1/p")
 	[ -n "$have" ] || { echo "$file: no version matches $regex"; drift=1; continue; }
-	latest=$(gh api "repos/$repo/releases?per_page=100" \
-		--jq ".[] | select(.draft or .prerelease | not) | select(.published_at < (now - 604800 | todate)) | .tag_name | select(startswith(\"$prefix\")) | ltrimstr(\"$prefix\")" |
+	# An org with an IP allow list (aquasecurity) refuses the Actions token: ask anonymously then.
+	json=$(gh api "repos/$repo/releases?per_page=100" 2>/dev/null) ||
+		json=$(curl -fsSL "https://api.github.com/repos/$repo/releases?per_page=100") ||
+		{ echo "$file: $repo releases not readable"; drift=1; continue; }
+	latest=$(printf '%s' "$json" |
+		jq -r ".[] | select(.draft or .prerelease | not) | select(.published_at < (now - 604800 | todate)) | .tag_name | select(startswith(\"$prefix\")) | ltrimstr(\"$prefix\")" |
 		grep -vE -- '-(rc|alpha|beta)' | sort -V | tail -1)
 	# Only an upgrade counts: a pin newer than the 7-day window is not drift.
 	if [ "$have" != "$latest" ] && [ "$(printf '%s\n' "$have" "$latest" | sort -V | tail -1)" = "$latest" ]; then
