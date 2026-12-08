@@ -230,11 +230,49 @@ test('a screenshot is opt-in, shown before sending and only admins see it', asyn
 		await expect(sheet.getByRole('button', { name: 'Remove screenshot' })).toBeFocused();
 		await sheet.getByRole('button', { name: 'Remove screenshot' }).click();
 		await expect(sheet.getByRole('button', { name: 'Add a screenshot' })).toBeFocused();
-		await sheet.locator('input[type=file]').setInputFiles({
-			name: 'shot.png',
-			mimeType: 'image/png',
-			buffer: PNG
-		});
+
+		// Pasted into the message: the caret stays there. Dropped on the sheet: attached, and
+		// the browser does not open the file.
+		const message = sheet.getByLabel('Message', { exact: true });
+		await message.focus();
+		const give = (type: 'paste' | 'drop') =>
+			learner.evaluate(
+				([type, b64]) => {
+					const dt = new DataTransfer();
+					const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+					dt.items.add(new File([bytes], 'shot.png', { type: 'image/png' }));
+					const target = document.querySelector(
+						type === 'paste'
+							? '#support-text'
+							: 'dialog[aria-labelledby="support-title"]'
+					)!;
+					const e =
+						type === 'paste'
+							? new ClipboardEvent('paste', {
+									clipboardData: dt,
+									bubbles: true,
+									cancelable: true
+								})
+							: new DragEvent('drop', {
+									dataTransfer: dt,
+									bubbles: true,
+									cancelable: true
+								});
+					target.dispatchEvent(e);
+					return e.defaultPrevented;
+				},
+				[type, PNG.toString('base64')] as const
+			);
+		expect(await give('paste')).toBe(true);
+		await expect(
+			sheet.getByRole('img', { name: /The screenshot you are sending/ })
+		).toBeVisible();
+		await expect(message).toBeFocused();
+		await sheet.getByRole('button', { name: 'Remove screenshot' }).click();
+		expect(await give('drop')).toBe(true);
+		await expect(
+			sheet.getByRole('img', { name: /The screenshot you are sending/ })
+		).toBeVisible();
 		await sheet.getByRole('button', { name: 'Send', exact: true }).click();
 		await expect(sheet.getByRole('heading', { name: 'Sent' })).toBeVisible();
 

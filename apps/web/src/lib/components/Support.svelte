@@ -4,7 +4,16 @@
 	import { onMount, tick } from 'svelte';
 	import { page } from '$app/state';
 	import { replaceState } from '$app/navigation';
-	import { ArrowLeft, Check, ImagePlus, Inbox, LifeBuoy, LoaderCircle, X } from '@lucide/svelte';
+	import {
+		ArrowLeft,
+		Check,
+		Image as ImageIcon,
+		ImagePlus,
+		Inbox,
+		LifeBuoy,
+		LoaderCircle,
+		X
+	} from '@lucide/svelte';
 	import { net, request } from '#lib/net.svelte.ts';
 	import { notify } from '#lib/notify.ts';
 
@@ -137,6 +146,7 @@
 
 	async function show(thread?: string) {
 		error = '';
+		shotError = '';
 		limited = '';
 		if (!open) {
 			dlg?.showModal();
@@ -182,7 +192,8 @@
 	 * most 1600 px, which drops EXIF data such as the location, and the preview shows exactly
 	 * what goes out.
 	 */
-	async function attach(file: File | undefined) {
+	// Focus moves to Remove only after the file picker: a paste or a drop keeps the caret.
+	async function attach(file: File | undefined, focus = true) {
 		shotError = '';
 		if (!file) return;
 		if (!mailTo) {
@@ -207,13 +218,14 @@
 				if (blob && blob.size <= SHOT_MAX) break;
 			}
 			if (!blob || blob.size > SHOT_MAX) throw new Error();
+			live = shot ? 'Screenshot replaced' : 'Screenshot added';
 			dropShot();
 			shot = { blob, url: URL.createObjectURL(blob) };
-			live = 'Screenshot added';
+			if (!focus) return;
 			await tick();
 			removeShotBtn?.focus();
 		} catch {
-			shotError = 'That file could not be added. Try a PNG or JPEG image.';
+			shotError = `That file could not be added. Try a PNG or JPEG image.${shot ? ' Your screenshot is still attached.' : ''}`;
 		}
 	}
 
@@ -224,9 +236,17 @@
 
 	function pasted(e: ClipboardEvent) {
 		const f = [...(e.clipboardData?.files ?? [])].find((f) => f.type.startsWith('image/'));
-		if (!f) return;
+		if (!f || busy) return;
 		e.preventDefault();
-		attach(f);
+		attach(f, false);
+	}
+
+	// A file dropped anywhere on the sheet: without this the browser opens it and leaves the app.
+	const hasFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes('Files');
+	function dropped(e: DragEvent) {
+		if (!hasFiles(e)) return;
+		e.preventDefault();
+		if (view === 'new' && !busy) attach(e.dataTransfer?.files[0], false);
 	}
 
 	async function send(e?: SubmitEvent) {
@@ -370,6 +390,8 @@
 		launcher?.focus();
 	}}
 	onclick={(e) => e.target === dlg && close()}
+	ondragover={(e) => hasFiles(e) && e.preventDefault()}
+	ondrop={dropped}
 >
 	<!-- Only while open: closed, its fields would sit in the page under labels like "Message". -->
 	{#if open}<div class="flex h-full flex-col">
@@ -459,48 +481,59 @@
 
 							<div class="mt-3">
 								{#if shot}
-									<div class="flex items-start gap-3">
-										<img
-											src={shot.url}
-											alt="The screenshot you are sending"
-											class="h-20 w-32 shrink-0 rounded-md border border-line object-cover object-top"
-										/>
-										<div class="min-w-0 text-sm">
-											<p class="text-fg-2">Screenshot added. Only KubeLab support sees it.</p>
-											<button
-												type="button"
-												class="mt-1 -ml-2 btn-ghost btn-sm"
-												bind:this={removeShotBtn}
-												onclick={async () => {
-													dropShot();
-													live = 'Screenshot removed';
-													await tick();
-													addShot?.focus();
-												}}
-											>
-												Remove screenshot
-											</button>
+									<div class="flex items-center gap-3 rounded-xl border border-line p-2">
+										<a
+											href={shot.url}
+											target="_blank"
+											rel="noopener"
+											class="shrink-0 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-600"
+										>
+											<img
+												src={shot.url}
+												alt="The screenshot you are sending. Open it full size."
+												class="h-14 w-20 rounded-md bg-subtle object-contain ring-1 ring-fg/15"
+											/>
+										</a>
+										<div class="min-w-0 flex-1">
+											<p class="text-sm font-medium">Screenshot</p>
+											<p class="text-xs text-muted">Only KubeLab support sees it.</p>
 										</div>
-									</div>
-								{:else if !mailTo}
-									<p class="text-xs text-muted">Confirm your address to add a screenshot.</p>
-								{:else}
-									<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
 										<button
 											type="button"
-											class="btn-secondary btn-sm"
+											class="btn-ghost size-11 shrink-0 p-0 sm:size-9"
+											aria-label="Remove screenshot"
+											bind:this={removeShotBtn}
+											disabled={busy}
+											onclick={async () => {
+												dropShot();
+												shotError = '';
+												live = 'Screenshot removed';
+												await tick();
+												addShot?.focus();
+											}}
+										>
+											<X class="size-4" aria-hidden="true" />
+										</button>
+									</div>
+								{:else if mailTo}
+									<div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+										<button
+											type="button"
+											class="-ml-2 btn-ghost btn-sm text-fg-2"
 											bind:this={addShot}
 											onclick={() => picker?.click()}
 											disabled={busy}
 										>
 											<ImagePlus class="size-4" aria-hidden="true" /> Add a screenshot
 										</button>
-										<span class="text-xs text-muted">or paste one into the message</span>
+										<span class="text-xs text-muted pointer-coarse:hidden">
+											or paste or drop one
+										</span>
 									</div>
 								{/if}
 								<input
 									type="file"
-									accept="image/*"
+									accept="image/png,image/jpeg,image/webp,image/gif"
 									hidden
 									bind:this={picker}
 									onchange={(e) => {
@@ -508,9 +541,16 @@
 										e.currentTarget.value = '';
 									}}
 								/>
-								{#if shotError}<p class="mt-1 text-sm text-danger-700" role="alert">
-										{shotError}
-									</p>{/if}
+								{#if !mailTo}
+									<p
+										class="text-xs {shotError ? 'text-danger-700' : 'text-muted'}"
+										role={shotError ? 'alert' : undefined}
+									>
+										Confirm your address to add a screenshot.
+									</p>
+								{:else if shotError}
+									<p class="mt-1 text-sm text-danger-700" role="alert">{shotError}</p>
+								{/if}
 							</div>
 
 							<details class="group mt-4 rounded-xl border border-line text-sm">
@@ -682,7 +722,12 @@
 										</p>
 										<p class="mt-1 text-sm break-words whitespace-pre-wrap">{r.text}</p>
 										{#if r.id === current.id && current.screenshot}
-											<p class="mt-1 text-xs text-muted">With a screenshot</p>
+											<p
+												class="mt-2 inline-flex items-center gap-1.5 rounded-full bg-surface px-2 py-0.5 text-xs text-fg-2"
+											>
+												<ImageIcon class="size-3.5" aria-hidden="true" /> Screenshot attached. Only KubeLab
+												support sees it.
+											</p>
 										{/if}
 									</li>
 								{/each}
