@@ -1,4 +1,5 @@
 import { requireAdmin } from '#lib/server/admin.ts';
+import { cached } from '#lib/server/cache.ts';
 import { MONTHS, customers, hetzner, labVms, planUsage, stripeMoney } from '#lib/server/finance.ts';
 import {
 	billedHours,
@@ -12,6 +13,7 @@ import {
 import { plans } from '#lib/plans.ts';
 
 const DAY = 86_400_000;
+const DB_TTL = 5 * 60_000;
 /** The orchestrator deletes VM rows 90 days after the VM: older months lack some. */
 const VM_DAYS = 90;
 
@@ -24,8 +26,9 @@ export const load = async ({ locals }) => {
 		stripeMoney(),
 		customers(),
 		hetzner(),
-		labVms(Math.min(since, now - 30 * DAY)),
-		planUsage()
+		// Lab costs change slowly: the two slow queries run at most every 5 minutes.
+		cached('finance:vms', DB_TTL, () => labVms(Math.min(since, now - 30 * DAY))),
+		cached('finance:usage', DB_TTL, planUsage)
 	]);
 	const ledger = new Map(money.ok ? money.data.months : []);
 	const count = (k: string, month: string, plan?: string, seats = false) =>

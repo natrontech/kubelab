@@ -1,6 +1,7 @@
 // Product analytics for /admin/insights. Aggregates only: no query returns a name, an
 // email or a user id. Admin accounts are left out everywhere.
 import { sql, type SQL } from 'drizzle-orm';
+import { cached } from '#lib/server/cache.ts';
 import { db } from '#lib/server/db/index.ts';
 import {
 	cohortTable,
@@ -86,10 +87,13 @@ export type ActiveDay = { day: string; dau: number; wau: number; mau: number };
 
 /** Per UTC day of [from, to): learners active that day, in the 7 and in the 30 days up to it. */
 export async function activity(from: Date, to: Date) {
+	// A learner counts in the k-day window from the first day of a run of active days (gaps under
+	// k days) to k - 1 days after its last day. So +1 where a run starts, -1 k days after it ends,
+	// and a running sum from 29 days before the range, where the events start.
 	const rows = await db.execute<ActiveDay>(sql`
 		with days as (
 			select d::date as d from generate_series(
-				(${iso(from)}::timestamptz at time zone 'UTC')::date,
+				(${iso(from)}::timestamptz at time zone 'UTC')::date - 29,
 				((${iso(to)}::timestamptz - interval '1 microsecond') at time zone 'UTC')::date,
 				interval '1 day') d
 		), a as (
@@ -98,12 +102,23 @@ export async function activity(from: Date, to: Date) {
 			where e.name in ${learn}
 				and e.created_at >= ${iso(from)}::timestamptz - interval '29 days'
 				and e.created_at < ${iso(to)}::timestamptz
+		), l as (
+			select d, d - lag(d) over u as back, lead(d) over u - d as ahead
+			from a window u as (partition by user_id order by d)
+		), w as (
+			select d, sum(dau) as dau, sum(v7) as v7, sum(v30) as v30 from (
+				select d, 1 as dau, case when back is null or back >= 7 then 1 else 0 end as v7,
+					case when back is null or back >= 30 then 1 else 0 end as v30 from l
+				union all select d + 7, 0, -1, 0 from l where ahead is null or ahead >= 7
+				union all select d + 30, 0, 0, -1 from l where ahead is null or ahead >= 30
+			) x group by d
 		)
-		select to_char(days.d, 'YYYY-MM-DD') as day,
-			(select count(*) from a where a.d = days.d)::int as dau,
-			(select count(distinct user_id) from a where a.d between days.d - 6 and days.d)::int as wau,
-			(select count(distinct user_id) from a where a.d between days.d - 29 and days.d)::int as mau
-		from days order by days.d`);
+		select day, dau, wau, mau from (
+			select days.d, to_char(days.d, 'YYYY-MM-DD') as day, coalesce(w.dau, 0)::int as dau,
+				(sum(coalesce(w.v7, 0)) over (order by days.d))::int as wau,
+				(sum(coalesce(w.v30, 0)) over (order by days.d))::int as mau
+			from days left join w on w.d = days.d
+		) z where d >= (${iso(from)}::timestamptz at time zone 'UTC')::date order by d`);
 	return rows.map((r) => ({ ...r }));
 }
 
@@ -183,8 +198,6 @@ export async function exercises(from: Date, to: Date) {
 	return rows.map((r) => ({ ...r }));
 }
 
-// ponytail: one cache per web process; a second pod computes its own copy.
-const cache = new Map<Range, { at: number; value: Promise<Insights> }>();
 const TTL = 5 * 60_000;
 
 type Insights = Awaited<ReturnType<typeof compute>>;
@@ -209,11 +222,4 @@ async function compute(range: Range) {
 }
 
 /** The page's numbers, computed at most every five minutes per range. */
-export function insights(range: Range) {
-	const hit = cache.get(range);
-	if (hit && Date.now() - hit.at < TTL) return hit.value;
-	const value = compute(range);
-	cache.set(range, { at: Date.now(), value });
-	value.catch(() => cache.delete(range));
-	return value;
-}
+export const insights = (range: Range) => cached(`insights:${range}`, TTL, () => compute(range));

@@ -11,6 +11,7 @@ import {
 	HCLOUD_TYPES,
 	STRIPE_SECRET_KEY
 } from '$app/env/private';
+import { cached } from '#lib/server/cache.ts';
 import { db } from '#lib/server/db/index.ts';
 import { stripe } from '#lib/server/billing.ts';
 import { hourPack, plans } from '#lib/plans.ts';
@@ -28,18 +29,6 @@ import {
 const TTL = 10 * 60_000;
 /** The months the page shows: this one and the 11 before. */
 export const MONTHS = 12;
-
-const cache = new Map<string, { at: number; value: Promise<unknown> }>();
-
-/** One call per `ttl` for every admin. A failure is not kept, so the next load retries. */
-function cached<T>(key: string, ttl: number, fn: () => Promise<T>): Promise<T> {
-	const hit = cache.get(key);
-	if (hit && Date.now() - hit.at < ttl) return hit.value as Promise<T>;
-	const value = fn();
-	cache.set(key, { at: Date.now(), value });
-	value.catch(() => cache.delete(key));
-	return value;
-}
 
 /** Either the data and when it was read, or why it is missing. */
 export type Source<T> = { ok: true; at: number; data: T } | { ok: false; reason: string };
