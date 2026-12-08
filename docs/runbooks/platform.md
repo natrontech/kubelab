@@ -55,7 +55,7 @@ The overlay expects these Secrets and never contains them:
 |---|---|---|
 | kubelab | kubelab-web | see `deploy/base/kustomization.yaml` |
 | kubelab | kubelab-gateway | LAB_INTERNAL_TOKEN, LAB_TERMINAL_SECRET, S3_ACCESS_KEY, S3_SECRET_KEY |
-| kubelab | kubelab-orchestrator | LAB_INTERNAL_TOKEN, HCLOUD_TOKEN (the `kubelab-labs` project), LAB_METER_TOKEN |
+| kubelab | kubelab-orchestrator | LAB_INTERNAL_TOKEN, HCLOUD_TOKEN (the `kubelab-labs` project), LAB_METER_TOKEN; optional LAB_ALERT_WEBHOOK (see [Lab alerts](#lab-alerts)) |
 | kubelab | kubelab-backup-s3 | ACCESS_KEY_ID, ACCESS_SECRET_KEY |
 | kubelab-egress | kubelab-meter (optional) | LAB_METER_TOKEN: `openssl rand -hex 32`, the same value as in kubelab-orchestrator. Without both the meter answers no one, and the fleet page shows no traffic and no flags. Restart both Deployments after a change. |
 | kubelab-egress | kubelab-mirror-hub (optional) | credentials.json: `{"registry-1.docker.io": {"username": "<account>", "password": "<access token>"}, "mirror.gcr.io": {"username": "", "password": ""}}`. The empty `mirror.gcr.io` entry matters: zot otherwise sends the Docker Hub login to every mirror of the registry. Use a Docker Hub account of its own, in no organization, with a "Public Repo Read-only" token: the mirror serves whatever the token can pull to every learner, private repositories included. Without the Secret the mirror pulls anonymously, under Docker Hub's lower limit. Docker Hub images come from `mirror.gcr.io` first, so the account matters only for images Google's cache lacks. Restart `deploy/kubelab-egress` after a change; its `render` log says whether the login is on. |
@@ -160,6 +160,21 @@ Fleet lists the errors of the last 24 hours. `no capacity`: a learner waited 10 
 ### Servers and rows
 
 From the sweeper, every 5 minutes. An orphan is a server with this installation's label and no live VM row. The sweeper deletes it, but it should not exist: find out which row was lost or deleted early. Orphans not deleted: `sweep delete failed` in the orchestrator log. "The last sweep stopped early": a database lookup failed mid-sweep, so the counts are incomplete; look for `sweep stopped` in the orchestrator log. A row without a server: someone deleted the server outside KubeLab, or the provider lost it. `hcloud --context kubelab-labs server list -l kubelab/managed-by=kubelab-prod` lists the servers.
+
+## Lab alerts
+
+The orchestrator checks the lab plane once a minute. It posts to Slack when a check turns red and once more when it turns green, never every minute. A failed post is retried the next minute. The message names the check and a count, nothing about learners or VMs.
+
+Alerts need `LAB_ALERT_WEBHOOK` in the Secret `kubelab-orchestrator`: a Slack incoming webhook, https only. Without it they are off (dev, CI, kind). The URL is the secret, and nothing logs it. After you add or change it, restart `deploy/kubelab-orchestrator`. Its `orchestrator started` log line then says `alerts=true`.
+
+This is the in-app column of ADR 0020. It does not notice a dead node or a dead orchestrator: then nothing posts, and only the Orchestrator line above turns red. After an orchestrator restart, a check that is still red posts again.
+
+| Alert | Red when | First step |
+|---|---|---|
+| New lab VMs do not boot | 2 or more VMs reaped as never ready (boot or rebuild) in 30 minutes | Usually the snapshot: it fires without any learner online, because the warm pool keeps creating VMs. Pause new labs on Overview, since each failed boot costs a paid hour. Compare the orchestrator's `HCLOUD_IMAGE` with the last snapshot build. If the new snapshot is broken, deploy again with the previous snapshot id (Production bootstrap, step 6). "Warm pool scaling" shows each `boot_failed`. |
+| Labs do not start | labs of 3 or more learners ended with `did not start in time` or `cluster did not start` in 30 minutes | If VMs do not boot either, see the alert above. Otherwise check Gateway and Agent connections above, then `k logs deploy/kubelab-orchestrator \| grep -E 'cluster did not start\|restore'`. |
+| Labs hang in stopping | a lab in `stopping` for more than 30 minutes | Release cannot finish. Look for `archive failed`, `recycle failed` or `stop not recorded` in the orchestrator log. A lab that waits for an archive slot can stay up to an hour; if the gateway's archive slots stay taken, check its log. |
+| Provider calls fail | more than 5 failed provider calls in 15 minutes | `./deploy/platform.sh metrics prod \| grep kubelab_provider_errors_total` names the call (`create`, `rebuild`, `delete`, `list`, `firewall`). Check the provider's status page and the token in `kubelab-orchestrator`. Failed creates are often a location without capacity: `pool fill stopped` in the orchestrator log. |
 
 ## Metrics
 

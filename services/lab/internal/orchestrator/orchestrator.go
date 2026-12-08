@@ -38,6 +38,7 @@ type Config struct {
 	MeterURL      string                // the egress meter (ADR 0021); empty: no traffic counts
 	MeterToken    string                // its bearer token; empty: no traffic counts
 	Metrics       prometheus.Registerer // nil: metrics are kept but never served
+	AlertWebhook  string                // Slack incoming webhook; empty: no alerts
 }
 
 type O struct {
@@ -57,6 +58,8 @@ type O struct {
 	swept      *sweepStat           // last Sweep's counts, for report; Run's goroutine only
 	targets    map[string]poolNow   // size -> pool when its target last changed; Run's goroutine only
 	refused    map[string]string    // size -> last logged refusal; Run's goroutine only
+	firing     []bool               // alerts index -> red when last posted; Run's goroutine only
+	errSamples []errSample          // provider error totals of the last 15 minutes; Run's goroutine only
 	m          *meters
 }
 
@@ -74,7 +77,7 @@ func New(cfg Config) *O {
 		cfg.Metrics = prometheus.NewRegistry()
 	}
 	o := &O{cfg: cfg, http: &http.Client{Timeout: 15 * time.Minute}, silent: map[string]time.Time{}, cooldown: map[string]backoff{},
-		targets: map[string]poolNow{}, refused: map[string]string{}}
+		targets: map[string]poolNow{}, refused: map[string]string{}, firing: make([]bool, len(alerts))}
 	o.m = newMeters(cfg.Metrics, o)
 	return o
 }
@@ -95,12 +98,14 @@ func (o *O) Run(ctx context.Context) error {
 	o.Sweep(ctx)
 	o.sample(ctx)
 	report()
+	o.alert(ctx)
 	for {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-status.C:
 			report()
+			o.alert(ctx)
 		case <-sweep.C:
 			o.guard(ctx)
 			o.Sweep(ctx)
