@@ -4,6 +4,12 @@
 	import { CircleAlert, Inbox } from '@lucide/svelte';
 
 	let { data, form } = $props();
+
+	// One plain address or no link: a From with a comma or brackets could add recipients.
+	const reply = (to: string, subject: string, body: string) =>
+		/^[^\s@,;:<>()"'\\]+@[^\s@,;:<>()"'\\]+$/.test(to)
+			? `mailto:${encodeURIComponent(to).replace('%40', '@')}?subject=${encodeURIComponent(`Re: ${subject.replace(/[\x00-\x1f\x7f]/g, ' ')}`)}&body=${encodeURIComponent(body)}`
+			: null;
 	let busy = $state('');
 	const when = (ms: number) =>
 		new Date(ms).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
@@ -91,6 +97,27 @@
 						<pre
 							class="mt-2 max-h-80 overflow-auto rounded-md bg-subtle p-3 font-sans text-sm whitespace-pre-wrap text-fg-2">{m.text}</pre>
 					</details>
+					{#if m.draft}
+						{@const href = reply(m.fromAddress, m.subject, m.draft)}
+						<!-- Saved by Claude (admin MCP). KubeLab sends nothing: the admin reads it and sends it. -->
+						<details class="mt-2">
+							<summary class="cursor-pointer text-sm text-muted hover:text-fg">
+								Reply draft from Claude
+							</summary>
+							<pre
+								class="mt-2 max-h-80 overflow-auto rounded-md bg-subtle p-3 font-sans text-sm whitespace-pre-wrap text-fg-2">{m.draft}</pre>
+							{#if href}
+								<a class="mt-2 btn-secondary btn-sm" {href}>Open in your mail app</a>
+								<span class="ml-2 text-xs text-muted">
+									To {m.fromAddress}, an unverified sender. Check the draft first.
+								</span>
+							{:else}
+								<p class="mt-2 text-xs text-muted">
+									The sender address is unusual: copy the draft by hand.
+								</p>
+							{/if}
+						</details>
+					{/if}
 				</li>
 			{/each}
 		</ul>

@@ -8,7 +8,7 @@ import { oauthClient } from '#lib/server/db/schema.ts';
 import { FRESH_SIGN_IN, auth } from '#lib/server/auth.ts';
 import { requireAdmin } from '#lib/server/admin.ts';
 import { audit } from '#lib/server/events.ts';
-import { claudeCallback } from '#lib/server/mcp/oauth.ts';
+import { ACT_SCOPES, claudeCallback } from '#lib/server/mcp/oauth.ts';
 
 // Claude's connector lands here to sign in and to ask for consent (ADR 0022). /admin needs an
 // admin with a passkey (hooks.server.ts), so nobody else gets this far. The query is signed.
@@ -51,15 +51,23 @@ export const load = async ({ locals, url }) => {
 
 async function decide(locals: App.Locals, req: Request, accept: boolean) {
 	const u = requireAdmin(locals);
-	const query = String((await req.formData()).get('query') ?? '');
-	const { clientId } = await request(query);
+	const f = await req.formData();
+	const query = String(f.get('query') ?? '');
+	const { clientId, scopes } = await request(query);
 	if (accept && !fresh(locals))
 		error(403, 'Sign out and sign in again, then connect from Claude within 10 minutes.');
-	await audit(accept ? 'admin_mcp_connect' : 'admin_mcp_deny', u.id, { client: clientId });
+	// Read access by default. An act scope only when Claude asked for it and the admin ticked it.
+	const ticked = f.getAll('act').map(String);
+	const granted = scopes.filter((s) => !ACT_SCOPES.includes(s) || ticked.includes(s));
+	await audit(accept ? 'admin_mcp_connect' : 'admin_mcp_deny', u.id, {
+		client: clientId,
+		...(accept && { scopes: granted })
+	});
 	let url: string;
 	try {
 		({ url } = await auth.api.oauth2Consent({
-			body: { accept, oauth_query: query },
+			// Deny sends no scope: an empty one would fail as not requested.
+			body: { accept, oauth_query: query, ...(accept && { scope: granted.join(' ') }) },
 			headers: req.headers
 		}));
 	} catch (e) {

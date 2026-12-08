@@ -416,6 +416,8 @@ export const supportMessage = pgTable('support_message', {
 	text: text('text').notNull(),
 	userId: text('user_id'),
 	status: text('status').notNull().default('new'), // new | answered | escalated | closed
+	// A reply Claude drafted (admin MCP, support scope). An admin sends it from their mail app.
+	draft: text('draft'),
 	createdAt: created()
 });
 
