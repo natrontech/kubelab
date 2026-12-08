@@ -112,8 +112,12 @@ func (o *O) alert(ctx context.Context) {
 	for i := range alerts {
 		n, err := -1, error(nil)
 		// One failed query is enough for this minute: the others would wait as long.
-		if alerts[i].logs == "" || !storeDown {
+		if alerts[i].logs == "" {
 			n, err = o.count(qctx, i)
+		} else if !storeDown {
+			// Not the shared 20 seconds: a slow database must not read as a dead
+			// log store. The client's own 5 seconds bound the query.
+			n, err = o.count(ctx, i)
 		}
 		if err != nil {
 			slog.Warn("alert check failed", "check", alerts[i].title, "err", err)

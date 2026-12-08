@@ -113,7 +113,7 @@ split() {
 	cri "{\"ClientAddr\":\"203.0.113.7:51235\",\"DownstreamStatus\":403,\"RequestMethod\":\"POST\",\"RequestHost\":\"kubelab.ch\",\"RequestPath\":\"/api/auth/sign-in/email-otp\",\"RouterName\":\"kubelab-web\"}"
 	cri "{\"ClientAddr\":\"[2001:db8::7]:51236\",\"DownstreamStatus\":200,\"RequestMethod\":\"GET\",\"RequestHost\":\"kubelab.ch\",\"RequestPath\":\"/status/502\",\"RouterName\":\"kubelab-web\"}"
 	# Not server errors: a learner's own VM decides these two.
-	cri "{\"ClientAddr\":\"203.0.113.7:51237\",\"DownstreamStatus\":502,\"RequestMethod\":\"GET\",\"RequestHost\":\"gateway.kubelab.ch\",\"RequestPath\":\"/agent/connect\",\"RouterName\":\"kubelab-gateway\"}"
+	cri "{\"ClientAddr\":\"203.0.113.7:51237\",\"DownstreamStatus\":502,\"RequestMethod\":\"GET\",\"RequestHost\":\"GATEWAY.kubelab.ch\",\"RequestPath\":\"/agent/connect\",\"RouterName\":\"kubelab-gateway\"}"
 	cri "{\"ClientAddr\":\"203.0.113.7:51238\",\"DownstreamStatus\":502,\"RequestMethod\":\"GET\",\"RequestHost\":\"kubelab.ch\",\"RequestPath\":\"/api/env/files\",\"RouterName\":\"kubelab-web\"}"
 	cri "{\"ClientAddr\":\"203.0.113.7:51239\",\"DownstreamStatus\":200,\"RequestMethod\":\"GET\",\"RequestHost\":\"kubelab.ch\",\"RequestPath\":\"/join/$JOIN\",\"RouterName\":\"kubelab-web\"}"
 	cri "{\"ClientAddr\":\"203.0.113.7:51241\",\"DownstreamStatus\":404,\"RequestMethod\":\"GET\",\"RequestPath\":\"/no-host\"}"

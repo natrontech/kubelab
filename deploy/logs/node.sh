@@ -64,10 +64,11 @@ ready() {
 	return 1
 }
 if [ -n "$changed" ]; then
-	systemctl restart k3s
+	# The restarts are bounded and never fatal: ready decides, also when k3s exits at start or hangs.
+	timeout 300 systemctl restart k3s || true
 	if ! ready || ! [ -e /var/lib/rancher/k3s/server/logs/audit.log ]; then
 		rm -f /etc/rancher/k3s/config.yaml.d/kubelab-audit.yaml
-		systemctl restart k3s
+		timeout 300 systemctl restart k3s || true
 		ready || echo "node: k3s is still not ready" >&2
 		echo "node: k3s did not start with the audit log. The setting is removed again." >&2
 		exit 1
