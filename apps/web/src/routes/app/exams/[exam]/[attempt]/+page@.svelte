@@ -14,6 +14,7 @@
 	import Flask from '#lib/components/Flask.svelte';
 	import Terminal from '#lib/components/Terminal.svelte';
 	import { Env } from '#lib/env.svelte.ts';
+	import { notify } from '#lib/notify.ts';
 	import { net, request } from '#lib/net.svelte.ts';
 	import { ask } from '#lib/confirm.svelte.ts';
 	import { clock, crossedMark } from '#lib/exams.ts';
@@ -243,7 +244,11 @@
 			const before = left;
 			now = Date.now();
 			const mark = crossedMark(before, left);
-			if (mark) announce = `${mark} ${mark === 1 ? 'minute' : 'minutes'} left.`;
+			if (mark) {
+				const t = `${mark} ${mark === 1 ? 'minute' : 'minutes'} left`;
+				announce = `${t}.`;
+				if (mark <= 10) notify(`${t} in your exam`, data.exam.title, 'exam');
+			}
 			if (left <= 0 && !finishing) finish(true);
 		}, 1000);
 		// Capture phase: xterm swallows keys once the terminal has focus.
