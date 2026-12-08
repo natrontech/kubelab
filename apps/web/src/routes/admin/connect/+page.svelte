@@ -37,9 +37,9 @@
 	</div>
 
 	{#if act.length}
-		<fieldset class="mt-6 card p-5 text-sm">
-			<legend class="px-1 font-semibold">It can also act, if you tick it</legend>
-			<p class="text-fg-2">
+		<div class="mt-6 card p-5 text-sm" role="group" aria-labelledby="act">
+			<h2 id="act" class="font-semibold">It can also act, if you tick it</h2>
+			<p class="mt-2 text-fg-2">
 				Claude asks you before each action. Text in support mail and account names can try to steer
 				Claude, so tick only what you need now.
 			</p>
@@ -67,19 +67,21 @@
 					</span>
 				</label>
 			{/if}
-		</fieldset>
+		</div>
 	{/if}
 
 	{#if !data.fresh}
-		<p class="mt-6 text-sm text-danger-700" role="alert">
-			You signed in more than 10 minutes ago. Sign out and sign in again, then start connecting from
-			Claude again.
+		<p class="mt-6 text-sm text-fg-2">
+			To allow it, sign in again first: your last sign-in was more than 10 minutes ago. You come
+			back to this page.
 		</p>
 	{/if}
 	<form id="decide" method="POST" class="mt-6 flex flex-wrap gap-3">
 		<input type="hidden" name="query" value={data.query} />
 		{#if data.fresh}
 			<button class="btn-primary" formaction="?/allow">Allow</button>
+		{:else}
+			<button class="btn-primary" formaction="?/reauth">Sign in again</button>
 		{/if}
 		<button class="btn-secondary" formaction="?/deny">Deny</button>
 	</form>
