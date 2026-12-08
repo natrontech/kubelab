@@ -80,18 +80,18 @@ func (d *docker) Delete(ctx context.Context, id string) error {
 
 func (d *docker) List(ctx context.Context) ([]Server, error) {
 	out, err := cmd(ctx, "ps", "-a", "--no-trunc", "--filter", "label="+ManagedBy+"="+d.owner,
-		"--format", `{{.ID}}|{{.Label "kubelab/vm"}}|{{.CreatedAt}}`)
+		"--format", `{{.ID}}|{{.Label "kubelab/vm"}}|{{.State}}|{{.CreatedAt}}`)
 	if err != nil {
 		return nil, err
 	}
 	var s []Server
 	for _, l := range strings.Split(strings.TrimSpace(out), "\n") {
-		f := strings.SplitN(l, "|", 3)
-		if len(f) != 3 {
+		f := strings.SplitN(l, "|", 4)
+		if len(f) != 4 {
 			continue
 		}
-		t, _ := time.Parse("2006-01-02 15:04:05 -0700 MST", f[2])
-		s = append(s, Server{ID: f[0], VMID: f[1], Created: t})
+		t, _ := time.Parse("2006-01-02 15:04:05 -0700 MST", f[3])
+		s = append(s, Server{ID: f[0], VMID: f[1], Created: t, Off: f[2] == "exited"})
 	}
 	return s, nil
 }

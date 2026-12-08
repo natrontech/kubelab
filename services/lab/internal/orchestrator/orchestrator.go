@@ -53,6 +53,7 @@ type O struct {
 	upChecked  time.Time            // last successful gatewaySteady check; Run's goroutine only
 	cooldown   map[string]backoff   // size -> wait after failed creates; Run's goroutine only
 	trafficAt  time.Time            // last meter read; Run's goroutine only
+	offAt      time.Time            // last look for powered-off VMs; Run's goroutine only
 	swept      *sweepStat           // last Sweep's counts, for report; Run's goroutine only
 	targets    map[string]poolNow   // size -> pool when its target last changed; Run's goroutine only
 	refused    map[string]string    // size -> last logged refusal; Run's goroutine only
@@ -147,6 +148,7 @@ func (o *O) Tick(ctx context.Context) {
 		fn   func(context.Context) error
 	}{
 		{"expire", o.expire},
+		{"off", o.off},
 		{"assign", o.assign},
 		{"activate", o.activate},
 		{"release", o.release},
@@ -216,6 +218,48 @@ func (o *O) expire(ctx context.Context) error {
 		UPDATE environment SET state = 'failed', error = 'no capacity', updated_at = now()
 		WHERE state = 'requested' AND requested_at < now() - interval '10 minutes'`)
 	o.m.failures.WithLabelValues("no_capacity").Add(float64(tag.RowsAffected()))
+	return err
+}
+
+// offEvery spaces the provider lists of off: one call covers every silent VM.
+var offEvery = 30 * time.Second
+
+// off stops a lab whose VM is powered off: the learner is root and can shut it
+// down. Silence alone takes three minutes (expire); the provider knows at once.
+// It asks only while a lab's agent missed a ping, and then once per offEvery.
+func (o *O) off(ctx context.Context) error {
+	var silent bool
+	if err := o.cfg.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM environment e
+		JOIN vm v ON v.id = e.vm_id AND v.env_id = e.id
+		WHERE e.state IN ('provisioning','ready') AND v.state = 'ready' AND v.last_seen_at < now() - interval '30 seconds')`).Scan(&silent); err != nil {
+		return err
+	}
+	if !silent || time.Since(o.offAt) < offEvery {
+		return nil
+	}
+	o.offAt = time.Now()
+	servers, err := o.cfg.Driver.List(ctx)
+	if err != nil {
+		o.m.providerErrors.WithLabelValues("list").Inc()
+		return err
+	}
+	var down []string
+	for _, s := range servers {
+		if s.Off {
+			down = append(down, s.ID)
+		}
+	}
+	if len(down) == 0 {
+		return nil
+	}
+	// Billing ends at the last sign of life, as for a lost VM.
+	tag, err := o.cfg.DB.Exec(ctx, `UPDATE environment e SET state = 'stopping', error = 'vm off',
+			stopped_at = least(now(), greatest(v.last_seen_at, e.last_activity_at)), updated_at = now()
+		FROM vm v WHERE v.id = e.vm_id AND v.env_id = e.id AND e.state IN ('provisioning','ready')
+		  AND v.state = 'ready' AND v.provider_id = ANY($1)`, down)
+	if n := tag.RowsAffected(); n > 0 {
+		slog.Info("labs of powered-off VMs stopped", "count", n)
+	}
 	return err
 }
 
@@ -524,6 +568,11 @@ var (
 // release archives state and recycles or deletes the VM (sched.OnRelease).
 func (o *O) release(ctx context.Context) error {
 	list, err := o.envs(ctx, `e.state = 'stopping'`)
+	if err != nil || len(list) == 0 {
+		return err
+	}
+	// Run's goroutine only: the archives below run in their own.
+	steady, err := o.gatewaySteady(ctx)
 	if err != nil {
 		return err
 	}
@@ -560,7 +609,10 @@ func (o *O) release(ctx context.Context) error {
 					}
 					// Too large stays too large: retrying only streams the 2 GiB again.
 					// Without object storage (dev), nothing can be saved at all.
+					// An agent that missed three pings while the gateway is up is gone
+					// (VM powered off, agent stopped): retrying only keeps the lab in stopping.
 					if code != http.StatusRequestEntityTooLarge && code != http.StatusNotImplemented &&
+						!(code == http.StatusServiceUnavailable && steady && o.silent75(ctx, e.vm)) &&
 						time.Since(first) < archiveRetry && time.Since(e.stopped) < giveUp {
 						slog.Warn("archive failed, retrying", "env", e.env, "err", err)
 						return
@@ -592,6 +644,13 @@ func (o *O) release(ctx context.Context) error {
 		})
 	}
 	return nil
+}
+
+// silent75 reports whether the VM's agent missed three pings, as claim counts them.
+func (o *O) silent75(ctx context.Context, vm string) bool {
+	var silent bool
+	o.cfg.DB.QueryRow(ctx, `SELECT coalesce(last_seen_at, now()) < now() - interval '75 seconds' FROM vm WHERE id = $1::uuid`, vm).Scan(&silent)
+	return silent
 }
 
 // quarantineVM keeps a quarantined VM as it is for the admin, without its
