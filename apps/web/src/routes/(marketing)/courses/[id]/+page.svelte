@@ -77,7 +77,8 @@
 		<!-- Course content is English, also on the German page. -->
 		<h1 class="mt-4 flex items-center gap-4 text-4xl font-semibold" lang="en">
 			<CourseMark icon={c.icon} color={c.color} size="lg" />
-			{c.title}
+			<!-- min-w-0: a bare text item can't shrink below its longest word, "administration" is wider than a phone. -->
+			<span class="min-w-0 hyphens-auto">{c.title}</span>
 		</h1>
 		<p class="mt-3 text-lg text-fg-2" lang="en">{c.summary}</p>
 		<p class="mt-3 text-sm text-muted">

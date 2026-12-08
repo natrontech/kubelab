@@ -61,14 +61,28 @@ test.describe('public pages on a phone', () => {
 
 	// Sections crop on purpose, so a page can cut text without any horizontal scroll.
 	test('no text runs past the right edge', async ({ page }) => {
-		for (const path of ['/', '/courses', '/pricing', '/workshops', '/cka', '/ckad', '/de']) {
+		for (const path of [
+			'/',
+			'/courses',
+			'/courses/cluster-administration',
+			'/pricing',
+			'/workshops',
+			'/cka',
+			'/ckad',
+			'/de'
+		]) {
 			expect((await page.goto(path))?.status(), path).toBe(200);
 			await page.waitForLoadState('networkidle');
 			const cut = await page.evaluate(() =>
 				[...document.querySelectorAll('main :is(h1, h2, h3, p, li, a, button)')]
 					// Decoration and the marquee run past the edge by design.
 					.filter((e) => !e.closest('[aria-hidden="true"], [inert], .marquee'))
-					.filter((e) => e.getBoundingClientRect().right > innerWidth + 1)
+					// innerWidth grows to fit content that runs over on a phone, so it can't catch it.
+					.filter(
+						(e) =>
+							e.getBoundingClientRect().right >
+							document.documentElement.clientWidth + 1
+					)
 					.map((e) => `${e.tagName} ${e.textContent!.trim().slice(0, 40)}`)
 			);
 			expect(cut, path).toEqual([]);
@@ -260,6 +274,7 @@ test('the footer newsletter field is wide enough on a tablet', async ({ page }) 
 for (const path of [
 	'/courses/kubernetes-basics/helm/update-helm-release',
 	'/courses/kubernetes-basics/storage/create-pvc-for-deployment',
+	'/courses/cluster-administration',
 	'/de',
 	'/de/legal/subprocessors'
 ]) {
