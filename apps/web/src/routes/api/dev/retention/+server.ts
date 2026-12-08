@@ -1,6 +1,7 @@
 import { dev } from '$app/env';
 import { error, json } from '@sveltejs/kit';
 import { inactiveAccounts, unconfirmedAccounts } from '#lib/server/account.ts';
+import { unusedClients } from '#lib/server/mcp/oauth.ts';
 
 // Dev and e2e only: run the retention job now instead of waiting a day.
 export const GET = async ({ url }) => {
@@ -10,7 +11,8 @@ export const GET = async ({ url }) => {
 	try {
 		return json({
 			...(await inactiveAccounts(now)),
-			unconfirmed: await unconfirmedAccounts(now)
+			unconfirmed: await unconfirmedAccounts(now),
+			clients: await unusedClients(now)
 		});
 	} catch (e) {
 		return json({ error: String(e) }, { status: 500 });
