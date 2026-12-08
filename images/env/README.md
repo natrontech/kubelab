@@ -3,7 +3,7 @@
 `install.sh` installs everything a learner gets: Debian, k3s, kubectl, helm, Podman (also as `docker`), jq, yq and the editors. Two builds use it:
 
 - `Dockerfile`: the container image for the docker driver (local dev, the demo, content CI). `make env-image`.
-- `env.pkr.hcl`: the Hetzner snapshot for the hetzner driver. `make snapshot VERSION=x` with `HCLOUD_TOKEN` of the kubelab project.
+- `env.pkr.hcl`: the Hetzner snapshot for the hetzner driver. `make snapshot VERSION=x` with `HCLOUD_TOKEN` of the kubelab project. It ends with `boot-check.sh`: one server boots from the new snapshot and powers off only if `lab` runs, the agent unit starts and k3s has a Ready node.
 
 Both builds add `kubelab-demo`, the exercise web app from `services/lab/cmd/demo`: exercises build it into images `FROM scratch`, with no registry. The release also publishes it as `ghcr.io/natrontech/kubelab-demo`.
 
