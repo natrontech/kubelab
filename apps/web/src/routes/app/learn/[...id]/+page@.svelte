@@ -34,6 +34,7 @@
 	} from '@lucide/svelte';
 	import Terminal from '#lib/components/Terminal.svelte';
 	import SearchPalette from '#lib/components/SearchPalette.svelte';
+	import Support from '#lib/components/Support.svelte';
 	import CourseMark from '#lib/components/CourseMark.svelte';
 	import FilePane from '#lib/components/FilePane.svelte';
 	import Splitter from '#lib/components/Splitter.svelte';
@@ -538,6 +539,8 @@
 		});
 		// Capture phase: xterm swallows keys once the terminal has focus.
 		const onKey = (e: KeyboardEvent) => {
+			// A dialog (Help, Ask trainer) has its own keys: ⌘ Enter sends there.
+			if ((e.target as Element).closest?.('dialog')) return;
 			if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
 				e.preventDefault();
 				e.stopPropagation();
@@ -831,6 +834,7 @@
 					<span class="max-sm:sr-only">{ws.open.length ? 'Trainer notified' : 'Ask trainer'}</span>
 				</button>
 			{/if}
+			<Support />
 			<!-- One control for the lab: its state and time here, the session and the plan's hours inside. -->
 			<span class="sr-only" role="status">{pill.text}</span>
 			<div class="flex items-center">

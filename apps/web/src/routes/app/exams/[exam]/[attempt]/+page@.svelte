@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Support from '#lib/components/Support.svelte';
 	import { onMount, tick, untrack } from 'svelte';
 	import { beforeNavigate, goto } from '$app/navigation';
 	import {
@@ -333,6 +334,7 @@
 			>
 				{clock(left)}
 			</span>
+			<Support />
 			<button class="btn-primary btn-sm" onclick={() => finish()} disabled={finishing}>
 				Finish exam
 			</button>

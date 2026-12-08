@@ -22,7 +22,7 @@ import { welcome } from '#lib/server/mail-jobs.ts';
 import { recordReferral, REF_COOKIE } from '#lib/server/referral.ts';
 import { refusedSession } from '#lib/mfa.ts';
 import { and, eq, inArray, isNull, ne } from 'drizzle-orm';
-import { workshop, workshopMember } from '#lib/server/db/schema.ts';
+import { supportMessage, workshop, workshopMember } from '#lib/server/db/schema.ts';
 import { account, passkey as passkeys, session, user } from '#lib/server/db/auth.schema.ts';
 import { ipAddress } from '#lib/server/client-ip.ts';
 import { client, forgive, inbox, wait } from '#lib/server/limit.ts';
@@ -457,7 +457,8 @@ const confirming = new WeakSet<object>();
 /**
  * The owner confirmed the address. Whatever reached the account before is unproven, as
  * anyone can sign up with someone else's address: a provider account, a passkey,
- * sessions. They go, and the invite of this browser counts.
+ * sessions, Help panel threads (their replies would now reach the owner). They go, and the
+ * invite of this browser counts.
  */
 async function claim(userId: string) {
 	const { cookies } = getRequestEvent();
@@ -466,4 +467,7 @@ async function claim(userId: string) {
 	await db.delete(account).where(eq(account.userId, userId));
 	await db.delete(passkeys).where(eq(passkeys.userId, userId));
 	await db.delete(session).where(eq(session.userId, userId));
+	await db
+		.delete(supportMessage)
+		.where(and(eq(supportMessage.userId, userId), eq(supportMessage.source, 'app')));
 }

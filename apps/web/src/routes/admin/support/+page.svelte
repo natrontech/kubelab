@@ -8,11 +8,6 @@
 
 	let { data, form } = $props();
 
-	// One plain address or no link: a From with a comma or brackets could add recipients.
-	const reply = (to: string, subject: string, body: string) =>
-		/^[^\s@,;:<>()"'\\]+@[^\s@,;:<>()"'\\]+$/.test(to)
-			? `mailto:${encodeURIComponent(to).replace('%40', '@')}?subject=${encodeURIComponent(`Re: ${subject.replace(/[\x00-\x1f\x7f]/g, ' ')}`)}&body=${encodeURIComponent(body)}`
-			: null;
 	let busy = $state('');
 	const when = (ms: number) =>
 		new Date(ms).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
@@ -20,7 +15,10 @@
 
 <svelte:head><title>Support · Admin · KubeLab</title></svelte:head>
 
-<PageHeader title="Support" description="Inbound mail and notes from the feedback button." />
+<PageHeader
+	title="Support"
+	description="Messages from the Help panel in the app, inbound mail, and notes from the demo feedback button."
+/>
 
 <div aria-live="polite">
 	{#if form?.done}<p class="mt-4 text-sm text-success-600">{form.done}</p>{/if}
@@ -38,8 +36,8 @@
 
 <section class="mt-6" aria-labelledby="mail-title">
 	<div class="flex flex-wrap items-center justify-between gap-3">
-		<h2 id="mail-title" class="text-base font-semibold">Mail</h2>
-		<nav aria-label="Mail filter" class="inline-flex rounded-md bg-subtle p-1">
+		<h2 id="mail-title" class="text-base font-semibold">Messages</h2>
+		<nav aria-label="Message filter" class="inline-flex rounded-md bg-subtle p-1">
 			{#each [[false, `To do (${data.todo})`], [true, 'All']] as const as [all, label] (label)}
 				<a
 					href={all ? '?show=all' : '?'}
@@ -62,14 +60,24 @@
 						<div class="min-w-56 flex-1">
 							<p class="font-medium break-words">
 								{#if m.status === 'escalated'}<Tag tone="danger">Escalated</Tag>{/if}
-								{m.subject || '(no subject)'}
+								{#if m.source === 'app'}<Tag>In app</Tag>{/if}
+								<a class="hover:text-accent-600 hover:underline" href="/admin/support/{m.id}">
+									{m.subject || '(no subject)'}
+								</a>
 							</p>
 							<p class="text-sm break-words text-muted">
-								{m.fromAddress} (sender not verified) · {when(m.createdAt)}
-								{#if m.userId}· <a class="text-accent-600 underline" href="/admin/users/{m.userId}">
-										Account with this address
-									</a>{/if}
+								{m.fromAddress}
+								{m.source !== 'app'
+									? '(sender not verified)'
+									: m.verified
+										? '(signed in)'
+										: '(signed in, address not confirmed)'} · {when(m.createdAt)}
+								{#if m.draft}· Claude drafted a reply{/if}
 							</p>
+							<!-- An app message's subject is its first line: show the text only when it adds to it. -->
+							{#if m.source !== 'app' || m.text.length > m.subject.length - 5}
+								<p class="mt-1 line-clamp-2 text-sm break-words text-fg-2">{m.text}</p>
+							{/if}
 						</div>
 						<form
 							method="POST"
@@ -90,39 +98,16 @@
 								name="status"
 								class="w-auto"
 								value={m.status}
-								items={data.statuses.map((s) => ({ value: s, label: s }))}
+								items={data.statuses.map((s) => ({
+									value: s,
+									label: s[0].toUpperCase() + s.slice(1)
+								}))}
 							/>
 							<button class="btn-secondary btn-sm" disabled={busy === m.id}>
 								Save<span class="sr-only"> status of {m.subject || 'this message'}</span>
 							</button>
 						</form>
 					</div>
-					<details class="mt-2">
-						<summary class="cursor-pointer text-sm text-muted hover:text-fg">Show message</summary>
-						<pre
-							class="mt-2 max-h-80 overflow-auto rounded-md bg-subtle p-3 font-sans text-sm whitespace-pre-wrap text-fg-2">{m.text}</pre>
-					</details>
-					{#if m.draft}
-						{@const href = reply(m.fromAddress, m.subject, m.draft)}
-						<!-- Saved by Claude (admin MCP). KubeLab sends nothing: the admin reads it and sends it. -->
-						<details class="mt-2">
-							<summary class="cursor-pointer text-sm text-muted hover:text-fg">
-								Reply draft from Claude
-							</summary>
-							<pre
-								class="mt-2 max-h-80 overflow-auto rounded-md bg-subtle p-3 font-sans text-sm whitespace-pre-wrap text-fg-2">{m.draft}</pre>
-							{#if href}
-								<a class="mt-2 btn-secondary btn-sm" {href}>Open in your mail app</a>
-								<span class="ml-2 text-xs text-muted">
-									To {m.fromAddress}, an unverified sender. Check the draft first.
-								</span>
-							{:else}
-								<p class="mt-2 text-xs text-muted">
-									The sender address is unusual: copy the draft by hand.
-								</p>
-							{/if}
-						</details>
-					{/if}
 				</li>
 			{/each}
 		</ul>
@@ -136,11 +121,11 @@
 			<span class="flex size-10 items-center justify-center rounded-full bg-subtle">
 				<Inbox class="size-5 text-faint" aria-hidden="true" />
 			</span>
-			<p class="mt-3 text-sm font-semibold">{data.all ? 'No mail' : 'Nothing to do'}</p>
+			<p class="mt-3 text-sm font-semibold">{data.all ? 'No messages' : 'Nothing to do'}</p>
 			<p class="mt-1 text-sm text-muted">
 				{data.all
-					? 'Mail to the support address shows up here.'
-					: 'New and escalated mail shows up here. Answered and closed mail is under All.'}
+					? 'Messages from the Help panel and mail to the support address show up here.'
+					: 'New and escalated messages show up here. Answered and closed ones are under All.'}
 			</p>
 		</div>
 	{/if}

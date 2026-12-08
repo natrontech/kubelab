@@ -271,19 +271,20 @@ export function startMailJobs() {
 				withdrawalReceipts(),
 				// Loaded here for the same import cycle as withdrawalReceipts.
 				import('#lib/server/purchase-mail.ts').then((x) => x.purchaseConfirmations()),
-				forgetUnconfirmed()
+				forgetUnconfirmed(),
+				import('#lib/server/support.ts').then((x) => x.mailUnread())
 			])
 		)
 			.then((r) => {
 				if (!r) return;
 				for (const x of r)
 					if (x.status === 'rejected') console.error('mail job failed', x.reason);
-				const [s, w, d, p] = r.map((x) =>
+				const [s, w, d, p, , h] = r.map((x) =>
 					x.status === 'fulfilled' ? Number(x.value) || 0 : 0
 				);
-				if (s || w || d || p)
+				if (s || w || d || p || h)
 					console.info(
-						`mail jobs sent ${s} streak, ${w} workshop, ${d} withdrawal, ${p} purchase`
+						`mail jobs sent ${s} streak, ${w} workshop, ${d} withdrawal, ${p} purchase, ${h} support`
 					);
 			})
 			.catch((e) => console.error('mail jobs failed', e));

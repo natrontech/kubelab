@@ -177,12 +177,12 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 				('a@example.test', ${`Open ${t}`}, 'help', 'new'),
 				('b@example.test', ${`Done ${t}`}, 'thanks', 'closed')`;
 			await open(page, '/admin/support');
-			const mail = page.getByRole('region', { name: 'Mail' });
+			const mail = page.getByRole('region', { name: 'Messages' });
 			await expect(mail.getByText(`Open ${t}`, { exact: true })).toBeVisible();
 			await expect(mail.getByText(`Done ${t}`, { exact: true })).toHaveCount(0);
 			const row = mail.getByRole('listitem').filter({ hasText: `Open ${t}` });
 			await row.getByLabel('Status').click();
-			await page.getByRole('option', { name: 'closed' }).click();
+			await page.getByRole('option', { name: 'Closed' }).click();
 			await row.getByRole('button', { name: `Save status of Open ${t}` }).click();
 			await expect(page.getByText('Status saved.')).toBeVisible();
 			await expect(mail.getByText(`Open ${t}`, { exact: true })).toHaveCount(0);
@@ -552,7 +552,10 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 			await sql`INSERT INTO support_message (from_address, subject, text, status)
 				VALUES ('a@example.test', ${`Phone ${t}`}, 'help', 'new')`;
 			await open(page, '/admin/support');
-			const subject = page.getByText(`Phone ${t}`, { exact: true });
+			// The subject is a link now: measure its line.
+			const subject = page.locator('p', {
+				has: page.getByRole('link', { name: `Phone ${t}`, exact: true })
+			});
 			// Before, the status form kept the line and left the subject about 150 px.
 			expect((await subject.boundingBox())!.width).toBeGreaterThan(250);
 		} finally {

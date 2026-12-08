@@ -1,8 +1,16 @@
 // Reads shared by the admin pages and the admin MCP (ADR 0022). Callers cap the page size.
-import { asc, count, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
+import { asc, count, desc, eq, getTableColumns, ilike, inArray, or, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
-import { member, organization, supportMessage, user, workshop } from '#lib/server/db/schema.ts';
+import {
+	member,
+	organization,
+	supportMessage,
+	supportReply,
+	user,
+	workshop
+} from '#lib/server/db/schema.ts';
 import { activeEnv, lastEnv, planFor, quota } from '#lib/server/lab.ts';
+import type { Context as SupportContext } from '#lib/server/support.ts';
 import { allCourses, courseById } from '#lib/server/catalog.ts';
 import { contentRow, type ContentCounts } from '#lib/content-status.ts';
 
@@ -145,8 +153,11 @@ const TODO = ['new', 'escalated'];
 export async function supportMessages(all: boolean, limit: number, offset = 0) {
 	const [messages, [{ todo, total }]] = await Promise.all([
 		db
-			.select()
+			// verified: the account's address is confirmed. Before that, the account may not be
+			// the address owner's (auth.ts claim()).
+			.select({ ...getTableColumns(supportMessage), verified: user.emailVerified })
 			.from(supportMessage)
+			.leftJoin(user, eq(user.id, supportMessage.userId))
 			.where(all ? undefined : inArray(supportMessage.status, TODO))
 			// Escalated first, closed last, newest first within each.
 			.orderBy(
@@ -169,6 +180,39 @@ export async function supportMessages(all: boolean, limit: number, offset = 0) {
 		more: messages.length > limit,
 		todo,
 		total: all ? total : todo
+	};
+}
+
+/** One support message with its thread, for /admin/support/[id] and the MCP's support_get. */
+export async function supportThread(id: string) {
+	if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null;
+	const [m] = await db
+		.select({ ...getTableColumns(supportMessage), verified: user.emailVerified })
+		.from(supportMessage)
+		.leftJoin(user, eq(user.id, supportMessage.userId))
+		.where(eq(supportMessage.id, id));
+	if (!m) return null;
+	const replies = await db
+		.select({
+			id: supportReply.id,
+			staff: supportReply.staff,
+			text: supportReply.text,
+			createdAt: supportReply.createdAt,
+			mailedAt: supportReply.mailedAt
+		})
+		.from(supportReply)
+		.where(eq(supportReply.messageId, id))
+		.orderBy(asc(supportReply.createdAt), asc(supportReply.id));
+	return {
+		...m,
+		context: m.context as SupportContext | null,
+		createdAt: m.createdAt.getTime(),
+		seenAt: m.seenAt?.getTime() ?? null,
+		replies: replies.map((r) => ({
+			...r,
+			createdAt: r.createdAt.getTime(),
+			mailedAt: r.mailedAt?.getTime() ?? null
+		}))
 	};
 }
 

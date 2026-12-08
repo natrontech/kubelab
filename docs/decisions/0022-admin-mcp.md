@@ -74,7 +74,8 @@ Each runs through the same code as the admin pages (`src/lib/server/admin-act.ts
 | `pool_scale`               | `admin:act` | Sets how many idle VMs of one size stay warm, or back to the default              | idempotent              |
 | `fleet_sweep_orphans`      | `admin:act` | Asks the orchestrator to delete servers no VM record owns, now                    | destructive, idempotent |
 
-- A draft shows on `/admin/support` with an "Open in your mail app" link to the From address, marked as unverified. The link exists only for one plain address. The admin reads the draft and sends it from their own mail app. KubeLab sends no support reply. The tool tells Claude to put only data about the sender's own account in a draft.
+- A draft of a mail message shows on `/admin/support` with an "Open in your mail app" link to the From address, marked as unverified. The link exists only for one plain address. The admin reads the draft and sends it from their own mail app. The tool tells Claude to put only data about the sender's own account in a draft.
+- A draft of a Help panel message (amended 2026-12-08) shows on its thread page. It goes into the reply box only when the admin clicks "Use Claude's draft", and only the admin sends it. KubeLab then shows it in the learner's app and mails it if they have not read it after 10 minutes and their address is confirmed. No tool sends a reply.
 - The orchestrator reads both fleet settings from the `setting` table. `lab_min_pool:<size>` replaces `LAB_MIN_POOL` for that size. All minimums together stay within half of `LAB_MAX_VMS`, and the orchestrator clamps each to half again, so one size never starves the others. `LAB_MAX_VMS` still caps every size together. `sweep_requested` runs one sweep within seconds and is deleted. The sweep keeps its rules: servers younger than 2 minutes stay, and a failed database lookup deletes nothing.
 
 ### Audit and rate limits

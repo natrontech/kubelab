@@ -6,6 +6,8 @@ export const load = ({ locals }) => ({
 				id: locals.user.id,
 				name: locals.user.name,
 				email: locals.user.email,
+				// The Help panel says whether replies also come by mail (support.ts mailUnread).
+				emailVerified: locals.user.emailVerified,
 				role: locals.user.role,
 				image: locals.user.image
 			}

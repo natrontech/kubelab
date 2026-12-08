@@ -136,7 +136,32 @@ export const GET = async (ev) => {
 			.where(sql`starts_with(${t.setting.key}, ${bonusPrefix(id)})`),
 		environments: await own(t.environment),
 		labAssignments: await own(t.vmAssignment),
-		supportMessages: await own(t.supportMessage),
+		// Claude's unsent draft and Resend's mail id are support's working notes, not yours.
+		supportMessages: await db
+			.select({
+				id: t.supportMessage.id,
+				source: t.supportMessage.source,
+				kind: t.supportMessage.kind,
+				from: t.supportMessage.fromAddress,
+				subject: t.supportMessage.subject,
+				text: t.supportMessage.text,
+				context: t.supportMessage.context,
+				status: t.supportMessage.status,
+				createdAt: t.supportMessage.createdAt
+			})
+			.from(t.supportMessage)
+			.where(eq(t.supportMessage.userId, id)),
+		// The threads under them, without the ids of the admins who answered.
+		supportReplies: await db
+			.select({
+				messageId: t.supportReply.messageId,
+				fromSupport: t.supportReply.staff,
+				text: t.supportReply.text,
+				createdAt: t.supportReply.createdAt
+			})
+			.from(t.supportReply)
+			.innerJoin(t.supportMessage, eq(t.supportMessage.id, t.supportReply.messageId))
+			.where(eq(t.supportMessage.userId, id)),
 		// Keyed by address: the newsletter needs no account.
 		newsletter: await db
 			.select({

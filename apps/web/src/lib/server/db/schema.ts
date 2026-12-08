@@ -407,19 +407,49 @@ export const event = pgTable(
 	]
 );
 
-// Inbound support mail (Resend webhook). Read by the support agent.
-export const supportMessage = pgTable('support_message', {
-	id: uuid('id').primaryKey().defaultRandom(),
-	resendId: text('resend_id').unique(), // Resend's email_id: a retried webhook stores nothing twice
-	fromAddress: text('from_address').notNull(),
-	subject: text('subject').notNull(),
-	text: text('text').notNull(),
-	userId: text('user_id'),
-	status: text('status').notNull().default('new'), // new | answered | escalated | closed
-	// A reply Claude drafted (admin MCP, support scope). An admin sends it from their mail app.
-	draft: text('draft'),
-	createdAt: created()
-});
+// Support: inbound mail (Resend webhook), the cancel form and the in-app Help panel (support.ts).
+export const supportMessage = pgTable(
+	'support_message',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		resendId: text('resend_id').unique(), // Resend's email_id: a retried webhook stores nothing twice
+		fromAddress: text('from_address').notNull(),
+		subject: text('subject').notNull(),
+		text: text('text').notNull(),
+		userId: text('user_id'),
+		status: text('status').notNull().default('new'), // new | answered | escalated | closed
+		// A reply Claude drafted (admin MCP, support scope). An admin sends it from /admin/support.
+		draft: text('draft'),
+		// 'app': a signed-in learner wrote it in the Help panel. Else mail. Until the account's
+		// address is confirmed, userId proves the account, not the address.
+		source: text('source').notNull().default('mail'),
+		kind: text('kind'), // bug | question | idea | billing, from the Help panel
+		// What the Help panel attached, built on the server from our own rows (support.ts context()).
+		context: jsonb('context'),
+		// When the learner last opened the thread: a staff reply after it is unread.
+		seenAt: ts('seen_at'),
+		createdAt: created()
+	},
+	(t) => [index('support_message_user').on(t.userId, t.createdAt)]
+);
+
+// The thread under an in-app message: staff replies and the learner's answers.
+export const supportReply = pgTable(
+	'support_reply',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		messageId: uuid('message_id')
+			.notNull()
+			.references(() => supportMessage.id, { onDelete: 'cascade' }),
+		staff: boolean('staff').notNull(),
+		userId: text('user_id'), // the author: the learner or an admin
+		text: text('text').notNull(),
+		// Set when the reply went out by mail because the learner had not read it in the app.
+		mailedAt: ts('mailed_at'),
+		createdAt: created()
+	},
+	(t) => [index('support_reply_message').on(t.messageId, t.createdAt)]
+);
 
 // Newsletter, double opt-in. Unconfirmed rows go after 7 days (mail-jobs.ts); unsubscribing
 // deletes the row. Links carry the id signed with NEWSLETTER_SECRET (token.ts), never the address.

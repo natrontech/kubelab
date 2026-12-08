@@ -1,0 +1,356 @@
+// In-app support: the Help panel (components/Support.svelte) files a message into the
+// support queue (/admin/support), staff answer in the thread, and the learner reads it in
+// the app, or by mail when they have not read it after a while (mailUnread).
+import { error, json, type RequestEvent } from '@sveltejs/kit';
+import { and, asc, desc, eq, gt, isNull, lt, sql } from 'drizzle-orm';
+import { ORIGIN } from '$app/env/private';
+import { db } from '#lib/server/db/index.ts';
+import { supportMessage, supportReply, user } from '#lib/server/db/schema.ts';
+import { exerciseById, mayOpen } from '#lib/server/catalog.ts';
+import { lastEnv, planFor } from '#lib/server/lab.ts';
+import { layout, mailError, send } from '#lib/server/email.ts';
+import { DAY, wait } from '#lib/server/limit.ts';
+import { track } from '#lib/server/events.ts';
+import { m } from '#lib/paraglide/messages.js';
+
+export const KINDS = ['bug', 'question', 'idea', 'billing'] as const;
+export type Kind = (typeof KINDS)[number];
+const KIND_LABEL: Record<Kind, string> = {
+	bug: 'Bug',
+	question: 'Question',
+	idea: 'Idea',
+	billing: 'Billing'
+};
+export const MAX_TEXT = 4000;
+const HOUR = 3600_000;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** A staff reply the learner has not opened in the app for this long goes out by mail. */
+export const MAIL_AFTER = 10 * 60_000;
+
+export class SupportError extends Error {
+	constructor(
+		message: string,
+		readonly status = 400
+	) {
+		super(message);
+	}
+}
+
+/** Signed in is enough: an unconfirmed address is a common reason to ask for help. */
+export function learner(event: RequestEvent) {
+	const u = event.locals.user;
+	if (!u) error(401, 'Sign in first.');
+	if (u.banned) error(403, 'This account is suspended.');
+	return u;
+}
+
+/** A SupportError becomes its status and message, as JSON the panel shows. */
+export async function answered<T>(fn: () => Promise<T>) {
+	try {
+		return json(await fn());
+	} catch (e) {
+		if (e instanceof SupportError) return json({ message: e.message }, { status: e.status });
+		throw e;
+	}
+}
+
+/** "Chrome 131 on macOS" from a user agent. Never the raw string: admins and the MCP read it. */
+export function browser(ua: string) {
+	const name =
+		[
+			['Edge', /Edg\/(\d+)/],
+			['Firefox', /Firefox\/(\d+)/],
+			['Chrome', /Chrome\/(\d+)/],
+			['Safari', /Version\/(\d+)[.\d]* .*Safari/]
+		].find(([, re]) => (re as RegExp).test(ua)) ?? null;
+	const os = /iPhone|iPad/.test(ua)
+		? 'iOS'
+		: /Android/.test(ua)
+			? 'Android'
+			: /Mac OS X/.test(ua)
+				? 'macOS'
+				: /Windows/.test(ua)
+					? 'Windows'
+					: /Linux/.test(ua)
+						? 'Linux'
+						: null;
+	if (!name || !os) return 'Unknown browser';
+	return `${name[0]} ${(name[1] as RegExp).exec(ua)![1]} on ${os}`;
+}
+
+/** An app path the panel was opened on. Only the path: a query string can carry tokens. */
+export const cleanPage = (p: unknown) =>
+	typeof p === 'string' && /^\/[\w\-./~]{0,300}$/.test(p) ? p : '/app';
+
+const cleanViewport = (v: unknown) =>
+	typeof v === 'string' && /^\d{2,5}x\d{2,5}$/.test(v) ? v : null;
+
+export type Context = {
+	page: string;
+	exercise?: { id: string; title: string };
+	plan: string;
+	lab: { state: string; size: string; since: string } | null;
+	browser: string;
+	viewport: string | null;
+};
+
+/**
+ * What a message carries besides its text, built from our own rows and the request: never
+ * terminal output, files, tokens or another learner's data. The panel shows it before sending.
+ */
+export async function context(
+	userId: string,
+	input: { page?: unknown; viewport?: unknown; ua: string }
+): Promise<Context> {
+	const page = cleanPage(input.page);
+	const found = page.startsWith('/app/learn/') ? exerciseById(page.slice(11)) : undefined;
+	// A private course's exercise title is not the learner's to attach unless they may open it.
+	const [{ plan }, env, open] = await Promise.all([
+		planFor(userId),
+		lastEnv(userId),
+		found ? mayOpen(userId, found.courseId) : false
+	]);
+	const ex = open ? found : undefined;
+	return {
+		page,
+		...(ex ? { exercise: { id: ex.id, title: ex.title } } : {}),
+		plan: plan.name,
+		lab: env
+			? { state: env.state, size: env.size, since: env.requestedAt.toISOString() }
+			: null,
+		browser: browser(input.ua),
+		viewport: cleanViewport(input.viewport)
+	};
+}
+
+function cleanText(t: unknown) {
+	// Bidi controls can make a message read differently in the admin queue than it was sent.
+	const s =
+		typeof t === 'string'
+			? t
+					.replace(/\r\n/g, '\n')
+					.replace(/[\u202A-\u202E\u2066-\u2069]/g, '')
+					.trim()
+			: '';
+	if (!s) throw new SupportError('Write a message first.');
+	if (s.length > MAX_TEXT) throw new SupportError(`Keep it under ${MAX_TEXT} characters.`);
+	return s;
+}
+
+function limit(key: string, max: number, window: number) {
+	const min = wait(key, max, window);
+	if (min)
+		throw new SupportError(
+			`You sent several messages in a short time. Try again in ${min} ${min === 1 ? 'minute' : 'minutes'}.`,
+			429
+		);
+}
+
+type Author = { id: string; email: string };
+
+/** Files a message from the Help panel into the support queue. */
+export async function create(
+	u: Author,
+	input: { kind?: unknown; text?: unknown; page?: unknown; viewport?: unknown; ua: string }
+) {
+	const kind = KINDS.find((k) => k === input.kind);
+	if (!kind) throw new SupportError('Pick what it is about.');
+	const text = cleanText(input.text);
+	limit(`support:${u.id}`, 5, HOUR);
+	limit(`support-day:${u.id}`, 20, DAY);
+	const ctx = await context(u.id, input);
+	const first = text.split('\n')[0];
+	const [row] = await db
+		.insert(supportMessage)
+		.values({
+			source: 'app',
+			kind,
+			context: ctx,
+			userId: u.id,
+			fromAddress: u.email,
+			subject: `${KIND_LABEL[kind]}: ${first.length > 80 ? `${first.slice(0, 79)}…` : first}`,
+			text,
+			seenAt: new Date()
+		})
+		.returning({ id: supportMessage.id });
+	await track('support_sent', u.id, { kind });
+	return row.id;
+}
+
+/**
+ * Staff replies the learner has not opened yet, per message. Plain names on purpose: in a
+ * one-table select Drizzle drops the table from a column, and "id" would mean the reply's.
+ */
+const unreadSql = sql<number>`(select count(*) from support_reply r
+	where r.message_id = support_message.id and r.staff
+	and r.created_at > coalesce(support_message.seen_at, 'epoch'))::int`;
+
+/** The learner's own in-app messages, newest first, for the panel's list. */
+export async function threads(userId: string) {
+	const rows = await db
+		.select({
+			id: supportMessage.id,
+			kind: supportMessage.kind,
+			text: supportMessage.text,
+			status: supportMessage.status,
+			createdAt: supportMessage.createdAt,
+			unread: unreadSql,
+			last: sql<Date>`coalesce((select max(r.created_at) from support_reply r
+				where r.message_id = support_message.id), support_message.created_at)`.mapWith((v) => new Date(v))
+		})
+		.from(supportMessage)
+		.where(and(eq(supportMessage.userId, userId), eq(supportMessage.source, 'app')))
+		.orderBy(desc(supportMessage.createdAt))
+		.limit(50);
+	return rows
+		.map((r) => ({
+			id: r.id,
+			kind: r.kind as Kind,
+			excerpt: r.text.slice(0, 140),
+			status: learnerStatus(r.status),
+			unread: r.unread,
+			last: r.last.getTime()
+		}))
+		.sort((a, b) => Number(b.unread > 0) - Number(a.unread > 0) || b.last - a.last);
+}
+
+/** Escalated is ours: the learner sees it as open. */
+const learnerStatus = (s: string) =>
+	s === 'answered' ? 'answered' : s === 'closed' ? 'closed' : 'open';
+
+/**
+ * The dot on the Help button: threads with an unread staff reply. Waiting: threads that
+ * wait for us, so the panel keeps asking for replies only while one can arrive.
+ */
+export async function badge(userId: string) {
+	const [r] = await db
+		.select({
+			unread: sql<number>`(count(*) filter (where ${unreadSql} > 0))::int`,
+			waiting: sql<number>`(count(*) filter (where ${supportMessage.status} in ('new', 'escalated')))::int`
+		})
+		.from(supportMessage)
+		.where(and(eq(supportMessage.userId, userId), eq(supportMessage.source, 'app')));
+	return { unread: r?.unread ?? 0, waiting: r?.waiting ?? 0 };
+}
+
+async function own(userId: string, id: string) {
+	if (!UUID.test(id)) throw new SupportError('Not found.', 404);
+	const [msg] = await db
+		.select()
+		.from(supportMessage)
+		.where(
+			and(
+				eq(supportMessage.id, id),
+				eq(supportMessage.userId, userId),
+				eq(supportMessage.source, 'app')
+			)
+		);
+	if (!msg) throw new SupportError('Not found.', 404);
+	return msg;
+}
+
+/** One thread of the learner's. Opening it marks staff replies read, unless an admin impersonates. */
+export async function thread(userId: string, id: string, markSeen = true) {
+	const msg = await own(userId, id);
+	const replies = await db
+		.select({
+			id: supportReply.id,
+			staff: supportReply.staff,
+			text: supportReply.text,
+			createdAt: supportReply.createdAt
+		})
+		.from(supportReply)
+		.where(eq(supportReply.messageId, id))
+		.orderBy(asc(supportReply.createdAt), asc(supportReply.id));
+	if (markSeen)
+		await db
+			.update(supportMessage)
+			.set({ seenAt: new Date() })
+			.where(eq(supportMessage.id, id));
+	return {
+		id: msg.id,
+		kind: msg.kind as Kind,
+		status: learnerStatus(msg.status),
+		text: msg.text,
+		context: msg.context as Context | null,
+		createdAt: msg.createdAt.getTime(),
+		replies: replies.map((r) => ({ ...r, createdAt: r.createdAt.getTime() }))
+	};
+}
+
+/** The learner answers in their thread: it goes back into the queue as new. */
+export async function answer(userId: string, id: string, input: unknown) {
+	const text = cleanText(input);
+	// Counted before the lookup: guessing ids costs the same as answering.
+	limit(`support-reply:${userId}`, 30, HOUR);
+	limit(`support-reply-day:${userId}`, 100, DAY);
+	await own(userId, id);
+	await db.transaction(async (tx) => {
+		await tx.insert(supportReply).values({ messageId: id, staff: false, userId, text });
+		await tx
+			.update(supportMessage)
+			.set({ status: 'new', seenAt: new Date() })
+			.where(eq(supportMessage.id, id));
+	});
+}
+
+/**
+ * Mails staff replies nobody opened in the app within MAIL_AFTER to the account's address.
+ * Runs with the mail jobs. A reply older than a week is left alone.
+ */
+export async function mailUnread(now = new Date()) {
+	const rows = await db
+		.select({
+			reply: supportReply.id,
+			message: supportMessage.id,
+			text: supportReply.text,
+			email: user.email,
+			locale: user.locale
+		})
+		.from(supportReply)
+		.innerJoin(supportMessage, eq(supportMessage.id, supportReply.messageId))
+		.innerJoin(user, eq(user.id, supportMessage.userId))
+		.where(
+			and(
+				eq(supportReply.staff, true),
+				isNull(supportReply.mailedAt),
+				// An unconfirmed address may belong to someone else: the reply waits in the app.
+				eq(user.emailVerified, true),
+				lt(supportReply.createdAt, new Date(now.getTime() - MAIL_AFTER)),
+				gt(supportReply.createdAt, new Date(now.getTime() - 7 * DAY)),
+				sql`${supportReply.createdAt} > coalesce(${supportMessage.seenAt}, 'epoch')`
+			)
+		)
+		.limit(100);
+	let sent = 0;
+	for (const r of rows) {
+		// Claim it first: a second process or a crash after sending must not mail it twice.
+		const [claimed] = await db
+			.update(supportReply)
+			.set({ mailedAt: now })
+			.where(and(eq(supportReply.id, r.reply), isNull(supportReply.mailedAt)))
+			.returning({ id: supportReply.id });
+		if (!claimed) continue;
+		const locale = r.locale === 'de' ? 'de' : 'en';
+		const url = `${ORIGIN}/app?support=${r.message}`;
+		const subject = m.mail_support_reply_subject({}, { locale });
+		const body = m.mail_support_reply_text({ text: r.text }, { locale });
+		try {
+			await send({
+				to: r.email,
+				subject,
+				text: `${body}\n\n${url}`,
+				html: layout(
+					subject,
+					body,
+					{ label: m.mail_support_reply_action({}, { locale }), url },
+					{ locale }
+				)
+			});
+			sent++;
+		} catch (e) {
+			console.error('support reply mail failed', mailError(e));
+		}
+	}
+	return sent;
+}

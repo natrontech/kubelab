@@ -2,17 +2,10 @@
 	import SkipLink from '#lib/components/SkipLink.svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
-	import {
-		CircleQuestionMark,
-		Flame,
-		LogOut,
-		Search,
-		Settings,
-		Shield,
-		Users
-	} from '@lucide/svelte';
+	import { BookOpen, Flame, LogOut, Search, Settings, Shield, Users } from '@lucide/svelte';
 	import Logo from '#lib/components/Logo.svelte';
 	import SearchPalette from '#lib/components/SearchPalette.svelte';
+	import Support from '#lib/components/Support.svelte';
 	import WhatsNew from '#lib/components/WhatsNew.svelte';
 	import { authClient } from '#lib/auth-client.ts';
 	import { xpForLevel } from '#lib/plans.ts';
@@ -115,6 +108,9 @@
 					</span>
 				</a>
 			{/if}
+			<Support
+				class="flex h-8 items-center gap-1.5 rounded-md border border-line px-2 text-muted hover:border-line-strong hover:text-fg"
+			/>
 			<WhatsNew items={data.whatsNew.items} unseen={data.whatsNew.unseen} />
 			<div class="relative">
 				<button
@@ -169,7 +165,7 @@
 							class="flex items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-subtle"
 							onclick={() => (menu = false)}
 						>
-							<CircleQuestionMark class="size-4" /> Help
+							<BookOpen class="size-4" /> Docs
 						</a>
 						{#if data.me.role === 'admin'}<a
 								href="/admin"
