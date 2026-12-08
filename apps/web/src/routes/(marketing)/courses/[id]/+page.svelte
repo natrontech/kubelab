@@ -10,10 +10,10 @@
 	import { m } from '#lib/paraglide/messages.js';
 	let { data } = $props();
 	const c = $derived(data.course);
+	// A new account is on Free: a paid course is locked, its first exercise is not (plans.ts opens()).
+	const open = $derived(c.free || !c.first ? `/app/courses/${c.id}` : `/app/learn/${c.first}`);
 	const start = $derived(
-		data.user
-			? `/app/courses/${c.id}`
-			: href(`/signup?next=${encodeURIComponent(`/app/courses/${c.id}`)}`)
+		data.user ? `/app/courses/${c.id}` : href(`/signup?next=${encodeURIComponent(open)}`)
 	);
 	// The page's language first, then the summary. Search results cut past about 160
 	// characters, so a longer one ends at a word.
