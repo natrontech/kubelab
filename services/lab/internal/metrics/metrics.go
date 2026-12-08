@@ -1,6 +1,7 @@
 // Package metrics serves Prometheus metrics on a listener of its own. It is
-// never the gateway's public listener, and it binds to loopback by default:
-// only `kubectl port-forward` into the pod reaches it (docs/runbooks/platform.md).
+// never the gateway's public listener. It binds to loopback by default.
+// Production binds the pod's IPv4 and reaches it only through the guarded
+// scrape route (deploy/platform/app/scrape.yaml, ADR 0020).
 //
 // Labels hold fixed values only (states, sizes, steps, reasons). Never a user,
 // VM, environment or address, and never a value an agent sent.
@@ -26,12 +27,15 @@ func Registry() *prometheus.Registry {
 }
 
 // Handler serves GET /metrics and nothing else. A failing collector (the
-// database is down) leaves the other metrics readable.
+// database is down) leaves the other metrics readable. One scrape runs at a
+// time, so parallel reads cannot take the database pool.
 func Handler(g prometheus.Gatherer) http.Handler {
 	m := http.NewServeMux()
 	m.Handle("GET /metrics", promhttp.HandlerFor(g, promhttp.HandlerOpts{
-		ErrorHandling: promhttp.ContinueOnError,
-		ErrorLog:      logger{},
+		ErrorHandling:       promhttp.ContinueOnError,
+		ErrorLog:            logger{},
+		MaxRequestsInFlight: 1,
+		Timeout:             10 * time.Second,
 	}))
 	return m
 }
