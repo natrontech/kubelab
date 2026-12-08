@@ -2,6 +2,23 @@
 
 What changed in KubeLab, newest first.
 
+## 26.12.6 (2026-12-08)
+
+### Labs
+
+- Browser notifications, if you turn them on: your lab is ready, the session or the idle stop is near, the lab stopped, or a practice exam has 10, 5 or 1 minutes left. They show only while the KubeLab tab is in the background. Turn them on from the boot screen or in Settings > Notifications.
+- A lab that keeps failing to start waits after 20 minutes of start time in an hour, or 60 in a day. If your saved lab is the reason, "Start fresh" still starts one.
+
+### Support
+
+- A Help button on every app page, also in the lab and in exams. Pick bug, question, idea or billing, write without leaving your exercise, and read our answer in the same panel. If you don't open the answer within 10 minutes, it comes by mail. The panel lists what it attaches before you send.
+- The privacy policy says what a Help message stores and for how long.
+
+### Running it
+
+- The admin pages lead with what needs attention: stuck labs and machines, failed starts and red system checks, with 30 days of history as charts.
+- Alert rules for the lab plane, Postgres and the platform node, read through a guarded scrape route.
+
 ## 26.12.5 (2026-12-08)
 
 ### Labs
