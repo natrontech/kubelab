@@ -145,10 +145,14 @@ export type Pack = { minutes: number; boughtAt: Date; expiresAt: Date };
  * records the plan minutes left as plan_left, and a lab running past them (until
  * plan_until) draws on packs. A draw takes the pack that expires first among
  * those valid when the lab started.
+ *
+ * Every pack is valid hourPack.days from its purchase, so the purchase order is the
+ * expiry order. expires_at can't be the key: a refund ends a pack early, and sorting
+ * on it would move past draws onto the refunded pack and give the older one its hours back.
  */
 export function packBalance<P extends Pack>(packs: P[], draws: { at: Date; minutes: number }[]) {
 	const left = [...packs]
-		.sort((a, b) => +a.expiresAt - +b.expiresAt)
+		.sort((a, b) => +a.boughtAt - +b.boughtAt)
 		.map((p) => ({ ...p, left: p.minutes }));
 	for (const d of [...draws].sort((a, b) => +a.at - +b.at)) {
 		let m = d.minutes;

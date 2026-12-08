@@ -225,7 +225,9 @@ export async function packsOf(userId: string, now = new Date()) {
 			expiresAt: labPack.expiresAt
 		})
 		.from(labPack)
-		.where(and(eq(labPack.userId, userId), gt(labPack.expiresAt, since)));
+		.where(and(eq(labPack.userId, userId), gt(labPack.expiresAt, since)))
+		// packBalance sorts by bought_at, and Stripe's times have whole seconds: id keeps ties in one order.
+		.orderBy(labPack.boughtAt, labPack.id);
 	// Most learners hold no pack: skip the labs query (GET /api/env polls this).
 	if (!packs.some((p) => p.expiresAt > now)) return [];
 	const first = new Date(Math.min(...packs.map((p) => +p.boughtAt)));
@@ -269,7 +271,16 @@ export async function quota(userId: string) {
 		bonusMinutes(userId),
 		packsOf(userId)
 	]);
-	const used = await minutesUsed(userId, plan.once);
+	// Plan minutes only: minutes a pack paid for are charged to the pack, not twice.
+	const now = new Date();
+	const from = plan.once
+		? new Date(0)
+		: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth()));
+	const [all, fromPacks] = await Promise.all([
+		minutesUsed(userId, plan.once),
+		packMinutesSince(userId, from)
+	]);
+	const used = Math.max(0, all - fromPacks);
 	const planTotal = plan.hours * 60 + bonus;
 	const packs = packList.reduce((s, p) => s + p.left, 0);
 	return {
