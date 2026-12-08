@@ -93,7 +93,7 @@
 		<span
 			class="ml-auto inline-grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-xs font-semibold tabular-nums {b.level ===
 			'critical'
-				? 'bg-danger-600 text-white'
+				? 'bg-danger-600 text-surface'
 				: b.level === 'warning'
 					? 'border border-warning-200 bg-warning-50 text-warning-700'
 					: 'bg-fg/10 text-fg-2'}"
@@ -124,8 +124,30 @@
 					<span class="sr-only">Loading</span>
 				</span>
 			{/if}
+			<!-- Phones: the overview's count is its own link, so it never reads as this page's. -->
+			{#if att?.badges['/admin']?.n && page.url.pathname !== '/admin'}
+				{@const b = att.badges['/admin']}
+				<a
+					href="/admin"
+					class="inline-flex h-6 items-center rounded-full px-2 text-xs font-semibold whitespace-nowrap tabular-nums md:hidden {navigating.to
+						? ''
+						: 'ml-auto'} {b.level === 'critical'
+						? 'bg-danger-600 text-surface'
+						: b.level === 'warning'
+							? 'border border-warning-200 bg-warning-50 text-warning-700'
+							: 'bg-fg/10 text-fg-2'}"
+				>
+					{b.n}
+					{b.n === 1 ? 'issue' : 'issues'}<span class="sr-only">
+						{b.level === 'critical' ? ', critical' : ''}, open Overview
+					</span>
+				</a>
+			{/if}
 			<button
-				class="btn-ghost btn-sm md:hidden {navigating.to ? '' : 'ml-auto'}"
+				class="btn-ghost btn-sm md:hidden {navigating.to ||
+				(att?.badges['/admin']?.n && page.url.pathname !== '/admin')
+					? ''
+					: 'ml-auto'}"
 				aria-expanded={menu}
 				aria-controls="admin-nav"
 				onclick={() => (menu = !menu)}
@@ -136,7 +158,6 @@
 					/>{/if}
 				<span class="sr-only">Menu:</span>
 				{current}
-				{@render badge(att?.badges['/admin'], '/admin')}
 			</button>
 		</div>
 		<nav
