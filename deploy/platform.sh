@@ -5,7 +5,9 @@
 #   deploy ENV        dev: build images on the node from this tree. Apply,
 #                     wait, smoke test, roll back the apps on failure.
 #   smoke  ENV        the smoke checks of a deploy alone: read-only, changes nothing
-#   test   ENV [EX]   one exercise in a real learner VM (costs a VM hour)
+#   test   ENV [EX]   one exercise in a real learner VM, then a lab that is
+#                     saved and restored (costs VM hours; dev skips the save,
+#                     it has no object storage)
 #   upgrade ENV       OS packages, k3s to the version in cloud-init.yaml, a
 #                     reboot if the kernel asks for one, smoke test
 #   down   ENV        delete the node, its learner VMs and firewalls (dev only)
@@ -399,20 +401,34 @@ smoke() {
 }
 
 # One exercise end to end in a real learner VM, through tunnels to the
-# node's Postgres and the gateway's internal API.
+# node's Postgres and the gateway's internal API. Then a lab of a test user
+# is saved, restored in a second lab and removed (scripts/save-test.ts).
 labtest() {
-	local pg gw uri internal port=$((20000 + RANDOM % 10000))
+	local pg gw s3 uri internal port=$((20000 + RANDOM % 10000))
 	pg=$(k -n kubelab get svc kubelab-db-rw -o jsonpath='{.spec.clusterIP}')
 	gw=$(k -n kubelab get svc kubelab-gateway -o jsonpath='{.spec.clusterIP}')
+	s3=$(k -n kubelab get configmap kubelab-config -o jsonpath='{.data.S3_ENDPOINT}')
 	uri=$(k -n kubelab get secret kubelab-db-app -o jsonpath='{.data.uri}' | base64 -d | sed "s#@[^/]*/#@127.0.0.1:$port/#")
 	internal=$(k -n kubelab get secret kubelab-gateway -o jsonpath='{.data.LAB_INTERNAL_TOKEN}' | base64 -d)
 	ssh -o ControlPath=none "${sshopts[@]}" -o ExitOnForwardFailure=yes -N -L "$port:$pg:5432" -L "$((port + 1)):$gw:8081" root@"$(ip4)" &
 	tunnel=$!
 	trap 'kill $tunnel 2>/dev/null' EXIT
 	for _ in $(seq 30); do nc -z 127.0.0.1 "$port" 2>/dev/null && nc -z 127.0.0.1 "$((port + 1))" 2>/dev/null && break; sleep 1; done
-	DATABASE_URL=$uri LAB_GATEWAY_API=http://127.0.0.1:$((port + 1)) LAB_INTERNAL_TOKEN=$internal \
+	# A subshell: the secrets stay out of this script's own environment.
+	(
+		export DATABASE_URL=$uri LAB_GATEWAY_API=http://127.0.0.1:$((port + 1)) LAB_INTERNAL_TOKEN=$internal
 		pnpm --filter web exec node scripts/content-test.ts "${1:-kubernetes-basics/introduction/get-kubectl-version}"
-	echo "test: passed in a real learner VM"
+		echo "test: passed in a real learner VM"
+		# The dev overlay has no object storage (deploy/dev): nothing can be saved there.
+		if [ "$env" = dev ] && [ -z "$s3" ]; then
+			echo "test: save and restore skipped, this dev node has no object storage"
+		else
+			# node is this shell's own child: on Ctrl-C the shell waits until node has cleaned up,
+			# and only then does the EXIT trap close the tunnel that the cleanup needs.
+			(cd apps/web && exec node scripts/save-test.ts)
+			echo "test: a lab saved and restored in a real learner VM"
+		fi
+	)
 }
 
 # unattended-upgrades installs security patches daily. This adds the other

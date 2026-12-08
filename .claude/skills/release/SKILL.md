@@ -77,6 +77,8 @@ CONFIRM=prod make platform-test ENV=prod
 
 The test claims a warm VM. Run it only when every lab VM in the list shows the new snapshot id. Waiting alone may never get there: the pool keeps an idle warm VM for another paid hour as long as it needs one, so an old VM stays until someone claims it. Claim it with the test instead. The claim takes the old VM first (it is ready and its paid hour ends first), and the VM is rebuilt from the new snapshot or deleted when the test ends. Repeat while the list still shows the old id, then run the test once more: that last run is the proof.
 
+After the exercise, the test saves a lab of a test user, restores it in a second lab and removes it again. The run must end with both lines: `test: passed in a real learner VM` and `test: a lab saved and restored in a real learner VM`. Report the phase times it prints.
+
 ## 6. Changelog and newsletter
 
 1. `/changelog` shows the highlights on top and the notes below. Open it and check the new section.
