@@ -7,3 +7,4 @@ Some exercises change `kube-system` or the node `kubelab`. Solve each one before
 - Route traffic into the cluster with the Gateway API
 - Repair a crashing cluster add-on from its logs
 - Find out why a node refuses new pods
+- Tell a DNS failure from a connection failure and repair both

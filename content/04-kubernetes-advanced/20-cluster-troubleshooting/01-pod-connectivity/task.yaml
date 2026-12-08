@@ -10,6 +10,7 @@ objectives:
 concepts:
   - k8s.network
   - k8s.networkpolicy
+  - k8s.troubleshoot.network
 params:
   server: { pick: [podnet-ledger, podnet-billing, podnet-orders] }
   client: { pick: [podnet-reports, podnet-audit, podnet-export] }
