@@ -16,6 +16,7 @@ Die Natron Tech AG, Weissenbühlweg 40a, 3007 Bern, Schweiz («wir»), betreibt 
 - **Newsletter:** wenn du ihn abonnierst, deine E-Mail-Adresse, wann du dich angemeldet und wann du bestätigt hast und welche Ausgaben wir dir wann geschickt haben. Öffnungen und Klicks erfassen wir nicht.
 - **Analyse:** Seitenaufrufe ohne Cookies über Plausible und Produkt-Events (zum Beispiel «Check bestanden») in unserer eigenen Datenbank.
 - **Server-Logs:** technische Daten wie IP-Adressen und aufgerufene Seiten. Unser Egress-Proxy protokolliert, mit welchen erlaubten Hosts im Internet sich eine Lab-VM verbindet.
+- **Lab-Traffic:** wie viele Daten jedes Lab über unseren Egress-Proxy sendet und empfängt und wie viele Verbindungen und DNS-Abfragen unser Filter ablehnt. Terminal-Inhalte, Befehle und vollständige URLs lesen wir nie. Überschreiten die Zahlen einen Schwellenwert, markieren wir das Lab und speichern bis zu 32 Namen abgelehnter Hosts als Beleg. Müssen wir eine Lab-VM unter Quarantäne stellen, archivieren wir ihre Dateien als Beleg.
 - **Bot-Schutz:** Einige Formulare nutzen ALTCHA, eine Proof-of-Work-Prüfung, die in deinem Browser und auf unserem Server läuft. Sie setzt kein Cookie und nutzt keine Drittanbieter.
 
 Cookies verwenden wir nur für die Anmeldung, die Sicherheit und den Einladungscode oben. Für Analyse oder Werbung verwenden wir keine Cookies.
@@ -25,7 +26,7 @@ Ohne Name und E-Mail-Adresse können wir kein Konto erstellen. Alles andere ist 
 ## Wozu
 
 - **Um KubeLab bereitzustellen** (Vertrag, Art. 6 Abs. 1 lit. b DSGVO): dein Konto, Labs, Fortschritt, Zertifikate, Zahlungen und die E-Mails, die du brauchst, um dein Konto zu nutzen. Streak-Erinnerungen und Workshop-Nachrichten kannst du unter Einstellungen, Benachrichtigungen ausschalten.
-- **Um KubeLab sicher zu halten und Missbrauch zu verhindern** (berechtigtes Interesse, Art. 6 Abs. 1 lit. f): Sessions, Server-Logs, das Protokoll der Lab-Zuteilungen, Bot-Schutz und die Limits der Pläne. Wir brauchen sie, um Konten zu schützen und Missbrauchsmeldungen zu Traffic von unseren Lab-VMs zu beantworten.
+- **Um KubeLab sicher zu halten und Missbrauch zu verhindern** (berechtigtes Interesse, Art. 6 Abs. 1 lit. f): Sessions, Server-Logs, das Protokoll der Lab-Zuteilungen, die Traffic-Zahlen der Labs, Bot-Schutz und die Limits der Pläne. Wir brauchen sie, um Konten zu schützen und Missbrauchsmeldungen zu Traffic von unseren Lab-VMs zu beantworten.
 - **Um Support- und Workshop-Anfragen zu beantworten und Kündigungen auszuführen** (Vertrag, rechtliche Pflicht oder berechtigtes Interesse). Ein KI-Assistent (Claude von Anthropic) entwirft Antworten auf E-Mails an den Support. Er liest nur die E-Mail und die Kontodaten, die für die Antwort nötig sind.
 - **Um KubeLab zu verbessern** (berechtigtes Interesse): Seitenaufrufe über Plausible und Produkt-Events. So sehen wir, welche Seiten und Übungen funktionieren.
 - **Um Buchhaltungsunterlagen aufzubewahren** (rechtliche Verpflichtung, Art. 6 Abs. 1 lit. c): Das Schweizer Recht verlangt, dass wir Rechnungen und Zahlungsbelege aufbewahren.
@@ -54,6 +55,7 @@ Wir hosten KubeLab in der EU. Unsere Anbieter verarbeiten Daten in der EU, Strip
 - Lab-VMs: Wir bauen sie aus einem sauberen Image neu auf, bevor jemand anderes sie nutzt.
 - Support- und Workshop-Anfragen: 12 Monate oder bis du dein Konto löschst, je nachdem, was früher eintritt.
 - Protokoll der Lab-Zuteilungen: 90 Tage, auch nachdem du dein Konto gelöscht hast.
+- Traffic-Zahlen eines Labs: bis 90 Tage, nachdem wir die Lab-VM gelöscht haben. Markierungen und ihre Belege: 90 Tage nach dem letzten auffälligen Traffic oder 30 Tage, nachdem wir die Markierung verworfen haben. Dateien einer Lab-VM unter Quarantäne: 90 Tage. Markierungen und diese Dateien bleiben auch, nachdem du dein Konto gelöscht hast.
 - Logs der Web-App, des Lab-Gateways und des Egress-Proxys: 30 Tage.
 - Produkt-Events: Löschst du dein Konto, verlieren sie den Bezug zu dir und zählen nur noch für Statistiken.
 - Datenbank-Backups: 30 Tage. Daten, die du löschst, verschwinden aus den Backups, sobald diese ablaufen.
