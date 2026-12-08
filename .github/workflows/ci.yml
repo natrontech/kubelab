@@ -89,9 +89,15 @@ jobs:
       - run: pnpm build
 
   e2e:
-    name: Golden path (Playwright)
+    name: Golden path (Playwright) (${{ matrix.shard }}/2)
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # Two runners, each with its own database and two workers. More workers on one runner were
+    # not faster and failed tests that count shared rows.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     services:
       postgres:
         image: postgres:18-alpine
@@ -115,18 +121,31 @@ jobs:
       - run: pnpm exec playwright install --with-deps chromium
       - run: node scripts/migrate.ts
       - run: node scripts/seed.ts
-      - run: pnpm exec playwright test
+      - run: pnpm exec playwright test --shard ${{ matrix.shard }}/2
       # The dev server skips the form origin check (csrf.ts), so the MCP OAuth flow also
       # runs against the production build.
-      - run: pnpm build
-      - run: pnpm exec playwright test e2e/mcp.e2e.ts
+      - if: matrix.shard == 1
+        run: pnpm build
+      - if: matrix.shard == 1
+        run: pnpm exec playwright test e2e/mcp.e2e.ts
         env: { E2E_BUILD: '1' }
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-traces
+          name: playwright-traces-${{ matrix.shard }}
           path: apps/web/test-results
           retention-days: 7
+
+  # The required check: it passes only when both shards passed. always(), so a cancelled run
+  # fails it instead of skipping it (a skipped required check counts as passed).
+  e2e-result:
+    name: Golden path (Playwright)
+    needs: [e2e]
+    if: always()
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.e2e.result }}" = success
 
   images:
     name: Images
