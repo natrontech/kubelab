@@ -83,3 +83,25 @@ test('the changelog shows the highlights above the release notes', async ({ page
 	const firstRelease = page.getByRole('heading', { level: 2, name: /^\d+\.\d+\.\d+/ }).first();
 	expect(await top(highlights)).toBeLessThan(await top(firstRelease));
 });
+
+test('the dashboard card shows the newest highlight and stays dismissed', async ({ page }) => {
+	const email = `e2e-whatsnew-card-${Date.now()}@example.test`;
+	await signUp(page, email);
+	await sql`UPDATE "user" SET created_at = '2026-01-01' WHERE email = ${email}`;
+	await open(page, '/app');
+	const card = page.getByRole('region', { name: /^New (course|exam|feature): / });
+	await expect(card).toBeVisible();
+	await expect(card.getByRole('button', { name: /^See all \d+$/ })).toBeVisible();
+	// Only one card, however many highlights are new.
+	await expect(page.getByRole('region', { name: /^New (course|exam|feature): / })).toHaveCount(1);
+	await page.setViewportSize({ width: 375, height: 800 });
+	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+
+	await card.getByRole('button', { name: /^Dismiss / }).click();
+	await expect(card).toBeHidden();
+	// One seen state: the header dot goes with the card.
+	await expect(page.getByTestId('whats-new-dot')).toHaveCount(0);
+	await page.reload();
+	await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+	await expect(card).toHaveCount(0);
+});
