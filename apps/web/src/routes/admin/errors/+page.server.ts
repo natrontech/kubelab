@@ -4,10 +4,25 @@ import { db } from '#lib/server/db/index.ts';
 import { requireAdmin } from '#lib/server/admin.ts';
 import { errorGroups } from '#lib/server/errors.ts';
 
+const PAGE = 25;
+
 export const load = async ({ locals, url }) => {
 	requireAdmin(locals);
 	const all = url.searchParams.get('show') === 'all';
-	return { all, errors: await errorGroups(all) };
+	// ponytail: errorGroups caps at 200 rows, so paging slices in memory.
+	const groups = await errorGroups(all);
+	const pages = Math.max(1, Math.ceil(groups.length / PAGE));
+	const page = Math.min(
+		pages,
+		Math.max(1, Math.floor(Number(url.searchParams.get('page')) || 1))
+	);
+	return {
+		all,
+		page,
+		pages,
+		total: groups.length,
+		errors: groups.slice((page - 1) * PAGE, page * PAGE)
+	};
 };
 
 const mark = (resolved: boolean) =>

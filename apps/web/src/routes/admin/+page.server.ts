@@ -1,34 +1,21 @@
 import { fail } from '@sveltejs/kit';
 import { LAB_HOUR_PRICE } from '$app/env/private';
 import { setLabsPaused } from '#lib/server/admin-act.ts';
-import {
-	RANGES,
-	daily,
-	fleet,
-	labCap,
-	labsPaused,
-	period,
-	pulse,
-	requireAdmin,
-	vmHours,
-	type Range
-} from '#lib/server/admin.ts';
+import { fleet, labCap, labsPaused, pulse, requireAdmin, vmHours } from '#lib/server/admin.ts';
+import { trends } from '#lib/server/trends.ts';
 import { costView } from '#lib/costs.ts';
 
 // Aggregates only: this page never shows names or emails.
-export const load = async ({ locals, url }) => {
+export const load = async ({ locals }) => {
 	requireAdmin(locals);
-	const q = url.searchParams.get('range') ?? '7d';
-	const range: Range = q in RANGES ? (q as Range) : '7d';
 	const [now, days, vms, kill, hours] = await Promise.all([
 		pulse(),
-		daily(period(range).from),
+		trends(30),
 		fleet(),
 		labsPaused(),
 		vmHours()
 	]);
 	return {
-		range,
 		pulse: now,
 		cap: labCap(),
 		days: days.map((d) => ({ ...d })),

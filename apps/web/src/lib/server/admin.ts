@@ -92,21 +92,6 @@ export async function pulse(now = new Date()) {
 	return { ...r };
 }
 
-/** Per UTC day: sign-ups and learners whose first passing check fell on that day. */
-export async function daily(fromDate: Date) {
-	// ponytail: correlated subqueries per day are fine up to a few thousand users.
-	return db.execute<{ day: string; signups: number; firstPass: number }>(sql`
-		with days as (
-			select generate_series(date_trunc('day', ${fromDate.toISOString()}::timestamptz), date_trunc('day', now()), interval '1 day') as d
-		), firsts as (
-			select min(created_at) as f from check_run where total > 0 and passed = total group by user_id
-		)
-		select to_char(d, 'YYYY-MM-DD') as day,
-			(select count(*) from "user" where created_at >= d and created_at < d + interval '1 day')::int as signups,
-			(select count(*) from firsts where f >= d and f < d + interval '1 day')::int as "firstPass"
-		from days order by d`);
-}
-
 export type FleetRow = {
 	size: string;
 	warm: number;

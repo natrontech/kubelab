@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { enhance, type SubmitFunction } from '$app/forms';
-	import { CircleAlert, Loader, Server, UserPlus } from '@lucide/svelte';
+	import { CircleAlert, Loader, Server } from '@lucide/svelte';
 	import AttentionStrip from '#lib/components/admin/AttentionStrip.svelte';
+	import Chart from '#lib/components/admin/Chart.svelte';
 	import EmptyState from '#lib/components/admin/EmptyState.svelte';
 	import PageHeader from '#lib/components/admin/PageHeader.svelte';
-	import RangeTabs from '#lib/components/admin/RangeTabs.svelte';
 	import Section from '#lib/components/admin/Section.svelte';
 	import StatCard from '#lib/components/admin/StatCard.svelte';
 	import Table from '#lib/components/admin/Table.svelte';
@@ -79,8 +79,37 @@
 		}
 	]);
 
-	const peak = $derived(Math.max(1, ...data.days.flatMap((d) => [d.signups, d.firstPass])));
-	const empty = $derived(data.days.every((d) => !d.signups && !d.firstPass));
+	type Day = (typeof data.days)[number];
+	const series = (f: (d: Day) => number | null) =>
+		data.days.map((d) => ({ date: d.day, value: f(d) }));
+	const one = (v: number) => (Math.round(v * 10) / 10).toLocaleString('en-US');
+	const charts = $derived([
+		{ label: 'Lab starts', points: series((d) => d.starts) },
+		{
+			label: 'Start success rate',
+			kind: 'line' as const,
+			format: (v: number) => `${Math.round(v)}%`,
+			points: series((d) => (d.starts ? ((d.starts - d.failed) / d.starts) * 100 : null))
+		},
+		{
+			label: 'Median time to ready',
+			kind: 'line' as const,
+			format: (v: number) => (v < 90 ? `${Math.round(v)} s` : `${one(v / 60)} min`),
+			points: series((d) => d.ready)
+		},
+		{ label: 'Lab hours', format: one, points: series((d) => d.hours) },
+		// A learner active on two days counts twice in a sum: show the average.
+		{ label: 'Active learners', total: false, format: one, points: series((d) => d.active) },
+		{ label: 'Sign-ups', points: series((d) => d.signups) },
+		{ label: 'First passing check', points: series((d) => d.firstPass) },
+		{
+			label: 'Warm VMs, average',
+			kind: 'line' as const,
+			format: one,
+			points: series((d) => d.warm)
+		},
+		{ label: 'New error groups', points: series((d) => d.errors) }
+	]);
 	const dayFmt = new Intl.DateTimeFormat('en-GB', {
 		day: 'numeric',
 		month: 'short',
@@ -89,7 +118,6 @@
 
 	const c = $derived(data.costs);
 	const costDays = $derived([...c.days].reverse());
-	const costPeak = $derived(Math.max(1, ...c.days.map((d) => d.total)));
 	const cost = (n: number) => money(n, c.price?.currency);
 
 	let busy = $state(false);
@@ -128,66 +156,16 @@
 	</section>
 {/each}
 
-<div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
-	<Section title="Sign-ups and first passing check">
-		{#snippet actions()}
-			<RangeTabs
-				ranges={{ today: 'Today (UTC)', '7d': '7 days', '30d': '30 days' }}
-				current={data.range}
-			/>
-		{/snippet}
-		<p class="mt-2 flex gap-4 text-sm text-muted">
-			<span class="inline-flex items-center gap-1.5">
-				<span class="size-2.5 rounded-xs bg-accent-500" aria-hidden="true"></span>Sign-ups
-			</span>
-			<span class="inline-flex items-center gap-1.5">
-				<span class="size-2.5 rounded-xs bg-faint" aria-hidden="true"></span>First passing check
-			</span>
-		</p>
-		{#if empty}
-			<EmptyState title="No sign-ups in this range" icon={UserPlus} />
-		{:else}
-			<Table label="Sign-ups by day">
-				<thead class="text-xs text-muted">
-					<tr>
-						<th scope="col" class="py-1.5 pr-3 text-left font-medium">Day (UTC)</th>
-						<th scope="col" class="py-1.5 text-left font-medium">Sign-ups</th>
-						<th scope="col" class="py-1.5 pl-3 text-left font-medium">First passing check</th>
-					</tr>
-				</thead>
-				<tbody>
-					{#each data.days as d (d.day)}
-						<tr class="border-t border-line">
-							<th scope="row" class="py-1.5 pr-3 text-left font-normal whitespace-nowrap text-fg-2">
-								{dayFmt.format(new Date(d.day))}
-							</th>
-							<td class="w-[40%] py-1.5">
-								<span class="flex items-center gap-2">
-									<span
-										class="h-3 rounded-xs bg-accent-500"
-										style="width: {(d.signups / peak) * 80}%"
-										aria-hidden="true"
-									></span>
-									<span class="tabular-nums">{d.signups}</span>
-								</span>
-							</td>
-							<td class="w-[40%] py-1.5 pl-3">
-								<span class="flex items-center gap-2">
-									<span
-										class="h-3 rounded-xs bg-faint"
-										style="width: {(d.firstPass / peak) * 80}%"
-										aria-hidden="true"
-									></span>
-									<span class="tabular-nums">{d.firstPass}</span>
-								</span>
-							</td>
-						</tr>
-					{/each}
-				</tbody>
-			</Table>
-		{/if}
-	</Section>
+<section class="mt-8" aria-labelledby="trends-title">
+	<h2 id="trends-title" class="text-sm font-medium text-muted">Last 30 days, by UTC day</h2>
+	<ul class="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+		{#each charts as ch (ch.label)}
+			<li class="min-w-0 card p-4"><Chart {...ch} /></li>
+		{/each}
+	</ul>
+</section>
 
+<div class="mt-6">
 	<Section title="Fleet">
 		{#snippet actions()}
 			<a href="/admin/fleet" class="text-sm font-medium text-accent-600 hover:underline">All VMs</a>
@@ -242,10 +220,6 @@
 		<EmptyState title="No billed machine hours in the last 30 days" icon={Server} />
 	{:else}
 		<dl class="mt-4 flex flex-wrap gap-x-8 gap-y-3">
-			<div>
-				<dt class="text-sm text-muted">All sizes</dt>
-				<dd class="text-2xl font-semibold tabular-nums">{c.total} h</dd>
-			</div>
 			{#each c.sizes as s (s)}
 				<div>
 					<dt class="text-sm text-muted capitalize">{s}</dt>
@@ -264,45 +238,47 @@
 				No price set for {c.price.unpriced.join(', ')}. The estimate leaves those hours out.
 			</p>
 		{/if}
-		<Table label="Machine hours by day">
-			<thead class="text-xs text-muted">
-				<tr>
-					<th scope="col" class="py-1.5 pr-3 text-left font-medium">Day (UTC)</th>
-					<th scope="col" class="py-1.5 text-left font-medium">Hours</th>
-					{#each c.sizes as s (s)}
-						<th scope="col" class="py-1.5 pl-3 text-right font-medium capitalize">{s}</th>
-					{/each}
-					{#if c.price}
-						<th scope="col" class="py-1.5 pl-3 text-right font-medium">Estimate</th>
-					{/if}
-				</tr>
-			</thead>
-			<tbody>
-				{#each costDays as d (d.day)}
-					<tr class="border-t border-line">
-						<th scope="row" class="py-1.5 pr-3 text-left font-normal whitespace-nowrap text-fg-2">
-							{dayFmt.format(new Date(d.day))}
-						</th>
-						<td class="w-[40%] py-1.5">
-							<span class="flex items-center gap-2">
-								<span
-									class="h-3 rounded-xs bg-accent-500"
-									style="width: {(d.total / costPeak) * 80}%"
-									aria-hidden="true"
-								></span>
-								<span class="tabular-nums">{d.total}</span>
-							</span>
-						</td>
+		<div class="mt-4">
+			<Chart
+				label="Billed machine hours"
+				points={c.days.map((d) => ({ date: d.day, value: d.total }))}
+			/>
+		</div>
+		<details class="mt-4">
+			<summary class="cursor-pointer text-sm font-medium text-accent-600">
+				Hours{c.price ? ' and cost' : ''} by day and size
+			</summary>
+			<Table label="Machine hours by day">
+				<thead class="text-xs text-muted">
+					<tr>
+						<th scope="col" class="py-1.5 pr-3 text-left font-medium">Day (UTC)</th>
+						<th scope="col" class="py-1.5 text-left font-medium">Hours</th>
 						{#each c.sizes as s (s)}
-							<td class="py-1.5 pl-3 text-right text-fg-2 tabular-nums">{d.hours[s] ?? 0}</td>
+							<th scope="col" class="py-1.5 pl-3 text-right font-medium capitalize">{s}</th>
 						{/each}
 						{#if c.price}
-							<td class="py-1.5 pl-3 text-right text-fg-2 tabular-nums">{cost(d.cost ?? 0)}</td>
+							<th scope="col" class="py-1.5 pl-3 text-right font-medium">Estimate</th>
 						{/if}
 					</tr>
-				{/each}
-			</tbody>
-		</Table>
+				</thead>
+				<tbody>
+					{#each costDays as d (d.day)}
+						<tr class="border-t border-line">
+							<th scope="row" class="py-1.5 pr-3 text-left font-normal whitespace-nowrap text-fg-2">
+								{dayFmt.format(new Date(d.day))}
+							</th>
+							<td class="py-1.5 tabular-nums">{d.total}</td>
+							{#each c.sizes as s (s)}
+								<td class="py-1.5 pl-3 text-right text-fg-2 tabular-nums">{d.hours[s] ?? 0}</td>
+							{/each}
+							{#if c.price}
+								<td class="py-1.5 pl-3 text-right text-fg-2 tabular-nums">{cost(d.cost ?? 0)}</td>
+							{/if}
+						</tr>
+					{/each}
+				</tbody>
+			</Table>
+		</details>
 	{/if}
 </Section>
 
@@ -322,7 +298,7 @@
 				? ` since ${new Date(data.kill.at).toLocaleString('en-GB')}`
 				: ''}. Running labs keep running.
 		</p>
-		<form method="POST" action="?/labs&range={data.range}" class="mt-4" use:enhance={act}>
+		<form method="POST" action="?/labs" class="mt-4" use:enhance={act}>
 			<input type="hidden" name="pause" value="false" />
 			<button id="resume-labs" class="btn-primary" disabled={busy} aria-busy={busy}>
 				{#if busy}<Loader class="size-4 animate-spin" aria-hidden="true" />{/if}
@@ -350,7 +326,7 @@
 	class="m-auto w-full max-w-md rounded-lg bg-surface p-6 shadow-lg backdrop:bg-fg/40"
 	aria-labelledby="kill-title"
 >
-	<form method="POST" action="?/labs&range={data.range}" use:enhance={act}>
+	<form method="POST" action="?/labs" use:enhance={act}>
 		<input type="hidden" name="pause" value="true" />
 		<h2 id="kill-title" class="text-lg font-semibold">Stop all new labs?</h2>
 		<p class="mt-2 text-sm text-fg-2">

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Chart from '#lib/components/admin/Chart.svelte';
 	import { CircleAlert } from '@lucide/svelte';
 
 	let { data } = $props();
@@ -128,6 +129,17 @@
 	{:else if !anyMoney}
 		<p class="mt-6 text-sm text-muted">No payments in the last 12 months.</p>
 	{:else}
+		<div class="mt-4">
+			<Chart
+				label="Paid, {cur}"
+				month
+				format={whole}
+				points={[...data.months].reverse().map((m) => ({
+					date: `${m.month}-01`,
+					value: m.money?.gross ?? null
+				}))}
+			/>
+		</div>
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 		<div class="mt-4 overflow-x-auto" tabindex="0" role="region" aria-label="Money table">
 			<table class="w-full text-sm">

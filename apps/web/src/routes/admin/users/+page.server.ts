@@ -12,7 +12,7 @@ import { audit } from '#lib/server/events.ts';
 import { dropAssignments } from '#lib/server/workshop.ts';
 import { plans, rank, type PlanId } from '#lib/plans.ts';
 
-const PER_PAGE = 50;
+const PER_PAGE = 25;
 const likeEscape = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
 const pick = <T extends string>(v: string | null, from: readonly T[]) =>
 	from.find((x) => x === v) ?? null;

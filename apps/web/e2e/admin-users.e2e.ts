@@ -19,8 +19,8 @@ test('admins see every account without searching, newest first', async ({ page }
 	try {
 		await login(page, ADMIN, '/admin/users');
 		const rows = page.getByRole('table').getByRole('row');
-		// A header and 50 accounts on the first page.
-		await expect(rows).toHaveCount(51);
+		// A header and 25 accounts on the first page.
+		await expect(rows).toHaveCount(26);
 		await expect(rows.nth(1).getByRole('rowheader')).toContainText(`E2E Newest ${t}`);
 		await expect(rows.nth(1)).toContainText('Unconfirmed');
 		await expect(page.getByRole('columnheader', { name: 'Signed up' })).toHaveAttribute(
@@ -58,11 +58,11 @@ test('admins see every account without searching, newest first', async ({ page }
 			await expect(page).toHaveURL(/\/admin\/users$/);
 		});
 
-		await test.step('pages of 50', async () => {
+		await test.step('pages of 25', async () => {
 			await page.getByRole('link', { name: 'Next' }).click();
 			await expect(page).toHaveURL(/page=2/);
 			await expect(page.getByRole('main')).toContainText(
-				/51 to \d+ of \d+ accounts, newest first/
+				/26 to \d+ of \d+ accounts, newest first/
 			);
 			await expect(page.getByRole('link', { name: 'Previous' })).toBeVisible();
 		});
