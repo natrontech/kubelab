@@ -7,6 +7,7 @@
 		ArrowLeft,
 		Banknote,
 		BookOpen,
+		Bot,
 		Building2,
 		Bug,
 		ChartLine,
@@ -41,7 +42,8 @@
 		{ href: '/admin/system', label: 'System', icon: Activity },
 		{ href: '/admin/errors', label: 'Errors', icon: Bug },
 		{ href: '/admin/content', label: 'Content', icon: BookOpen },
-		{ href: '/admin/newsletter', label: 'Newsletter', icon: Mail }
+		{ href: '/admin/newsletter', label: 'Newsletter', icon: Mail },
+		{ href: '/admin/claude', label: 'Claude', icon: Bot }
 	];
 	type Link = Exclude<(typeof links)[number], { heading: string }>;
 	const groups = links.reduce<{ heading?: string; links: Link[] }[]>(

@@ -8,7 +8,7 @@ import {
 	StreamableHTTPClientTransport,
 	type OAuthClientProvider
 } from '@modelcontextprotocol/client';
-import { login } from './helpers.ts';
+import { login, open } from './helpers.ts';
 
 // The admin MCP (ADR 0022) with the MCP SDK client: Claude Code's flow, from registration
 // to a tool call, with the browser part in Playwright.
@@ -253,6 +253,23 @@ test('an admin connects Claude to the admin MCP and reads', async ({ page, reque
 			await sql`UPDATE "user" SET role = 'user' WHERE id = ${id}`;
 			await expect(call('overview')).rejects.toThrow();
 			expect((await refresh()).status).toBe(403);
+			await sql`UPDATE "user" SET role = 'admin' WHERE id = ${id}`;
+		});
+
+		await test.step('Revoke on /admin/claude stops the same token at once', async () => {
+			expect((await call('fleet_status')).isError).toBeFalsy();
+			await open(page, '/admin/claude');
+			// This run's admin: an earlier run that timed out never reached its cleanup.
+			const row = page
+				.getByRole('row')
+				.filter({ has: page.locator(`a[href="/admin/users/${id}"]`) });
+			await expect(row).toContainText('e2e');
+			await row.getByRole('button', { name: 'Revoke' }).click();
+			await expect(row).toHaveCount(0);
+			await expect(call('fleet_status')).rejects.toThrow();
+			const [e] =
+				await sql`SELECT props FROM event WHERE user_id = ${id} AND name = 'admin_mcp_revoke'`;
+			expect(e.props).toEqual({ client: claude.info!.client_id, user: id });
 		});
 	} finally {
 		await sql`DELETE FROM oauth_client WHERE client_id = ${claude.info?.client_id ?? ''}`;
@@ -282,6 +299,64 @@ test('a learner cannot authorize, and only Claude can register', async ({ page, 
 		expect(other.status()).toBe(400);
 		// Client and consent management stays in-process.
 		expect((await request.get('/api/auth/oauth2/get-clients')).status()).toBe(404);
+
+		// A token without an audience would be no MCP token: authorize needs the resource.
+		for (const resource of [undefined, 'https://evil.example/api/mcp']) {
+			const u = new URL(claude.authUrl!);
+			if (resource) u.searchParams.set('resource', resource);
+			else u.searchParams.delete('resource');
+			const r = await page.request.get(u.href, { maxRedirects: 0 });
+			expect(r.status()).toBe(400);
+			expect((await r.json()).error).toBe('invalid_target');
+		}
+		// A POST is read from its body: a resource in the query does not count.
+		const auth = new URL(claude.authUrl!);
+		const form = Object.fromEntries(auth.searchParams);
+		const resource = form.resource;
+		delete form.resource;
+		const post = await page.request.post(
+			`${auth.pathname}?resource=${encodeURIComponent(resource)}`,
+			// The site's own Origin: past the origin checks, to the resource check.
+			{ form, maxRedirects: 0, headers: { origin: auth.origin } }
+		);
+		expect(post.status()).toBe(400);
+		expect((await post.json()).error).toBe('invalid_target');
+
+		// The daily job deletes a client no admin ever allowed, a day after registration. Its
+		// dev endpoint answers 404 in a build.
+		if (process.env.E2E_BUILD)
+			expect((await request.get('/api/dev/retention')).status()).toBe(404);
+		else {
+			const client = claude.info!.client_id;
+			const sql = postgres(process.env.DATABASE_URL!, { onnotice: () => {} });
+			try {
+				await sql`UPDATE oauth_client SET created_at = now() - interval '2 days' WHERE client_id = ${client}`;
+				await sql`INSERT INTO oauth_consent (id, client_id, scopes, created_at, updated_at)
+					VALUES (${client}, ${client}, '{}', now(), now())`;
+				expect(
+					(await (await request.get('/api/dev/retention')).json()).error
+				).toBeUndefined();
+				expect(
+					await sql`SELECT 1 FROM oauth_client WHERE client_id = ${client}`
+				).toHaveLength(1);
+				await sql`DELETE FROM oauth_consent WHERE id = ${client}`;
+				// Allowed once, then revoked: it stays, Claude may still hold its ID.
+				await sql`INSERT INTO event (name, props) VALUES ('admin_mcp_connect', ${sql.json({ client })})`;
+				await request.get('/api/dev/retention');
+				expect(
+					await sql`SELECT 1 FROM oauth_client WHERE client_id = ${client}`
+				).toHaveLength(1);
+				await sql`DELETE FROM event WHERE name = 'admin_mcp_connect' AND props->>'client' = ${client}`;
+				expect(
+					(await (await request.get('/api/dev/retention')).json()).clients
+				).toBeGreaterThanOrEqual(1);
+				expect(
+					await sql`SELECT 1 FROM oauth_client WHERE client_id = ${client}`
+				).toHaveLength(0);
+			} finally {
+				await sql.end();
+			}
+		}
 	} finally {
 		const sql = postgres(process.env.DATABASE_URL!, { onnotice: () => {} });
 		await sql`DELETE FROM oauth_client WHERE client_id = ${claude.info?.client_id ?? ''}`;

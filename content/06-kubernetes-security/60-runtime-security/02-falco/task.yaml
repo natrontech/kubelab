@@ -110,6 +110,7 @@ checks:
     within: 60s
   - id: others-running
     title: The other two Deployments in runtime-{{team}} run one ready replica each
+    guard: true
     k8s: { kind: deployment, namespace: 'runtime-{{team}}' }
     expect: >-
       objects.filter(d, d.metadata.name != params.bad).size() == 2 &&

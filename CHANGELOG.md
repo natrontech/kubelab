@@ -2,12 +2,35 @@
 
 What changed in KubeLab, newest first.
 
-## Unreleased
+## 26.12.3 (2026-12-08)
 
 ### Learning
 
 - A timed practice exam for the CKA: 8 random tasks from the CKA track in one lab, 100 minutes, no hints. The CKA page shows it.
+- Four new exercises: keep pods running with a ReplicaSet, repair a Service its client cannot reach, provision volumes with a CSI driver, and back up and restore etcd.
 - 133 exercises in six courses: Linux basics, Containers, Kubernetes basics, Kubernetes advanced, Cluster administration and Kubernetes security.
+- Cluster administration comes before Kubernetes security, and in Kubernetes advanced scheduling comes before troubleshooting.
+- Stricter checks: they no longer pass right after setup or accept a shortcut. CronJob checks run the job, and network policy and RBAC checks fail on an open cluster.
+- In an exam, a check that only proves you broke nothing counts once you start its task.
+
+### Progress
+
+- "What's new" in the header lists new courses, exams and features. The dashboard shows the newest one as a card until you close it.
+- The dashboard explains each progress number and what to do next.
+- A solved exercise shows your run: how long it took, and how many checks, hints and resets you used.
+
+### Labs
+
+- One control shows the lab's time, your plan hours and Stop.
+- The breadcrumb menu shows the whole course by module.
+- Links to the docs open in a new tab, and values you can copy show a copy icon.
+- The loader's bubbles form, grow and pop at the surface.
+- Every lab has gVisor release-20261123.2 and kube-bench 0.17.0.
+- The passkey and running-lab banners stay readable on a phone.
+
+### Accounts
+
+- A failed GitHub connect says which email GitHub sends.
 
 ## 26.12.2 (2026-12-07)
 
