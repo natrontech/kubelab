@@ -658,6 +658,54 @@
 					</li>
 				{/if}
 			</ol>
+			{#if data.topics}
+				{@const done = data.topics.domains.reduce((n, d) => n + d.done, 0)}
+				{@const total = data.topics.domains.reduce((n, d) => n + d.total, 0)}
+				{@const exam = GOALS[data.goal].exam}
+				<!-- Where work is missing, in the exam's terms. Never "ready": checks can be faked. -->
+				<section class="mt-4 card p-5 lg:p-6" aria-labelledby="topics-h">
+					<div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+						<h3 id="topics-h" class="font-semibold">{exam} topics you practiced</h3>
+						<p class="font-mono text-sm tabular-nums">{done} of {total}</p>
+					</div>
+					<p class="mt-1 text-sm text-muted">
+						A topic counts once you solve one exercise on it. Heaviest exam domain first.
+					</p>
+					<ul class="mt-5 grid gap-4 sm:gap-3">
+						{#each data.topics.domains as d (d.name)}
+							<li
+								class="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1.5 sm:grid-cols-[minmax(0,24rem)_1fr_4rem]"
+							>
+								<span class="text-sm">
+									{d.name}
+									<span class="text-muted">
+										{d.weight}%<span class="sr-only"> of the exam</span>
+									</span>
+								</span>
+								<span
+									class="col-span-2 row-start-2 meter h-1.5 sm:col-span-1 sm:col-start-2 sm:row-start-1"
+									aria-hidden="true"
+								>
+									{#if d.done}<span
+											class="block bg-accent-500"
+											style:width="{(d.done / d.total) * 100}%"
+										></span>{/if}
+								</span>
+								<span
+									class="col-start-2 row-start-1 text-right font-mono text-xs text-muted tabular-nums sm:col-start-3"
+								>
+									{d.done} of {d.total}
+								</span>
+							</li>
+						{/each}
+					</ul>
+					{#if data.topics.uncovered}<p class="mt-5 text-xs text-muted">
+							{data.topics.uncovered}
+							{exam}
+							{data.topics.uncovered === 1 ? 'topic has' : 'topics have'} no exercise here yet.
+						</p>{/if}
+				</section>
+			{/if}
 		{:else}
 			<div class="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
 				<h2 id="courses" class="scroll-mt-20 text-lg font-semibold">Courses</h2>

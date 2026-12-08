@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { covers, tally } from './curriculum.ts';
+import { covers, practiced, tally } from './curriculum.ts';
 
 describe('covers', () => {
 	it('matches a concept or one below it, never a prefix of a word', () => {
@@ -26,5 +26,27 @@ describe('tally', () => {
 				{ name: 'e', weight: 50, competencies: [{ name: 'z', exercises: ex }] }
 			])
 		).toEqual({ covered: 2, total: 3 });
+	});
+});
+
+describe('practiced', () => {
+	it('counts a topic once one solved exercise covers it, heaviest domain first', () => {
+		const ex = (id: string) => [{ id, title: id }];
+		const domains = [
+			{ name: 'light', weight: 20, competencies: [{ name: 'x', exercises: ex('a') }] },
+			{
+				name: 'heavy',
+				weight: 30,
+				competencies: [
+					{ name: 'y', exercises: [...ex('a'), ...ex('b')] },
+					{ name: 'z', exercises: ex('c') },
+					{ name: 'none', exercises: [] }
+				]
+			}
+		];
+		expect(practiced(domains, (id) => id === 'b')).toEqual([
+			{ name: 'heavy', weight: 30, done: 1, total: 3 },
+			{ name: 'light', weight: 20, done: 0, total: 1 }
+		]);
 	});
 });

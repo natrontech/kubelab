@@ -107,6 +107,10 @@ test('a goal orders the dashboard and can change', async ({ page }) => {
 	).toBeVisible();
 	await expect(page.getByRole('heading', { name: 'Other courses' })).toBeVisible();
 	await expect(page.getByText('Steps 2 and 3 open with Pro.')).toBeVisible();
+	// The exam's topics, heaviest domain first, none practiced yet.
+	const topics = page.getByRole('region', { name: 'CKA topics you practiced' });
+	await expect(topics.getByRole('listitem').first()).toContainText(/^\s*Troubleshooting 30%/);
+	await expect(topics.getByRole('listitem').first()).toContainText(/0 of \d+\s*$/);
 	// Change it: the panel marks the goal, Clear goal goes back to the default.
 	await page.getByRole('button', { name: 'Change goal' }).click();
 	await expect(
