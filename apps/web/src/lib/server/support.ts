@@ -153,7 +153,7 @@ function limit(key: string, max: number, window: number) {
 
 /**
  * The optional screenshot: a JPEG the panel redrew, so anything else is refused, not
- * converted. The bytes are only ever served as image/jpeg to admins, with nosniff.
+ * converted. The bytes are only ever served as image/jpeg, with nosniff, to admins and the sender.
  */
 export async function screenshot(f: unknown) {
 	if (f === undefined || f === null || f === '') return null;
