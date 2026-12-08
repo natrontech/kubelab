@@ -30,7 +30,7 @@ Open an exercise and KubeLab boots a VM with k3s, kubectl, Helm, Podman, jq and 
 - **Checks that explain.** Each exercise has named checks. A failing one shows what is wrong, not just a red cross.
 - **Values of your own.** Exercises draw names and numbers per learner, so a solution cannot be copied from a neighbor.
 - **Hints, one at a time.** The last hint is the command. The solution explains why it works.
-- **129 exercises in six courses**, from the shell to cluster hardening. The Kubernetes courses cover the CKAD, CKA and CKS curricula.
+- **133 exercises in six courses**, from the shell to cluster hardening. The Kubernetes courses cover the CKAD, CKA and CKS curricula.
 - **Practice exams** for the CKA, CKAD and CKS: random tasks in one lab, against the clock, no hints, the Kubernetes docs allowed.
 - **XP, streaks, badges and completion certificates** with a public page you can link to.
 - **Workshops.** A trainer opens a session with a join code, presents the slides, sees who is stuck and answers help requests live.
@@ -54,9 +54,9 @@ Try it on [kubelab.ch](https://kubelab.ch) with 2 free lab hours. No credit card
 | ---------------------- | --------: | ---------------------------------------------------------------------------------------------- |
 | Linux basics           |        11 | Files, editors, YAML, permissions, processes, ports, text tools and shell scripts              |
 | Containers             |         8 | Run, configure and connect containers with Podman; build and push images                       |
-| Kubernetes basics      |        63 | Pods, Deployments, Services, storage, Jobs, ConfigMaps, RBAC, Helm and Kustomize               |
-| Kubernetes advanced    |        15 | Autoscaling, StorageClasses, scheduling, the Gateway API and broken clusters, in the CKA style |
-| Cluster administration |         6 | User certificates, kubeconfigs, crictl, CNI, static pods and datastore backups                 |
+| Kubernetes basics      |        64 | Pods, Deployments, Services, storage, Jobs, ConfigMaps, RBAC, Helm and Kustomize               |
+| Kubernetes advanced    |        16 | Autoscaling, StorageClasses, scheduling, the Gateway API and broken clusters, in the CKA style |
+| Cluster administration |         8 | User certificates, kubeconfigs, crictl, CNI, CSI, static pods, backups and an etcd restore     |
 | Kubernetes security    |        26 | NetworkPolicies, AppArmor, seccomp, Pod Security, gVisor, image scanning, audit logs and Falco |
 
 `make content-gaps` maps every exercise to the official curricula. Today the exercises cover 100% of the CKAD exam weight and 91% of the CKA and CKS weight.
