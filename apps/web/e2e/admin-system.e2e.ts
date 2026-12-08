@@ -145,6 +145,25 @@ test('the system page says what is wrong and where the runbook is', async ({ pag
 			);
 		});
 
+		await test.step('lab VMs reaped as never ready turn Lab VM boots red, as the orchestrator alert does', async () => {
+			await sql`INSERT INTO pool_log (at, size, action, reason, idle, busy, target, lambda, reserved, min_pool) VALUES
+				(now(), 'e2e-boot', 'delete', 'boot_failed', 0, 0, 1, 0, 0, 1),
+				(now(), 'e2e-boot', 'delete', 'rebuild_failed', 0, 0, 1, 0, 0, 1)`;
+			await page.reload();
+			const row = check('Lab VM boots');
+			await expect(row.getByRole('heading')).toHaveText('Lab VM boots (Problem)');
+			await expect(row).toContainText('2 VMs reaped as never ready in 30 minutes');
+			await expect(row.getByRole('link', { name: 'Runbook: Lab VM boots' })).toHaveAttribute(
+				'href',
+				/#lab-alerts$/
+			);
+			// Every admin page says what is red.
+			await expect(page.getByRole('status').filter({ hasText: 'Red checks:' })).toContainText(
+				'Lab VM boots'
+			);
+			await sql`DELETE FROM pool_log WHERE size = 'e2e-boot'`;
+		});
+
 		await test.step('the page is accessible and fits a phone', async () => {
 			await axe(page, '/admin/system');
 			await page.setViewportSize({ width: 390, height: 800 });
@@ -155,7 +174,7 @@ test('the system page says what is wrong and where the runbook is', async ({ pag
 		});
 	} finally {
 		await sql`DELETE FROM setting WHERE key = 'orchestrator_status' AND updated_by = 'e2e'`;
-		await sql`DELETE FROM pool_log WHERE size = 'e2e-pool'`;
+		await sql`DELETE FROM pool_log WHERE size IN ('e2e-pool', 'e2e-boot')`;
 		await sql.end();
 	}
 });

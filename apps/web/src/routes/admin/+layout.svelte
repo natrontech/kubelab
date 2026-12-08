@@ -24,6 +24,7 @@
 		X
 	} from '@lucide/svelte';
 	import Logo from '#lib/components/Logo.svelte';
+	import AdminAlerts from '#lib/components/admin/AdminAlerts.svelte';
 
 	let { data, children } = $props();
 
@@ -187,6 +188,7 @@
 	</aside>
 	<main id="main" class="min-w-0 flex-1 px-4 py-8 md:px-8" aria-busy={Boolean(navigating.to)}>
 		<div class="mx-auto max-w-page">
+			<AdminAlerts />
 			{@render children()}
 		</div>
 	</main>
