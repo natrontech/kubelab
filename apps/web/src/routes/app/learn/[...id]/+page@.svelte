@@ -585,8 +585,14 @@
 		if (env.status?.lastError && env.state === 'none')
 			return { dot: 'bg-danger-600', text: 'Lab failed' };
 		// detail hides on phones, where the bar has no room for it
+		// quiet: nothing to look at, so the Terminal tab shows the dot without the text
 		if (ready)
-			return { dot: 'bg-success-600', text: 'Running', detail: `${fmtMin(sessionLeft)} left` };
+			return {
+				dot: 'bg-success-600',
+				text: 'Running',
+				detail: `${fmtMin(sessionLeft)} left`,
+				quiet: true
+			};
 		if (env.state === 'ready' && !ready)
 			return { dot: 'bg-warning-500 animate-pulse', text: 'Setting up' };
 		if (starting)
@@ -1051,12 +1057,21 @@
 		{#each [['task', 'Task'], ['terminal', 'Terminal'], ['files', 'Files']] as [id, label] (id)}
 			<button
 				aria-pressed={tab === id}
-				class="flex-1 rounded-md py-1.5 text-sm font-medium {tab === id
-					? 'bg-subtle text-fg'
-					: 'text-muted'}"
+				class="flex min-w-0 items-center justify-center gap-1.5 rounded-md py-1.5 text-sm font-medium {id ===
+				'terminal'
+					? 'flex-2'
+					: 'flex-1'} {tab === id ? 'bg-subtle text-fg' : 'text-muted'}"
 				onclick={() => (tab = id as typeof tab)}
 			>
 				{label}
+				<!-- The lab's screens sit behind this tab: its label carries the pill's dot, and
+				     the text whenever the lab is not simply running. -->
+				{#if id === 'terminal'}
+					<span class="ml-1 size-2 shrink-0 rounded-full {pill.dot}" aria-hidden="true"></span>
+					{#if !pill.quiet}<span class="truncate font-mono text-xs font-normal">
+							{pill.text}
+						</span>{/if}
+				{/if}
 			</button>
 		{/each}
 	</div>
