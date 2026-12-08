@@ -72,6 +72,10 @@ test('an admin adds a passkey before /admin opens, then signs in only with it', 
 		await expect(page.getByRole('alert')).toHaveText(
 			'Admins keep at least one passkey. Add another one first.'
 		);
+		// A stale sign-in warns before the button signs out: only the passkey gets back in.
+		await sql`UPDATE session SET created_at = now() - interval '11 minutes' WHERE user_id = ${id}`;
+		await page.reload();
+		await expect(page.getByText('That sign-in needs a passkey')).toBeVisible();
 
 		// The passkey signs in. Conditional UI may do it from autofill before the button.
 		await page.context().clearCookies();
@@ -101,23 +105,38 @@ test('a passkey signs in on its own', async ({ page }) => {
 	await signUp(page, email);
 	await open(page, '/app/settings/security');
 	await expect(page.getByText('No passkeys yet.')).toBeVisible();
-	await page.getByLabel(/Name for the new passkey/).fill('Test key');
 	// A passkey needs a recent sign-in: an old stolen session cannot add one.
 	const sql = postgres(process.env.DATABASE_URL!);
-	const age = (
-		minutes: number
-	) => sql`UPDATE session SET created_at = now() - make_interval(mins => ${minutes})
+	await sql`UPDATE session SET created_at = now() - interval '11 minutes'
 		WHERE user_id = (SELECT id FROM "user" WHERE email = ${email})`;
-	await age(11);
-	await page.getByRole('button', { name: 'Add a passkey' }).click();
-	await expect(page.getByRole('alert')).toHaveText(
-		'Sign in again first. We ask for a recent sign-in before this change.'
-	);
+	await sql.end();
+	const add = page.getByRole('button', { name: 'Add a passkey', exact: true });
+	const again = page.getByRole('button', { name: 'Sign in again to add a passkey' });
+	// The page was open while the sign-in aged: the server refuses, and the way forward takes the focus.
+	await add.click();
+	await expect(again).toBeFocused();
 	// Refused before the browser made a credential: no orphan passkey in the manager.
 	expect(await device.credentials()).toEqual([]);
-	await age(0);
-	await sql.end();
-	await page.getByRole('button', { name: 'Add a passkey' }).click();
+	// A reload knows the age: no form that can only fail.
+	await page.reload();
+	await expect(again).toBeVisible();
+	await expect(add).toHaveCount(0);
+	// It says what the button does before it signs out, and the old session is gone after it.
+	await expect(page.getByText('The button signs you out here')).toBeVisible();
+	await expect(page.getByText('That sign-in needs a passkey')).toHaveCount(0);
+	const old = (await page.context().cookies()).find((c) => c.name.endsWith('session_token'))!;
+	await again.click();
+	await page.waitForURL(/\/login\?next=%2Fapp%2Fsettings%2Fsecurity$/);
+	const stale = await page.request.get('/api/auth/get-session', {
+		headers: { cookie: `${old.name}=${old.value}` }
+	});
+	expect(await stale.json()).toBeNull();
+	// Signing in again comes back to this page, which names the account, and now the passkey is added.
+	await emailCode(page, email, page.url());
+	await page.waitForURL('**/app/settings/security');
+	await expect(page.getByText(`Signed in as ${email}.`)).toBeVisible();
+	await page.getByLabel(/Name for the new passkey/).fill('Test key');
+	await add.click();
 	await expect(page.getByText('Passkey added')).toBeVisible();
 	await expect(page.getByText('Test key')).toBeVisible();
 
