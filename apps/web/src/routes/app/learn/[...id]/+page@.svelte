@@ -88,6 +88,8 @@
 	let solutionEl = $state<HTMLDivElement>();
 	let checkBtn = $state<HTMLButtonElement | null>(null);
 	let completed = $state(false);
+	// Free ends at the taster of a course above beginner: no link leads into the redirect.
+	const nextOpen = $derived(Boolean(data.nav.next) && !data.nextLocked);
 	let termState = $state<'connecting' | 'open' | 'closed' | 'failing'>('connecting');
 	let tab = $state<'task' | 'terminal' | 'files'>('task');
 	let filesOpen = $state(false); // wide screens: the editor above the terminal
@@ -808,9 +810,9 @@
 				<ChevronLeft class="size-4" />
 			</a>
 			<a
-				href={data.nav.next ? `/app/learn/${data.nav.next}` : undefined}
+				href={nextOpen ? `/app/learn/${data.nav.next}` : undefined}
 				class="rounded-md p-1.5 text-fg-2 hover:bg-subtle aria-disabled:pointer-events-none aria-disabled:opacity-40"
-				aria-disabled={!data.nav.next}
+				aria-disabled={!nextOpen}
 				aria-label="Next exercise"
 			>
 				<ChevronRight class="size-4" />
@@ -1375,7 +1377,25 @@
 								></span><span class="sr-only">{award.xp}</span> XP
 							</span>{/if}
 					</p>
-					{#if data.nav.next}<a
+					{#if data.nextLocked}
+						<!-- Plausible tagged events, as on the plan cards: the classes carry plan and place. -->
+						<a
+							bind:this={nextBtn}
+							class="plausible-event-name=Choose+plan plausible-event-plan=pro plausible-event-position=exercise-wall ml-auto btn-primary"
+							href="/app/checkout?plan=pro"
+						>
+							Get {plans.pro.name}
+						</a>
+						<p class="basis-full animate-fade-up text-sm text-fg-2 [animation-delay:var(--settle)]">
+							This was the free exercise of this course. The rest needs {plans.pro.name} or an
+							<a
+								class="plausible-event-name=Choose+plan plausible-event-plan=pass plausible-event-position=exercise-wall font-medium text-fg underline"
+								href="/app/checkout?plan=pass"
+							>
+								{plans.pass.name}
+							</a>.
+						</p>
+					{:else if data.nav.next}<a
 							bind:this={nextBtn}
 							class="ml-auto btn-primary"
 							href="/app/learn/{data.nav.next}"
@@ -1444,7 +1464,7 @@
 						{#if data.nav.prev}<a class="btn-ghost btn-sm" href="/app/learn/{data.nav.prev}">
 								<ArrowLeft class="size-4" /> Prev
 							</a>{/if}
-						{#if data.nav.next}<a class="btn-ghost btn-sm" href="/app/learn/{data.nav.next}">
+						{#if nextOpen}<a class="btn-ghost btn-sm" href="/app/learn/{data.nav.next}">
 								Next <ArrowRight class="size-4" />
 							</a>{/if}
 					</div>
@@ -1745,7 +1765,7 @@
 										<p class="text-lg font-semibold text-term-fg">You used all your lab hours</p>
 										<p class="mt-2 text-sm">
 											{env.status?.plan.once
-												? `Your progress stays. Pro includes ${plans.pro.hours} hours a month and every course. Or add ${hourPack.hours} hours and keep going on the basics.`
+												? `Your progress stays. ${plans.pro.name} includes ${plans.pro.hours} hours a month and every course. ${plans.pass.name} is the same for ${plans.pass.passDays} days, paid once. Or add ${hourPack.hours} hours and keep going on the basics.`
 												: hourPack.plans.includes(env.status?.plan.id ?? 'free')
 													? `Your progress stays. Add ${hourPack.hours} hours, or wait for the 1st.`
 													: 'Your progress stays. Hours reset on the 1st.'}
@@ -1780,14 +1800,28 @@
 											<RotateCcw class="size-3.5" /> Start fresh
 										</button>
 									{:else if env.status?.plan.once}
-										<!-- Pro first, the pack as the small step. -->
-										<a class="mt-6 btn-primary" href="/pricing">See Pro</a>
-										<a
-											class="mt-3 text-sm underline underline-offset-4 hover:text-term-fg"
-											href="/app/settings/billing#hours-h"
-										>
-											Add {hourPack.hours} hours
-										</a>
+										<!-- Pro first, the pack as the small step. Plausible tagged events, as on the
+										     plan cards: the classes carry plan and place. -->
+										<div class="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3 text-sm">
+											<a
+												class="plausible-event-name=Choose+plan plausible-event-plan=pro plausible-event-position=hours-wall btn-primary"
+												href="/app/checkout?plan=pro"
+											>
+												Get {plans.pro.name}
+											</a>
+											<a
+												class="plausible-event-name=Choose+plan plausible-event-plan=pass plausible-event-position=hours-wall underline underline-offset-4 hover:text-term-fg"
+												href="/app/checkout?plan=pass"
+											>
+												Buy {plans.pass.name}
+											</a>
+											<a
+												class="underline underline-offset-4 hover:text-term-fg"
+												href="/app/settings/billing#hours-h"
+											>
+												Add {hourPack.hours} hours
+											</a>
+										</div>
 									{:else if hourPack.plans.includes(env.status?.plan.id ?? 'free')}
 										<a class="mt-6 btn-primary" href="/app/settings/billing#hours-h">Add hours</a>
 									{:else}
