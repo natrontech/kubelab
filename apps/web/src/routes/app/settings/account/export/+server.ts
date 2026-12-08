@@ -137,6 +137,17 @@ export const GET = async (ev) => {
 		environments: await own(t.environment),
 		labAssignments: await own(t.vmAssignment),
 		supportMessages: await own(t.supportMessage),
+		// The threads under them, without the ids of the admins who answered.
+		supportReplies: await db
+			.select({
+				messageId: t.supportReply.messageId,
+				fromSupport: t.supportReply.staff,
+				text: t.supportReply.text,
+				createdAt: t.supportReply.createdAt
+			})
+			.from(t.supportReply)
+			.innerJoin(t.supportMessage, eq(t.supportMessage.id, t.supportReply.messageId))
+			.where(eq(t.supportMessage.userId, id)),
 		// Keyed by address: the newsletter needs no account.
 		newsletter: await db
 			.select({

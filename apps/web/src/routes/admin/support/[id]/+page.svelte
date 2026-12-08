@@ -137,7 +137,7 @@
 					name="status"
 					class="flex-1"
 					value={m.status}
-					items={data.statuses.map((s) => ({ value: s, label: s }))}
+					items={data.statuses.map((s) => ({ value: s, label: s[0].toUpperCase() + s.slice(1) }))}
 				/>
 				<button class="btn-secondary btn-sm" disabled={busy === 'status'}>Save</button>
 			</form>
@@ -151,11 +151,15 @@
 					{#if m.kind}<dt class="text-muted">Type</dt>
 						<dd class="capitalize">{m.kind}</dd>{/if}
 					<dt class="text-muted">Page</dt>
-					<dd class="font-mono text-xs leading-5 break-all">{c.page}</dd>
+					<dd class="font-mono text-xs leading-5 break-words">
+						{#each c.page.split('/').slice(1) as part, i (i)}/{part}<wbr />{/each}
+					</dd>
 					{#if c.exercise}<dt class="text-muted">Exercise</dt>
 						<dd>
 							{c.exercise.title}
-							<span class="block font-mono text-xs break-all text-muted">{c.exercise.id}</span>
+							<span class="block font-mono text-xs break-words text-muted">
+								{#each c.exercise.id.split('/') as part, i (i)}{i ? '/' : ''}{part}<wbr />{/each}
+							</span>
 						</dd>{/if}
 					<dt class="text-muted">Lab</dt>
 					<dd>

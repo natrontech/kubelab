@@ -566,7 +566,7 @@
 /* A card that holds a list of rows: hover rows keep the card's round corners. */
 @utility card-list {
 	@apply divide-y divide-line overflow-hidden rounded-2xl bg-subtle forced-colors:border;
-	& a:focus-visible {
+	& :is(a, button):focus-visible {
 		outline-offset: -2px;
 	}
 }

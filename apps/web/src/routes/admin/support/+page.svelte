@@ -70,7 +70,10 @@
 								{m.source === 'app' ? '(signed in)' : '(sender not verified)'} · {when(m.createdAt)}
 								{#if m.draft}· Claude drafted a reply{/if}
 							</p>
-							<p class="mt-1 line-clamp-2 text-sm break-words text-fg-2">{m.text}</p>
+							<!-- An app message's subject is its first line: show the text only when it adds to it. -->
+							{#if m.source !== 'app' || m.text.length > m.subject.length - 5}
+								<p class="mt-1 line-clamp-2 text-sm break-words text-fg-2">{m.text}</p>
+							{/if}
 						</div>
 						<form
 							method="POST"
@@ -91,7 +94,10 @@
 								name="status"
 								class="w-auto"
 								value={m.status}
-								items={data.statuses.map((s) => ({ value: s, label: s }))}
+								items={data.statuses.map((s) => ({
+									value: s,
+									label: s[0].toUpperCase() + s.slice(1)
+								}))}
 							/>
 							<button class="btn-secondary btn-sm" disabled={busy === m.id}>
 								Save<span class="sr-only"> status of {m.subject || 'this message'}</span>

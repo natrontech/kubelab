@@ -46,7 +46,7 @@
 	};
 	const STATUS: Record<Status, [string, string]> = {
 		open: ['Open', 'bg-accent-100 text-accent-700'],
-		answered: ['Answered', 'bg-success-50 text-success-700'],
+		answered: ['Answered', 'bg-success-50 text-success-600'],
 		closed: ['Closed', 'bg-fg/10 text-fg-2']
 	};
 	const LAB: Record<string, string> = {
@@ -186,8 +186,7 @@
 		if (!r.ok) {
 			live = '';
 			if (r.status === 429) limited = r.message;
-			else
-				error = r.status ? r.message : `Could not send. Your message is still here. ${r.message}`;
+			else error = `${r.status ? r.message : 'Could not send.'} Your message is still here.`;
 			return;
 		}
 		sentId = r.data.id;
@@ -292,7 +291,8 @@
 		></span>
 	{/if}
 </button>
-<p class="sr-only" aria-live="polite">{live}</p>
+<!-- A modal dialog makes the page inert: while open, the region inside it speaks. -->
+<p class="sr-only" aria-live="polite">{open ? '' : live}</p>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <dialog
@@ -307,8 +307,10 @@
 	onclick={(e) => e.target === dlg && close()}
 >
 	<div class="flex h-full flex-col">
-		<header class="flex h-14 shrink-0 items-center justify-between border-b border-line pr-2 pl-5">
+		<p class="sr-only" aria-live="polite">{open ? live : ''}</p>
+		<header class="flex h-14 shrink-0 items-center gap-1 border-b border-line pr-2 pl-5">
 			<h2 id="support-title" class="font-semibold">Support</h2>
+			<a class="ml-auto btn-ghost btn-sm text-muted" href="/help">Read the docs</a>
 			<button class="btn-ghost size-11 p-0 sm:size-9" onclick={close} aria-label="Close support">
 				<X class="size-5" aria-hidden="true" />
 			</button>
@@ -327,7 +329,7 @@
 					aria-controls="support-panel"
 					tabindex={listTab === list ? 0 : -1}
 					class="h-8 rounded-full text-sm font-medium {listTab === list
-						? 'bg-surface text-fg shadow-xs'
+						? 'bg-surface text-fg shadow-xs dark:bg-line-strong'
 						: 'text-muted hover:text-fg'}"
 					onclick={() => go(list ? 'list' : 'new')}
 					onkeydown={tabKey}
@@ -360,7 +362,7 @@
 											data-focus={kind === k ? '' : undefined}
 										/>
 										<span
-											class="flex h-8 cursor-pointer items-center justify-center rounded-lg text-sm font-medium text-muted peer-checked:bg-surface peer-checked:text-fg peer-checked:shadow-xs peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent-600 hover:text-fg"
+											class="flex h-8 cursor-pointer items-center justify-center rounded-lg text-sm font-medium text-muted peer-checked:bg-surface peer-checked:text-fg peer-checked:shadow-xs peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent-600 hover:text-fg dark:peer-checked:bg-line-strong"
 										>
 											{label}
 										</span>
@@ -377,11 +379,12 @@
 						</div>
 						<textarea
 							id="support-text"
-							class="field h-auto min-h-36 resize-y py-2 leading-relaxed"
+							class="field [field-sizing:content] h-auto max-h-80 min-h-36 resize-y py-2 leading-relaxed"
 							rows="6"
 							maxlength={MAX}
 							placeholder={KINDS[kind][1]}
 							bind:value={text}
+							oninput={() => (error = '')}
 							onkeydown={submitKey}
 							aria-invalid={error ? true : undefined}
 							aria-describedby={error ? 'support-error' : undefined}
@@ -395,7 +398,9 @@
 								{#if ctx}
 									<dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5">
 										<dt class="text-muted">Page</dt>
-										<dd class="font-mono text-xs leading-5 break-all">{ctx.page}</dd>
+										<dd class="font-mono text-xs leading-5 break-words">
+											{#each ctx.page.split('/').slice(1) as part, i (i)}/{part}<wbr />{/each}
+										</dd>
 										{#if ctx.exercise}<dt class="text-muted">Exercise</dt>
 											<dd>{ctx.exercise.title}</dd>{/if}
 										<dt class="text-muted">Lab</dt>
@@ -487,7 +492,12 @@
 										onclick={() => openThread(t.id)}
 										data-focus={i === 0 ? '' : undefined}
 									>
-										<span class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+										<span class="line-clamp-2 text-sm {t.unread ? 'font-semibold' : 'text-fg-2'}">
+											{t.excerpt}
+										</span>
+										<span
+											class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted"
+										>
 											<span class="font-medium text-fg-2">{KINDS[t.kind]?.[0] ?? t.kind}</span>
 											<span aria-hidden="true">·</span>
 											{ago(t.last)}
@@ -495,11 +505,6 @@
 												{STATUS[t.status][0]}
 											</span>
 											{#if t.unread}<span class="badge h-5">New reply</span>{/if}
-										</span>
-										<span
-											class="mt-1 line-clamp-2 text-sm {t.unread ? 'font-semibold' : 'text-fg-2'}"
-										>
-											{t.excerpt}
 										</span>
 									</button>
 								</li>
@@ -551,17 +556,22 @@
 						<label class="sr-only" for="support-reply">Write a reply</label>
 						<textarea
 							id="support-reply"
-							class="field h-auto min-h-20 resize-y py-2"
+							class="field [field-sizing:content] h-auto max-h-48 min-h-20 resize-y py-2"
 							rows="3"
 							maxlength={MAX}
 							placeholder="Write a reply"
 							bind:value={reply}
+							oninput={() => (error = '')}
 							onkeydown={submitKey}
 							readonly={busy}></textarea>
 						{#if error}
 							<p class="mt-2 text-sm text-danger-700" role="alert">{error}</p>
 						{:else if limited}
 							<p class="mt-2 text-sm text-warning-700" role="alert">{limited}</p>
+						{:else if !net.online}
+							<p class="mt-2 text-sm text-warning-700" role="status">
+								You are offline. Your reply stays here until you are back.
+							</p>
 						{/if}
 						<div class="mt-2 flex items-center gap-3">
 							<p class="min-w-0 flex-1 text-xs text-muted">
@@ -575,12 +585,6 @@
 				{/if}
 			{/if}
 		</div>
-
-		<footer class="shrink-0 border-t border-line px-5 py-2.5 text-xs text-muted">
-			Most answers are in the <a class="text-accent-600 underline underline-offset-2" href="/help">
-				docs
-			</a>.
-		</footer>
 	</div>
 </dialog>
 

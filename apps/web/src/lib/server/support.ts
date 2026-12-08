@@ -127,7 +127,7 @@ function limit(key: string, max: number, window: number) {
 	const min = wait(key, max, window);
 	if (min)
 		throw new SupportError(
-			`You sent a lot of messages. Try again in ${min} ${min === 1 ? 'minute' : 'minutes'}.`,
+			`You sent several messages in a short time. Try again in ${min} ${min === 1 ? 'minute' : 'minutes'}.`,
 			429
 		);
 }

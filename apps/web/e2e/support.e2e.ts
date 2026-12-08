@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import postgres from 'postgres';
 import { fromMail, login } from './helpers.ts';
@@ -15,7 +16,7 @@ test('a learner asks in the app and reads the answer there', async ({ browser, r
 		VALUES (${id}, 'E2E Support', ${email}, true, now(), now())`;
 	const text = `The check says my pod is not running ${t}`;
 	try {
-		const learner = await browser.newPage();
+		const learner = await (await browser.newContext()).newPage();
 		await login(learner, email, '/app/exams');
 		const help = learner.getByRole('button', { name: 'Help', exact: true });
 
@@ -29,6 +30,12 @@ test('a learner asks in the app and reads the answer there', async ({ browser, r
 			await sheet.getByText('What we attach').click();
 			await expect(sheet.getByText('/app/exams')).toBeVisible();
 			await expect(sheet.getByText('Never attached: what is in your terminal')).toBeVisible();
+			await learner.emulateMedia({ reducedMotion: 'reduce' });
+			const { violations } = await new AxeBuilder({ page: learner })
+				.include('dialog')
+				.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+				.analyze();
+			expect(violations.map((v) => v.id)).toEqual([]);
 			await sheet.getByRole('button', { name: 'Send' }).click();
 			await expect(sheet.getByRole('alert')).toHaveText('Write a few words first.');
 			await sheet.getByLabel('Message', { exact: true }).fill(text);
@@ -54,15 +61,17 @@ test('a learner asks in the app and reads the answer there', async ({ browser, r
 		expect(msg.context.browser).toMatch(/ on /);
 
 		await test.step('an admin answers in the support queue', async () => {
-			const admin = await browser.newPage();
+			const admin = await (await browser.newContext()).newPage();
 			await login(admin, 'admin@example.test', '/admin/support');
 			await admin.getByRole('link', { name: `Bug: ${text}` }).click();
 			await expect(admin.getByText('/app/exams')).toBeVisible();
-			await admin.getByLabel('Reply to the learner').fill('Start the lab again, then run the check.');
+			await admin
+				.getByLabel('Reply to the learner')
+				.fill('Start the lab again, then run the check.');
 			await admin.getByRole('button', { name: 'Send reply' }).click();
 			await expect(admin.getByText('Reply sent.')).toBeVisible();
 			await expect(admin.getByText('not read yet')).toBeVisible();
-			await admin.close();
+			await admin.context().close();
 		});
 
 		await test.step('the learner sees the reply in the panel', async () => {
@@ -81,7 +90,7 @@ test('a learner asks in the app and reads the answer there', async ({ browser, r
 		});
 		const [after] = await sql`SELECT status FROM support_message WHERE id = ${msg.id}`;
 		expect(after.status).toBe('new');
-		await learner.close();
+		await learner.context().close();
 	} finally {
 		await sql`DELETE FROM support_message WHERE user_id = ${id}`;
 		await sql`DELETE FROM "user" WHERE id = ${id}`;
