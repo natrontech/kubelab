@@ -3,7 +3,7 @@
 import { sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { courseById, exerciseById } from '#lib/server/catalog.ts';
-import type { Lab } from '#lib/fleet.ts';
+import type { Lab, Quarantined } from '#lib/fleet.ts';
 
 const epoch = (col: string) => sql.raw(`(extract(epoch from e.${col}) * 1000)::float8 as ${col}`);
 
@@ -21,6 +21,7 @@ export async function runningLabs(): Promise<Lab[]> {
 		vm_state: string | null;
 		provider: string | null;
 		ip: string | null;
+		quarantine_until: number | null;
 		workshop_id: string | null;
 		title: string | null;
 		code: string | null;
@@ -33,6 +34,7 @@ export async function runningLabs(): Promise<Lab[]> {
 	}>(sql`
 		select e.id as env, e.state, e.size, e.user_id, u.name, u.email, u.banned,
 			v.id as vm_id, v.state as vm_state, v.provider, v.ip,
+			(extract(epoch from v.quarantine_until) * 1000)::float8 as quarantine_until,
 			w.id as workshop_id, w.title, w.code,
 			(select ev.props->>'exercise' from event ev where ev.user_id = e.user_id
 				and ev.name = 'exercise_start' and ev.created_at >= e.requested_at
@@ -53,7 +55,13 @@ export async function runningLabs(): Promise<Lab[]> {
 			size: r.size,
 			user: { id: r.user_id, name: r.name, email: r.email, banned: Boolean(r.banned) },
 			vm: r.vm_id
-				? { id: r.vm_id, state: r.vm_state!, provider: r.provider!, ip: r.ip }
+				? {
+						id: r.vm_id,
+						state: r.vm_state!,
+						provider: r.provider!,
+						ip: r.ip,
+						quarantineUntil: r.quarantine_until
+					}
 				: null,
 			workshop: r.workshop_id ? { id: r.workshop_id, title: r.title!, code: r.code! } : null,
 			exercise: ex
@@ -70,4 +78,34 @@ export async function runningLabs(): Promise<Lab[]> {
 			checks: r.checks
 		};
 	});
+}
+
+/** VMs in quarantine, with their learner: a quarantined VM keeps its env_id. */
+export async function quarantinedVMs(): Promise<Quarantined[]> {
+	const rows = await db.execute<{
+		vm: string;
+		size: string;
+		ip: string | null;
+		state: string;
+		until: number;
+		user_id: string | null;
+		name: string | null;
+		email: string | null;
+	}>(sql`
+		select v.id as vm, v.size, v.ip, v.state,
+			(extract(epoch from v.quarantine_until) * 1000)::float8 as until,
+			e.user_id, u.name, u.email
+		from vm v
+		left join environment e on e.id = v.env_id
+		left join "user" u on u.id = e.user_id
+		where v.quarantine_until is not null and v.state not in ('deleting', 'deleted')
+		order by v.quarantine_until`);
+	return rows.map((r) => ({
+		vm: r.vm,
+		size: r.size,
+		ip: r.ip,
+		state: r.state,
+		until: r.until,
+		user: r.user_id ? { id: r.user_id, name: r.name, email: r.email } : null
+	}));
 }

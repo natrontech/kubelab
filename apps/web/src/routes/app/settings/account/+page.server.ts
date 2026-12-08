@@ -6,7 +6,7 @@ import { purgeAccount } from '#lib/server/account.ts';
 import { BillingError, cancelForDeletion, checkDeletion } from '#lib/server/billing.ts';
 import { db } from '#lib/server/db/index.ts';
 import { account, environment, workshop } from '#lib/server/db/schema.ts';
-import { activeEnv } from '#lib/server/lab.ts';
+import { activeEnv, onHold } from '#lib/server/lab.ts';
 
 export const load = async ({ locals }) => {
 	const linked = await db
@@ -50,6 +50,11 @@ export const actions = {
 				del: {
 					error: 'Admins cannot delete their account. Ask another admin to remove your admin role first.'
 				}
+			});
+		// Deleting the account would delete the quarantined machine and its evidence.
+		if (await onHold(u.id))
+			return fail(409, {
+				del: { error: 'Your account is on hold. Write to support@kubelab.ch.' }
 			});
 		// The workshop goes with the account: its learners would find the code dead.
 		const [open] = await db

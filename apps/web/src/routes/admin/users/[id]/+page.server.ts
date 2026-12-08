@@ -4,8 +4,9 @@ import { and, eq, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { setting, user } from '#lib/server/db/schema.ts';
 import { auth } from '#lib/server/auth.ts';
-import { activeEnv, bonusKey, bonusPrefix, stopEnv } from '#lib/server/lab.ts';
+import { activeEnv, bonusKey, bonusPrefix } from '#lib/server/lab.ts';
 import { findUser, userDetail } from '#lib/server/admin-read.ts';
+import { quarantine, stopLab } from '#lib/server/moderation.ts';
 import { requireAdmin } from '#lib/server/admin.ts';
 import { audit } from '#lib/server/events.ts';
 import { dropAssignments } from '#lib/server/workshop.ts';
@@ -46,12 +47,16 @@ export const actions = {
 
 	stop: async ({ locals, params }) => {
 		const { me, u } = await target(locals, params);
+		const r = await stopLab(me, u.id);
+		return 'error' in r ? fail(r.status, { error: r.error }) : r;
+	},
+
+	quarantine: async ({ locals, params }) => {
+		const { me, u } = await target(locals, params);
 		const env = await activeEnv(u.id);
 		if (!env) return fail(400, { error: 'No lab is running for this account.' });
-		if (env.state === 'stopping') return fail(400, { error: 'The lab is stopping already.' });
-		await audit('admin_stop_lab', me.id, { user: u.id });
-		await stopEnv(u.id);
-		return { done: 'The lab stops now. Its work is saved like at a normal stop.' };
+		const r = await quarantine(me, env.id);
+		return 'error' in r ? fail(r.status, { error: r.error }) : r;
 	},
 
 	hours: async ({ locals, params, request }) => {
