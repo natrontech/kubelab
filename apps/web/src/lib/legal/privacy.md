@@ -15,7 +15,7 @@ KubeLab is run by Natron Tech AG, Weissenbühlweg 40a, 3007 Bern, Switzerland ("
 - **Invites:** your invite code, and which account invited you. A cookie (`kl_ref`) keeps the code from an invite link for 30 days, until you sign up.
 - **Newsletter:** if you subscribe, your email address, when you asked and when you confirmed, and which issues we sent you and when. We do not track opens or clicks.
 - **Analytics:** page views without cookies through Plausible, and product events (for example "check passed") in our own database.
-- **Server logs:** technical data such as IP addresses and requested pages. Our egress proxy logs which allowed internet hosts a lab VM connects to.
+- **Server logs:** for each request the time, your IP address, the page without its query parameters and the status of the answer. Our services and the server itself also write logs about their work. Before we store a log line, we remove sign-in codes, tokens and email addresses from it. We use the logs to find faults and attacks. Our egress proxy logs which allowed internet hosts a lab VM connects to.
 - **Lab traffic:** how much data each lab sends and receives through our egress proxy, and how many connections and DNS lookups our filter refuses. We never read terminal content, commands or full URLs. If the counts cross a threshold, we flag the lab and keep up to 32 names of refused hosts as evidence. If we have to quarantine a lab VM, we archive its files as evidence.
 - **Bot protection:** some forms use ALTCHA, a proof-of-work check that runs in your browser and on our server. It sets no cookie and uses no third party.
 
@@ -56,7 +56,7 @@ We host KubeLab in the EU. Our providers process data in the EU, and Stripe, Res
 - Support and workshop requests, with the answers to them: 12 months, or until you delete your account if that comes first.
 - Lab assignment log: 90 days, also after you delete your account.
 - Lab traffic counts: up to 90 days after the lab VM is deleted. Lab flags and their evidence: 90 days after the last unusual traffic, or 30 days after we dismiss the flag. Files of a quarantined lab VM: 90 days. Flags and these files stay also after you delete your account.
-- Logs of the web app, the lab gateway and the egress proxy: 30 days.
+- Server logs: 30 days. That covers the logs of the web app, the lab gateway, the egress proxy and the server itself, and the archive copy we keep of them.
 - Product events: when you delete your account, they lose the link to you and only count towards statistics.
 - Database backups: 30 days. Data you delete disappears from them when they expire.
 - Payment records: 10 years, as Swiss accounting law requires (Art. 958f of the Code of Obligations).
