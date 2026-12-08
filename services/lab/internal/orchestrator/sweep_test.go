@@ -2,7 +2,9 @@ package orchestrator
 
 import (
 	"context"
+	"encoding/json"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -81,7 +83,57 @@ func TestSweepKeepsServersWhenTheDatabaseIsDown(t *testing.T) {
 	}
 	defer db.Close()
 	d := &listOnly{}
-	if n := New(Config{DB: db, Driver: d}).Sweep(ctx); n != 0 || len(d.deleted) != 0 {
+	o := New(Config{DB: db, Driver: d})
+	if n := o.Sweep(ctx); n != 0 || len(d.deleted) != 0 {
 		t.Fatalf("swept %d, deleted %v; want nothing deleted", n, d.deleted)
+	}
+	// /admin/system must not call these counts complete.
+	if !o.swept.Partial {
+		t.Error("a sweep stopped by the database is not marked partial")
+	}
+}
+
+// TestStatusReportsTheSweep: /admin/system reads pool targets, orphan servers and
+// rows without a server from the status the orchestrator writes.
+func TestStatusReportsTheSweep(t *testing.T) {
+	dsn := os.Getenv("DATABASE_URL")
+	if dsn == "" {
+		t.Skip("DATABASE_URL not set")
+	}
+	ctx := context.Background()
+	db, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	const size = "status-test"
+	// A ready row whose server the provider no longer lists.
+	if _, err := db.Exec(ctx, `INSERT INTO vm (provider, provider_id, size, state, boot_key_hash, paid_until, created_at)
+		VALUES ('docker', 'status-test-gone', $1, 'ready', 'x', now() + interval '1 hour', now() - interval '1 hour')`, size); err != nil {
+		t.Fatal(err)
+	}
+	defer db.Exec(ctx, `DELETE FROM vm WHERE size = $1`, size)
+	o := New(Config{DB: db, Driver: &listOnly{}, MinPool: map[string]int{size: 2}})
+	if s, err := o.status(ctx); err != nil || s.Sweep != nil {
+		t.Fatalf("before the first sweep: %+v, %v; want no sweep", s.Sweep, err)
+	}
+	o.Sweep(ctx)
+	s, err := o.status(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// listOnly lists srv-1, an hour old and without a row: an orphan the sweep deletes.
+	if w := s.Sweep; w == nil || w.ListFailed || w.Servers != 1 || w.Orphans != 1 || w.Deleted != 1 || w.Missing < 1 {
+		t.Fatalf("sweep = %+v; want 1 server, 1 orphan deleted, at least 1 row missing", w)
+	}
+	if s.Targets[size] != 2 || !s.FirewallOK || s.Paused {
+		t.Fatalf("status = %+v; want target 2, firewall ok, not paused", s)
+	}
+	// The web app reads these names (apps/web/src/lib/server/system.ts).
+	b, _ := json.Marshal(s)
+	for _, k := range []string{`"firewallOk":true`, `"paused":false`, `"targets":{`, `"listFailed":false`, `"servers":1`, `"orphans":1`, `"deleted":1`, `"missing":`} {
+		if !strings.Contains(string(b), k) {
+			t.Fatalf("status JSON %s lacks %s", b, k)
+		}
 	}
 }
