@@ -1,0 +1,36 @@
+name: Exercise problem or idea
+description: A wrong check, an unclear task, or an exercise you would like to see.
+labels: [content]
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What kind
+      options:
+        - A check fails although my solution is right
+        - A check passes although my solution is wrong
+        - The task or a hint is unclear
+        - A new exercise or course idea
+    validations:
+      required: true
+  - type: input
+    id: exercise
+    attributes:
+      label: Exercise id
+      description: The part of the URL after /app/learn/. Leave empty for a new idea.
+      placeholder: kubernetes-basics/first-steps/run-pod
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: |
+        For a check: what you ran and what the check said.
+        For an idea: what the learner should practice, and which CKA, CKAD or CKS competency it covers, if any.
+    validations:
+      required: true
+  - type: checkboxes
+    id: pr
+    attributes:
+      label: Contributing
+      options:
+        - label: I would like to write or fix this exercise myself. CONTRIBUTING.md has the steps.

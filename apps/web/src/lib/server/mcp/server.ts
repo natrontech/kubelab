@@ -7,18 +7,7 @@ import { db } from '#lib/server/db/index.ts';
 import { supportMessage } from '#lib/server/db/schema.ts';
 import { audit } from '#lib/server/events.ts';
 import { wait } from '#lib/server/limit.ts';
-import {
-	RANGES,
-	fleet,
-	kpis,
-	labCap,
-	labsPaused,
-	org,
-	orgs,
-	period,
-	snapshot,
-	type Range
-} from '#lib/server/admin.ts';
+import { fleet, labCap, labsPaused, org, orgs, pulse } from '#lib/server/admin.ts';
 import {
 	CONTENT_RANGES,
 	contentStats,
@@ -108,17 +97,9 @@ function server({ userId, clientId }: Caller) {
 
 	read(
 		'overview',
-		'Totals for a period: sign-ups, active learners, lab hours and failed lab starts, with the period before, plus labs running now and paying customers.',
-		z.object({ range: z.enum(Object.keys(RANGES) as [Range]).default('7d') }),
-		async ({ range }) => {
-			const p = period(range);
-			const [now, before, snap] = await Promise.all([
-				kpis(p.from, p.to),
-				kpis(p.prevFrom, p.prevTo),
-				snapshot()
-			]);
-			return { range, now, before, ...snap };
-		}
+		"The overview page's key numbers: sign-ups today and in the last 7 UTC days against the 7 before, active learners likewise, labs and machines running now, open and escalated support mail, live and upcoming workshops, failed lab starts in 24 hours and paying customers.",
+		z.object({}),
+		() => pulse()
 	);
 
 	read(
