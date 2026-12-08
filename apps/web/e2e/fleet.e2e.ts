@@ -131,9 +131,8 @@ test('an admin quarantines a machine and stops a lab, from the page and as JSON'
 		const row = page.getByRole('row').filter({ hasText: lab.vm.slice(0, 8) });
 
 		await test.step('quarantine asks first, then stops the lab and marks its machine', async () => {
-			await row
-				.getByRole('button', { name: `Quarantine the machine of ${lab.name}` })
-				.click();
+			await row.getByRole('button', { name: /^Actions for / }).click();
+			await page.getByRole('menuitem', { name: 'Quarantine machine' }).click();
 			const dialog = page.getByRole('dialog');
 			await expect(dialog).toContainText('deleted after 24 h');
 			await dialog.getByRole('button', { name: 'Quarantine' }).click();

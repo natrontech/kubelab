@@ -110,12 +110,14 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 		const other = await browser.newPage();
 		await signUp(other, learner);
 		await open(page, `/admin/users?q=${encodeURIComponent(learner)}`);
-		await page.getByRole('button', { name: `Suspend ${learner}` }).click();
+		await page.getByRole('button', { name: `Actions for ${learner}` }).click();
+		await page.getByRole('menuitem', { name: 'Suspend' }).click();
 		await page.getByRole('dialog').getByRole('button', { name: 'Suspend' }).click();
 		await expect(page.getByText('Account suspended.')).toBeFocused();
 		await other.goto('/app');
 		await other.waitForURL('**/login**');
-		await page.getByRole('button', { name: `Unsuspend ${learner}` }).click();
+		await page.getByRole('button', { name: `Actions for ${learner}` }).click();
+		await page.getByRole('menuitem', { name: 'Unsuspend' }).click();
 		await expect(page.getByText('Account active again.')).toBeFocused();
 		const sql = postgres(process.env.DATABASE_URL!);
 		const rows = await sql`SELECT e.name FROM event e JOIN "user" u ON e.props->>'user' = u.id
@@ -230,7 +232,9 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 		try {
 			// The buttons' hidden labels sat outside the card and widened the page to 1012 px.
 			await open(page, '/admin/users?q=example.test');
-			await expect(page.getByRole('button', { name: /^Suspend / }).first()).toBeAttached();
+			await expect(
+				page.getByRole('button', { name: /^Actions for / }).first()
+			).toBeAttached();
 			expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 			await open(page, `/admin/users/${id}`);
 			await expect(page.getByRole('heading', { level: 1 })).toContainText(String(t));
@@ -418,7 +422,8 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 		const other = await browser.newPage();
 		await signUp(other, promoted);
 		await open(page, `/admin/users?q=${encodeURIComponent(promoted)}`);
-		await page.getByRole('button', { name: 'Make admin' }).click();
+		await page.getByRole('button', { name: `Actions for ${promoted}` }).click();
+		await page.getByRole('menuitem', { name: 'Make admin' }).click();
 		await page.getByRole('dialog').getByRole('button', { name: 'Confirm' }).click();
 		await expect(page.getByText('Now an admin.')).toBeVisible();
 		await other.goto('/app');
@@ -441,7 +446,8 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 		await sql`INSERT INTO session (id, token, user_id, impersonated_by, expires_at, created_at, updated_at)
 			SELECT ${token}, ${token}, ${learner.id}, id, now() + interval '1 hour', now(), now()
 			FROM "user" WHERE email = ${promoted}`;
-		await page.getByRole('button', { name: `Remove admin ${promoted}` }).click();
+		await page.getByRole('button', { name: `Actions for ${promoted}` }).click();
+		await page.getByRole('menuitem', { name: 'Remove admin' }).click();
 		await page.getByRole('dialog').getByRole('button', { name: 'Remove admin' }).click();
 		await expect(page.getByText('Admin role removed.')).toBeVisible();
 		await expect(page.getByText('Admin role removed.')).toBeFocused();

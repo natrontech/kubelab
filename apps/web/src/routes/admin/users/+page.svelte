@@ -6,7 +6,7 @@
 	import FormResult from '#lib/components/admin/FormResult.svelte';
 	import PageHeader from '#lib/components/admin/PageHeader.svelte';
 	import Pagination from '#lib/components/admin/Pagination.svelte';
-	import RowAction from '#lib/components/admin/RowAction.svelte';
+	import RowMenu from '#lib/components/admin/RowMenu.svelte';
 	import SortHeader from '#lib/components/admin/SortHeader.svelte';
 	import StatCard from '#lib/components/admin/StatCard.svelte';
 	import Tag from '#lib/components/admin/Tag.svelte';
@@ -129,21 +129,27 @@
 			<caption class="sr-only">Accounts</caption>
 			<thead class="text-xs text-muted">
 				<tr class="border-b border-line">
-					<th scope="col" class="px-3 py-2.5 text-left font-medium">Name and email</th>
-					<th scope="col" class="px-3 py-2.5 text-left font-medium">Plan</th>
+					<th scope="col" class="w-full px-3 py-2.5 text-left font-medium">Name and email</th>
+					<th scope="col" class="hidden px-3 py-2.5 text-left font-medium sm:table-cell">Plan</th>
 					<SortHeader
 						label="Signed up"
 						href={sortLink('signup')}
 						sorted={f.sort === 'signup' ? f.dir : undefined}
+						class="hidden md:table-cell"
 					/>
 					<SortHeader
 						label="Last sign-in"
 						href={sortLink('signin')}
 						sorted={f.sort === 'signin' ? f.dir : undefined}
+						class="hidden md:table-cell"
 					/>
-					<th scope="col" class="px-3 py-2.5 text-right font-medium">Exercises solved</th>
-					<th scope="col" class="px-3 py-2.5 text-right font-medium">Lab hours this month</th>
-					<th scope="col" class="px-3 py-2.5 text-right font-medium">
+					<th scope="col" class="hidden px-3 py-2.5 text-right font-medium xl:table-cell">
+						Exercises solved
+					</th>
+					<th scope="col" class="hidden px-3 py-2.5 text-right font-medium xl:table-cell">
+						Lab hours this month
+					</th>
+					<th scope="col" class="w-12 px-3 py-2.5 text-right font-medium">
 						<span class="sr-only">Actions</span>
 					</th>
 				</tr>
@@ -151,11 +157,12 @@
 			<tbody class="divide-y divide-line">
 				{#each data.users as u (u.id)}
 					<tr class="hover:bg-surface/60">
-						<th scope="row" class="max-w-56 px-3 py-2.5 text-left font-normal">
-							<span class="flex items-center gap-1.5">
+						<th scope="row" class="w-full max-w-0 px-3 py-2.5 text-left font-normal">
+							<span class="flex min-w-0 items-center gap-1.5">
 								<a
 									href="/admin/users/{u.id}"
 									class="truncate font-medium text-accent-600 hover:underline"
+									title={u.name || undefined}
 								>
 									{u.name || 'No name'}
 								</a>
@@ -169,56 +176,57 @@
 									</Tag>{/if}
 							</span>
 							<span class="block truncate text-muted" title={u.email}>{u.email}</span>
+							<span class="block truncate text-muted sm:hidden">
+								{u.plan} · joined {day(u.created)}
+							</span>
 						</th>
-						<td class="px-3 whitespace-nowrap">{u.plan}</td>
-						<td class="px-3 whitespace-nowrap text-fg-2 tabular-nums">{day(u.created)}</td>
-						<td class="px-3 whitespace-nowrap text-fg-2 tabular-nums">{when(u.signIn)}</td>
-						<td class="px-3 text-right tabular-nums">{u.solved}</td>
-						<td class="px-3 text-right tabular-nums">{hours(u.minutes)}</td>
-						<td class="px-3">
-							<div class="flex justify-end gap-2">
-								{#if u.id === data.self}
-									<span class="text-muted">You</span>
-								{:else}
-									{#if u.role === 'admin'}
-										<RowAction
-											action={at('role')}
-											fields={{ id: u.id, role: 'user' }}
-											label="Remove admin"
-											target={u.email}
-											confirm="Remove admin rights from {u.email}? They become a plain user. They stop teaching workshops they were assigned to and lose the admin workshops they created."
-											ok="Remove admin"
-										/>
-									{:else}
-										<RowAction
-											action={at('role')}
-											fields={{ id: u.id, role: 'admin' }}
-											label="Make admin"
-											target={u.email}
-											confirm="Make {u.email} an admin? Admins see every user and can stop all labs."
-										/>
-									{/if}
-									{#if u.banned}
-										<RowAction
-											action={at('unban')}
-											fields={{ id: u.id }}
-											label="Unsuspend"
-											target={u.email}
-											tone="secondary"
-										/>
-									{:else if u.role !== 'admin'}
-										<RowAction
-											action={at('ban')}
-											fields={{ id: u.id }}
-											label="Suspend"
-											target={u.email}
-											confirm="Suspend {u.email}? They are signed out, their lab stops, and they cannot sign in until you unsuspend them. A subscription they pay for themselves stops renewing."
-											ok="Suspend"
-											tone="danger"
-										/>
-									{/if}
-								{/if}
-							</div>
+						<td class="hidden px-3 whitespace-nowrap sm:table-cell">{u.plan}</td>
+						<td class="hidden px-3 whitespace-nowrap text-fg-2 tabular-nums md:table-cell">
+							{day(u.created)}
+						</td>
+						<td class="hidden px-3 whitespace-nowrap text-fg-2 tabular-nums md:table-cell">
+							{when(u.signIn)}
+						</td>
+						<td class="hidden px-3 text-right tabular-nums xl:table-cell">{u.solved}</td>
+						<td class="hidden px-3 text-right tabular-nums xl:table-cell">{hours(u.minutes)}</td>
+						<td class="px-3 text-right">
+							{#if u.id === data.self}
+								<span class="text-muted">You</span>
+							{:else}
+								<RowMenu
+									target={u.email}
+									items={[
+										u.role === 'admin'
+											? {
+													label: 'Remove admin',
+													action: at('role'),
+													fields: { id: u.id, role: 'user' },
+													confirm: `Remove admin rights from ${u.email}? They become a plain user. They stop teaching workshops they were assigned to and lose the admin workshops they created.`,
+													ok: 'Remove admin'
+												}
+											: {
+													label: 'Make admin',
+													action: at('role'),
+													fields: { id: u.id, role: 'admin' },
+													confirm: `Make ${u.email} an admin? Admins see every user and can stop all labs.`
+												},
+										...(u.banned
+											? [{ label: 'Unsuspend', action: at('unban'), fields: { id: u.id } }]
+											: u.role !== 'admin'
+												? [
+														{
+															label: 'Suspend',
+															action: at('ban'),
+															fields: { id: u.id },
+															confirm: `Suspend ${u.email}? They are signed out, their lab stops, and they cannot sign in until you unsuspend them. A subscription they pay for themselves stops renewing.`,
+															ok: 'Suspend',
+															danger: true
+														}
+													]
+												: [])
+									]}
+								/>
+							{/if}
 						</td>
 					</tr>
 				{/each}

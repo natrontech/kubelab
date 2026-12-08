@@ -22,13 +22,18 @@ async function feedback() {
 	);
 }
 
-const LIMIT = 100;
+const PAGE = 25;
 
 export const load = async ({ locals, url }) => {
 	requireAdmin(locals);
 	const all = url.searchParams.get('show') === 'all';
-	const [inbox, notes] = await Promise.all([supportMessages(all, LIMIT), feedback()]);
-	return { ...inbox, all, notes, statuses: SUPPORT_STATUSES };
+	const page = Math.max(1, Math.floor(Number(url.searchParams.get('page')) || 1));
+	const [inbox, notes] = await Promise.all([
+		supportMessages(all, PAGE, (page - 1) * PAGE),
+		feedback()
+	]);
+	const pages = Math.max(1, Math.ceil(inbox.total / PAGE));
+	return { ...inbox, all, page, pages, notes, statuses: SUPPORT_STATUSES };
 };
 
 export const actions = {

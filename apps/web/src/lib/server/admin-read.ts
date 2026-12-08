@@ -143,12 +143,14 @@ const TODO = ['new', 'escalated'];
 
 /** Support mail, open first: closed mail must not push an unanswered one off the page. */
 export async function supportMessages(all: boolean, limit: number, offset = 0) {
-	const [messages, [{ todo }]] = await Promise.all([
+	const [messages, [{ todo, total }]] = await Promise.all([
 		db
 			.select()
 			.from(supportMessage)
 			.where(all ? undefined : inArray(supportMessage.status, TODO))
+			// Escalated first, closed last, newest first within each.
 			.orderBy(
+				sql`${supportMessage.status} = 'escalated' desc`,
 				sql`${supportMessage.status} = 'closed'`,
 				desc(supportMessage.createdAt),
 				asc(supportMessage.id)
@@ -156,14 +158,17 @@ export async function supportMessages(all: boolean, limit: number, offset = 0) {
 			.limit(limit + 1)
 			.offset(offset),
 		db
-			.select({ todo: count() })
+			.select({
+				todo: sql<number>`(count(*) filter (where ${inArray(supportMessage.status, TODO)}))::int`,
+				total: count()
+			})
 			.from(supportMessage)
-			.where(inArray(supportMessage.status, TODO))
 	]);
 	return {
 		messages: messages.slice(0, limit).map((m) => ({ ...m, createdAt: m.createdAt.getTime() })),
 		more: messages.length > limit,
-		todo
+		todo,
+		total: all ? total : todo
 	};
 }
 

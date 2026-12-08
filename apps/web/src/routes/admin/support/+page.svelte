@@ -2,6 +2,9 @@
 	import Select from '#lib/components/Select.svelte';
 	import { enhance } from '$app/forms';
 	import { CircleAlert, Inbox } from '@lucide/svelte';
+	import PageHeader from '#lib/components/admin/PageHeader.svelte';
+	import Pagination from '#lib/components/admin/Pagination.svelte';
+	import Tag from '#lib/components/admin/Tag.svelte';
 
 	let { data, form } = $props();
 
@@ -17,8 +20,7 @@
 
 <svelte:head><title>Support · Admin · KubeLab</title></svelte:head>
 
-<h1 class="text-2xl font-semibold">Support</h1>
-<p class="mt-1 text-sm text-muted">Inbound mail and notes from the feedback button.</p>
+<PageHeader title="Support" description="Inbound mail and notes from the feedback button." />
 
 <div aria-live="polite">
 	{#if form?.done}<p class="mt-4 text-sm text-success-600">{form.done}</p>{/if}
@@ -58,8 +60,11 @@
 					<div class="flex flex-wrap items-start gap-x-4 gap-y-2">
 						<!-- At least 14rem: on a phone the status form wraps below instead of squeezing the subject. -->
 						<div class="min-w-56 flex-1">
-							<p class="font-medium break-words">{m.subject || '(no subject)'}</p>
-							<p class="text-sm text-muted">
+							<p class="font-medium break-words">
+								{#if m.status === 'escalated'}<Tag tone="danger">Escalated</Tag>{/if}
+								{m.subject || '(no subject)'}
+							</p>
+							<p class="text-sm break-words text-muted">
 								{m.fromAddress} (sender not verified) · {when(m.createdAt)}
 								{#if m.userId}· <a class="text-accent-600 underline" href="/admin/users/{m.userId}">
 										Account with this address
@@ -121,11 +126,11 @@
 				</li>
 			{/each}
 		</ul>
-		{#if data.more}
-			<p class="mt-2 text-sm text-muted">
-				The 100 newest messages, open ones first. Close answered mail to see older ones.
-			</p>
-		{/if}
+		<Pagination
+			page={data.page}
+			pages={data.pages}
+			href={(p) => `?${data.all ? 'show=all&' : ''}page=${p}`}
+		/>
 	{:else}
 		<div class="mt-3 flex flex-col items-center card px-5 py-12 text-center">
 			<span class="flex size-10 items-center justify-center rounded-full bg-subtle">
