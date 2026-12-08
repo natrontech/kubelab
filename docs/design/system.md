@@ -135,12 +135,11 @@ All are Tailwind utilities in `layout.css`. Use them before writing a long class
 
 **Buttons.** Height 36 px (`btn`), 32 px (`btn-sm`), 44 px (`btn-lg`). Press moves 1 px down.
 
-| Utility         | Look                  | Use                                                                  |
-| --------------- | --------------------- | -------------------------------------------------------------------- |
-| `btn-primary`   | Ink fill, canvas text | One per view. Check, Start free, Continue.                           |
-| `btn-accent`    | Blue fill             | Only for confirming a success, such as "Next exercise" after a pass. |
-| `btn-secondary` | Surface, 1 px border  | The second action.                                                   |
-| `btn-ghost`     | Text only             | Toolbars, Prev and Next.                                             |
+| Utility         | Look                  | Use                                        |
+| --------------- | --------------------- | ------------------------------------------ |
+| `btn-primary`   | Ink fill, canvas text | One per view. Check, Start free, Continue. |
+| `btn-secondary` | Surface, 1 px border  | The second action.                         |
+| `btn-ghost`     | Text only             | Toolbars, Prev and Next.                   |
 
 Disabled is 50 % opacity and `cursor-not-allowed`. A button that runs shows a spinner and a verb in progress: "Checking", "Booting".
 
@@ -228,15 +227,14 @@ Micro-interactions, all CSS:
 2. **XP count-up** (`xp-count`). Set `style="--xp: 410"`. A registered `@property --xp` animates from 0 and prints through `counter()`. Pair it with a `sr-only` copy of the number, since screen readers skip generated content.
 3. **Streak flame** (`animate-flame`). The flame sways 3° over 2.4 s while the streak is above zero.
 4. **Lab booting** (`Flask loading`). Square bubbles rise through the flask and leave through the neck. The liquid level follows the boot steps.
-5. **Cursor** (`animate-blink`). A block cursor after the `$ kubelab continue` prompt on the dashboard card.
-6. **Terminal focus.** The player terminal gets a blue inset ring and inner glow while it holds focus (`focus-within`), over `--duration-base`.
-7. **Hero playback.** `HeroWindow` types two real commands, runs the checks one by one with the burst, then shows "All checks pass +20 XP" and loops. Under reduced motion it renders the finished state once.
-8. **Course progress.** A 2 px blue bar with a soft glow under the player top bar shows the position in the course.
-9. **Page transitions.** A 200 ms cross-fade through `onNavigate` and the View Transitions API.
-10. **Check fails** (`animate-shake`). The row moves 4 px side to side twice in 420 ms, then the output fades up.
-11. **Reveal** (`animate-reveal`). Hints and the solution come in from a 6 px blur and 4 px below, in 420 ms.
-12. **Grow** (`animate-grow`). A bar grows from `--from` to its width in 900 ms, used for the level bar after a pass.
-13. **Working** (`animate-indeterminate`). A third-width bar slides across a track while the checks run.
+5. **Terminal focus.** The player terminal gets a blue inset ring and inner glow while it holds focus (`focus-within`), over `--duration-base`.
+6. **Hero playback.** `HeroWindow` types two real commands, runs the checks one by one with the burst, then shows "All checks pass +20 XP" and loops. Under reduced motion it renders the finished state once.
+7. **Course progress.** A 2 px blue bar with a soft glow under the player top bar shows the position in the course.
+8. **Page transitions.** A 200 ms cross-fade through `onNavigate` and the View Transitions API.
+9. **Check fails** (`animate-shake`). The row moves 4 px side to side twice in 420 ms, then the output fades up.
+10. **Reveal** (`animate-reveal`). Hints and the solution come in from a 6 px blur and 4 px below, in 420 ms.
+11. **Grow** (`animate-grow`). A bar grows from `--from` to its width in 900 ms, used for the level bar after a pass.
+12. **Working** (`animate-indeterminate`). A third-width bar slides across a track while the checks run.
 
 All of these keep their first frame during `animation-delay` (`both`), so staggered rows start neutral and do not flash.
 
@@ -317,7 +315,7 @@ Still open:
 Done on branch `design/system`:
 
 - Tokens in `layout.css`. Same names, new values. Every page already looks closer to the system.
-- New utilities: `btn-accent`, `btn-lg`, `eyebrow`, `badge`, `xp-count`, `grid-dots`, motion tokens and keyframes.
+- New utilities: `btn-lg`, `eyebrow`, `badge`, `xp-count`, `grid-dots`, motion tokens and keyframes.
 - Restyled: landing hero, `HeroWindow`, dashboard, `CourseCard`, player (top bar pill, check list, section labels, terminal tab, boot bar), xterm theme.
 - Prettier reordered one class string each in `pricing`, `admin/users`, `settings/account` and `teach/[id]`. No visual change.
 
@@ -325,7 +323,7 @@ Roll out to every other page, in this order:
 
 1. **Remove pills.** Replace `rounded-full` chips for level, track, streak and tags with `badge`. Keep `rounded-full` for status dots, status pills and avatars. Start with the app top bar in `app/+layout.svelte`.
 2. **Labels.** Replace uppercase tracked labels and bold 14 px section labels with `eyebrow`. Counters and timers become `font-mono tabular-nums`.
-3. **Buttons.** Use `btn-lg` instead of `btn-primary px-6 py-3 text-base`. Use `btn-accent` only for the success follow-up.
+3. **Buttons.** Use `btn-lg` instead of `btn-primary px-6 py-3 text-base`.
 4. **Cards.** Drop `shadow-*` from static cards and `hover:shadow-lg` from links. Use `hover:border-line-strong`.
 5. **Remaining landing sections, pricing and auth.** Apply the copy in `copy.md`. Replace the `sky` backgrounds (now a plain canvas alias) with the masked `grid-dots` treatment or nothing. Then delete the `sky-*` tokens and the `sky` utility.
 6. **Toasts and the terminal focus glow** as specced above. Neither exists as a component yet.

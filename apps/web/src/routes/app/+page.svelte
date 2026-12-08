@@ -1,19 +1,13 @@
 <script lang="ts">
-	import {
-		ArrowRight,
-		Award,
-		ChevronRight,
-		CircleCheck,
-		Flame,
-		KeyRound,
-		Square
-	} from '@lucide/svelte';
+	import { ArrowRight, Award, Flame, KeyRound, Square, X } from '@lucide/svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { request } from '#lib/net.svelte.ts';
 	import { onMount } from 'svelte';
 	import CourseCard from '#lib/components/CourseCard.svelte';
 	import CourseGlyph from '#lib/components/CourseGlyph.svelte';
 	import WhatsNewCard from '#lib/components/WhatsNewCard.svelte';
+	import SegmentBar, { modulesLabel } from '#lib/components/SegmentBar.svelte';
+	import { onDay } from '#lib/next-step.ts';
 	import { hue } from '#lib/course-look.ts';
 	import { authClient } from '#lib/auth-client.ts';
 	import { codeOf } from '#lib/mfa.ts';
@@ -21,18 +15,78 @@
 
 	let { data } = $props();
 	const first = $derived(data.me.name?.split(' ')[0] || 'there');
-	const lvlFrom = $derived(xpForLevel(data.level));
 	const lvlTo = $derived(xpForLevel(data.level + 1));
-	const lvlPct = $derived(Math.round(((data.xp - lvlFrom) / (lvlTo - lvlFrom)) * 100));
 	const labLeft = $derived(Math.max(0, data.lab.total - data.lab.used));
-	const labText = $derived(`${Math.floor(labLeft / 60)} h ${labLeft % 60} min`);
-	const solved = $derived(data.courses.reduce((n, c) => n + c.completed, 0));
-	const exercises = $derived(data.courses.reduce((n, c) => n + c.total, 0));
-	const streakHint = $derived(
-		data.streak && data.streakToday
-			? 'Today counts. Solve one tomorrow to keep it.'
-			: `A day counts when you solve an exercise. Solve one today to ${data.streak ? 'keep it' : 'start'}.`
+	const labText = $derived(
+		[
+			Math.floor(labLeft / 60) && `${Math.floor(labLeft / 60)} h`,
+			labLeft % 60 && `${labLeft % 60} min`
+		]
+			.filter(Boolean)
+			.join(' ') || '0 min'
 	);
+	// Counted on the plan: a Free learner does not see the locked courses in the total.
+	const open = $derived(data.courses.filter((c) => !c.locked));
+	const solved = $derived(open.reduce((n, c) => n + c.completed, 0));
+	const exercises = $derived(open.reduce((n, c) => n + c.total, 0));
+	const streakHint = $derived(
+		data.streakToday
+			? 'Today counts. Solve one tomorrow to keep it.'
+			: 'A day counts when you solve an exercise. Solve one today to keep it.'
+	);
+	// The earned count badges and the next one, dashed until it is earned.
+	const earned = $derived(milestones.filter(([, id]) => data.badges.includes(id)));
+	const upcoming = $derived(milestones.find(([, id]) => !data.badges.includes(id)));
+
+	// The Continue card: what it continues, where that sits, and why this one.
+	const next = $derived(data.next);
+	const kind = $derived(next?.why.kind);
+	const action = $derived(
+		kind === 'running' || kind === 'started'
+			? 'Continue'
+			: data.fresh
+				? 'Start my first lab'
+				: 'Start exercise'
+	);
+	const reason = $derived.by(() => {
+		const w = next?.why;
+		if (!next || !w) return '';
+		if (w.kind === 'running') return 'Your lab is running with it.';
+		if (w.kind === 'started') return `You started it ${onDay(w.at)}.`;
+		if (w.kind === 'course') return `Next in ${next.course}, the course you are working in.`;
+		if (w.kind === 'path') return `${next.course} is next on your path. You finished ${w.after}.`;
+		if (w.kind === 'start') return `${next.course} is where the Kubernetes path starts.`;
+		return `The first exercise of ${next.course}.`;
+	});
+	const where = $derived(next && `Exercise ${next.n} of ${next.of} · ${next.minutes} min`);
+	const modsDone = $derived(next ? next.mods.filter((m) => m.done >= m.total).length : 0);
+	// Nothing solved yet: the path's first course, in case Kubernetes is too far a jump.
+	const pathStart = $derived(
+		kind === 'start'
+			? data.courses.find((c) => c.step === 1 && c.id !== data.current && !c.locked)
+			: undefined
+	);
+	// Before the start course while nothing is solved: Linux basics and Containers.
+	const startStep = $derived(data.courses.find((c) => c.id === data.current)?.step ?? 0);
+	const optional = (c: (typeof data.courses)[number]) =>
+		kind === 'start' && c.step !== null && c.step < startStep;
+	const sharedStep = (c: (typeof data.courses)[number]) =>
+		c.step !== null && data.courses.filter((x) => x.step === c.step).length > 1;
+	// The first course this one follows that is not finished: "After Kubernetes advanced".
+	const afterOf = (c: (typeof data.courses)[number]) =>
+		c.after.map((a) => data.courses.find((x) => x.id === a)).find((x) => x && x.completed < x.total)
+			?.title ?? null;
+
+	// "Also open" can be hidden per exercise on this device.
+	const HIDDEN = 'kl-also-hidden';
+	let alsoHidden = $state(false);
+	onMount(() => {
+		alsoHidden = Boolean(data.also && localStorage[HIDDEN] === data.also.id);
+	});
+	function hideAlso() {
+		if (data.also) localStorage[HIDDEN] = data.also.id;
+		alsoHidden = true;
+	}
 	// One medal per finished course, in the course's own icon and color.
 	const courseBadges = $derived(
 		data.badges
@@ -108,7 +162,8 @@
 		<div class="min-w-0 grow basis-56">
 			<h2 id="lab-running" class="font-semibold">Your lab is running</h2>
 			<p class="mt-1 text-sm text-fg-2">
-				It uses lab hours until you stop it. {labText} left. Stopping saves your work.
+				{#if data.running.title}With {data.running.title}.{/if} It uses lab hours until you stop it. {labText}
+				left. Stopping saves your work.
 			</p>
 		</div>
 		<div class="flex gap-2">
@@ -140,261 +195,313 @@
 		</div>
 	</section>
 {/if}
-{#if data.whatsNew.unseen && data.whatsNew.items[0]}
-	<WhatsNewCard item={data.whatsNew.items[0]} unseen={data.whatsNew.unseen} />
-{/if}
 <!-- In the page from the start, so a screen reader announces the change. -->
 <p class={['text-sm', added && 'mt-6']} role="status">
 	{added ? 'Passkey added. Next time, choose "Sign in with a passkey".' : ''}
 </p>
 
-<!-- Desktop: the progress card spans the hero and the lab time card; extra height goes to the hero. -->
-<div class="mt-6 grid gap-4 lg:grid-cols-3 lg:grid-rows-[1fr_auto]">
-	{#if data.next}
-		<a
-			href="/app/learn/{data.next.id}"
-			class="group on-dark relative flex flex-col overflow-hidden rounded-lg bg-accent-600 p-7 text-white lg:col-span-2"
-		>
-			<div class="relative">
-				<p class="text-sm font-semibold text-accent-100">
-					{data.fresh ? 'Start here' : data.next.started ? 'Continue' : 'Up next'}
-				</p>
-				<h2 class="mt-4 text-4xl font-extrabold tracking-tight">{data.next.title}</h2>
-				<p class="mt-1 text-sm text-accent-100">{data.next.course} · {data.next.minutes} min</p>
-				{#if data.fresh}<p class="mt-4 max-w-md text-sm text-accent-100">
-						You get a VM with Kubernetes. It boots in about a minute. Type commands, press Check,
-						and the checks tell you what is still missing.
-					</p>{/if}
-				<span
-					class="mt-8 inline-flex h-9 items-center gap-2 rounded-full bg-white px-4 text-sm font-semibold text-accent-700 transition-[gap] duration-(--duration-base) group-hover:gap-3"
+<!-- The Continue card and "Also open" on the left, progress on the right, courses under both.
+     On a phone the courses come before the progress card: the next step first. -->
+<div class="mt-6 grid gap-4 lg:grid-cols-3 lg:items-start">
+	<div class="flex min-w-0 flex-col gap-4 lg:col-span-2">
+		{#if next}
+			<!-- One link stretched over the card, so "Start with Linux basics" can be a link too. -->
+			<section
+				class="group on-dark relative flex flex-col overflow-hidden rounded-2xl bg-hero p-5 text-white transition-[background-color,scale] duration-(--duration-fast) has-[.stretch:active]:scale-[0.995] has-[.stretch:hover]:bg-hero-hover lg:p-7 [&_:focus-visible]:outline-white"
+				aria-labelledby="next-h"
+			>
+				<p class="text-sm font-semibold text-white/85">{next.course} · {next.module.title}</p>
+				<h2
+					id="next-h"
+					class="mt-3 font-display text-3xl font-extrabold tracking-tight text-balance lg:text-4xl"
 				>
-					{data.fresh ? 'Start my first lab' : data.next.started ? 'Continue' : 'Start exercise'}
-					<ArrowRight class="size-4" />
-				</span>
-			</div>
-			<!-- The card is as tall as the progress column: the course's progress fills its foot. -->
-			{#if !data.fresh && data.next.total}
-				<div class="relative mt-8 lg:mt-auto">
-					<p class="font-mono text-xs text-accent-100 tabular-nums">
-						{data.next.done}/{data.next.total} solved
-					</p>
-					<div
-						class="mt-2 h-1.5 overflow-hidden rounded-full bg-white/20"
-						role="progressbar"
-						aria-label="{data.next.course} progress"
-						aria-valuenow={data.next.done}
-						aria-valuemin={0}
-						aria-valuemax={data.next.total}
+					{next.title}
+				</h2>
+				<p class="mt-2 text-sm text-white/85">{where}</p>
+				<p class="mt-5 max-w-xl text-sm">
+					<span class="font-semibold">Why this one:</span>
+					{reason}
+				</p>
+				{#if pathStart}<p class="relative mt-1 text-sm text-white/85">
+						New to the shell? <a
+							class="font-semibold text-white underline underline-offset-2"
+							href="/app/courses/{pathStart.id}"
+						>
+							Start with {pathStart.title}
+						</a>
+					</p>{/if}
+				<div class="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2">
+					<a
+						href="/app/learn/{next.id}"
+						class="stretch inline-flex h-11 items-center gap-2 rounded-full bg-white px-5 text-sm font-semibold text-hero-hover after:absolute after:inset-0 after:content-['']"
+						aria-label="{action}: {next.title}"
 					>
-						<div
-							class="h-full min-w-1.5 rounded-full bg-white"
-							style="width: {(100 * data.next.done) / data.next.total}%"
-						></div>
-					</div>
+						{action}
+						<ArrowRight
+							class="size-4 transition-transform duration-(--duration-base) ease-(--ease-out) group-has-[.stretch:hover]:translate-x-0.5"
+						/>
+					</a>
+					{#if next.then}<span class="text-sm text-white/85">Then: {next.then}</span>{/if}
 				</div>
-			{/if}
-		</a>
-	{:else}
-		<div class="card p-7 lg:col-span-2">
-			<p class="text-sm font-semibold text-accent-600">All done</p>
-			<h2 class="mt-4 text-2xl font-semibold">
-				{data.locked ? 'You finished every course on your plan' : 'You finished every course'}
-			</h2>
-			<p class="mt-2 text-sm text-fg-2">
-				{data.locked
-					? `${data.locked} more course${data.locked === 1 ? '' : 's'} open with a paid plan.`
-					: 'New exercises land here. Practice for the exam in the meantime.'}
-			</p>
-			<a class="mt-6 btn-primary" href={data.locked ? '/pricing' : '/app/exams'}>
-				{data.locked ? 'See plans' : 'Practice exams'}
+				<div class="mt-8">
+					<div class="flex justify-between gap-3 font-mono text-xs text-white/85 tabular-nums">
+						{#if next.done}
+							<span>{modsDone} of {next.module.of} modules done</span>
+							<span>{next.done} of {next.total} solved</span>
+						{:else}
+							<span>{next.module.of} modules</span>
+							<span>{next.total} exercises</span>
+						{/if}
+					</div>
+					{#if next.done}<SegmentBar
+							class="mt-2"
+							parts={next.mods}
+							grow
+							tone="on-dark"
+							label={modulesLabel(next.mods)}
+						/>{/if}
+				</div>
+			</section>
+		{:else}
+			<div class="card p-7">
+				<p class="text-sm font-semibold text-accent-600">All done</p>
+				<h2 class="mt-4 text-2xl font-semibold">
+					{data.locked ? 'You finished every course on your plan' : 'You finished every course'}
+				</h2>
+				<p class="mt-2 text-sm text-fg-2">
+					{data.locked
+						? `${data.locked} more course${data.locked === 1 ? '' : 's'} open with a paid plan.`
+						: 'New exercises land here. Practice for the exam in the meantime.'}
+				</p>
+				<a class="mt-6 btn-primary" href={data.locked ? '/pricing' : '/app/exams'}>
+					{data.locked ? 'See plans' : 'Practice exams'}
+				</a>
+			</div>
+		{/if}
+		{#if data.streak}
+			<!-- On a phone the progress card comes after the courses: the streak, the one line
+			     that matters today, stays up here. -->
+			<a
+				href="#progress"
+				class="flex items-center gap-4 card px-5 py-3 text-sm tabular-nums lg:hidden"
+			>
+				<span class="inline-flex items-center gap-1.5 font-medium">
+					<Flame class="size-4 text-warning-500" aria-hidden="true" />
+					{data.streak}-day streak
+				</span>
+				<span class="text-fg-2">{solved} solved</span>
+				<span class="ml-auto text-fg-2">{labText} left</span>
 			</a>
+		{/if}
+		{#if data.also && !alsoHidden}
+			<!-- An exercise started outside the course above: there, but not in the way. -->
+			<section
+				class="flex flex-wrap items-center gap-x-4 gap-y-3 card py-3.5 pr-3 pl-5"
+				aria-labelledby="also-h"
+			>
+				<div class="min-w-0 grow basis-56">
+					<h2 id="also-h" class="text-sm">
+						<span class="font-semibold">Also open:</span>
+						{data.also.title}
+					</h2>
+					<p class="mt-0.5 text-xs text-muted">
+						{data.also.course}, opened {onDay(data.also.at).replace(/^on /, '')}.{data.also.after
+							? ` Comes after ${data.also.after}.`
+							: ''}
+					</p>
+				</div>
+				<div class="flex items-center gap-1">
+					<a
+						class="btn btn-sm bg-surface text-fg hover:bg-accent-100"
+						href="/app/learn/{data.also.id}"
+					>
+						Open
+					</a>
+					<button
+						class="btn-ghost btn-sm px-2"
+						aria-label="Hide {data.also.title} from Home"
+						onclick={hideAlso}
+					>
+						<X class="size-4" aria-hidden="true" />
+					</button>
+				</div>
+			</section>
+		{/if}
+	</div>
+
+	<div class="flex flex-col gap-4 max-lg:order-last">
+		<!-- One number leads: exercises solved. Level, streak and badges follow it, and only
+		     once there is something to show: a new learner sees no wall of zeros. -->
+		<section id="progress" class="scroll-mt-24 card p-5" aria-label="Your progress">
+			<p class="eyebrow">Your progress</p>
+			{#if solved}
+				<p class="mt-2 flex flex-wrap items-baseline gap-x-2">
+					<span
+						class="xp-count font-display text-4xl leading-none font-semibold"
+						style="--xp: {solved}"
+						aria-hidden="true"
+					></span>
+					<span class="text-sm text-fg-2" aria-hidden="true">of {exercises} exercises solved</span>
+					<span class="sr-only">{solved} of {exercises} exercises solved</span>
+				</p>
+				<p class="mt-2 text-xs text-muted">
+					Level {data.level} · {data.xp.toLocaleString('en-US')} XP · {(
+						lvlTo - data.xp
+					).toLocaleString('en-US')} XP to level {data.level + 1}
+				</p>
+			{:else}
+				<!-- Nothing solved: what the first solve brings and what a lab is, not a row of zeros. -->
+				<div class="mt-3 flex items-center gap-3">
+					<span
+						class="grid size-9 flex-none place-items-center rounded-full border-2 border-dashed border-line-strong font-display text-sm font-extrabold text-muted"
+						aria-hidden="true"
+					>
+						1
+					</span>
+					<p class="text-sm">
+						<span class="font-semibold">Your first solve</span><br />
+						<span class="text-fg-2">Earns XP and the First steps badge.</span>
+					</p>
+				</div>
+				<p class="mt-3 text-sm text-fg-2">
+					Each exercise gives you a VM with Kubernetes. It boots in about a minute. Type commands,
+					press Check, and the checks tell you what is still missing.
+				</p>
+			{/if}
+			{#if data.streak || data.badges.length}
+				<ul class="mt-4 text-sm">
+					{#if data.streak}
+						<li class="flex gap-3 border-t border-canvas py-3">
+							<Flame
+								class="mt-0.5 size-4 flex-none origin-bottom animate-flame text-warning-500"
+								aria-hidden="true"
+							/>
+							<div class="min-w-0 flex-1">
+								<p class="flex justify-between gap-3">
+									<span class="font-medium">Streak</span>
+									<span class="tabular-nums">
+										{data.streak}
+										{data.streak === 1 ? 'day' : 'days'}
+									</span>
+								</p>
+								<p class="mt-0.5 text-xs text-muted">{streakHint}</p>
+							</div>
+						</li>
+					{/if}
+					{#if data.badges.length}
+						<li class="flex gap-3 border-t border-canvas pt-3">
+							<Award class="mt-0.5 size-4 flex-none text-warning-500" aria-hidden="true" />
+							<div class="min-w-0 flex-1">
+								<p class="font-medium">Badges</p>
+								<!-- Coins only, the name on hover and for screen readers: one row, the next one
+								     dashed at its end. -->
+								<ul class="mt-2.5 flex flex-wrap gap-2" aria-label="Badges">
+									{#each earned as [count, id] (id)}
+										<li title={badgeLabel(id)}>
+											<span
+												class="grid size-9 place-items-center rounded-full bg-pop-yellow font-display text-sm font-extrabold text-fg tabular-nums shadow-[inset_0_-3px_0_rgb(0_0_0/0.12)]"
+												aria-hidden="true"
+											>
+												{count}
+											</span><span class="sr-only">{badgeLabel(id)}</span>
+										</li>
+									{/each}
+									{#each courseBadges as { id, course } (id)}
+										<li title={course ? `Finished ${course.title}` : badgeLabel(id)}>
+											{#if course}<span
+													class="grid size-9 place-items-center rounded-full bg-(--hue) text-(--hue-glyph) shadow-[inset_0_-3px_0_rgb(0_0_0/0.15)]"
+													style={hue(course.color)}
+													aria-hidden="true"
+												>
+													<CourseGlyph icon={course.icon} class="size-4.5" />
+												</span>{:else}<span
+													class="grid size-9 place-items-center rounded-full bg-pop-yellow text-fg"
+													aria-hidden="true"
+												>
+													<Award class="size-4.5" />
+												</span>{/if}<span class="sr-only">
+												{course ? `Finished ${course.title}` : badgeLabel(id)}
+											</span>
+										</li>
+									{/each}
+									{#if upcoming}
+										<li title="{badgeLabel(upcoming[1])}, not earned yet">
+											<span
+												class="grid size-9 place-items-center rounded-full border-2 border-dashed border-line-strong font-display text-sm font-extrabold text-muted tabular-nums"
+												aria-hidden="true"
+											>
+												{upcoming[0]}
+											</span><span class="sr-only">{badgeLabel(upcoming[1])}, not earned yet</span>
+										</li>
+									{/if}
+								</ul>
+								{#if nextBadge}<p class="mt-2.5 text-xs text-muted">
+										Next badge: {nextBadge}.
+									</p>{/if}
+							</div>
+						</li>
+					{/if}
+				</ul>
+			{/if}
+			<!-- Lab hours are a budget, not progress: the last row, in gray, not in a fill that
+			     reads as "complete". -->
+			<div class="mt-4 border-t border-canvas pt-3">
+				<div class="flex items-baseline justify-between">
+					<p class="text-sm font-medium">Lab time</p>
+					<p class="text-sm tabular-nums">{labText} left</p>
+				</div>
+				<div
+					class="mt-3 meter"
+					role="progressbar"
+					aria-label="Lab time left"
+					aria-valuenow={labLeft}
+					aria-valuemin={0}
+					aria-valuemax={data.lab.total}
+					aria-valuetext="{labText} left"
+				>
+					<div
+						class={labLeft < 60 ? 'bg-warning-500' : 'bg-fg/25'}
+						style="width: {Math.round((labLeft / data.lab.total) * 100)}%"
+					></div>
+				</div>
+				<p class="mt-2 text-xs text-muted">
+					{data.planName} plan. {data.planId === 'free'
+						? 'These hours do not reset.'
+						: 'Resets on the 1st.'}
+					{#if data.planId === 'free'}<a
+							href="/pricing"
+							class="font-medium text-accent-600 underline underline-offset-2"
+						>
+							Get more hours
+						</a>{:else if hourPack.plans.includes(data.planId)}<a
+							href="/app/settings/billing#hours-h"
+							class="font-medium text-accent-600 underline underline-offset-2"
+						>
+							Add hours
+						</a>{/if}
+				</p>
+			</div>
+		</section>
+	</div>
+	{#if data.whatsNew.unseen && data.whatsNew.items[0]}
+		<div class="*:mt-0 lg:col-span-3">
+			<WhatsNewCard item={data.whatsNew.items[0]} unseen={data.whatsNew.unseen} />
 		</div>
 	{/if}
-
-	<section
-		id="progress"
-		class="relative flex scroll-mt-24 flex-col card lg:row-span-2"
-		aria-label="Your progress"
-	>
-		<div class="p-5">
-			<p class="eyebrow">Level {data.level}</p>
-			<p class="mt-2 flex items-baseline gap-1.5">
-				<span
-					class="xp-count text-4xl leading-none font-semibold"
-					style="--xp: {data.xp}"
-					aria-hidden="true"
-				></span><span class="sr-only">{data.xp}</span>
-				<span class="font-mono text-xs text-muted tabular-nums">/ {lvlTo} XP</span>
-			</p>
-			<div
-				class="mt-3 meter"
-				role="progressbar"
-				aria-label="XP to level {data.level + 1}"
-				aria-valuenow={lvlPct}
-				aria-valuemin={0}
-				aria-valuemax={100}
-			>
-				<div class="bg-accent-500" style="width: {lvlPct}%"></div>
-			</div>
-			<p class="mt-2 text-xs text-muted">
-				Each solved exercise earns XP. {lvlTo - data.xp} XP to level {data.level + 1}.
-			</p>
+	<div class="mt-8 lg:col-span-3">
+		<h2 id="courses" class="mb-4 scroll-mt-20 text-lg font-semibold">Courses</h2>
+		<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+			{#each data.courses as c (c.id)}
+				<CourseCard
+					course={c}
+					href="/app/courses/{c.id}"
+					locked={c.locked}
+					current={c.id === data.current}
+					after={afterOf(c)}
+					optional={optional(c)}
+					either={sharedStep(c)}
+				/>
+			{/each}
 		</div>
-		<!-- Each number with what it means and what to do next. Values line up on the right. When
-		     the hero column is taller, the rows share the spare height instead of leaving a gap. -->
-		<ul class="flex flex-1 flex-col border-t border-white text-sm">
-			<li class="flex flex-1 basis-0 flex-col">
-				<a
-					href="#courses"
-					class="group flex flex-1 flex-col justify-center px-5 py-3 transition-colors hover:bg-accent-50 focus-visible:-outline-offset-2"
-				>
-					<span class="flex gap-3">
-						<CircleCheck class="mt-0.5 size-4 flex-none text-accent-600" aria-hidden="true" />
-						<span class="min-w-0 flex-1">
-							<span class="flex justify-between gap-3">
-								<span class="font-medium">Solved</span>
-								<span class="tabular-nums">{solved} of {exercises} exercises</span>
-							</span>
-							<span
-								class="mt-0.5 flex items-center gap-0.5 text-xs font-medium text-accent-600 group-hover:text-accent-700"
-							>
-								See your courses<ChevronRight class="size-3.5" aria-hidden="true" />
-							</span>
-						</span>
-					</span>
-				</a>
-			</li>
-			<li class="flex flex-1 basis-0 flex-col justify-center border-t border-white">
-				<div class="flex gap-3 px-5 py-3">
-					<Flame
-						class="mt-0.5 size-4 flex-none {data.streak
-							? 'origin-bottom animate-flame text-warning-500'
-							: 'text-faint'}"
-						aria-hidden="true"
-					/>
-					<div class="min-w-0 flex-1">
-						<p class="flex justify-between gap-3">
-							<span class="font-medium">Streak</span>
-							<span class="tabular-nums">{data.streak} {data.streak === 1 ? 'day' : 'days'}</span>
-						</p>
-						<p class="mt-0.5 text-xs text-muted">{streakHint}</p>
-					</div>
-				</div>
-			</li>
-			<li class="flex flex-1 basis-0 flex-col justify-center border-t border-white">
-				<div class="flex gap-3 px-5 py-3">
-					<Award
-						class="mt-0.5 size-4 flex-none {data.badges.length ? 'text-warning-500' : 'text-faint'}"
-						aria-hidden="true"
-					/>
-					<div class="min-w-0 flex-1">
-						<p class="flex justify-between gap-3">
-							<span class="font-medium">Badges</span>
-							<span class="tabular-nums">{data.badges.length}</span>
-						</p>
-						<!-- The count badges show before they are earned, so the next one is in view. -->
-						<ul class="mt-2.5 flex flex-wrap gap-x-1.5 gap-y-2.5" aria-label="Badges">
-							{#each milestones as [n, id] (id)}
-								{@const earned = data.badges.includes(id)}
-								<li class="flex min-w-15 flex-col items-center gap-1 text-center">
-									<span
-										class={[
-											'grid size-10 place-items-center rounded-full font-display text-base font-extrabold tabular-nums',
-											earned
-												? 'bg-pop-yellow text-fg shadow-[inset_0_-3px_0_rgb(0_0_0/0.12)]'
-												: 'border-2 border-dashed border-line-strong text-muted'
-										]}
-										aria-hidden="true"
-									>
-										{n}
-									</span>
-									<span
-										class={[
-											'text-2xs leading-tight whitespace-nowrap',
-											earned ? 'text-fg-2' : 'text-muted'
-										]}
-									>
-										{badgeLabel(id)}{#if !earned}<span class="sr-only">, not earned yet</span>{/if}
-									</span>
-								</li>
-							{/each}
-							{#each courseBadges as { id, course } (id)}
-								<li class="flex w-15 flex-col items-center gap-1 text-center">
-									{#if course}<span
-											class="grid size-10 place-items-center rounded-full bg-(--hue) text-(--hue-glyph) shadow-[inset_0_-3px_0_rgb(0_0_0/0.15)]"
-											style={hue(course.color)}
-											aria-hidden="true"
-										>
-											<CourseGlyph icon={course.icon} class="size-5" />
-										</span>{:else}<span
-											class="grid size-10 place-items-center rounded-full bg-pop-yellow text-fg"
-											aria-hidden="true"
-										>
-											<Award class="size-5" />
-										</span>{/if}
-									<span class="text-2xs leading-tight text-fg-2">
-										{#if course}<span class="sr-only">Finished</span>
-											{course.title}{:else}{badgeLabel(id)}{/if}
-									</span>
-								</li>
-							{/each}
-						</ul>
-						{#if nextBadge}<p class="mt-2.5 text-xs text-muted">Next badge: {nextBadge}.</p>{/if}
-					</div>
-				</div>
-			</li>
-		</ul>
-	</section>
-	<!-- Lab hours are a budget, not progress: they sit under the lab they pay for. -->
-	<div class="card p-5 lg:col-span-2">
-		<div class="flex items-baseline justify-between">
-			<p class="eyebrow">Lab time</p>
-			<p class="font-mono text-xs text-muted tabular-nums">{labText} left</p>
-		</div>
-		<div
-			class="mt-3 meter"
-			role="progressbar"
-			aria-label="Lab time left"
-			aria-valuenow={labLeft}
-			aria-valuemin={0}
-			aria-valuemax={data.lab.total}
-			aria-valuetext="{labText} left"
-		>
-			<div
-				class={labLeft < 60 ? 'bg-warning-500' : 'bg-success-600'}
-				style="width: {Math.round((labLeft / data.lab.total) * 100)}%"
-			></div>
-		</div>
-		<p class="mt-2 text-xs text-muted">
-			{data.planName} plan. {data.planId === 'free'
-				? 'These hours do not reset.'
-				: 'Resets on the 1st.'}
-			{#if data.planId === 'free'}<a
-					href="/pricing"
-					class="font-medium text-accent-600 underline underline-offset-2"
-				>
-					Get more hours
-				</a>{:else if hourPack.plans.includes(data.planId)}<a
-					href="/app/settings/billing#hours-h"
-					class="font-medium text-accent-600 underline underline-offset-2"
-				>
-					Add hours
-				</a>{/if}
-		</p>
 	</div>
-</div>
-
-<div class="mt-12 mb-4 flex items-baseline justify-between">
-	<h2 id="courses" class="scroll-mt-20 text-lg font-semibold">Courses</h2>
-	<p class="eyebrow">{data.courses.length} courses</p>
-</div>
-<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-	{#each data.courses as c (c.id)}
-		<CourseCard
-			course={c}
-			href="/app/courses/{c.id}"
-			locked={c.locked}
-			recommended={c.id === data.path}
-		/>
-	{/each}
 </div>

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import postgres from 'postgres';
 import {
 	MAILPIT,
@@ -312,7 +312,7 @@ test('a suspended account is told so, not asked to confirm', async ({ page }) =>
 
 test('a sign-in link to an address the server refuses says so', async ({ page }) => {
 	await open(page, '/login');
-	await page.getByRole('button', { name: 'Email me a link' }).click();
+	await page.getByRole('button', { name: 'Use a link instead' }).click();
 	// The browser accepts an address without a top-level domain; the server does not.
 	await page.getByLabel('Email').fill('anna@gmail');
 	await page.getByRole('button', { name: 'Email me a sign-in link' }).click();
@@ -400,10 +400,10 @@ test('a sign-in link survives a mail scanner and works once, on the button', asy
 test('keyboard focus follows the login steps, and fields point at the error', async ({ page }) => {
 	await open(page, '/login');
 	// A mode button leaves the page when pressed: focus goes to the next step, not to <body>.
-	await page.getByRole('button', { name: 'Email me a link' }).click();
+	await page.getByRole('button', { name: 'Use a link instead' }).click();
 	await expect(page.getByLabel('Email')).toBeFocused();
 	await page.getByLabel('Email').fill(unique('focus'));
-	await page.getByRole('button', { name: 'Email me a code' }).click();
+	await page.getByRole('button', { name: 'Use a code instead' }).click();
 	await expect(page.locator('#login-submit')).toBeFocused();
 	await page.locator('#login-submit').click();
 	await expect(page.locator('#otp')).toBeFocused();
@@ -411,11 +411,20 @@ test('keyboard focus follows the login steps, and fields point at the error', as
 	await expect(page.locator('#login-submit')).toBeFocused();
 
 	// The browser accepts an address without a top-level domain; the server does not.
-	await page.getByRole('button', { name: 'Email me a link' }).click();
+	await page.getByRole('button', { name: 'Use a link instead' }).click();
 	await page.getByLabel('Email').fill('anna@gmail');
 	await page.locator('#login-submit').click();
 	await expect(page.getByRole('alert')).toBeVisible();
 	await expect(page.getByLabel('Email')).toHaveAttribute('aria-describedby', 'login-error');
+});
+
+test('on sign-in, the divider parts the passkey button from the email form', async ({ page }) => {
+	await open(page, '/login');
+	const top = async (l: Locator) => (await l.boundingBox())!.y;
+	const or = await top(page.getByText('or', { exact: true }));
+	const passkey = page.getByRole('button', { name: 'Sign in with a passkey' });
+	expect(await top(passkey)).toBeLessThan(or);
+	expect(await top(page.getByLabel('Email'))).toBeGreaterThan(or);
 });
 
 test('check-email tells someone with an account why no mail comes', async ({ page }) => {
@@ -436,7 +445,7 @@ test('sign-in tells an address without an account why no mail comes', async ({ p
 	);
 
 	await open(page, '/login');
-	await page.getByRole('button', { name: 'Email me a link' }).click();
+	await page.getByRole('button', { name: 'Use a link instead' }).click();
 	await page.getByLabel('Email').fill(nobody);
 	await page.locator('#login-submit').click();
 	await expect(page).toHaveURL(/\/check-email\?link=1/);

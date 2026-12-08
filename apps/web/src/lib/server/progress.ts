@@ -13,7 +13,7 @@ import {
 } from '#lib/server/db/schema.ts';
 import { allCourses, courseById, exerciseById, mayOpen } from '#lib/server/catalog.ts';
 import { renderExercise, type Exercise } from '#lib/server/content.ts';
-import { checkScript, checkSpec, clean, parseCheckOutput, startScript } from '#lib/server/task.ts';
+import { checkScript, checkSpec, parseCheckOutput, startScript } from '#lib/server/task.ts';
 import { activeEnv, exec, LabError, planFor } from '#lib/server/lab.ts';
 import { track } from '#lib/server/events.ts';
 import type { ExerciseStats } from '#lib/exercise-stats.ts';

@@ -1,56 +1,83 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import postgres from 'postgres';
 import { login, signUp } from './helpers.ts';
 
-test('the continue card shows how far its course is', async ({ page }) => {
+/** The Continue card: the one region that says why it picked its exercise. */
+const hero = (page: Page) => page.getByRole('region').filter({ hasText: 'Why this one:' });
+
+test('the continue card says what it continues, where and why', async ({ page }) => {
 	await login(page, 'learner@example.test');
-	const bar = page.getByRole('progressbar', { name: /^Kubernetes basics progress$/ });
-	await expect(bar).toBeVisible();
-	const [done, total] = [
-		Number(await bar.getAttribute('aria-valuenow')),
-		Number(await bar.getAttribute('aria-valuemax'))
-	];
-	expect(total).toBeGreaterThan(done);
+	const card = hero(page);
+	await expect(card.getByText(/^Kubernetes basics · \S/)).toBeVisible();
+	await expect(card.getByText(/^Exercise \d+ of \d+ · \d+ min$/)).toBeVisible();
+	// Another test may leave a lab running for this shared seed learner.
+	await expect(card).toContainText(
+		/Why this one: (You started it (today|yesterday|on \w{3} \d+)|Your lab is running with it)\./
+	);
+	await expect(card.getByRole('img', { name: /^Modules: / })).toBeVisible();
 	// The same count as the course card below it.
-	await expect(page.getByText(`${done}/${total} solved`)).toHaveCount(2);
+	const count = (await card.getByText(/^\d+ of \d+ solved$/).textContent())!;
+	await expect(page.getByText(count, { exact: true })).toHaveCount(2);
 });
 
-test('a new learner reads what each progress number means and what comes next', async ({
-	page
-}) => {
+test('a peek into a later course does not take over the continue card', async ({ page }) => {
+	const email = `e2e-peek-${Date.now()}@example.test`;
+	await signUp(page, email);
+	const sql = postgres(process.env.DATABASE_URL!);
+	const [u] = await sql`SELECT id FROM "user" WHERE email = ${email}`;
+	// Pro, nothing solved, one exercise of an advanced course started once.
+	await sql`INSERT INTO subscription (id, user_id, stripe_customer_id, plan, status, current_period_end)
+		VALUES (${`sub_e2e_${u.id}`}, ${u.id}, ${`cus_e2e_${u.id}`}, 'pro', 'active', now() + interval '20 days')`;
+	await sql`INSERT INTO exercise_progress (user_id, exercise_id, checks_total, checks_passed)
+		VALUES (${u.id}, 'cluster-administration/control-plane/etcd-backup-restore', 2, 0)`;
+	await sql.end();
+	await page.reload();
+	// The hide button acts only once the page has hydrated.
+	await page.waitForLoadState('networkidle');
+	const card = hero(page);
+	await expect(card.getByText('Kubernetes basics · Introduction', { exact: true })).toBeVisible();
+	await expect(card).toContainText(
+		'Why this one: Kubernetes basics is where the Kubernetes path starts.'
+	);
+	const also = page.getByRole('region', { name: /^Also open: Back up and restore etcd$/ });
+	await expect(also).toContainText(
+		/Cluster administration, opened (today|yesterday|\w{3} \d+)\. Comes after/
+	);
+	await also.getByRole('button', { name: 'Hide Back up and restore etcd from Home' }).click();
+	await expect(also).toBeHidden();
+	await page.reload();
+	await expect(hero(page)).toBeVisible();
+	await expect(also).toBeHidden();
+});
+
+test('a new learner sees one next step and no wall of zeros', async ({ page }) => {
 	await signUp(page, `e2e-progress-${Date.now()}@example.test`);
+	const card = hero(page);
+	await expect(card.getByRole('link', { name: /^Start my first lab: / })).toBeVisible();
+	await expect(card.getByRole('link', { name: 'Start with Linux basics' })).toHaveAttribute(
+		'href',
+		'/app/courses/linux-basics'
+	);
+	// No row of zeros: what the first solve brings, and what a lab is.
 	const progress = page.getByRole('region', { name: 'Your progress' });
-	// One place for the numbers: no bare row of them next to the greeting.
-	for (const label of ['Solved', 'Streak', 'Badges']) {
-		await expect(page.getByText(label, { exact: true })).toHaveCount(1);
-		await expect(progress.getByText(label, { exact: true })).toBeVisible();
-	}
-	await expect(progress.getByText('Each solved exercise earns XP.')).toBeVisible();
-	await expect(
-		progress.getByText('A day counts when you solve an exercise. Solve one today to start.')
-	).toBeVisible();
-	await expect(progress.getByText('Next badge: First steps, 1 to go.')).toBeVisible();
-	// Every count badge is in view before it is earned.
-	await expect(
-		progress.getByRole('list', { name: 'Badges' }).getByText('not earned yet')
-	).toHaveCount(3);
-	const solved = progress.getByRole('link', {
-		name: /^Solved 0 of \d+ exercises See your courses$/
-	});
-	await solved.click();
-	await expect(page).toHaveURL(/\/app#courses$/);
+	await expect(progress.getByText('Your first solve')).toBeVisible();
+	await expect(progress.getByText('Earns XP and the First steps badge.')).toBeVisible();
+	await expect(progress.getByText(/exercises solved/)).toHaveCount(0);
+	for (const label of ['Streak', 'Badges'])
+		await expect(progress.getByText(label, { exact: true })).toHaveCount(0);
+	// One card is marked to start, the two before it are optional, Pro courses say what opens them.
+	await expect(page.getByText('Start here', { exact: true })).toHaveCount(1);
+	await expect(page.getByText('Optional', { exact: true })).toHaveCount(2);
+	await expect(page.getByText('Opens with Pro')).toHaveCount(3);
 	await page.setViewportSize({ width: 375, height: 800 });
-	await expect(progress.getByText('Next badge: First steps, 1 to go.')).toBeVisible();
 	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
 });
 
 test('the next badge counts down from the solved exercises', async ({ page }) => {
 	await login(page, 'learner@example.test');
 	const progress = page.getByRole('region', { name: 'Your progress' });
-	const name = await progress
-		.getByRole('link', { name: /^Solved \d+ of \d+ exercises/ })
-		.textContent();
-	const solved = Number(name!.match(/(\d+) of/)![1]);
+	const text = await progress.getByText(/^\d+ of \d+ exercises solved$/).textContent();
+	const solved = Number(text!.match(/^(\d+) of/)![1]);
 	// The seed solves 20: past 10 exercises, not yet at 50.
 	expect(solved).toBeGreaterThanOrEqual(10);
 	await expect(
@@ -65,23 +92,21 @@ test('the next badge counts down from the solved exercises', async ({ page }) =>
 test('the course page continues where the dashboard does', async ({ page }) => {
 	await login(page, 'learner@example.test');
 	// The learner left an exercise open further down the course than the first unsolved one.
-	// The continue card, not the Open lab link of a running lab.
-	const card = page
-		.locator('a[href^="/app/learn/"]')
-		.filter({ has: page.getByRole('heading') })
-		.first();
-	const href = await card.getAttribute('href');
+	const card = hero(page);
+	const href = await card.getByRole('link', { name: /^Continue: / }).getAttribute('href');
 	const title = await card.getByRole('heading').textContent();
 	await page.goto('/app/courses/kubernetes-basics');
 	await expect(page.getByRole('link', { name: 'Continue', exact: true })).toHaveAttribute(
 		'href',
 		href!
 	);
-	await expect(page.getByText(`Up next: ${title}`).filter({ visible: true })).toBeVisible();
+	await expect(
+		page.getByText(`Up next: ${title!.trim()}`).filter({ visible: true })
+	).toBeVisible();
 	// On a phone the hero says it too: the progress card comes after every module there.
 	await page.setViewportSize({ width: 375, height: 800 });
-	const hero = page.locator('header').filter({ has: page.getByRole('heading', { level: 1 }) });
-	await expect(hero.getByText(`Up next: ${title}`)).toBeVisible();
+	const top = page.locator('header').filter({ has: page.getByRole('heading', { level: 1 }) });
+	await expect(top.getByText(`Up next: ${title!.trim()}`)).toBeVisible();
 });
 
 test('the passkey prompt keeps its text readable on a phone', async ({ page }) => {

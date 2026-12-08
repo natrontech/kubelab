@@ -122,7 +122,6 @@ export const taskSchema = z
 	.strict();
 
 export type Task = z.infer<typeof taskSchema>;
-export type TaskCheck = Task['checks'][number];
 export type Params = Record<string, string | number>;
 
 /** Same seed, id and version give the same values, every time. */

@@ -289,7 +289,6 @@ export async function playerWorkshop(userId: string, exerciseId?: string) {
 	/** Request kinds still open for this exercise. */
 	return { ...w, open: open.map((o) => o.kind) };
 }
-export type PlayerWorkshop = NonNullable<Awaited<ReturnType<typeof playerWorkshop>>>;
 
 export type Cell = {
 	/** done | partial | none | help */
