@@ -48,7 +48,7 @@ git checkout <version>
 make snapshot VERSION=<version>
 ```
 
-Packer runs one build server in the labs project and prints the snapshot id. Note it. `make snapshot` refuses a release version when HEAD is not that tag.
+Packer runs one build server in the labs project and prints the snapshot id. Note it. `make snapshot` refuses a release version when HEAD is not that tag. Build one for every release, also when `images/env` did not change: the snapshot carries that release's agent, and the deploy refuses a snapshot built for another version.
 
 ## 5. Deploy, only with the owner's yes
 
@@ -59,6 +59,12 @@ CONFIRM=prod VERSION=<version> HCLOUD_IMAGE=<snapshot id> make deploy ENV=prod
 ```
 
 It applies, waits, runs the smoke checks and rolls back on a failure. A `WARN` on archives or backups does not roll back: report it the same day. Report the smoke result line by line.
+
+Then point the daily maintenance run at the new snapshot. It checks that the live snapshot still exists:
+
+```bash
+gh variable set HCLOUD_IMAGE --body <snapshot id>
+```
 
 ## 6. Changelog and newsletter
 
