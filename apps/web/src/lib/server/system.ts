@@ -76,6 +76,9 @@ type DbRow = {
 	dbBytes: number;
 	failed: number;
 	stuck: number;
+	bootFailed: number;
+	startFailed: number;
+	stopping: number;
 };
 type VmRow = { size: string; warm: number; inUse: number; starting: number; total: number };
 
@@ -89,7 +92,12 @@ export async function systemChecks(): Promise<Check[]> {
 			(select coalesce(last_failed_time > coalesce(last_archived_time, '-infinity'), false) from pg_stat_archiver) as "archiveFailing",
 			pg_database_size(current_database())::float8 as "dbBytes",
 			(select count(*) from environment where ${FAILED_START} and updated_at > now() - interval '24 hours')::int as failed,
-			(select count(*) from vm where state = 'deleting' and updated_at < now() - interval '10 minutes')::int as stuck`),
+			(select count(*) from vm where state = 'deleting' and updated_at < now() - interval '10 minutes')::int as stuck,
+			-- The orchestrator's lab alerts (services/lab/internal/orchestrator/alert.go): same queries, same thresholds.
+			(select count(*) from pool_log where action = 'delete' and reason in ('boot_failed', 'rebuild_failed') and at > now() - interval '30 minutes')::int as "bootFailed",
+			(select count(distinct user_id) from environment where error in ('did not start in time', 'cluster did not start')
+				and coalesce(stopped_at, updated_at) > now() - interval '30 minutes')::int as "startFailed",
+			(select count(*) from environment where state = 'stopping' and updated_at < now() - interval '30 minutes')::int as stopping`),
 		db.execute<VmRow>(sql`select size,
 			count(*) filter (where state = 'ready' and env_id is null)::int as warm,
 			count(*) filter (where env_id is not null)::int as "inUse",
@@ -298,22 +306,65 @@ export async function systemChecks(): Promise<Check[]> {
 		}
 	}
 
+	// ponytail: the orchestrator's fourth alert, failed provider calls, lives in its memory
+	// and stays out of here until it writes it to its status row.
 	checks.push(
-		d.failed > 0
+		d.bootFailed >= 2
 			? {
-					name: 'Failed lab starts',
-					level: 'warn',
-					value: `${d.failed} in the last 24 hours`,
-					detail: 'These learners got no lab. Fleet lists the errors.',
-					runbook: 'failed-lab-starts',
+					name: 'Lab VM boots',
+					level: 'bad',
+					value: `${d.bootFailed} VMs reaped as never ready in 30 minutes`,
+					detail: 'New lab VMs do not boot, usually because of the snapshot. Pause new labs on Overview: each failed boot costs a paid hour.',
+					runbook: 'lab-alerts',
 					more: fleet
 				}
 			: {
-					name: 'Failed lab starts',
-					level: 'ok',
-					value: 'None in the last 24 hours',
-					runbook: 'failed-lab-starts'
+					name: 'Lab VM boots',
+					level: d.bootFailed ? 'warn' : 'ok',
+					value: `${d.bootFailed || 'No'} VM${d.bootFailed === 1 ? '' : 's'} reaped as never ready in 30 minutes`,
+					runbook: 'lab-alerts'
+				},
+		d.stopping >= 1
+			? {
+					name: 'Stopping labs',
+					level: 'bad',
+					value: `${d.stopping} in stopping for more than 30 minutes`,
+					detail: 'Release cannot finish. Look for archive failed, recycle failed or stop not recorded in the orchestrator log.',
+					runbook: 'lab-alerts',
+					more: fleet
 				}
+			: {
+					name: 'Stopping labs',
+					level: 'ok',
+					value: 'None in stopping for more than 30 minutes',
+					runbook: 'lab-alerts'
+				}
+	);
+	checks.push(
+		d.startFailed >= 3
+			? {
+					name: 'Failed lab starts',
+					level: 'bad',
+					value: `${d.startFailed} learners in the last 30 minutes`,
+					detail: 'Labs do not start for several learners. If lab VMs do not boot either, start there. Otherwise check Gateway and Agent connections.',
+					runbook: 'lab-alerts',
+					more: fleet
+				}
+			: d.failed > 0
+				? {
+						name: 'Failed lab starts',
+						level: 'warn',
+						value: `${d.failed} in the last 24 hours`,
+						detail: 'These learners got no lab. Fleet lists the errors.',
+						runbook: 'failed-lab-starts',
+						more: fleet
+					}
+				: {
+						name: 'Failed lab starts',
+						level: 'ok',
+						value: 'None in the last 24 hours',
+						runbook: 'failed-lab-starts'
+					}
 	);
 
 	// Provider servers against VM rows, from the orchestrator's last sweep (every 5 minutes).

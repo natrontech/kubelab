@@ -97,3 +97,45 @@ test('Settings: a blocked browser says how to allow notifications', async ({ pag
 	await expect(page.getByText(/site settings/)).toBeVisible();
 	expect(await page.evaluate(() => localStorage.getItem('kubelab:notify'))).toBeNull();
 });
+
+test('an admin tab hears once when a system check turns red', async ({ page }) => {
+	await stubNotifications(page, 'granted');
+	// Opted in earlier.
+	await page.addInitScript(() => {
+		Object.assign(Notification, { permission: 'granted' });
+		localStorage.setItem('kubelab:notify', 'on');
+	});
+	await page.clock.install();
+	let level = 'ok';
+	let polls = 0;
+	await page.route('**/admin/system', (r) =>
+		r.request().headers().accept?.includes('application/json') && ++polls
+			? r.fulfill({
+					json: {
+						checks: [
+							{
+								name: 'Web app',
+								level: 'ok',
+								value: 'Serving this page',
+								runbook: 'web-app'
+							},
+							{ name: 'Gateway', level, value: 'Not reachable', runbook: 'gateway' }
+						]
+					}
+				})
+			: r.fallback()
+	);
+	await login(page, 'admin@example.test', '/admin');
+	await page.evaluate(() => ((window as unknown as { stub: Stub }).stub.hidden = true));
+	const banner = page.getByRole('status').filter({ hasText: 'Red check' });
+	await expect(banner).toBeHidden();
+
+	level = 'bad';
+	await page.clock.runFor(31_000);
+	await expect(banner).toContainText('Red check: Gateway.');
+	await expect.poll(() => shown(page)).toEqual(['System check red: Gateway']);
+	// Still red half a minute later: no second notification.
+	await page.clock.runFor(31_000);
+	await expect.poll(() => polls).toBe(3);
+	expect(await shown(page)).toEqual(['System check red: Gateway']);
+});
