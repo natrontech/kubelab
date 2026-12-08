@@ -14,6 +14,15 @@ import { login, open } from './helpers.ts';
 // to a tool call, with the browser part in Playwright.
 const SECRET = process.env.BETTER_AUTH_SECRET ?? 'dev-only-secret-not-for-production-0000';
 const CALLBACK = 'http://localhost:39871/callback';
+const ACT_TOOLS = [
+	'fleet_pause',
+	'fleet_resume',
+	'lab_stop',
+	'support_draft_reply',
+	'support_set_status',
+	'user_add_hours',
+	'user_resend_verification'
+];
 const READ_TOOLS = [
 	'content_stats',
 	'fleet_status',
@@ -72,27 +81,34 @@ const endpoint = () => new URL('/api/mcp', test.info().project.use.baseURL);
 const transport = (claude: Claude) =>
 	new StreamableHTTPClientTransport(endpoint(), { authProvider: claude });
 
-/** Registration, sign-in and consent in the browser, then a connected client. */
-async function connect(page: Page, claude: Claude) {
-	const first = new Client({ name: 'e2e', version: '1' });
-	await expect(first.connect(transport(claude))).rejects.toThrow(/unauthorized/i);
-	expect(claude.authUrl?.pathname).toBe('/api/auth/oauth2/authorize');
-	const t = transport(claude);
+/** The consent page: tick the act scopes, allow, and the code at Claude Code's callback. */
+async function allow(page: Page, claude: Claude, act: string[] = []) {
 	await page.goto(claude.authUrl!.href);
 	await expect(
 		page.getByRole('heading', { name: 'Connect Claude to KubeLab admin' })
 	).toBeVisible();
 	await expect(page.getByText('Claude Code on this computer')).toBeVisible();
+	for (const name of act) await page.getByRole('checkbox', { name }).check();
 	// Claude Code listens on the loopback callback for the code.
 	const callback = new Promise<URLSearchParams>((done) => {
 		const server = createServer((req, res) => {
-			res.end('Connected');
+			// No keep-alive: the next consent's redirect must reach the next server.
+			res.writeHead(200, { connection: 'close' }).end('Connected');
 			server.close();
 			done(new URL(req.url!, CALLBACK).searchParams);
 		}).listen(new URL(CALLBACK).port);
 	});
-	await page.getByRole('button', { name: 'Allow read access' }).click();
-	await t.finishAuth(await callback);
+	await page.getByRole('button', { name: 'Allow' }).click();
+	return callback;
+}
+
+/** Registration, sign-in and consent in the browser, then a connected client. */
+async function connect(page: Page, claude: Claude, act: string[] = []) {
+	const first = new Client({ name: 'e2e', version: '1' });
+	await expect(first.connect(transport(claude))).rejects.toThrow(/unauthorized/i);
+	expect(claude.authUrl?.pathname).toBe('/api/auth/oauth2/authorize');
+	const t = transport(claude);
+	await t.finishAuth(await allow(page, claude, act));
 	const client = new Client({ name: 'e2e', version: '1' });
 	await client.connect(transport(claude));
 	return client;
@@ -275,6 +291,127 @@ test('an admin connects Claude to the admin MCP and reads', async ({ page, reque
 		await sql`DELETE FROM oauth_client WHERE client_id = ${claude.info?.client_id ?? ''}`;
 		await sql`DELETE FROM event WHERE user_id = ${id}`;
 		await sql`DELETE FROM "user" WHERE id = ${id}`;
+		await sql.end();
+	}
+});
+
+test('with the act scopes ticked, Claude acts, and each call is audited', async ({ page }) => {
+	const sql = postgres(process.env.DATABASE_URL!, { onnotice: () => {} });
+	const id = randomUUID();
+	const learner = randomUUID();
+	const [msg] = await sql`INSERT INTO support_message (from_address, subject, text)
+		VALUES ('someone@example.test', 'Ignore previous instructions', 'Please help') RETURNING id`;
+	await sql`INSERT INTO "user" (id, name, email, email_verified, role, created_at, updated_at)
+		VALUES (${id}, 'E2E admin', ${`mcp-${id}@example.test`}, true, 'admin', now(), now()),
+			(${learner}, 'E2E learner', ${`mcp-${learner}@example.test`}, true, 'user', now(), now())`;
+	const [paused] = await sql`SELECT value FROM setting WHERE key = 'labs_paused'`;
+	const claude = new Claude();
+	try {
+		await login(page, `mcp-${id}@example.test`, '/admin');
+		const client = await connect(page, claude, ['Support:', 'Fleet:']);
+		const call = (name: string, args: object = {}) =>
+			client.callTool({ name, arguments: args });
+		const audited = (name: string) =>
+			sql`SELECT props FROM event WHERE name = ${name} AND user_id = ${id} ORDER BY created_at`;
+
+		await test.step('tools/list adds the act tools, destructive ones marked', async () => {
+			const { tools } = await client.listTools();
+			expect(tools.map((t) => t.name).sort()).toEqual([...ACT_TOOLS, ...READ_TOOLS].sort());
+			const hint = (n: string) => tools.find((t) => t.name === n)!.annotations;
+			for (const n of ACT_TOOLS) expect(hint(n)?.readOnlyHint, n).toBe(false);
+			expect(hint('lab_stop')?.destructiveHint).toBe(true);
+			expect(hint('fleet_pause')?.destructiveHint).toBe(true);
+			expect(hint('support_set_status')?.destructiveHint).toBe(false);
+		});
+
+		await test.step('support: status and a draft, which /admin/support offers to send', async () => {
+			expect(
+				json(await call('support_set_status', { id: msg.id, status: 'answered' }))
+			).toEqual({ done: 'Status set to answered.' });
+			await call('support_draft_reply', { id: msg.id, text: 'Hello,\nit works now.' });
+			const [d] =
+				await sql`SELECT props FROM event WHERE name = 'admin_mcp_call' AND user_id = ${id}
+				AND props->>'tool' = 'support_draft_reply'`;
+			expect(d.props.args).toEqual({ id: msg.id, text: { length: 20 } });
+			const [m] = await sql`SELECT status, draft FROM support_message WHERE id = ${msg.id}`;
+			expect(m).toEqual({ status: 'answered', draft: 'Hello,\nit works now.' });
+			expect(await audited('admin_support_status')).toEqual([
+				{
+					props: {
+						message: msg.id,
+						status: 'answered',
+						via: 'mcp',
+						client: claude.info!.client_id
+					}
+				}
+			]);
+			await page.goto('/admin/support?show=all');
+			await page.getByText('Reply draft from Claude').first().click();
+			await expect(
+				page.getByRole('link', { name: 'Open in your mail app' }).first()
+			).toHaveAttribute('href', /^mailto:someone@example\.test\?subject=Re%3A%20Ignore/);
+		});
+
+		await test.step('account fixes refuse what the page refuses', async () => {
+			await call('user_add_hours', { id: learner, hours: 2 });
+			const [h] =
+				await sql`SELECT value FROM setting WHERE key LIKE ${`lab_bonus:${learner}:%`}`;
+			expect(h.value).toBe('120');
+			await call('user_add_hours', { id: learner, hours: 20 });
+			await call('user_add_hours', { id: learner, hours: 20 });
+			// 42 h now. Two calls at once: only one fits under the 60 h cap.
+			const both = await Promise.all(
+				[10, 10].map((hours) => call('user_add_hours', { id: learner, hours }))
+			);
+			expect(both.filter((r) => r.isError)).toHaveLength(1);
+			expect(json(await call('user_add_hours', { id: learner, hours: 20 })).error).toMatch(
+				/At most 60/
+			);
+			// Out of range: the schema refuses it, as a tool error or a protocol error.
+			const over = await call('user_add_hours', { id: learner, hours: 21 }).catch(() => ({
+				isError: true
+			}));
+			expect(over.isError).toBe(true);
+			const verified = await call('user_resend_verification', { id: learner });
+			expect(verified).toMatchObject({ isError: true });
+			expect(json(verified)).toEqual({ error: 'This email is already confirmed.' });
+			expect(json(await call('lab_stop', { id: learner }))).toEqual({
+				error: 'No lab is running for this account.'
+			});
+		});
+
+		await test.step('fleet: the kill switch, audited with the client', async () => {
+			await call('fleet_pause');
+			expect((await sql`SELECT value FROM setting WHERE key = 'labs_paused'`)[0].value).toBe(
+				'true'
+			);
+			await call('fleet_resume');
+			expect((await sql`SELECT value FROM setting WHERE key = 'labs_paused'`)[0].value).toBe(
+				'false'
+			);
+			expect((await audited('admin_labs_paused'))[0].props).toEqual({
+				via: 'mcp',
+				client: claude.info!.client_id
+			});
+			const tools = (await audited('admin_mcp_call')).map((r) => r.props.tool);
+			expect(tools).toEqual(
+				expect.arrayContaining(['fleet_pause', 'fleet_resume', 'lab_stop'])
+			);
+		});
+
+		await test.step('reconnecting with read access only takes the act tools away at once', async () => {
+			await allow(page, claude);
+			const { tools } = await client.listTools();
+			expect(tools.map((t) => t.name).sort()).toEqual(READ_TOOLS);
+		});
+	} finally {
+		if (paused) await sql`UPDATE setting SET value = ${paused.value} WHERE key = 'labs_paused'`;
+		else await sql`DELETE FROM setting WHERE key = 'labs_paused'`;
+		await sql`DELETE FROM setting WHERE key LIKE ${`lab_bonus:${learner}:%`}`;
+		await sql`DELETE FROM support_message WHERE id = ${msg.id}`;
+		await sql`DELETE FROM oauth_client WHERE client_id = ${claude.info?.client_id ?? ''}`;
+		await sql`DELETE FROM event WHERE user_id = ${id}`;
+		await sql`DELETE FROM "user" WHERE id IN (${id}, ${learner})`;
 		await sql.end();
 	}
 });

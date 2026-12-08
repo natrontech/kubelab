@@ -1,8 +1,6 @@
 import { fail } from '@sveltejs/kit';
 import { LAB_HOUR_PRICE } from '$app/env/private';
-import { db } from '#lib/server/db/index.ts';
-import { setting } from '#lib/server/db/schema.ts';
-import { audit } from '#lib/server/events.ts';
+import { setLabsPaused } from '#lib/server/admin-act.ts';
 import {
 	RANGES,
 	daily,
@@ -55,12 +53,7 @@ export const actions = {
 				.toLowerCase() !== 'stop labs'
 		)
 			return fail(400, { error: 'Type "stop labs" to confirm.' });
-		await audit(pause ? 'admin_labs_paused' : 'admin_labs_resumed', u.id);
-		const value = { value: String(pause), updatedBy: u.id, updatedAt: new Date() };
-		await db
-			.insert(setting)
-			.values({ key: 'labs_paused', ...value })
-			.onConflictDoUpdate({ target: setting.key, set: value });
+		await setLabsPaused(u.id, pause);
 		return { paused: pause };
 	}
 };

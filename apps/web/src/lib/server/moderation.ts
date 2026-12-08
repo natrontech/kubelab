@@ -9,6 +9,7 @@ import { auth } from '#lib/server/auth.ts';
 import { activeEnv, stopEnv } from '#lib/server/lab.ts';
 import { stopRenewals } from '#lib/server/billing.ts';
 import { audit } from '#lib/server/events.ts';
+import type { Via } from '#lib/server/admin-act.ts';
 
 export type Outcome = { done: string } | { status: number; error: string };
 type Admin = { id: string };
@@ -20,11 +21,12 @@ export const MAX_QUARANTINE_HOURS = 168;
 const isUuid = (s: string) =>
 	/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
 
-export async function stopLab(admin: Admin, userId: string): Promise<Outcome> {
+/** `via` marks a call from the admin MCP: `{ via: 'mcp', client }`. */
+export async function stopLab(admin: Admin, userId: string, via: Via = {}): Promise<Outcome> {
 	const env = await activeEnv(userId);
 	if (!env) return { status: 400, error: 'No lab is running for this account.' };
 	if (env.state === 'stopping') return { status: 400, error: 'The lab is stopping already.' };
-	await audit('admin_stop_lab', admin.id, { user: userId });
+	await audit('admin_stop_lab', admin.id, { user: userId, ...via });
 	await stopEnv(userId);
 	return { done: 'The lab stops now. Its work is saved like at a normal stop.' };
 }

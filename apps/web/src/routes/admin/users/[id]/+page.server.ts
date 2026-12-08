@@ -2,17 +2,22 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import { APIError } from 'better-auth/api';
 import { and, eq, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
-import { setting, user } from '#lib/server/db/schema.ts';
+import { user } from '#lib/server/db/schema.ts';
 import { auth } from '#lib/server/auth.ts';
-import { activeEnv, bonusKey, bonusPrefix } from '#lib/server/lab.ts';
+import { activeEnv } from '#lib/server/lab.ts';
 import { findUser, userDetail } from '#lib/server/admin-read.ts';
 import { quarantine, stopLab } from '#lib/server/moderation.ts';
 import { labFlags } from '#lib/server/fleet.ts';
 import { requireAdmin } from '#lib/server/admin.ts';
 import { audit } from '#lib/server/events.ts';
+import {
+	ActError,
+	MAX_HOURS,
+	addHours,
+	refused,
+	resendVerification
+} from '#lib/server/admin-act.ts';
 import { dropAssignments } from '#lib/server/workshop.ts';
-
-const MAX_HOURS = 20;
 
 // One learner, for support: names and emails show because an admin opened this account.
 export const load = async ({ locals, params }) => {
@@ -34,15 +39,10 @@ async function target(locals: App.Locals, params: { id: string }) {
 export const actions = {
 	verify: async ({ locals, params }) => {
 		const { me, u } = await target(locals, params);
-		if (u.emailVerified) return fail(400, { error: 'This email is already confirmed.' });
-		if (u.banned) return fail(400, { error: 'This account is suspended.' });
-		await audit('admin_resend_verification', me.id, { user: u.id });
 		try {
-			// No session headers: Better Auth sends to the address on file only.
-			await auth.api.sendVerificationEmail({ body: { email: u.email, callbackURL: '/app' } });
+			await resendVerification(me.id, u.id);
 		} catch (e) {
-			if (e instanceof APIError) return fail(400, { error: e.body?.message ?? e.message });
-			throw e;
+			return refused(e);
 		}
 		// The mail goes out unless the hourly limit (5 per address) is reached.
 		return { done: `Confirmation mail requested for ${u.email}. At most 5 go out an hour.` };
@@ -72,26 +72,13 @@ export const actions = {
 				field: 'hours' as const,
 				value: raw
 			});
-		const key = bonusKey(u.id);
-		const minutes = String(hours * 60);
-		await audit('admin_add_hours', me.id, { user: u.id, hours });
-		await db.transaction(async (tx) => {
-			// Earlier months no longer count; drop them.
-			await tx.execute(
-				sql`delete from setting where starts_with(key, ${bonusPrefix(u.id)}) and key <> ${key}`
-			);
-			await tx
-				.insert(setting)
-				.values({ key, value: minutes, updatedBy: me.id, updatedAt: new Date() })
-				.onConflictDoUpdate({
-					target: setting.key,
-					set: {
-						value: sql`(${setting.value}::int + ${minutes}::int)::text`,
-						updatedBy: me.id,
-						updatedAt: new Date()
-					}
-				});
-		});
+		try {
+			await addHours(me.id, u.id, hours);
+		} catch (e) {
+			if (e instanceof ActError)
+				return fail(e.status, { error: e.message, field: 'hours' as const, value: raw });
+			throw e;
+		}
 		return { done: `Added ${hours} h for this month.` };
 	},
 

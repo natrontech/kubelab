@@ -3,7 +3,7 @@ import { requireMcpAuth } from '@better-auth/mcp';
 import { ORIGIN } from '$app/env/private';
 import { auth } from '#lib/server/auth.ts';
 import { wait } from '#lib/server/limit.ts';
-import { MCP_RESOURCE, MCP_SCOPES, mcpAdmin } from '#lib/server/mcp/oauth.ts';
+import { ACT_SCOPES, MCP_RESOURCE, MCP_SCOPES, mcpAdmin } from '#lib/server/mcp/oauth.ts';
 import { mcpHandler } from '#lib/server/mcp/server.ts';
 
 const site = new URL(ORIGIN).origin;
@@ -25,7 +25,8 @@ const serve = requireMcpAuth(
 		const userId = String(claims.sub);
 		const clientId = String(claims.azp);
 		// A valid token is not enough: the admin may have lost the role or revoked this client.
-		if (!(await mcpAdmin(userId, clientId)))
+		const admin = await mcpAdmin(userId, clientId);
+		if (!admin)
 			return rpcError(
 				401,
 				'This connection was revoked, or the account is no admin with a passkey.',
@@ -38,15 +39,20 @@ const serve = requireMcpAuth(
 			return rpcError(429, `Too many calls. Try again in ${minutes} min.`, {
 				'Retry-After': String(minutes * 60)
 			});
+		// The token's scopes, cut to what the consent still grants: a narrower reconnect counts at once.
+		const scopes = String(claims.scope ?? '')
+			.split(' ')
+			.filter((s) => admin.scopes?.includes(s));
 		return mcpHandler.fetch(request, {
-			authInfo: { token: '', clientId, scopes: MCP_SCOPES, extra: { userId, clientId } }
+			authInfo: { token: '', clientId, scopes, extra: { userId, clientId, scopes } }
 		});
 	},
 	{
 		resource: MCP_RESOURCE,
 		requiredScopes: MCP_SCOPES,
 		// Clients ask for the challenge's scopes: offline_access gets them a refresh token.
-		challengeScopes: [...MCP_SCOPES, 'offline_access']
+		// The admin picks the act scopes on the consent page; read access is the default.
+		challengeScopes: [...MCP_SCOPES, ...ACT_SCOPES, 'offline_access']
 	}
 );
 

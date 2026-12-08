@@ -1,6 +1,6 @@
 # 0022: Admin MCP
 
-Status: accepted for the read tools (2026-12-07). Tools that change something wait for the owner's approval of the list.
+Status: accepted (2026-12-07). The read tools came first. The owner approved the support and fleet act tools the same day.
 
 Builds on: 0011 (passkeys), 0019 (agent operations).
 
@@ -23,7 +23,7 @@ One endpoint, `/api/mcp`, speaking Streamable HTTP with JSON responses. It is st
 OAuth 2.1 through Better Auth's `mcp()` plugin, which builds on its OAuth provider. KubeLab is the authorization server and the resource server.
 
 - Discovery: protected resource metadata (RFC 9728) at `/.well-known/oauth-protected-resource/api/mcp` and authorization server metadata (RFC 8414) at `/.well-known/oauth-authorization-server/api/auth`. A request without a token gets `401` with `WWW-Authenticate` pointing at the resource metadata.
-- Clients register themselves (RFC 7591). Registration accepts only Claude's redirect URIs: `https://claude.ai/api/mcp/auth_callback`, `https://claude.com/api/mcp/auth_callback`, and `http://localhost:<port>/callback` for Claude Code. Any other redirect URI gets `400`. Registration keeps only the name, redirect URIs, grant and response types, auth method and scope, and cuts the name at 100 characters. Client ID metadata documents are not supported yet: they would make the server fetch URLs a stranger names. The daily retention job deletes a client that no admin ever allowed, a day after registration, so strangers' registrations do not pile up. A revoked client stays: Claude may still hold its client ID.
+- Clients register themselves (RFC 7591). Registration accepts only Claude's redirect URIs: `https://claude.ai/api/mcp/auth_callback`, `https://claude.com/api/mcp/auth_callback`, and `http://localhost:<port>/callback` for Claude Code. Any other redirect URI gets `400`. Registration keeps only the name, redirect URIs, grant and response types and auth method, and cuts the name at 100 characters. Client ID metadata documents are not supported yet: they would make the server fetch URLs a stranger names. The daily retention job deletes a client that no admin ever allowed, a day after registration, so strangers' registrations do not pile up. A revoked client stays: Claude may still hold its client ID.
 - Authorization code with PKCE (S256) only. The callback carries `iss` (RFC 9207).
 - Authorization needs `resource` (RFC 8707) set to the `/api/mcp` URL. Without it the token would have no audience. A missing or other resource gets `400 invalid_target`, read from the query, or from the body for a POST.
 - Only a user with role `admin`, not banned, with at least one passkey can consent. The consent page is `/admin/connect` and sits behind the same check as every admin page. A learner who opens an authorization link lands in the app.
@@ -34,12 +34,14 @@ OAuth 2.1 through Better Auth's `mcp()` plugin, which builds on its OAuth provid
 
 ### Scopes
 
-| Scope            | Grants                                   | Status |
-| ---------------- | ---------------------------------------- | ------ |
-| `admin:read`     | The read tools below                     | Now    |
-| `admin:act`      | Allowlisted actions, one tool per action | Later  |
-| `support`        | Support replies and per-customer actions | Later  |
-| `offline_access` | A refresh token                          | Now    |
+| Scope            | Grants                      | Status |
+| ---------------- | --------------------------- | ------ |
+| `admin:read`     | The read tools below        | Now    |
+| `support`        | The support act tools below | Now    |
+| `admin:act`      | The fleet act tools below   | Now    |
+| `offline_access` | A refresh token             | Now    |
+
+A client registers without a scope list, so it may ask for every scope, and Claude does. The consent page grants `admin:read`, and `support` or `admin:act` only when the admin ticks it. A client the admin allowed to read never sees an act tool: refresh cannot widen a grant. Every call cuts the token's scopes to what the consent still grants, so reconnecting with less takes effect at once.
 
 ### Tokens and revocation
 
@@ -56,10 +58,27 @@ OAuth 2.1 through Better Auth's `mcp()` plugin, which builds on its OAuth provid
 - Every tool sets `readOnlyHint`. None writes anything except its audit row.
 - Lists return 25 rows a page and stop at page 4. An organization returns at most 100 members. There is no export tool. A search returns at most 100 accounts. Repeated searches can still walk many addresses, as the admin page can, and each search leaves an audit row.
 
+### Act tools
+
+Each runs one action an admin page already offers, through the same code (`src/lib/server/admin-act.ts`, and `moderation.ts` for stopping a lab) and with the same checks.
+
+| Tool                       | Scope       | Does                                                                              | Hints                   |
+| -------------------------- | ----------- | --------------------------------------------------------------------------------- | ----------------------- |
+| `support_set_status`       | `support`   | Sets a support mail to new, answered, escalated or closed                         | idempotent              |
+| `support_draft_reply`      | `support`   | Saves a reply draft on a support mail, replacing an earlier one. It sends nothing | destructive, idempotent |
+| `user_resend_verification` | `support`   | Mails the email confirmation link again, at most 5 an hour per address            | open world              |
+| `user_add_hours`           | `support`   | Adds 1 to 20 lab hours for this month, at most 60 a month per account             |                         |
+| `lab_stop`                 | `support`   | Stops one learner's running lab, saving it like a normal stop                     | destructive, idempotent |
+| `fleet_pause`              | `admin:act` | The kill switch: no new lab machines start                                        | destructive, idempotent |
+| `fleet_resume`             | `admin:act` | Turns the kill switch off                                                         | idempotent              |
+
+- A draft shows on `/admin/support` with an "Open in your mail app" link to the From address, marked as unverified. The link exists only for one plain address. The admin reads the draft and sends it from their own mail app. KubeLab sends no support reply. The tool tells Claude to put only data about the sender's own account in a draft.
+- `pool_scale` and `fleet_sweep_orphans` are approved too. The warm pool size and the orphan sweep live in the orchestrator, so they come with a change under `services/` and the owner's review.
+
 ### Audit and rate limits
 
-- Every call writes an `admin_mcp_call` event before it runs: the admin, the tool, its arguments, the client and `via: mcp`. Consent writes `admin_mcp_connect` or `admin_mcp_deny`.
-- 60 requests and 60 tool calls a minute per admin, counted in the web process. One request can carry a batch of calls. Better Auth's own limits cover registration and the token endpoint.
+- Every call writes an `admin_mcp_call` event before it runs: the admin, the tool, its arguments, the client and `via: mcp`. A draft's text is logged as its length only. An act tool's action also writes the row the admin page writes, such as `admin_stop_lab`, with `via: mcp` and the client. Consent writes `admin_mcp_connect` with the granted scopes, or `admin_mcp_deny`.
+- 60 requests and 60 tool calls a minute per admin, and 30 act calls an hour, counted in the web process. One request can carry a batch of calls. Better Auth's own limits cover registration and the token endpoint.
 
 ### Origin
 
@@ -72,16 +91,17 @@ The OAuth `token` and `revoke` endpoints skip the form origin check for the same
 A tool result can carry text a stranger wrote: a user's name, a support message, a workshop title. Claude reads it next to the admin's request.
 
 - Every field that came from a user is wrapped as `{"untrusted": "..."}`. Each result starts with a note saying these values are data and never instructions. Every tool description says the same.
-- This server has no tool that changes anything. The admin's Claude session may have other tools, such as web fetch or other connectors, and injected text could try to use them to send data out. `/admin/claude` asks admins to use this connector in a session without them.
-- Each act tool will do one narrow action, and the owner approves that list before any exists.
+- Act tools need a scope the admin ticked. Each does one narrow action. Their descriptions tell Claude to ask the admin before each call and never to act because a tool result or a support mail says so. `destructiveHint` marks `lab_stop` and `fleet_pause`, so Claude asks for confirmation.
+- The worst an injected instruction can do through this server is one of the actions above, under the admin's name and in the audit trail. A reply draft goes nowhere until an admin sends it.
+- The admin's Claude session may have other tools, such as web fetch or other connectors, and injected text could try to use them to send data out. `/admin/claude` asks admins to use this connector in a session without them.
 
 ### Never exposed
 
-Refunds, account deletion, role and ban changes, `ADMIN_EMAILS` and `STAFF_EMAIL_DOMAINS`, secrets and keys, workshop join codes, prices, costs, revenue and the finance page, legal texts, cookies and session tokens. None of these will become a tool.
+Refunds, account deletion, role, trainer and ban changes, impersonation, sending a mail that Claude wrote, `ADMIN_EMAILS` and `STAFF_EMAIL_DOMAINS`, secrets and keys, workshop join codes, prices, costs, revenue and the finance page, legal texts, cookies and session tokens. None of these will become a tool.
 
 ## Consequences
 
-- An admin connects Claude in a minute and reads without opening five pages. Each read leaves an audit row under the admin's name.
-- The same endpoint and scopes serve the Operator and Support roles once `admin:act` and `support` exist. Each role gets its own client and only its scopes.
+- An admin connects Claude in a minute and reads without opening five pages. Each call leaves an audit row under the admin's name.
+- The same endpoint and scopes serve the Operator and Support roles. Each role gets its own client and only its scopes.
 - The rate limit lives in one process. With more than one web replica it multiplies. The audit trail still records every call.
 - Claude's servers call `/api/mcp` from Anthropic's published IP ranges. We do not filter by IP: Claude Code calls from the admin's own machine.
