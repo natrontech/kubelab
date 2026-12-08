@@ -89,6 +89,7 @@ checks:
     fail: 'The Deployment {{app}} mounts the ConfigMap {{object.spec.template.spec.volumes.0.configMap.name}}. A generated ConfigMap has a hash suffix, like {{app}}-page-7h2c4k9t5m.'
   - id: rolled-out
     title: The rollout of {{app}} has finished
+    guard: true
     k8s: { kind: deployment, name: '{{app}}', namespace: 'kustomize-{{app}}' }
     expect: >-
       exists &&
