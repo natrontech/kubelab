@@ -55,7 +55,7 @@ async function decide(locals: App.Locals, req: Request, accept: boolean) {
 	const query = String(f.get('query') ?? '');
 	const { clientId, scopes } = await request(query);
 	if (accept && !fresh(locals))
-		error(403, 'Sign out and sign in again, then connect from Claude within 10 minutes.');
+		error(403, 'Sign in again on this page, then allow within 10 minutes.');
 	// Read access by default. An act scope only when Claude asked for it and the admin ticked it.
 	const ticked = f.getAll('act').map(String);
 	const granted = scopes.filter((s) => !ACT_SCOPES.includes(s) || ticked.includes(s));

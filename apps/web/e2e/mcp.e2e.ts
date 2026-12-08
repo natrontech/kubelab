@@ -166,6 +166,19 @@ test('an admin connects Claude to the admin MCP and reads', async ({ page, reque
 			).toBeVisible();
 		});
 
+		await test.step('a stale sign-in signs in again and comes back to the same consent', async () => {
+			await sql`UPDATE session SET created_at = now() - interval '11 minutes' WHERE user_id = ${id}`;
+			await page.goto(claude.authUrl!.href);
+			await expect(page.getByRole('button', { name: 'Allow' })).toHaveCount(0);
+			const consent = new URL(page.url());
+			await page.getByRole('button', { name: 'Sign in again' }).click();
+			await page.waitForURL(/\/login\?/);
+			const next = new URL(page.url()).searchParams.get('next');
+			expect(next).toBe(consent.pathname + consent.search);
+			await login(page, email, next!);
+			await expect(page.getByRole('button', { name: 'Allow' })).toBeVisible();
+		});
+
 		await test.step('tools/list shows the read tools only', async () => {
 			const { tools } = await client.listTools();
 			expect(tools.map((t) => t.name).sort()).toEqual(READ_TOOLS);
