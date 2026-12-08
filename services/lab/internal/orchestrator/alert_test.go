@@ -88,6 +88,28 @@ func TestAlertCountsLabsThatDidNotStart(t *testing.T) {
 	}
 }
 
+func TestAlertCountsLabsWithoutAVM(t *testing.T) {
+	o := New(Config{DB: testDB(t)})
+	i := alertIndex(t, "Labs get no VM")
+	before := count(t, o, i)
+	alertEnv(t, o, "failed", "no capacity", "", "1 minute")
+	alertEnv(t, o, "failed", "no capacity", "", "29 minutes")
+	alertEnv(t, o, "failed", "no capacity", "", "31 minutes")
+	alertEnv(t, o, "stopped", "did not start in time", "1 minute", "1 minute")
+	if n := count(t, o, i) - before; n != 2 {
+		t.Fatalf("counted %d new labs without a VM, want 2", n)
+	}
+}
+
+// The test database archives no WAL (archive_mode off), so nothing can fail:
+// this only proves that the orchestrator may run the query.
+func TestAlertReadsTheWALArchiver(t *testing.T) {
+	o := New(Config{DB: testDB(t)})
+	if n := count(t, o, alertIndex(t, "WAL archiving fails")); n != 0 {
+		t.Fatalf("counted %d failing archivers on a database that archives nothing", n)
+	}
+}
+
 func TestAlertCountsLabsStuckStopping(t *testing.T) {
 	o := New(Config{DB: testDB(t)})
 	i := alertIndex(t, "Labs hang in stopping")

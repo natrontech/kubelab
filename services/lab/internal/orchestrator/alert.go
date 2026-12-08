@@ -34,10 +34,19 @@ var alerts = []struct {
 	{"Labs do not start", `learners whose lab ended with "did not start in time" or "cluster did not start" in 30 minutes`, 3,
 		`SELECT count(DISTINCT user_id) FROM environment WHERE error IN ('did not start in time','cluster did not start')
 			AND coalesce(stopped_at, updated_at) > now() - interval '30 minutes'`},
+	// A learner waited 10 minutes and got no VM: a full location, or the VM cap.
+	// "Provider calls fail" turns green meanwhile: the create backoff grows to 5
+	// minutes, and three failed creates in 15 minutes are under its threshold.
+	{"Labs get no VM", `labs that ended with "no capacity" in 30 minutes`, 1,
+		`SELECT count(*) FROM environment WHERE error = 'no capacity' AND updated_at > now() - interval '30 minutes'`},
 	// updated_at is the move to stopping: release does not touch it until 'stopped'.
 	{"Labs hang in stopping", "labs in stopping for more than 30 minutes", 1,
 		`SELECT count(*) FROM environment WHERE state = 'stopping' AND updated_at < now() - interval '30 minutes'`},
 	{"Provider calls fail", "failed provider calls in 15 minutes", 6, ""},
+	// The test of "WAL archiving" on /admin/system (apps/web/src/lib/server/system.ts).
+	// Every role may read pg_stat_archiver. With archive_mode off (local, kind) nothing fails.
+	{"WAL archiving fails", "database whose last WAL archive attempt failed", 1,
+		`SELECT count(*) FROM pg_stat_archiver WHERE last_failed_time > coalesce(last_archived_time, '-infinity')`},
 }
 
 const runbook = "https://github.com/natrontech/kubelab/blob/main/docs/runbooks/platform.md#lab-alerts"
