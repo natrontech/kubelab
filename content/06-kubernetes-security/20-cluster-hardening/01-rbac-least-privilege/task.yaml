@@ -127,6 +127,7 @@ checks:
     fail: '{{stdout}}'
   - id: app-runs
     title: The app {{app}} still runs as {{sa}}
+    guard: true
     k8s: { kind: deployment, name: '{{app}}', namespace: 'rbac-{{app}}' }
     expect: >-
       exists && object.spec.template.spec.?serviceAccountName.orValue('default') == params.sa &&

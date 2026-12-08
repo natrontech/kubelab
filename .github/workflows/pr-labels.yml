@@ -1,12 +1,21 @@
-name: Size Label
-on: pull_request
-# Third-party code: no token rights beyond labelling, and pinned to a commit (v0.5.7).
+name: Size label
+# pull_request_target: a fork's pull_request token is read-only, so the label
+# step would fail on every outside contribution. This job checks out nothing and
+# runs only the pinned action, which reads the diff through the API.
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
 permissions:
   contents: read
   pull-requests: write
+concurrency:
+  group: size-label-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 jobs:
   size-label:
+    name: Size label
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     if: github.actor != 'dependabot[bot]'
     steps:
       - name: size-label

@@ -1,0 +1,85 @@
+version: 1
+title: Keep pods running with a ReplicaSet
+difficulty: intermediate
+minutes: 10
+xp: 30
+topology: k3s
+objectives:
+  - Write a ReplicaSet manifest whose selector matches its pod template
+  - Explain why a ReplicaSet adopts a running pod that matches its selector
+concepts:
+  - k8s.replicaset
+params:
+  ns: { pick: [harbor, wharf, quay] }
+  app: { pick: [lighthouse, beacon, signal] }
+  rs: { pick: [keeper, warden, watch] }
+  replicas: { int: [3, 4] }
+namespaces: ['{{ns}}']
+setup:
+  # A pod from an earlier attempt carries the label the ReplicaSet will select.
+  manifests: |
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: {{app}}-old
+      namespace: {{ns}}
+      labels:
+        app: {{app}}
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+        - name: old
+          image: busybox:1.37
+          command: [sleep, infinity]
+checks:
+  - id: replicaset
+    title: The ReplicaSet {{rs}} asks for {{replicas}} pods that run nginx:1.29-alpine
+    k8s: { kind: replicaset, name: '{{rs}}', namespace: '{{ns}}' }
+    expect: >-
+      exists && object.spec.replicas == params.replicas &&
+      object.spec.template.metadata.?labels.orValue({}).?app.orValue('') == params.app &&
+      object.spec.template.spec.containers.all(c, c.image in ['nginx:1.29-alpine', 'docker.io/library/nginx:1.29-alpine'])
+    fail: 'Expected a ReplicaSet {{rs}} in {{ns}} with {{replicas}} replicas, pods labeled app={{app}} and the image nginx:1.29-alpine. It asks for {{object.spec.replicas}} replicas of {{object.spec.template.spec.containers.0.image}}.'
+  - id: pods
+    title: Every pod labeled app={{app}} runs nginx, belongs to {{rs}} and is ready
+    k8s: { kind: pods, namespace: '{{ns}}', selector: 'app={{app}}' }
+    expect: >-
+      objects.filter(p, !('deletionTimestamp' in p.metadata)).size() == params.replicas &&
+      objects.filter(p, !('deletionTimestamp' in p.metadata)).all(p,
+        p.metadata.?ownerReferences.orValue([]).exists(o, o.kind == 'ReplicaSet' && o.name == params.rs) &&
+        p.spec.containers.all(c, c.image in ['nginx:1.29-alpine', 'docker.io/library/nginx:1.29-alpine']) &&
+        p.status.?conditions.orValue([]).exists(c, c.type == 'Ready' && c.status == 'True'))
+    fail: 'The pods labeled app={{app}} in {{ns}} are not {{replicas}} ready nginx pods owned by {{rs}}. Compare the image and the owner of each: kubectl get pods -n {{ns}} -l app={{app}} -o wide.'
+    within: 60s
+hints:
+  - '`kubectl create` has no subcommand for ReplicaSets. Start from `kubectl create deployment --dry-run=client -o yaml`, change the kind and delete `strategy` and `status`.'
+  - 'A ReplicaSet counts every pod that matches its selector and has no other owner, whatever image it runs. List the pods with `-l app={{app}}` and look at the image of each.'
+  - |
+    Apply the ReplicaSet, then remove the pod it adopted:
+    ```bash
+    kubectl get pods -n {{ns}} -l app={{app}} -o custom-columns=NAME:.metadata.name,IMAGE:.spec.containers[0].image,OWNER:.metadata.ownerReferences[0].name
+    kubectl delete pod {{app}}-old -n {{ns}}
+    ```
+solution:
+  run: |
+    kubectl apply -f - <<'YAML'
+    apiVersion: apps/v1
+    kind: ReplicaSet
+    metadata:
+      name: {{rs}}
+      namespace: {{ns}}
+    spec:
+      replicas: {{replicas}}
+      selector:
+        matchLabels:
+          app: {{app}}
+      template:
+        metadata:
+          labels:
+            app: {{app}}
+        spec:
+          containers:
+            - name: nginx
+              image: nginx:1.29-alpine
+    YAML
+    kubectl delete pod {{app}}-old -n {{ns}} --ignore-not-found

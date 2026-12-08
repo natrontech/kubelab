@@ -26,7 +26,9 @@
 		</ul>
 		<p class="mt-3 text-fg-2">
 			It cannot change anything. Every call is logged under your name. A token lasts 15 minutes and
-			renews itself. After 7 days without use, Claude asks you to sign in again.
+			renews itself. After 7 days without use, Claude asks you to sign in again. You can revoke it
+			any time under <a href="/admin/claude" class="text-accent-600 hover:underline">Claude</a> in the
+			admin menu.
 		</p>
 		{#if data.scopes.length}
 			<p class="mt-3 text-xs text-muted">Scopes: {data.scopes.join(', ')}</p>

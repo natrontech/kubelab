@@ -1,0 +1,178 @@
+version: 1
+title: Repair a Service that its client cannot reach
+difficulty: advanced
+minutes: 15
+xp: 60
+topology: k3s
+objectives:
+  - Tell a DNS failure from a connection failure in a pod
+  - Allow DNS through an egress NetworkPolicy without opening all egress
+  - Find a wrong targetPort from the endpoints of a Service
+concepts:
+  - k8s.troubleshoot.network
+  - k8s.networkpolicy
+  - k8s.dns
+params:
+  ns: { pick: [ledger, tally, abacus] }
+  app: { pick: [orders, catalog, invoices] }
+  policy: { pick: [restrict-egress, egress-lockdown, web-egress-only] }
+namespaces: ['{{ns}}', '{{ns}}-outside']
+setup:
+  # Two faults: the policy drops DNS, and the Service sends traffic to port 8080,
+  # where nginx does not listen. outside proves that egress stays limited.
+  manifests: |
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: {{app}}
+      namespace: {{ns}}
+    spec:
+      replicas: 2
+      selector:
+        matchLabels:
+          app: {{app}}
+      template:
+        metadata:
+          labels:
+            app: {{app}}
+        spec:
+          terminationGracePeriodSeconds: 1
+          containers:
+          - name: nginx
+            image: nginx:1.29-alpine
+            ports:
+            - containerPort: 80
+    ---
+    apiVersion: v1
+    kind: Service
+    metadata:
+      name: {{app}}
+      namespace: {{ns}}
+    spec:
+      selector:
+        app: {{app}}
+      ports:
+      - port: 80
+        targetPort: 8080
+    ---
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: client
+      namespace: {{ns}}
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+      - name: client
+        image: busybox:1.37
+        command: ["sleep", "infinity"]
+    ---
+    apiVersion: networking.k8s.io/v1
+    kind: NetworkPolicy
+    metadata:
+      name: {{policy}}
+      namespace: {{ns}}
+    spec:
+      podSelector: {}
+      policyTypes: [Egress]
+      egress:
+      - to:
+        - podSelector: {}
+        ports:
+        - protocol: TCP
+          port: 80
+    ---
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: outside
+      namespace: {{ns}}-outside
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+      - name: outside
+        image: busybox:1.37
+        command: ["sh", "-c", "mkdir -p /www && echo outside > /www/index.html && exec httpd -f -p 80 -h /www"]
+  script: |
+    kubectl -n {{ns}} rollout status deployment {{app}} --timeout=120s >/dev/null
+    kubectl -n {{ns}} wait --for=condition=Ready pod/client --timeout=120s >/dev/null
+    kubectl -n {{ns}}-outside wait --for=condition=Ready pod/outside --timeout=120s >/dev/null
+checks:
+  - id: dns
+    title: client resolves the Service {{app}}, and its egress stays limited
+    command:
+      run: |
+        kubectl -n {{ns}} get networkpolicy {{policy}} -o json 2>/dev/null |
+          jq -e '.spec.podSelector == {} and ((.spec.policyTypes // []) | index("Egress") != null)' >/dev/null ||
+          { echo "Keep the NetworkPolicy {{policy}}: it must still select every pod in {{ns}} and limit their egress."; exit 1; }
+        out=$(kubectl -n {{ns}}-outside get pod outside -o jsonpath='{.status.podIP}')
+        if kubectl -n {{ns}} exec client -- wget -q -O /dev/null -T 2 "http://$out/" 2>/dev/null; then
+          echo "client reaches a pod in {{ns}}-outside. Allow DNS to the cluster DNS pods, not all egress."; exit 1
+        fi
+        ip=$(kubectl -n {{ns}} get service {{app}} -o jsonpath='{.spec.clusterIP}')
+        res=$(kubectl -n {{ns}} exec client -- timeout 5 nslookup {{app}}.{{ns}}.svc.cluster.local 2>&1) || true
+        case "$res" in *"$ip"*) ;; *) echo "client cannot resolve {{app}}.{{ns}}.svc.cluster.local: $(printf '%s' "$res" | tail -n 1)"; exit 1 ;; esac
+    fail: '{{stdout}}'
+    within: 30s
+  - id: http
+    title: client loads the nginx page through the Service {{app}}
+    command:
+      run: |
+        ip=$(kubectl -n {{ns}} get service {{app}} -o jsonpath='{.spec.clusterIP}')
+        out=$(kubectl -n {{ns}} exec client -- wget -q -O - -T 3 "http://$ip/" 2>&1) || true
+        case "$out" in *"Welcome to nginx"*) ;; *) echo "client gets no nginx page from the Service {{app}} at $ip: $(printf '%s' "$out" | tail -n 1)"; exit 1 ;; esac
+    fail: '{{stdout}}'
+    within: 30s
+hints:
+  - 'Run `kubectl exec -n {{ns}} client -- wget -qO- -T 3 http://{{app}}`. "bad address" means the name did not resolve: DNS. A timeout or "connection refused" means the name resolved and the connection failed.'
+  - 'Egress from every pod in {{ns}} goes through `kubectl get networkpolicy -n {{ns}}`. DNS runs on port 53 in `kube-system`. Then compare the endpoints in `kubectl describe service {{app}} -n {{ns}}` with the port nginx listens on.'
+  - |
+    Add a DNS rule to the policy, then fix the Service port:
+    ```yaml
+      - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+        ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    ```
+    ```bash
+    kubectl patch service {{app}} -n {{ns}} --type=json -p '[{"op": "replace", "path": "/spec/ports/0/targetPort", "value": 80}]'
+    ```
+solution:
+  run: |
+    kubectl apply -f - <<'YAML'
+    apiVersion: networking.k8s.io/v1
+    kind: NetworkPolicy
+    metadata:
+      name: {{policy}}
+      namespace: {{ns}}
+    spec:
+      podSelector: {}
+      policyTypes: [Egress]
+      egress:
+      - to:
+        - podSelector: {}
+        ports:
+        - protocol: TCP
+          port: 80
+      - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+        ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    YAML
+    kubectl patch service {{app}} -n {{ns}} --type=json -p '[{"op": "replace", "path": "/spec/ports/0/targetPort", "value": 80}]'

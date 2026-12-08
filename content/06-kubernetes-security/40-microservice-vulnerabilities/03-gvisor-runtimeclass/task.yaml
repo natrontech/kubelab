@@ -54,6 +54,7 @@ checks:
     fail: 'The pod template of {{app}} has the RuntimeClass {{object.spec.template.spec.runtimeClassName}}. Expected {{rc}}.'
   - id: ready
     title: All {{replicas}} pods of {{app}} run the current pod template and are ready
+    guard: true
     k8s: { kind: deployment, name: '{{app}}', namespace: 'sandbox-{{app}}' }
     expect: >-
       exists && object.spec.replicas == params.replicas &&
