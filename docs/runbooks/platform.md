@@ -216,7 +216,7 @@ The owner's Prometheus scrapes the lab plane, Postgres and the node, probes the 
 `https://gateway.<host>/scrape/<target>` with `orchestrator`, `gateway`, `postgres` and `node` (`deploy/platform/app/scrape.yaml`). Traefik rewrites each path to `/metrics`. Two things guard it, and both come from sops in kubelab-ops, `secrets/prod/kubelab-scrape.yaml`:
 
 - the Middleware `scrape-from` in namespace `kubelab`: an `ipAllowList` with the scraper's egress addresses
-- the Secret `kubelab-scrape` in namespace `kubelab`: basic auth, `htpasswd -nbB prometheus <password>` lines under the key `users`
+- the Secret `kubelab-scrape` in namespace `kubelab`: basic auth, `printf %s "$pw" | htpasswd -niB prometheus` lines under the key `users`
 
 While either is missing, Traefik drops the route and it answers 404. From an address outside the list it answers 403, and without the password 401. The smoke test checks that it refuses, that the web pod cannot reach the orchestrator's metrics port, and that the node exporter answers on the node but not from outside.
 
