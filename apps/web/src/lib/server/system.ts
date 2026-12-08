@@ -4,7 +4,8 @@
 import { sql } from 'drizzle-orm';
 import { LAB_GATEWAY_API, LAB_INTERNAL_TOKEN } from '$app/env/private';
 import { db } from '#lib/server/db/index.ts';
-import { FAILED_START, labCap } from '#lib/server/admin.ts';
+import { FAILED_24H, labCap } from '#lib/server/admin.ts';
+import { ago } from '#lib/workshop.ts';
 
 export type Level = 'ok' | 'warn' | 'bad' | 'off';
 export type Check = {
@@ -77,6 +78,8 @@ type DbRow = {
 	archiveFailing: boolean;
 	dbBytes: number;
 	failed: number;
+	failedAge: number | null;
+	failedCurrent: boolean;
 	stuck: number;
 	bootFailed: number;
 	startFailed: number;
@@ -93,13 +96,14 @@ export async function systemChecks(): Promise<Check[]> {
 			(select extract(epoch from now() - last_archived_time)::float8 from pg_stat_archiver) as "archivedAge",
 			(select coalesce(last_failed_time > coalesce(last_archived_time, '-infinity'), false) from pg_stat_archiver) as "archiveFailing",
 			pg_database_size(current_database())::float8 as "dbBytes",
-			(select count(*) from environment where ${FAILED_START} and updated_at > now() - interval '24 hours')::int as failed,
+			f.n as failed, f.age as "failedAge", f.current as "failedCurrent",
 			(select count(*) from vm where state = 'deleting' and updated_at < now() - interval '10 minutes')::int as stuck,
 			-- The orchestrator's lab alerts (services/lab/internal/orchestrator/alert.go): same queries, same thresholds.
 			(select count(*) from pool_log where action = 'delete' and reason in ('boot_failed', 'rebuild_failed') and at > now() - interval '30 minutes')::int as "bootFailed",
 			(select count(distinct user_id) from environment where error in ('did not start in time', 'cluster did not start')
 				and coalesce(stopped_at, updated_at) > now() - interval '30 minutes')::int as "startFailed",
-			(select count(*) from environment where state = 'stopping' and updated_at < now() - interval '30 minutes')::int as stopping`),
+			(select count(*) from environment where state = 'stopping' and updated_at < now() - interval '30 minutes')::int as stopping
+			from ${FAILED_24H} f`),
 		db.execute<VmRow>(sql`select size,
 			count(*) filter (where state = 'ready' and env_id is null)::int as warm,
 			count(*) filter (where env_id is not null)::int as "inUse",
@@ -355,9 +359,16 @@ export async function systemChecks(): Promise<Check[]> {
 			: d.failed > 0
 				? {
 						name: 'Failed lab starts',
-						level: 'warn',
-						value: `${d.failed} in the last 24 hours`,
-						detail: 'These learners got no lab. Fleet lists the errors.',
+						// Yellow only while current (FAILED_24H): the count alone nagged for a day after a fix.
+						level: d.failedCurrent ? 'warn' : 'ok',
+						value: `${d.failed} in the last 24 hours, the last one ${ago((d.failedAge ?? 0) * 1000)} ago`,
+						detail: `${
+							!d.failedCurrent
+								? 'Labs have started since.'
+								: (d.failedAge ?? 0) < 3600
+									? 'These learners got no lab.'
+									: 'These learners got no lab, and no lab has started since.'
+						} Fleet lists the errors.`,
 						runbook: 'failed-lab-starts',
 						more: fleet
 					}

@@ -86,7 +86,8 @@
 				{#if c.detail}
 					<p class="mt-1 text-sm text-muted">{c.detail}</p>
 				{/if}
-				{#if c.level !== 'ok'}
+				<!-- An OK row that explains itself keeps its links. -->
+				{#if c.level !== 'ok' || c.detail}
 					<p class="mt-2 flex flex-wrap gap-x-4 text-sm">
 						<a
 							class="font-medium text-accent-600 hover:underline"
