@@ -1,6 +1,8 @@
 <script lang="ts">
 	import SkipLink from '#lib/components/SkipLink.svelte';
-	import { afterNavigate } from '$app/navigation';
+	import { onMount } from 'svelte';
+	import { afterNavigate, invalidate } from '$app/navigation';
+	import type { Attention, Badge } from '#lib/server/attention.ts';
 	import { navigating, page } from '$app/state';
 	import {
 		Activity,
@@ -62,10 +64,49 @@
 		links.find((l): l is Link => 'href' in l && active(l.href))?.label ?? 'Admin'
 	);
 
+	// The badges come from the overview's "Needs attention" checks, refreshed every 30 s.
+	let att = $state<Attention | null>(null);
+	$effect(() => {
+		let live = true;
+		data.attention.then((a) => live && (att = a));
+		return () => (live = false);
+	});
+	onMount(() => {
+		const t = setInterval(() => document.hidden || invalidate('admin:attention'), 30_000);
+		return () => clearInterval(t);
+	});
+	const said: Record<string, string> = {
+		'/admin': 'need attention',
+		'/admin/fleet': 'need attention',
+		'/admin/system': 'checks need a look',
+		'/admin/support': 'waiting',
+		'/admin/errors': 'errors in 24 hours'
+	};
+
 	// Phones: the menu folds away and closes after each navigation.
 	let menu = $state(false);
 	afterNavigate(() => (menu = false));
 </script>
+
+{#snippet badge(b: Badge | undefined, href: string)}
+	{#if b?.n}
+		<span
+			class="ml-auto inline-grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-xs font-semibold tabular-nums {b.level ===
+			'critical'
+				? 'bg-danger-600 text-white'
+				: b.level === 'warning'
+					? 'border border-warning-200 bg-warning-50 text-warning-700'
+					: 'bg-fg/10 text-fg-2'}"
+			aria-hidden="true"
+		>
+			{b.n > 99 ? '99+' : b.n}
+		</span>
+		<span class="sr-only">
+			, {b.n}
+			{said[href]}{b.level === 'critical' ? ', critical' : ''}
+		</span>
+	{/if}
+{/snippet}
 
 <SkipLink />
 <div class="md:flex">
@@ -95,6 +136,7 @@
 					/>{/if}
 				<span class="sr-only">Menu:</span>
 				{current}
+				{@render badge(att?.badges['/admin'], '/admin')}
 			</button>
 		</div>
 		<nav
@@ -125,6 +167,7 @@
 							>
 								<l.icon class="size-4" aria-hidden="true" />
 								{l.label}
+								{@render badge(att?.badges[l.href], l.href)}
 							</a>
 						</li>
 					{/each}

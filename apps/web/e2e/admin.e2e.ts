@@ -99,8 +99,14 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 		const dlg = page.getByRole('dialog');
 		await dlg.getByLabel('Confirmation').fill('stop labs');
 		await dlg.getByRole('button', { name: 'Stop all new labs' }).click();
-		await expect(page.getByText('New labs are paused.')).toBeVisible();
 		await expect(page.getByRole('button', { name: 'Resume labs' })).toBeFocused();
+		// "Needs attention" and the nav badge say so too.
+		const paused = page.getByRole('link', { name: /^New labs are paused/ });
+		await expect(paused).toHaveAttribute('href', '/admin#danger-title');
+		await expect(paused).toContainText('Critical');
+		await expect(
+			page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: /^Overview/ })
+		).toHaveAccessibleName(/need attention, critical/);
 		// A start is refused at once: it would only wait out the queue.
 		const start = await page.request.post('/api/env', {
 			headers: { origin: new URL(page.url()).origin },
@@ -110,6 +116,7 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 		expect((await start.json()).message).toBe('New labs are paused. Try again later.');
 		await page.getByRole('button', { name: 'Resume labs' }).click();
 		await expect(page.getByRole('button', { name: 'Stop all new labs' })).toBeFocused();
+		await expect(paused).toHaveCount(0);
 		const sql = postgres(process.env.DATABASE_URL!);
 		const [k] = await sql`SELECT value FROM setting WHERE key = 'labs_paused'`;
 		expect(k.value).toBe('false');
