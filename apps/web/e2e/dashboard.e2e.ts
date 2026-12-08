@@ -10,8 +10,9 @@ test('the continue card says what it continues, where and why', async ({ page })
 	const card = hero(page);
 	await expect(card.getByText(/^Kubernetes basics · \S/)).toBeVisible();
 	await expect(card.getByText(/^Exercise \d+ of \d+ · \d+ min$/)).toBeVisible();
+	// Another test may leave a lab running for this shared seed learner.
 	await expect(card).toContainText(
-		/Why this one: You started it (today|yesterday|on \w{3} \d+)\./
+		/Why this one: (You started it (today|yesterday|on \w{3} \d+)|Your lab is running with it)\./
 	);
 	await expect(card.getByRole('img', { name: /^Modules: / })).toBeVisible();
 	// The same count as the course card below it.
