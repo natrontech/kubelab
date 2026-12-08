@@ -1,7 +1,7 @@
 import { error, redirect } from '@sveltejs/kit';
 import { and, eq, inArray, isNotNull } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
-import { exerciseProgress } from '#lib/server/db/schema.ts';
+import { environment, exerciseProgress } from '#lib/server/db/schema.ts';
 import {
 	courseById,
 	exerciseById,
@@ -56,6 +56,12 @@ export const load = async ({ params, locals }) => {
 			)
 		)
 		.limit(1);
+	// A lab that ran is saved when it stops: only then Start fresh has something to delete.
+	const [ran] = await db
+		.select({ id: environment.id })
+		.from(environment)
+		.where(and(eq(environment.userId, locals.user!.id), isNotNull(environment.readyAt)))
+		.limit(1);
 	return {
 		exercise: publicExercise(ex, locals.user!.id),
 		course: { id: course.id, title: course.title, icon: course.icon, color: course.color },
@@ -95,6 +101,7 @@ export const load = async ({ params, locals }) => {
 		hints: rendered.hints.slice(0, progress?.hintsUsed ?? 0).map(md),
 		solution: progress?.solutionViewed ? md(rendered.solution) : '',
 		firstLab: !anyDone,
+		savedLab: Boolean(ran),
 		verified: locals.user!.emailVerified,
 		// Broadcast banner and "Ask trainer" for workshop participants.
 		workshop: await playerWorkshop(locals.user!.id, ex.id)
