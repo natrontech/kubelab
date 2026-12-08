@@ -63,7 +63,7 @@ env-image: ## Build the learner environment image (docker driver)
 	docker build -f images/env/Dockerfile -t kubelab-env:dev .
 
 .PHONY: snapshot
-snapshot: ## Build the Hetzner snapshot (needs HCLOUD_TOKEN of the kubelab project; VERSION=x)
+snapshot: ## Build the Hetzner snapshot and boot it once (needs HCLOUD_TOKEN of the kubelab project; VERSION=x)
 	@# A release snapshot carries the agent of that release: the tag, nothing uncommitted.
 	@# Other names, like dev-1, build from the working tree.
 	@if echo "$(VERSION)" | grep -Eq '^[0-9]{2}\.([1-9]|1[0-2])\.[0-9]+$$'; then \
@@ -77,6 +77,8 @@ snapshot: ## Build the Hetzner snapshot (needs HCLOUD_TOKEN of the kubelab proje
 	cd images/env && shasum -a 256 install.sh kubelab-k3s >>../../$(LAB)/bin/SHA256SUMS
 	cd images/env/systemd && shasum -a 256 k3s.service kubelab-agent.service >>../../../$(LAB)/bin/SHA256SUMS
 	cd images/env && packer init env.pkr.hcl && packer build -var version=$(or $(VERSION),dev) -var "sha256sums=$$(cat ../../$(LAB)/bin/SHA256SUMS)" env.pkr.hcl
+	@# The hashes prove the uploads, not the image: one server boots from the new snapshot before anyone deploys it.
+	images/env/boot-check.sh "$$(hcloud image list -t snapshot -l kubelab/version=$(or $(VERSION),dev) -s created:desc -o noheader -o columns=id | head -1)"
 
 .PHONY: build
 build: ## Build the lab binary and the web app
