@@ -1,0 +1,66 @@
+# Disk, memory and load of the platform node for the owner's Prometheus (ADR 0020),
+# read through the scrape route (app/scrape.yaml). On the host network, so the
+# network counters are the node's, and bound to the node's IPv4 only: the cloud
+# firewall keeps 9100 closed from outside. Read-only host mounts and no
+# privileges, but hostPath and hostNetwork need a namespace of its own: kubelab
+# enforces the restricted pod security level.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kubelab-node
+  labels:
+    pod-security.kubernetes.io/enforce: privileged
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: node-exporter
+  namespace: kubelab-node
+spec:
+  selector:
+    matchLabels: { app.kubernetes.io/name: node-exporter }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: node-exporter }
+    spec:
+      automountServiceAccountToken: false
+      hostNetwork: true
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: node-exporter
+          image: quay.io/prometheus/node-exporter:v1.13.1@sha256:011e2d12c5bff759b90804bda642664775d7b4b127bf5148539bb82d3f590bb7
+          args:
+            - --web.listen-address=@IPV4@:9100
+            - --path.procfs=/host/proc
+            - --path.sysfs=/host/sys
+            - --path.rootfs=/host/root
+            # What the alerts and the runbook read, nothing else.
+            - --collector.disable-defaults
+            - --collector.cpu
+            - --collector.diskstats
+            - --collector.filesystem
+            - --collector.loadavg
+            - --collector.meminfo
+            - --collector.netdev
+            - --collector.pressure
+            - --collector.time
+            - --collector.filesystem.mount-points-exclude=^/(dev|proc|run|sys|var/lib/kubelet|var/lib/rancher)($|/)
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          resources:
+            requests: { cpu: 10m, memory: 24Mi }
+            limits: { memory: 64Mi }
+          volumeMounts:
+            - { name: proc, mountPath: /host/proc, readOnly: true, recursiveReadOnly: Enabled }
+            - { name: sys, mountPath: /host/sys, readOnly: true, recursiveReadOnly: Enabled }
+            - { name: root, mountPath: /host/root, readOnly: true, recursiveReadOnly: Enabled }
+      volumes:
+        - { name: proc, hostPath: { path: /proc } }
+        - { name: sys, hostPath: { path: /sys } }
+        - { name: root, hostPath: { path: / } }

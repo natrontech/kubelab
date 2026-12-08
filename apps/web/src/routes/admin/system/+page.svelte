@@ -57,10 +57,14 @@
 >
 	{#if bad.length}
 		<OctagonX class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-		<span>Not OK: {bad.map((c) => c.name).join(', ')}.</span>
+		<span>
+			Not OK: {bad.length}
+			{bad.length === 1 ? 'check' : 'checks'}{warn.length ? `, and ${warn.length} to look at` : ''}.
+			The worst come first below.
+		</span>
 	{:else if warn.length}
 		<TriangleAlert class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-		<span>Running, with {warn.length} to look at: {warn.map((c) => c.name).join(', ')}.</span>
+		<span>Running, with {warn.length} to look at. They come first below.</span>
 	{:else}
 		<CircleCheck class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
 		<span>Everything is OK.</span>

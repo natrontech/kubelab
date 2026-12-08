@@ -1,0 +1,192 @@
+# promtool test rules for alerts.yaml: make alerts-test. Each alert fires on
+# its failure and stays quiet on the healthy series next to it.
+rule_files: [alerts.yaml]
+evaluation_interval: 1m
+
+tests:
+  - name: a dead target pages after 3 minutes, a live one does not
+    interval: 1m
+    input_series:
+      - { series: 'up{job="kubelab-orchestrator", instance="o"}', values: 1 1 0 0 0 0 0 }
+      - { series: 'up{job="kubelab-gateway", instance="g"}', values: 1x6 }
+      - { series: 'probe_success{job="kubelab-probe", instance="https://kubelab.ch/healthz"}', values: 1x6 }
+    alert_rule_test:
+      - { eval_time: 4m, alertname: KubeLabScrapeFails, exp_alerts: [] }
+      - eval_time: 5m
+        alertname: KubeLabScrapeFails
+        exp_alerts:
+          - exp_labels: { severity: page, job: kubelab-orchestrator, instance: o }
+            exp_annotations:
+              summary: kubelab-orchestrator cannot be scraped
+              description: All four at once, with KubeLabProbeFails, means the node is down. One alone is a crashed pod.
+              runbook_url: &rb https://github.com/natrontech/kubelab/blob/main/docs/runbooks/platform.md#alerts
+
+  - name: a failing probe pages
+    interval: 1m
+    input_series:
+      - { series: 'probe_success{job="kubelab-probe", instance="https://kubelab.ch/healthz"}', values: 0x5 }
+      - { series: 'probe_success{job="kubelab-probe", instance="https://gateway.kubelab.ch/healthz"}', values: 1x5 }
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: KubeLabProbeFails
+        exp_alerts:
+          - exp_labels: { severity: page, job: kubelab-probe, instance: 'https://kubelab.ch/healthz' }
+            exp_annotations: { summary: 'https://kubelab.ch/healthz does not answer', runbook_url: *rb }
+
+  - name: a missing probe opens a ticket
+    interval: 1m
+    input_series:
+      - { series: 'up{job="kubelab-orchestrator", instance="o"}', values: 1x20 }
+    alert_rule_test:
+      - eval_time: 16m
+        alertname: KubeLabScrapeMissing
+        exp_alerts:
+          - exp_labels: { severity: ticket, job: kubelab-probe }
+            exp_annotations: { summary: The KubeLab scrape or probe is not configured, runbook_url: *rb }
+
+  - name: WAL archiving that fails or stalls pages
+    interval: 1m
+    input_series:
+      - { series: 'cnpg_pg_stat_archiver_last_failed_time{job="kubelab-postgres"}', values: 1000x12 }
+      - { series: 'cnpg_pg_stat_archiver_last_archived_time{job="kubelab-postgres"}', values: 900x12 }
+      - { series: 'cnpg_pg_stat_archiver_seconds_since_last_archival{job="kubelab-postgres"}', values: 2000x12 }
+    alert_rule_test:
+      - eval_time: 11m
+        alertname: KubeLabWALArchivingFails
+        exp_alerts:
+          - exp_labels: { severity: page, job: kubelab-postgres }
+            exp_annotations:
+              summary: Postgres cannot archive WAL to object storage
+              description: Point-in-time restore stops at the last archived segment. A wrong or rotated storage key is the usual cause.
+              runbook_url: *rb
+      - eval_time: 11m
+        alertname: KubeLabWALArchivingStale
+        exp_alerts:
+          - exp_labels: { severity: page, job: kubelab-postgres }
+            exp_annotations: { summary: Postgres archived no WAL for 33m 20s, runbook_url: *rb }
+
+  - name: archiving that works stays quiet
+    interval: 1m
+    input_series:
+      - { series: 'cnpg_pg_stat_archiver_last_failed_time{job="kubelab-postgres"}', values: 0x12 }
+      - { series: 'cnpg_pg_stat_archiver_last_archived_time{job="kubelab-postgres"}', values: 900x12 }
+      - { series: 'cnpg_pg_stat_archiver_seconds_since_last_archival{job="kubelab-postgres"}', values: 120x12 }
+    alert_rule_test:
+      - { eval_time: 11m, alertname: KubeLabWALArchivingFails, exp_alerts: [] }
+      - { eval_time: 11m, alertname: KubeLabWALArchivingStale, exp_alerts: [] }
+
+  # promtool's clock starts at 0, so the backup time is negative.
+  - name: a base backup older than 26 hours opens a ticket
+    interval: 1m
+    input_series:
+      - { series: 'barman_cloud_cloudnative_pg_io_last_available_backup_timestamp{job="kubelab-postgres"}', values: -100000 }
+    alert_rule_test:
+      - eval_time: 0m
+        alertname: KubeLabBackupStale
+        exp_alerts:
+          - exp_labels: { severity: ticket, job: kubelab-postgres }
+            exp_annotations: { summary: The last base backup is 1d 3h 46m 40s old, runbook_url: *rb }
+
+  - name: a fresh backup stays quiet
+    interval: 1m
+    input_series:
+      - { series: 'barman_cloud_cloudnative_pg_io_last_available_backup_timestamp{job="kubelab-postgres"}', values: -3600 }
+    alert_rule_test:
+      - { eval_time: 0m, alertname: KubeLabBackupStale, exp_alerts: [] }
+
+  - name: the learner firewall pages after 5 minutes
+    interval: 1m
+    input_series:
+      - { series: 'kubelab_learner_firewall_ok{job="kubelab-orchestrator"}', values: 0x10 }
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: KubeLabLearnerFirewallDown
+        exp_alerts:
+          - exp_labels: { severity: page, job: kubelab-orchestrator }
+            exp_annotations:
+              summary: The learner firewall is not confirmed, so no lab VM is created or rebuilt
+              description: Restart the orchestrator once. If it stays, the provider token or the firewall is the problem.
+              runbook_url: *rb
+
+  - name: no agents page only while VMs are ready
+    interval: 1m
+    input_series:
+      - { series: 'kubelab_gateway_agents{job="kubelab-gateway"}', values: 0x20 }
+      - { series: 'kubelab_vms{job="kubelab-orchestrator", state="ready", size="small"}', values: 1x9 0x10 }
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: KubeLabAgentsDisconnected
+        exp_alerts:
+          - exp_labels: { severity: page, job: kubelab-gateway }
+            exp_annotations:
+              summary: Lab VMs are ready but no agent reaches the gateway
+              description: Restart the gateway once. If it stays, check the gateway's DNS, certificate and the learner firewall.
+              runbook_url: *rb
+      - { eval_time: 20m, alertname: KubeLabAgentsDisconnected, exp_alerts: [] }
+
+  - name: a full root disk pages, a full mirror filesystem does not
+    interval: 1m
+    input_series:
+      - { series: 'node_filesystem_avail_bytes{job="kubelab-node", mountpoint="/"}', values: 10x20 }
+      - { series: 'node_filesystem_size_bytes{job="kubelab-node", mountpoint="/"}', values: 100x20 }
+      - { series: 'node_filesystem_avail_bytes{job="kubelab-node", mountpoint="/var/lib/kubelab-mirror"}', values: 1x20 }
+      - { series: 'node_filesystem_size_bytes{job="kubelab-node", mountpoint="/var/lib/kubelab-mirror"}', values: 100x20 }
+    alert_rule_test:
+      - eval_time: 16m
+        alertname: KubeLabDiskFull
+        exp_alerts:
+          - exp_labels: { severity: page, job: kubelab-node, mountpoint: / }
+            exp_annotations:
+              summary: The platform node's disk is 90% full
+              description: Postgres writes to this disk. The mirror cache has a filesystem of its own and is not counted.
+              runbook_url: *rb
+
+  - name: lab plane tickets
+    interval: 1m
+    input_series:
+      - { series: 'kubelab_vms{job="kubelab-orchestrator", state="deleting", size="small"}', values: 1x20 }
+      - { series: 'kubelab_environment_failures_total{job="kubelab-orchestrator", reason="no_capacity"}', values: 0 0 1x18 }
+      - { series: 'kubelab_environment_failures_total{job="kubelab-orchestrator", reason="restore"}', values: 0 0 1x18 }
+      - { series: 'kubelab_pool_ready{job="kubelab-orchestrator", size="small"}', values: 0x20 }
+      - { series: 'kubelab_pool_target{job="kubelab-orchestrator", size="small"}', values: 1x20 }
+      - { series: 'kubelab_labs_paused{job="kubelab-orchestrator"}', values: 0x20 }
+    alert_rule_test:
+      - eval_time: 11m
+        alertname: KubeLabVMDeleteHangs
+        exp_alerts:
+          - exp_labels: { severity: ticket }
+            exp_annotations: { summary: 'A lab VM delete hangs, and the server keeps costing money', runbook_url: *rb }
+      - eval_time: 3m
+        alertname: KubeLabNoCapacity
+        exp_alerts:
+          - exp_labels: { severity: ticket, job: kubelab-orchestrator, reason: no_capacity }
+            exp_annotations: { summary: Labs failed with "no capacity" in the last hour, runbook_url: *rb }
+      - eval_time: 16m
+        alertname: KubeLabPoolBelowTarget
+        exp_alerts:
+          - exp_labels: { severity: ticket, job: kubelab-orchestrator, size: small }
+            exp_annotations: { summary: The small warm pool stays below its target, runbook_url: *rb }
+
+  - name: a paused pool below target stays quiet
+    interval: 1m
+    input_series:
+      - { series: 'kubelab_pool_ready{job="kubelab-orchestrator", size="small"}', values: 0x20 }
+      - { series: 'kubelab_pool_target{job="kubelab-orchestrator", size="small"}', values: 1x20 }
+      - { series: 'kubelab_labs_paused{job="kubelab-orchestrator"}', values: 1x20 }
+    alert_rule_test:
+      - { eval_time: 16m, alertname: KubeLabPoolBelowTarget, exp_alerts: [] }
+
+  - name: a certificate within 14 days of expiry opens a ticket
+    interval: 1m
+    input_series:
+      - { series: 'probe_ssl_earliest_cert_expiry{job="kubelab-probe", instance="https://kubelab.ch/healthz"}', values: 864000 }
+      - { series: 'probe_ssl_earliest_cert_expiry{job="kubelab-probe", instance="https://gateway.kubelab.ch/healthz"}', values: 5184000 }
+    alert_rule_test:
+      - eval_time: 0m
+        alertname: KubeLabCertificateExpires
+        exp_alerts:
+          - exp_labels: { severity: ticket, job: kubelab-probe, instance: 'https://kubelab.ch/healthz' }
+            exp_annotations:
+              summary: The certificate of https://kubelab.ch/healthz expires in 10d 0h 0m 0s
+              description: cert-manager renews 30 days ahead, so renewal has failed for two weeks.
+              runbook_url: *rb

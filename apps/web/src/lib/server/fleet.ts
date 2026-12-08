@@ -28,6 +28,7 @@ export async function runningLabs(): Promise<Lab[]> {
 		exercise: string | null;
 		requested_at: number;
 		ready_at: number | null;
+		updated_at: number;
 		expires_at: number;
 		last_activity_at: number;
 		checks: number;
@@ -41,7 +42,7 @@ export async function runningLabs(): Promise<Lab[]> {
 			(select ev.props->>'exercise' from event ev where ev.user_id = e.user_id
 				and ev.name = 'exercise_start' and ev.created_at >= e.requested_at
 				order by ev.created_at desc limit 1) as exercise,
-			${epoch('requested_at')}, ${epoch('ready_at')}, ${epoch('expires_at')}, ${epoch('last_activity_at')},
+			${epoch('requested_at')}, ${epoch('ready_at')}, ${epoch('updated_at')}, ${epoch('expires_at')}, ${epoch('last_activity_at')},
 			(select count(*) from check_run c where c.user_id = e.user_id and c.env_id = e.id)::int as checks,
 			(select coalesce(json_agg(json_build_object('id', f.id, 'rule', f.rule, 'severity', f.severity)
 				order by f.first_seen), '[]') from lab_flag f
@@ -78,6 +79,7 @@ export async function runningLabs(): Promise<Lab[]> {
 				: null,
 			requestedAt: r.requested_at,
 			readyAt: r.ready_at,
+			updatedAt: r.updated_at,
 			expiresAt: r.expires_at,
 			lastActivityAt: r.last_activity_at,
 			checks: r.checks,

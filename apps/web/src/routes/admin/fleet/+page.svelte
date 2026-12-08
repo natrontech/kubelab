@@ -3,7 +3,15 @@
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { goto, invalidate } from '$app/navigation';
 	import { page } from '$app/state';
-	import { CircleAlert, CircleCheck, MonitorOff, OctagonX, Server } from '@lucide/svelte';
+	import {
+		CircleAlert,
+		CircleCheck,
+		CircleX,
+		MonitorOff,
+		OctagonX,
+		Server,
+		TriangleAlert
+	} from '@lucide/svelte';
 	import { ask } from '#lib/confirm.svelte.ts';
 	import {
 		filterLabs,
@@ -22,7 +30,18 @@
 	const now = $derived(data.at);
 
 	const filter = $derived(filterOf(page.url.searchParams));
-	const labs = $derived(filterLabs(data.labs, filter));
+	// The limits of the System checks (system.ts): past them a lab or machine is stuck, so it
+	// shows in red and sorts first.
+	const stuck = (l: Lab) => l.state === 'stopping' && now - l.updatedAt > 30 * 60_000;
+	const vmStuck = (v: { state: string; updatedAt: number }) =>
+		v.state === 'deleting' && now - v.updatedAt > 10 * 60_000;
+	const labs = $derived(
+		filterLabs(data.labs, filter).toSorted((a, b) => Number(stuck(b)) - Number(stuck(a)))
+	);
+	const vms = $derived(data.vms.toSorted((a, b) => Number(vmStuck(b)) - Number(vmStuck(a))));
+	const stuckLabs = $derived(data.labs.filter(stuck));
+	const stuckVms = $derived(vms.filter(vmStuck));
+	const deleting = $derived(data.vms.filter((v) => v.state === 'deleting').length);
 	const sizes: Size[] = ['small', 'medium', 'large'];
 	const workshops = $derived([
 		...new Map(data.labs.flatMap((l) => (l.workshop ? [[l.workshop.id, l.workshop]] : []))).values()
@@ -46,18 +65,19 @@
 		new Date(ms).toLocaleTimeString('en-GB', {
 			hour: '2-digit',
 			minute: '2-digit',
-			second: seconds ? '2-digit' : undefined
+			second: seconds ? '2-digit' : undefined,
+			timeZone: 'UTC'
 		});
 	const labState: Record<string, [string, string]> = {
 		requested: ['Waiting', 'bg-warning-50 text-warning-700'],
 		provisioning: ['Starting', 'bg-warning-50 text-warning-700'],
 		ready: ['Running', 'bg-success-50 text-success-600'],
-		stopping: ['Stopping', 'bg-subtle text-fg-2']
+		stopping: ['Stopping', 'bg-surface text-fg-2 ring-1 ring-line ring-inset']
 	};
 	const severity: Record<Severity, [string, string]> = {
 		high: ['High', 'bg-danger-50 text-danger-700'],
 		medium: ['Medium', 'bg-warning-50 text-warning-700'],
-		low: ['Low', 'bg-subtle text-fg-2']
+		low: ['Low', 'bg-surface text-fg-2 ring-1 ring-line ring-inset']
 	};
 	let busy = $state('');
 	/** Asks first, then posts; `key` marks the one button that waits. */
@@ -72,7 +92,11 @@
 			};
 		};
 	const until = (ms: number) =>
-		new Date(ms).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+		new Date(ms).toLocaleString('en-GB', {
+			dateStyle: 'medium',
+			timeStyle: 'short',
+			timeZone: 'UTC'
+		}) + ' UTC';
 
 	const left = (l: Lab) =>
 		l.state !== 'ready' ? '' : l.expiresAt > now ? ago(l.expiresAt - now) : 'Ending';
@@ -96,7 +120,7 @@
 		creating: 'bg-warning-50 text-warning-700',
 		booting: 'bg-warning-50 text-warning-700',
 		ready: 'bg-success-50 text-success-600',
-		deleting: 'bg-subtle text-fg-2',
+		deleting: 'bg-surface text-fg-2 ring-1 ring-line ring-inset',
 		quarantined: 'bg-danger-50 text-danger-700'
 	};
 </script>
@@ -105,7 +129,9 @@
 
 <h1 class="text-2xl font-semibold">Fleet</h1>
 <p class="mt-1 text-sm text-muted tabular-nums">
-	{data.vms.length} of {data.cap} lab machines. Machines still deleting count against the cap.
+	{data.vms.length} lab machines, cap {data.cap}.{#if deleting}
+		{' '}{deleting}
+		{deleting === 1 ? 'is' : 'are'} deleting and still {deleting === 1 ? 'counts' : 'count'}.{/if}
 	{#if data.kill.paused}<span class="font-medium text-danger-700">New labs are paused.</span>{/if}
 </p>
 
@@ -116,6 +142,21 @@
 	>
 		<OctagonX class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
 		The kill switch is on. Resume labs on the <a class="underline" href="/admin">Overview</a> page.
+	</p>
+{/if}
+
+{#if data.vms.length >= data.cap}
+	<p
+		class="mt-4 flex gap-2 rounded-md border border-warning-200 bg-warning-50 p-3 text-sm text-warning-700"
+		role="status"
+	>
+		<TriangleAlert class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+		{#if data.vms.length > data.cap}
+			{data.vms.length} machines, {data.vms.length - data.cap} over the cap of {data.cap}. New labs
+			wait until machines are deleted.
+		{:else}
+			At the cap of {data.cap} machines. New labs wait until a machine is deleted.
+		{/if}
 	</p>
 {/if}
 
@@ -134,18 +175,29 @@
 	</form>
 {/each}
 
-{#if form?.done}
-	<p class="mt-4 flex gap-2 text-sm text-success-600" role="status">
-		<CircleCheck class="mt-0.5 size-4 shrink-0" aria-hidden="true" />{form.done}
-	</p>
-{:else if form?.error}
-	<p
-		class="mt-4 flex gap-2 rounded-md border border-danger-200 bg-danger-50 p-3 text-sm text-danger-700"
-		role="alert"
-	>
-		<CircleAlert class="mt-0.5 size-4 shrink-0" aria-hidden="true" />{form.error}
-	</p>
-{/if}
+<!-- Both take focus: the row menu that sent the action may sit far below. The key remounts
+	them, so a second action with the same message is announced and focused again. -->
+{#key form}
+	{#if form?.done}
+		<p
+			class="mt-4 flex gap-2 text-sm text-success-600 outline-none"
+			role="status"
+			tabindex="-1"
+			{@attach (el) => el.focus()}
+		>
+			<CircleCheck class="mt-0.5 size-4 shrink-0" aria-hidden="true" />{form.done}
+		</p>
+	{:else if form?.error}
+		<p
+			class="mt-4 flex gap-2 rounded-md border border-danger-200 bg-danger-50 p-3 text-sm text-danger-700 outline-none"
+			role="alert"
+			tabindex="-1"
+			{@attach (el) => el.focus()}
+		>
+			<CircleAlert class="mt-0.5 size-4 shrink-0" aria-hidden="true" />{form.error}
+		</p>
+	{/if}
+{/key}
 
 {#if data.flags.length}
 	<section class="mt-6" aria-labelledby="flags-title">
@@ -166,8 +218,10 @@
 						<a class="font-medium break-words hover:underline" href="/admin/users/{f.user.id}">
 							{f.user.name ?? 'Deleted account'}
 						</a>
-						<span class="block truncate text-muted">{f.user.email ?? f.user.id}</span>
-						<span class="block font-mono text-xs text-muted">{f.vm.slice(0, 8)}</span>
+						<span class="block truncate text-muted" title={f.user.email ?? f.user.id}>
+							{f.user.email ?? f.user.id}
+						</span>
+						<span class="block font-mono text-xs text-muted" title={f.vm}>{f.vm.slice(0, 8)}</span>
 					</span>
 					<span class="min-w-0 flex-1 basis-64">
 						<span class="block break-words text-fg-2">{f.evidence}</span>
@@ -207,12 +261,118 @@
 	</section>
 {/if}
 
+{#if stuckLabs.length || stuckVms.length}
+	<section class="mt-6" aria-labelledby="stuck-title">
+		<h2 id="stuck-title" class="flex items-center gap-2 text-base font-semibold">
+			<CircleX class="size-4 text-danger-600" aria-hidden="true" />Stuck
+		</h2>
+		<p class="mt-0.5 text-sm text-muted">
+			Labs stopping for over 30 minutes and machines deleting for over 10. Look at the
+			orchestrator's logs and at the provider. A machine costs money until its delete goes through.
+		</p>
+		<ul class="mt-3 card-list text-sm">
+			{#each stuckLabs as l (l.env)}
+				<li class="flex flex-wrap justify-between gap-x-6 gap-y-1 px-5 py-3">
+					<span class="min-w-0">
+						Lab of
+						<a class="font-medium hover:underline" href="/admin/users/{l.user.id}">{l.user.name}</a>
+						is stuck stopping
+					</span>
+					<span class="text-danger-700 tabular-nums">for {ago(now - l.updatedAt)}</span>
+				</li>
+			{/each}
+			{#each stuckVms as v (v.id)}
+				<li class="flex flex-wrap justify-between gap-x-6 gap-y-1 px-5 py-3">
+					<span class="min-w-0">
+						Machine <span class="font-mono text-xs" title={v.id}>{v.id.slice(0, 8)}</span> is stuck deleting
+					</span>
+					<span class="text-danger-700 tabular-nums">for {ago(now - v.updatedAt)}</span>
+				</li>
+			{/each}
+		</ul>
+	</section>
+{/if}
+
+{#if data.failures.length}
+	<section class="mt-6" aria-labelledby="fail-title">
+		<h2 id="fail-title" class="flex items-center gap-2 text-base font-semibold">
+			<CircleX class="size-4 text-danger-600" aria-hidden="true" />Failed lab starts, last 24 hours
+		</h2>
+		<div class="mt-3 card px-5 py-1">
+			<ul class="divide-y divide-line text-sm">
+				{#each data.failures as f (f.error)}
+					<li class="flex justify-between gap-4 py-2">
+						<span class="min-w-0 font-mono text-xs break-words text-danger-700">{f.error}</span>
+						<span class="shrink-0 text-muted tabular-nums">
+							{f.n} ×, last {ago(now - f.last)} ago
+						</span>
+					</li>
+				{/each}
+			</ul>
+		</div>
+	</section>
+{/if}
+
+{#if data.quarantined.length}
+	<section class="mt-6" aria-labelledby="quarantine-title">
+		<h2 id="quarantine-title" class="text-base font-semibold">Quarantine</h2>
+		<p class="mt-0.5 text-sm text-muted">
+			No internet access, and the learner cannot start labs. Each machine archived its own files as
+			evidence: unverified, since the learner was root. Each is deleted at the time shown; the
+			provider bills it until then.
+		</p>
+		<ul class="mt-3 card-list text-sm">
+			{#each data.quarantined as q (q.vm)}
+				<li class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-5 py-3">
+					<span class="min-w-0">
+						<span class="font-mono text-xs" title={q.vm}>{q.vm.slice(0, 8)}</span>
+						<span class="ml-2 capitalize">{q.size}</span>
+						<span class="block font-mono text-xs break-all text-muted">{q.ip ?? 'No IP'}</span>
+					</span>
+					<span class="min-w-0">
+						{#if q.user}
+							<a class="font-medium hover:underline" href="/admin/users/{q.user.id}">
+								{q.user.name ?? 'Deleted account'}
+							</a>
+							<span class="block truncate text-muted" title={q.user.email ?? q.user.id}>
+								{q.user.email ?? q.user.id}
+							</span>
+						{:else}
+							<span class="text-muted">No learner</span>
+						{/if}
+					</span>
+					<span class="text-fg-2 tabular-nums">
+						{q.state === 'quarantined' ? `Deletes ${until(q.until)}` : 'Archiving as evidence'}
+					</span>
+					{#if q.state === 'quarantined'}
+						<form
+							method="POST"
+							action="?/endQuarantine"
+							use:enhance={act(
+								`end:${q.vm}`,
+								`Delete machine ${q.vm.slice(0, 8)} now? Its archive stays as evidence for 90 days.`,
+								'Delete now'
+							)}
+						>
+							<input type="hidden" name="vm" value={q.vm} />
+							<button class="btn-secondary btn-sm" disabled={busy === `end:${q.vm}`}>
+								Delete now
+							</button>
+						</form>
+					{/if}
+				</li>
+			{/each}
+		</ul>
+	</section>
+{/if}
+
 <section class="mt-6" aria-labelledby="labs-title">
 	<div class="flex flex-wrap items-end gap-x-4 gap-y-2">
 		<div class="mr-auto">
 			<h2 id="labs-title" class="text-base font-semibold">Running labs</h2>
 			<p class="mt-0.5 text-sm text-muted tabular-nums">
-				{labs.length} of {data.labs.length} shown. Updated {clock(data.at, true)}, every 10 s.
+				{labs.length} of {data.labs.length} shown. Times in UTC, updated {clock(data.at, true)},
+				every 10 s.
 			</p>
 		</div>
 		{#if data.labs.length}
@@ -286,10 +446,9 @@
 				</thead>
 				<tbody>
 					{#each labs as l (l.env)}
-						{@const [stateLabel, stateClass] = labState[l.state] ?? [
-							l.state,
-							'bg-subtle text-fg-2'
-						]}
+						{@const [stateLabel, stateClass] = stuck(l)
+							? [`Stuck stopping, ${ago(now - l.updatedAt)}`, 'bg-danger-50 text-danger-700']
+							: (labState[l.state] ?? [l.state, 'bg-subtle text-fg-2'])}
 						<tr class="border-t border-line align-top">
 							<th scope="row" class="max-w-0 px-4 py-2.5 text-left font-normal md:max-w-48">
 								<a
@@ -301,7 +460,9 @@
 								</a>
 								<span class="block truncate text-muted" title={l.user.email}>{l.user.email}</span>
 								<span class="mt-1 flex items-center gap-2 md:hidden">
-									<span class="rounded-xs px-2 py-0.5 text-xs font-medium {stateClass}">
+									<span
+										class="rounded-xs px-2 py-0.5 text-xs font-medium whitespace-nowrap {stateClass}"
+									>
 										{stateLabel}
 									</span>
 									<span class="truncate text-xs text-fg-2">
@@ -320,20 +481,27 @@
 										][1]}"
 										href="#flag-{f.id}"
 									>
-										<span class="sr-only">{severity[f.severity][0]} flag:</span>
-										{RULES[f.rule] ?? f.rule}
+										{severity[f.severity][0]}{' '}<span class="sr-only">flag:</span><span
+											aria-hidden="true"
+										>
+											·
+										</span>{' '}{RULES[f.rule] ?? f.rule}
 									</a>
 								{/each}
 							</th>
 							<td class="hidden px-4 py-2.5 md:table-cell">
-								<span class="flex items-center gap-2">
+								<span class="flex flex-wrap items-center gap-x-2 gap-y-1">
 									<span class="capitalize">{l.size}</span>
-									<span class="rounded-xs px-2 py-0.5 text-xs font-medium {stateClass}">
+									<span
+										class="rounded-xs px-2 py-0.5 text-xs font-medium whitespace-nowrap {stateClass}"
+									>
 										{stateLabel}
 									</span>
 								</span>
 								{#if l.vm}
-									<span class="mt-1 block font-mono text-xs text-fg-2">{l.vm.id.slice(0, 8)}</span>
+									<span class="mt-1 block font-mono text-xs text-fg-2" title={l.vm.id}>
+										{l.vm.id.slice(0, 8)}
+									</span>
 									<span class="block font-mono text-xs break-all text-muted">
 										{l.vm.ip ?? 'No IP'}
 									</span>
@@ -360,7 +528,9 @@
 							<td class="hidden px-4 py-2.5 text-right text-fg-2 tabular-nums xl:table-cell">
 								{clock(l.readyAt ?? l.requestedAt)}
 							</td>
-							<td class="hidden px-4 py-2.5 text-right text-fg-2 tabular-nums md:table-cell">
+							<td
+								class="hidden px-4 py-2.5 text-right whitespace-nowrap text-fg-2 tabular-nums md:table-cell"
+							>
 								{left(l) || '–'}
 							</td>
 							<td class="hidden px-4 py-2.5 text-right text-fg-2 tabular-nums xl:table-cell">
@@ -455,57 +625,6 @@
 	{/if}
 </section>
 
-{#if data.quarantined.length}
-	<section class="mt-8" aria-labelledby="quarantine-title">
-		<h2 id="quarantine-title" class="text-base font-semibold">Quarantine</h2>
-		<p class="mt-0.5 text-sm text-muted">
-			No internet access, and the learner cannot start labs. Each machine archived its own files as
-			evidence: unverified, since the learner was root. Each is deleted at the time shown; the
-			provider bills it until then.
-		</p>
-		<ul class="mt-3 card-list text-sm">
-			{#each data.quarantined as q (q.vm)}
-				<li class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-5 py-3">
-					<span class="min-w-0">
-						<span class="font-mono text-xs">{q.vm.slice(0, 8)}</span>
-						<span class="ml-2 capitalize">{q.size}</span>
-						<span class="block font-mono text-xs break-all text-muted">{q.ip ?? 'No IP'}</span>
-					</span>
-					<span class="min-w-0">
-						{#if q.user}
-							<a class="font-medium hover:underline" href="/admin/users/{q.user.id}">
-								{q.user.name ?? 'Deleted account'}
-							</a>
-							<span class="block truncate text-muted">{q.user.email ?? q.user.id}</span>
-						{:else}
-							<span class="text-muted">No learner</span>
-						{/if}
-					</span>
-					<span class="text-fg-2 tabular-nums">
-						{q.state === 'quarantined' ? `Deleted ${until(q.until)}` : 'Archiving as evidence'}
-					</span>
-					{#if q.state === 'quarantined'}
-						<form
-							method="POST"
-							action="?/endQuarantine"
-							use:enhance={act(
-								`end:${q.vm}`,
-								`Delete machine ${q.vm.slice(0, 8)} now? Its archive stays as evidence for 90 days.`,
-								'Delete now'
-							)}
-						>
-							<input type="hidden" name="vm" value={q.vm} />
-							<button class="btn-secondary btn-sm" disabled={busy === `end:${q.vm}`}>
-								Delete now
-							</button>
-						</form>
-					{/if}
-				</li>
-			{/each}
-		</ul>
-	</section>
-{/if}
-
 <section class="mt-8" aria-labelledby="vms-title">
 	<h2 id="vms-title" class="text-base font-semibold">Machines</h2>
 	{#if data.vms.length}
@@ -527,24 +646,31 @@
 					</tr>
 				</thead>
 				<tbody>
-					{#each data.vms as v (v.id)}
+					{#each vms as v (v.id)}
 						<tr class="border-t border-line">
-							<th scope="row" class="px-4 py-2.5 text-left font-mono text-xs font-normal">
+							<th
+								scope="row"
+								class="px-4 py-2.5 text-left font-mono text-xs font-normal"
+								title={v.id}
+							>
 								{v.id.slice(0, 8)}
 								<span class="block font-sans text-muted">{v.provider}</span>
 							</th>
 							<td class="px-4 capitalize">{v.size}</td>
 							<td class="px-4">
 								<span
-									class="rounded-xs px-2 py-0.5 text-xs font-medium {states[v.state] ??
-										'bg-subtle text-fg-2'}"
+									class="rounded-xs px-2 py-0.5 text-xs font-medium whitespace-nowrap {vmStuck(v)
+										? 'bg-danger-50 text-danger-700'
+										: (states[v.state] ?? 'bg-subtle text-fg-2')}"
 								>
-									{v.state}
+									{vmStuck(v)
+										? `Stuck deleting, ${ago(now - v.updatedAt)}`
+										: v.state[0].toUpperCase() + v.state.slice(1)}
 								</span>
 								<span class="mt-1 block text-xs whitespace-nowrap text-muted lg:hidden">
 									{v.claimed ? 'Claimed' : 'Warm'} · {v.paidUntil > now
 										? `${ago(v.paidUntil - now)} paid`
-										: 'Ended'}
+										: 'Paid time ended'}
 								</span>
 								{#if v.error}<span class="mt-1 block text-xs break-words text-danger-700">
 										{v.error}
@@ -583,7 +709,7 @@
 </section>
 
 <!-- grid-cols-1: an implicit column grows to its longest line, a truncated title too. -->
-<div class="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-2">
+<div class="mt-8 grid grid-cols-1 gap-6 {data.failures.length ? '' : 'lg:grid-cols-2'}">
 	<section class="card p-5" aria-labelledby="res-title">
 		<h2 id="res-title" class="text-base font-semibold">Workshop reservations</h2>
 		{#if data.reservations.length}
@@ -591,7 +717,9 @@
 				{#each data.reservations as r (r.id)}
 					<li class="flex justify-between gap-4 py-2">
 						<span class="min-w-0">
-							<span class="block truncate">{r.workshop ?? 'No workshop'}</span>
+							<span class="block truncate" title={r.workshop ?? undefined}>
+								{r.workshop ?? 'No workshop'}
+							</span>
 							<span class="text-fg-2">{span(r.startsAt, r.endsAt)}</span>
 						</span>
 						<span class="shrink-0 tabular-nums">{r.count} × {r.size}</span>
@@ -603,21 +731,10 @@
 		{/if}
 	</section>
 
-	<section class="card p-5" aria-labelledby="fail-title">
-		<h2 id="fail-title" class="text-base font-semibold">Failed lab starts, last 24 hours</h2>
-		{#if data.failures.length}
-			<ul class="mt-3 divide-y divide-line text-sm">
-				{#each data.failures as f (f.error)}
-					<li class="flex justify-between gap-4 py-2">
-						<span class="min-w-0 font-mono text-xs break-words text-danger-700">{f.error}</span>
-						<span class="shrink-0 text-muted tabular-nums">
-							{f.n} ×, last {ago(now - f.last)} ago
-						</span>
-					</li>
-				{/each}
-			</ul>
-		{:else}
+	{#if !data.failures.length}
+		<section class="card p-5" aria-labelledby="fail-title">
+			<h2 id="fail-title" class="text-base font-semibold">Failed lab starts, last 24 hours</h2>
 			<p class="mt-3 text-sm text-muted">No failed starts.</p>
-		{/if}
-	</section>
+		</section>
+	{/if}
 </div>

@@ -60,8 +60,11 @@ test('the system page says what is wrong and where the runbook is', async ({ pag
 				await expect(check('Orchestrator').getByRole('heading')).toHaveText(
 					'Orchestrator (OK)'
 				);
+				await expect(check('Servers and rows').getByRole('heading')).toHaveText(
+					'Servers and rows (Problem)'
+				);
 				await expect(page.getByRole('status').filter({ hasText: 'Not OK:' })).toContainText(
-					'Servers and rows'
+					/Not OK: \d+\s+checks?/
 				);
 			});
 		});
@@ -157,9 +160,14 @@ test('the system page says what is wrong and where the runbook is', async ({ pag
 				'href',
 				/#lab-alerts$/
 			);
-			// Every admin page says what is red.
+			// Every other admin page says what is red; System lists it itself.
+			await open(page, '/admin/users');
 			await expect(page.getByRole('status').filter({ hasText: 'Red checks:' })).toContainText(
 				'Lab VM boots'
+			);
+			await expect(page.getByRole('link', { name: 'Open System' })).toHaveAttribute(
+				'href',
+				'/admin/system'
 			);
 			await sql`DELETE FROM pool_log WHERE size = 'e2e-boot'`;
 		});

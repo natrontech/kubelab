@@ -159,7 +159,7 @@ test('an admin quarantines a machine and stops a lab, from the page and as JSON'
 				.getByRole('listitem')
 				.filter({ hasText: lab.vm.slice(0, 8) });
 			await expect(item).toContainText(lab.name);
-			await expect(item).toContainText(/Deleted \d/);
+			await expect(item).toContainText(/Deletes \d/);
 
 			// The learner cannot start a new lab, with full egress, while the machine is held.
 			await sql`UPDATE environment SET state = 'stopped' WHERE id = ${lab.env}`;
