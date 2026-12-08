@@ -348,6 +348,33 @@ export async function onHold(userId: string) {
 	return held.length > 0;
 }
 
+// Time before ready_at costs no minutes, and a saved lab that breaks the cluster holds a VM
+// for up to 12 minutes on every start. Past the caps, only a fresh start after a failed one
+// goes ahead: it deletes the saved lab, the one input that keeps a VM from getting ready.
+const UNREADY_PER_HOUR = 20;
+const UNREADY_PER_DAY = 60;
+
+/**
+ * Minutes this user held a lab VM before it got ready, in the last hour and day, and whether
+ * the last lab with a VM failed: never ready, and an error or 5 minutes on its VM. Quick
+ * cancels do not count as failed, so start-and-cancel loops stay capped.
+ */
+async function unreadyMinutes(userId: string) {
+	// A day back also uses the started_at index: no start stays unready that long.
+	const [r] = await db.execute(sql`WITH a AS (
+			SELECT a.started_at, e.ready_at, e.error,
+				least(coalesce(a.ended_at, now()), coalesce(e.ready_at, 'infinity')) AS u
+			FROM vm_assignment a LEFT JOIN environment e ON e.id = a.environment_id
+			WHERE a.user_id = ${userId} AND a.started_at > now() - interval '1 day')
+		SELECT
+			(coalesce(sum(greatest(0, extract(epoch FROM u - greatest(started_at, now() - interval '1 hour')))), 0) / 60)::int AS hour,
+			(coalesce(sum(greatest(0, extract(epoch FROM u - started_at))), 0) / 60)::int AS day,
+			coalesce((SELECT ready_at IS NULL AND (error IS NOT NULL OR u - started_at >= interval '5 minutes')
+				FROM a ORDER BY started_at DESC LIMIT 1), false) AS failed
+		FROM a`);
+	return { hour: Number(r?.hour ?? 0), day: Number(r?.day ?? 0), failed: r?.failed === true };
+}
+
 /** fresh deletes the saved lab first, once the plan allows the start. */
 const STARTS_PER_HOUR = 20;
 
@@ -368,6 +395,17 @@ export async function startEnv(userId: string, size: Size = 'small', fresh = fal
 	if (n >= STARTS_PER_HOUR)
 		throw new LabError(
 			`You started ${STARTS_PER_HOUR} labs in the last hour. Wait a few minutes, then start again.`
+		);
+	const u = await unreadyMinutes(userId);
+	const spent =
+		u.hour >= UNREADY_PER_HOUR
+			? `${u.hour} minutes in the last hour`
+			: u.day >= UNREADY_PER_DAY
+				? `${u.day} minutes in the last 24 hours`
+				: '';
+	if (spent && !(fresh && u.failed))
+		throw new LabError(
+			`Your lab starts took ${spent}. Try again later${u.failed ? ', or choose Start fresh to start without your saved lab' : ''}.`
 		);
 	const [paused] = await db
 		.select({ v: setting.value })
