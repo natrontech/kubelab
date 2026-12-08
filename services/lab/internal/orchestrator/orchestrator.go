@@ -623,18 +623,20 @@ func (o *O) release(ctx context.Context) error {
 					if code == http.StatusTooManyRequests {
 						// Waiting for a slot is no failure of this lab: agents that hold
 						// every slot must not cost other learners their work.
-						// ponytail: VMs wait up to an hour; a per-archive throughput floor if slots stay taken.
+						// ponytail: VMs wait up to an hour. The gateway cuts a stalled stream, so a slot comes free.
 						giveUp = archiveBusyGiveUp
 					} else {
 						v, _ := o.archiveErr.LoadOrStore(e.env, first)
 						first = v.(time.Time)
 					}
 					// Too large stays too large: retrying only streams the 2 GiB again.
+					// A stream the gateway cut as stalled, or one that used its whole
+					// timeout (504), would hold an archive slot that long again.
 					// Without object storage (dev), nothing can be saved at all.
 					// A VM the provider reported powered off has no agent to answer:
 					// retrying only keeps the lab in stopping.
-					if code != http.StatusRequestEntityTooLarge && code != http.StatusNotImplemented &&
-						!(code == http.StatusServiceUnavailable && e.off) &&
+					if code != http.StatusRequestEntityTooLarge && code != http.StatusGatewayTimeout &&
+						code != http.StatusNotImplemented && !(code == http.StatusServiceUnavailable && e.off) &&
 						time.Since(first) < archiveRetry && time.Since(e.stopped) < giveUp {
 						slog.Warn("archive failed, retrying", "env", e.env, "err", err)
 						return

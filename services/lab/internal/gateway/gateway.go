@@ -367,11 +367,24 @@ var (
 	errNotYours = errors.New("not your environment")
 	errLookup   = errors.New("environment lookup failed, try again") // the database, not the environment
 	errTooLarge = errors.New("archive too large")
+	errStalled  = errors.New("archive stream stalled")
 )
 
 const (
 	maxTerminals = 8 // per environment: tabs and reconnects, not a flood from one token
 	maxArchives  = 8 // at once, across all VMs
+)
+
+// An archive stream gets archiveWindow of waiting for every archiveFloor bytes.
+// The learner is root in the VM and can make the stream never end, and it holds
+// one of maxArchives slots until it does. An honest stream is silent only while
+// k3s stops, before tar starts: seconds, and at most the 90 s systemd gives a
+// unit to stop. After that tar and gzip write all the time. Their slowest output
+// is a file of zeros, 1 MiB for each GiB read (gzip -6). So the floor asks the VM
+// to read and compress 9 MB a second, far below its disk and one core.
+var (
+	archiveWindow = 2 * time.Minute // vars so tests can shorten them
+	archiveFloor  = 1 << 20
 )
 
 var (
@@ -759,14 +772,31 @@ func (s *Server) archive(w http.ResponseWriter, r *http.Request) {
 		pr.CloseWithError(err)
 		put <- err
 	}()
+	// See archiveWindow. Only waiting for the agent counts: while an S3 part
+	// uploads, pw.Write blocks and the gateway reads nothing.
+	sctx, stall := context.WithCancelCause(ctx)
+	defer stall(nil)
+	left, due, asked := archiveWindow, archiveFloor, time.Now()
+	timer := time.AfterFunc(left, func() { stall(errStalled) })
+	defer timer.Stop()
 	var n int64
-	end, err := collect(ctx, sc.c, func(b []byte) error {
+	end, err := collect(sctx, sc.c, func(b []byte) error {
+		timer.Stop()
 		if n += int64(len(b)); n > s.cfg.MaxArchive {
 			return errTooLarge
 		}
+		left -= time.Since(asked)
+		if due -= len(b); due <= 0 {
+			left, due = archiveWindow, archiveFloor
+		}
 		_, err := pw.Write(b)
+		asked = time.Now()
+		timer.Reset(left)
 		return err
 	})
+	if err != nil && context.Cause(sctx) == errStalled {
+		err = errStalled
+	}
 	if result = outcome(end.Code, err); result == "failed" {
 		err = fmt.Errorf("archive script exited %d: %s", end.Code, end.Stderr)
 	}
@@ -775,8 +805,13 @@ func (s *Server) archive(w http.ResponseWriter, r *http.Request) {
 		<-put
 		s.cfg.S3.RemoveObject(context.Background(), s.cfg.Bucket, tmp, minio.RemoveObjectOptions{})
 		code := http.StatusBadGateway
-		if errors.Is(err, errTooLarge) {
+		switch {
+		case errors.Is(err, errTooLarge):
 			code = http.StatusRequestEntityTooLarge // the orchestrator gives up at once
+		case errors.Is(err, errStalled), time.Since(start) >= time.Duration(q.Timeout)*time.Second:
+			// And here: a stream that stalled or used its whole timeout would do so
+			// again, and hold the slot again.
+			code = http.StatusGatewayTimeout
 		}
 		http.Error(w, err.Error(), code)
 		return

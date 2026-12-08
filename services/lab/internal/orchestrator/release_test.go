@@ -187,31 +187,35 @@ func TestArchiveRetry(t *testing.T) {
 	}
 }
 
-// TestArchiveWithoutStorage: without object storage (dev) nothing can be saved, so the
-// stop does not wait out the retries: the lab is free again at once, marked unsaved.
-func TestArchiveWithoutStorage(t *testing.T) {
+// TestArchiveFailsForGood: some answers will not change, so the stop does not wait
+// out the retries and the lab is free again at once, marked unsaved. 501: no object
+// storage (dev), nothing can be saved. 504: the stream stalled or used its whole
+// timeout, and a second try would hold an archive slot that long again.
+func TestArchiveFailsForGood(t *testing.T) {
 	db := testDB(t)
 	ctx := context.Background()
-	env := stoppingEnv(t, db, "archive-501-test")
-	gw := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusNotImplemented)
-	}))
-	defer gw.Close()
-	o := New(Config{DB: db, Driver: &recorder{}, GatewayAPI: gw.URL, Paused: func() bool { return true }})
-	if err := o.release(ctx); err != nil {
-		t.Fatal(err)
-	}
-	var state string
-	var persist bool
-	for range 50 {
-		db.QueryRow(ctx, `SELECT state, persist FROM environment WHERE id = $1::uuid`, env).Scan(&state, &persist)
-		if state == "stopped" {
-			break
+	for code, user := range map[int]string{http.StatusNotImplemented: "archive-501-test", http.StatusGatewayTimeout: "archive-504-test"} {
+		env := stoppingEnv(t, db, user)
+		gw := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(code)
+		}))
+		defer gw.Close()
+		o := New(Config{DB: db, Driver: &recorder{}, GatewayAPI: gw.URL, Paused: func() bool { return true }})
+		if err := o.release(ctx); err != nil {
+			t.Fatal(err)
 		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	if state != "stopped" || persist {
-		t.Errorf("state %s, persist %v; want stopped, not saved", state, persist)
+		var state string
+		var persist bool
+		for range 50 {
+			db.QueryRow(ctx, `SELECT state, persist FROM environment WHERE id = $1::uuid`, env).Scan(&state, &persist)
+			if state == "stopped" {
+				break
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		if state != "stopped" || persist {
+			t.Errorf("%d: state %s, persist %v; want stopped, not saved", code, state, persist)
+		}
 	}
 }
 
