@@ -13,6 +13,8 @@
 		bad: { icon: OctagonX, cls: 'text-danger-700', sr: 'Problem' },
 		off: { icon: CircleMinus, cls: 'text-faint', sr: 'Not checked' }
 	};
+	const order: Record<Level, number> = { bad: 0, warn: 1, off: 2, ok: 3 };
+	const sorted = $derived([...data.checks].sort((a, b) => order[a.level] - order[b.level]));
 	const bad = $derived(data.checks.filter((c) => c.level === 'bad'));
 	const warn = $derived(data.checks.filter((c) => c.level === 'warn'));
 	const at = $derived(
@@ -66,7 +68,7 @@
 </p>
 
 <ul class="mt-6 divide-y divide-line card" aria-label="Checks">
-	{#each data.checks as c (c.name)}
+	{#each sorted as c (c.name)}
 		{@const l = look[c.level]}
 		<li class="flex gap-3 px-5 py-4">
 			<l.icon class="mt-0.5 size-5 shrink-0 {l.cls}" aria-hidden="true" />
@@ -102,16 +104,19 @@
 
 <section class="mt-10" aria-labelledby="scaling">
 	<h2 id="scaling" class="text-lg font-semibold">Warm pool scaling</h2>
-	<p class="mt-2 max-w-prose text-sm text-fg-2">
-		Each size keeps idle VMs ready so a lab starts without a cold boot. Their number is the target.
-		The target covers the lab starts expected while one VM boots, plus two standard deviations, and
-		never drops below the size's minimum. Expected starts come from the same hour of the week over
-		the last 4 weeks. VMs reserved for a running workshop add to it. Below target, the orchestrator
-		creates VMs. The provider bills every started hour, so a VM only goes shortly before its paid
-		hour ends: an idle VM above target is deleted then, and one the pool needs is kept for another
-		hour. A VM a learner leaves is rebuilt for the pool while its paid hour runs or the pool is
-		short, and deleted otherwise.
-	</p>
+	<details class="mt-2 max-w-prose text-sm">
+		<summary class="cursor-pointer font-medium text-accent-600">How the pool scales</summary>
+		<p class="mt-2 text-fg-2">
+			Each size keeps idle VMs ready so a lab starts without a cold boot. Their number is the
+			target. The target covers the lab starts expected while one VM boots, plus two standard
+			deviations, and never drops below the size's minimum. Expected starts come from the same hour
+			of the week over the last 4 weeks. VMs reserved for a running workshop add to it. Below
+			target, the orchestrator creates VMs. The provider bills every started hour, so a VM only goes
+			shortly before its paid hour ends: an idle VM above target is deleted then, and one the pool
+			needs is kept for another hour. A VM a learner leaves is rebuilt for the pool while its paid
+			hour runs or the pool is short, and deleted otherwise.
+		</p>
+	</details>
 	<p class="mt-2 text-sm text-muted">
 		Times in UTC. Every VM with its state is on <a
 			class="font-medium text-accent-600 hover:underline"
@@ -131,7 +136,12 @@
 			<PoolChart size={s.size} points={s.timeline} now={data.at} />
 			<h4 class="mt-5 text-sm font-semibold">Decisions in the last 24 hours</h4>
 			{#if s.decisions.length}
-				<ol class="mt-2 space-y-1.5 text-sm" aria-label="Decisions for {s.size}">
+				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+				<ol
+					class="mt-2 max-h-56 space-y-1.5 overflow-y-auto text-sm"
+					tabindex="0"
+					aria-label="Decisions for {s.size}"
+				>
 					{#each s.decisions as d (d.id)}
 						<li class="flex gap-3">
 							<time

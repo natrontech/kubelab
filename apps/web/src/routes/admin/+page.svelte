@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { enhance, type SubmitFunction } from '$app/forms';
-	import { CircleAlert, Loader, OctagonX, Server } from '@lucide/svelte';
+	import { CircleAlert, Loader, Server } from '@lucide/svelte';
+	import AttentionStrip from '#lib/components/admin/AttentionStrip.svelte';
 	import Chart from '#lib/components/admin/Chart.svelte';
 	import EmptyState from '#lib/components/admin/EmptyState.svelte';
 	import PageHeader from '#lib/components/admin/PageHeader.svelte';
@@ -142,15 +143,7 @@
 
 <PageHeader title="Overview" />
 
-{#if data.kill.paused}
-	<p
-		class="mt-6 flex gap-2 rounded-md border border-danger-200 bg-danger-50 p-3 text-sm text-danger-700"
-		role="alert"
-	>
-		<OctagonX class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-		New labs are paused. Resume them in the danger zone below.
-	</p>
-{/if}
+<AttentionStrip attention={data.attention} />
 
 {#each groups as g, i (g.title)}
 	<section class="mt-6" aria-labelledby="pulse-{i}">
