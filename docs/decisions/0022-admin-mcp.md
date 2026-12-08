@@ -60,7 +60,7 @@ A client registers without a scope list, so it may ask for every scope, and Clau
 
 ### Act tools
 
-Each runs one action an admin page already offers, through the same code (`src/lib/server/admin-act.ts`, and `moderation.ts` for stopping a lab) and with the same checks.
+Each runs through the same code as the admin pages (`src/lib/server/admin-act.ts`, and `moderation.ts` for stopping a lab) and with the same checks. The support tools and the kill switch are actions an admin page already offers. The pool and sweep tools are new; `/admin/fleet` shows every warm minimum Claude set, with a button back to the default.
 
 | Tool                       | Scope       | Does                                                                              | Hints                   |
 | -------------------------- | ----------- | --------------------------------------------------------------------------------- | ----------------------- |
@@ -71,9 +71,11 @@ Each runs one action an admin page already offers, through the same code (`src/l
 | `lab_stop`                 | `support`   | Stops one learner's running lab, saving it like a normal stop                     | destructive, idempotent |
 | `fleet_pause`              | `admin:act` | The kill switch: no new lab machines start                                        | destructive, idempotent |
 | `fleet_resume`             | `admin:act` | Turns the kill switch off                                                         | idempotent              |
+| `pool_scale`               | `admin:act` | Sets how many idle VMs of one size stay warm, or back to the default              | idempotent              |
+| `fleet_sweep_orphans`      | `admin:act` | Asks the orchestrator to delete servers no VM record owns, now                    | destructive, idempotent |
 
 - A draft shows on `/admin/support` with an "Open in your mail app" link to the From address, marked as unverified. The link exists only for one plain address. The admin reads the draft and sends it from their own mail app. KubeLab sends no support reply. The tool tells Claude to put only data about the sender's own account in a draft.
-- `pool_scale` and `fleet_sweep_orphans` are approved too. The warm pool size and the orphan sweep live in the orchestrator, so they come with a change under `services/` and the owner's review.
+- The orchestrator reads both fleet settings from the `setting` table. `lab_min_pool:<size>` replaces `LAB_MIN_POOL` for that size. All minimums together stay within half of `LAB_MAX_VMS`, and the orchestrator clamps each to half again, so one size never starves the others. `LAB_MAX_VMS` still caps every size together. `sweep_requested` runs one sweep within seconds and is deleted. The sweep keeps its rules: servers younger than 2 minutes stay, and a failed database lookup deletes nothing.
 
 ### Audit and rate limits
 

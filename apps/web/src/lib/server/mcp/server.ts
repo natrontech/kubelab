@@ -12,10 +12,14 @@ import {
 	ActError,
 	MAX_DRAFT,
 	MAX_HOURS,
+	SIZES,
 	addHours,
+	poolMinimums,
+	requestSweep,
 	resendVerification,
 	saveDraft,
 	setLabsPaused,
+	setPoolMinimum,
 	setSupportStatus,
 	type Via
 } from '#lib/server/admin-act.ts';
@@ -295,11 +299,20 @@ function server({ userId, clientId, scopes }: Caller) {
 
 	read(
 		'fleet_status',
-		'Lab VMs by size (warm, claimed, starting, deleting, failed starts in the last hour), the VM cap, and whether the kill switch has paused new labs.',
+		'Lab VMs by size (warm, claimed, starting, deleting, failed starts in the last hour), the VM cap, whether the kill switch has paused new labs, and the warm minimums an admin set per size (the rest follow the deployment default).',
 		z.object({}),
 		async () => {
-			const [sizes, kill] = await Promise.all([fleet(), labsPaused()]);
-			return { cap: labCap(), killSwitch: kill, sizes: sizes.map((r) => ({ ...r })) };
+			const [sizes, kill, minimums] = await Promise.all([
+				fleet(),
+				labsPaused(),
+				poolMinimums()
+			]);
+			return {
+				cap: labCap(),
+				killSwitch: kill,
+				minimums,
+				sizes: sizes.map((r) => ({ ...r }))
+			};
 		}
 	);
 
@@ -385,6 +398,35 @@ function server({ userId, clientId, scopes }: Caller) {
 		async (_, via) => {
 			await setLabsPaused(userId, false, via);
 			return 'Labs start again.';
+		}
+	);
+
+	act(
+		'admin:act',
+		'pool_scale',
+		'Sets how many idle VMs of one size stay warm. All sizes together stay within half the VM cap. Each warm VM is billed every hour it exists. Leave out warm to go back to the deployment default.',
+		{ destructive: false, idempotent: true },
+		z.object({
+			size: z.enum(SIZES as [string]),
+			warm: z.number().int().min(0).max(999).optional()
+		}),
+		async ({ size, warm }, via) => {
+			await setPoolMinimum(userId, size, warm, via);
+			return warm === undefined
+				? `${size}: back to the deployment default.`
+				: `${size}: ${warm} warm VMs from the next pool check, within the VM cap.`;
+		}
+	);
+
+	act(
+		'admin:act',
+		'fleet_sweep_orphans',
+		'Asks the orchestrator to delete provider servers that no lab VM record owns, now instead of at its next 5-minute sweep. Servers younger than 2 minutes stay.',
+		{ destructive: true, idempotent: true },
+		z.object({}),
+		async (_, via) => {
+			await requestSweep(userId, via);
+			return 'Sweep requested. The orchestrator runs it within seconds.';
 		}
 	);
 

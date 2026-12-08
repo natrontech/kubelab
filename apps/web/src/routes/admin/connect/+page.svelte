@@ -60,7 +60,10 @@
 					<input type="checkbox" name="act" value="admin:act" form="decide" class="mt-1" />
 					<span>
 						<strong class="font-semibold">Fleet:</strong>
-						<span class="text-fg-2">pause and resume new labs for everyone (the kill switch)</span>
+						<span class="text-fg-2">
+							pause and resume new labs for everyone (the kill switch), set how many VMs stay warm,
+							sweep servers no lab owns
+						</span>
 					</span>
 				</label>
 			{/if}

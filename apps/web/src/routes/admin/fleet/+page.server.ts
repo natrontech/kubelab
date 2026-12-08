@@ -12,6 +12,7 @@ import {
 	suspend,
 	type Outcome
 } from '#lib/server/moderation.ts';
+import { poolMinimums, refused, setPoolMinimum } from '#lib/server/admin-act.ts';
 
 const ms = (d: Date | null) => d?.getTime() ?? null;
 
@@ -62,6 +63,7 @@ export const load = async ({ locals, depends }) => {
 			group by 1 order by 3 desc limit 20`),
 		labsPaused()
 	]);
+	const minimums = await poolMinimums();
 	return {
 		at: now.getTime(),
 		labs,
@@ -69,6 +71,7 @@ export const load = async ({ locals, depends }) => {
 		flags,
 		cap: labCap(),
 		kill,
+		minimums,
 		vms: vms.map((v) => ({
 			...v,
 			createdAt: ms(v.createdAt)!,
@@ -102,5 +105,15 @@ export const actions = {
 	endQuarantine: async ({ locals, request }) =>
 		result(await endQuarantine(requireAdmin(locals), await field(request, 'vm'))),
 	dismissFlag: async ({ locals, request }) =>
-		result(await dismissFlag(requireAdmin(locals), await field(request, 'flag')))
+		result(await dismissFlag(requireAdmin(locals), await field(request, 'flag'))),
+	// Claude sets warm minimums (pool_scale in the admin MCP); an admin can drop one here.
+	resetMinimum: async ({ locals, request }) => {
+		const size = await field(request, 'size');
+		try {
+			await setPoolMinimum(requireAdmin(locals).id, size, undefined);
+		} catch (e) {
+			return refused(e);
+		}
+		return { done: `${size}: back to the default warm minimum.` };
+	}
 };

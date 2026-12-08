@@ -9,11 +9,14 @@ import { auth } from '#lib/server/auth.ts';
 import { bonusKey, bonusPrefix } from '#lib/server/lab.ts';
 import { SUPPORT_STATUSES, findUser } from '#lib/server/admin-read.ts';
 import { audit } from '#lib/server/events.ts';
+import { labCap } from '#lib/server/admin.ts';
 
 export const MAX_HOURS = 20;
 /** Bonus hours per account and month, from the page and the MCP together. */
 export const MAX_MONTH_HOURS = 60;
 export const MAX_DRAFT = 4000;
+export const SIZES = ['small', 'medium', 'large'];
+const MIN_POOL = 'lab_min_pool:';
 
 /** A refusal the caller shows as is: a form error, or a tool error. */
 export class ActError extends Error {
@@ -125,4 +128,54 @@ export async function addHours(adminId: string, userId: string, hours: number, v
 		if (!added.length)
 			throw new ActError(`At most ${MAX_MONTH_HOURS} added hours a month per account.`);
 	});
+}
+
+/**
+ * The warm pool minimum for one size, read by the orchestrator (poolState). Without `warm`,
+ * LAB_MIN_POOL applies again. The VM cap still bounds every size together.
+ */
+export async function setPoolMinimum(
+	adminId: string,
+	size: string,
+	warm: number | undefined,
+	via: Via = {}
+) {
+	if (!SIZES.includes(size)) throw new ActError(`Size is one of ${SIZES.join(', ')}.`);
+	if (warm !== undefined) {
+		// All sizes together keep at most half the VM cap warm; the orchestrator clamps too.
+		const half = Math.floor(Number(labCap()) / 2);
+		const others = Object.entries(await poolMinimums())
+			.filter(([s]) => s !== size)
+			.reduce((n, [, w]) => n + w, 0);
+		if (!(Number.isInteger(warm) && warm >= 0 && warm + others <= half))
+			throw new ActError(
+				`Warm VMs of all sizes together stay within half the VM cap: ${size} can have 0 to ${Math.max(half - others, 0)}.`
+			);
+	}
+	await audit('admin_pool_minimum', adminId, { size, warm: warm ?? null, ...via });
+	const key = MIN_POOL + size;
+	if (warm === undefined) return void (await db.delete(setting).where(eq(setting.key, key)));
+	const value = { value: String(warm), updatedBy: adminId, updatedAt: new Date() };
+	await db
+		.insert(setting)
+		.values({ key, ...value })
+		.onConflictDoUpdate({ target: setting.key, set: value });
+}
+
+/** Admin minimums by size, for fleet_status. */
+export async function poolMinimums() {
+	const rows = await db.execute<{ size: string; warm: string }>(
+		sql`select substr(key, ${MIN_POOL.length + 1}) as size, value as warm from setting where starts_with(key, ${MIN_POOL})`
+	);
+	return Object.fromEntries(rows.map((r) => [r.size, Number(r.warm)]));
+}
+
+/** The orchestrator takes the request within seconds and sweeps once (sweepAsked). */
+export async function requestSweep(adminId: string, via: Via = {}) {
+	await audit('admin_sweep_requested', adminId, via);
+	const value = { value: 'true', updatedBy: adminId, updatedAt: new Date() };
+	await db
+		.insert(setting)
+		.values({ key: 'sweep_requested', ...value })
+		.onConflictDoUpdate({ target: setting.key, set: value });
 }
