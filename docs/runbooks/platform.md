@@ -165,7 +165,7 @@ Fewer warm VMs than the target, so the next learners wait for a cold boot. Norma
 
 ### Failed lab starts
 
-Fleet lists the errors of the last 24 hours. `no capacity`: a learner waited 10 minutes for a VM (see Warm pool and Learner VMs). Other errors: the orchestrator log around that time.
+Fleet lists the errors of the last 24 hours. `no capacity`: a learner waited 10 minutes for a VM (see Warm pool and Learner VMs). Other errors: the orchestrator log around that time. The row is yellow while the newest failure is under an hour old, or while no lab got ready after it. Once a lab has started since, the row turns green and keeps the count and the time of the last failure.
 
 ### Servers and rows
 

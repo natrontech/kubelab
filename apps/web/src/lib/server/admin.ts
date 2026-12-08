@@ -12,6 +12,18 @@ import { LEARN } from '#lib/server/insights.ts';
  */
 export const FAILED_START = sql`(ready_at is null and error is not null and error <> 'account suspended')`;
 
+/**
+ * One row for a FROM clause: the failed starts of the last 24 hours (n), the seconds since
+ * the newest (age) and whether they still need an admin (current). They do while the newest
+ * is under an hour old or no lab got ready after it. After that the count is history.
+ * updated_at is when a start failed. requested_at is when the learner asked, minutes earlier.
+ */
+export const FAILED_24H = sql`(select n, extract(epoch from now() - last)::float8 as age,
+	n > 0 and (last > now() - interval '1 hour'
+		or not exists (select from environment where ready_at > last)) as current
+	from (select count(*)::int as n, max(updated_at) as last from environment
+		where ${FAILED_START} and updated_at > now() - interval '24 hours') x)`;
+
 export function requireAdmin(locals: App.Locals) {
 	const u = locals.user;
 	if (!u || u.role !== 'admin') error(403, 'This page is for admins.');
@@ -53,6 +65,8 @@ export type Pulse = {
 	liveWorkshops: number;
 	nextWorkshops: number;
 	failed24: number;
+	/** See FAILED_24H. */
+	failedCurrent: boolean;
 	paying: number;
 };
 
@@ -85,10 +99,10 @@ export async function pulse(now = new Date()) {
 			and ends_at > now())::int as "liveWorkshops",
 		(select count(*) from workshop where ended_at is null and starts_at > now()
 			and starts_at < now() + interval '7 days')::int as "nextWorkshops",
-		(select count(*) from environment where ${FAILED_START}
-			and requested_at > now() - interval '24 hours')::int as "failed24",
+		f.n as "failed24", f.current as "failedCurrent",
 		(select count(distinct coalesce(organization_id, user_id)) from subscription
-			where status in ('active', 'trialing', 'paid') and current_period_end > now())::int as paying`);
+			where status in ('active', 'trialing', 'paid') and current_period_end > now())::int as paying
+		from ${FAILED_24H} f`);
 	return { ...r };
 }
 

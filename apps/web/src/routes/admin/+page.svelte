@@ -45,7 +45,11 @@
 					label: 'Failed lab starts, 24 h',
 					value: p.failed24,
 					href: '/admin/fleet',
-					note: p.failed24 ? 'Check the fleet' : 'All labs started'
+					note: !p.failed24
+						? 'All labs started'
+						: p.failedCurrent
+							? 'Check the fleet'
+							: 'Labs have started since'
 				}
 			]
 		},
