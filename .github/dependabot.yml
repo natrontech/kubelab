@@ -24,7 +24,7 @@ updates:
   # Dockerfiles and image tags in Kubernetes manifests. Pins in scripts and
   # HelmChart objects are checked by scripts/pins.sh (ADR 0008).
   - package-ecosystem: docker
-    directories: [/apps/web, /services/lab, /images/env, /deploy/egress, /deploy/dev, /deploy/kind]
+    directories: [/apps/web, /services/lab, /images/env, /images/demo, /deploy/egress, /deploy/dev, /deploy/kind]
     schedule: { interval: weekly, day: monday, time: '06:00', timezone: Europe/Zurich }
     commit-message: { prefix: chore }
     groups:

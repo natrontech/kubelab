@@ -10,8 +10,10 @@ on:
 permissions:
   contents: read
 
+# Per event: a push to main supersedes a queued push, never the nightly run, so
+# the nightly badge in the README always reports a finished run.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }} # let main runs finish
 
 # Throwaway values for builds and tests. Production secrets come from OpenBao.
@@ -32,6 +34,7 @@ env:
 jobs:
   lab:
     name: Lab plane
+    timeout-minutes: 15
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -58,6 +61,7 @@ jobs:
 
   web:
     name: Web app
+    timeout-minutes: 15
     runs-on: ubuntu-latest
     # Unit tests of SQL aggregates (src/lib/server/insights.test.ts) run against it.
     services:
@@ -122,6 +126,7 @@ jobs:
   images:
     name: Images
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       matrix:
         image: [web, lab]
@@ -138,6 +143,7 @@ jobs:
 
   changes:
     name: Changed paths
+    timeout-minutes: 5
     runs-on: ubuntu-latest
     outputs:
       content: ${{ steps.diff.outputs.content }}
@@ -166,6 +172,7 @@ jobs:
 
   egress:
     name: Egress allowlist
+    timeout-minutes: 10
     needs: [changes]
     if: needs.changes.outputs.egress == 'true'
     runs-on: ubuntu-latest
