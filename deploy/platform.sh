@@ -49,6 +49,8 @@ ip4() { hc server ip "$name"; }
 sshopts=(-i "$key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="$key.known_hosts" -o ConnectTimeout=10 -o ServerAliveInterval=30)
 r() { ssh "${sshopts[@]}" root@"$(ip4)" "$@"; }
 k() { r k3s kubectl "$@"; }
+# open or blocked: can the web pod fetch $1? Single quotes for the node's shell.
+reach() { k -n kubelab exec deploy/kubelab-web -c web -- node -e "'fetch(\"$1\", { signal: AbortSignal.timeout(3000) }).then(() => console.log(\"open\"), () => console.log(\"blocked\"))'"; }
 
 # The node's addresses, from cloud-init: IPV4, GATEWAY6, EGRESS6.
 addresses() {
@@ -284,13 +286,24 @@ smoke() {
 	check "gateway /metrics stays inside" 404 "$(curl -s -o /dev/null -w '%{http_code}' "https://gateway.$host/metrics")"
 	# ADR 0020: the scrape route answers only the owner's Prometheus, with its password
 	# (404 until kubelab-ops supplies both), and only Traefik reaches the metrics ports.
-	local scrape
-	scrape=$(curl -s -o /dev/null -w '%{http_code}' "https://gateway.$host/scrape/orchestrator")
-	check "scrape route refuses without the scraper's address and password" refused "$(case $scrape in 401 | 403 | 404) echo refused ;; *) echo "$scrape" ;; esac)"
-	# Single quotes for the node's shell: k runs kubectl over ssh.
-	local js='fetch("http://kubelab-orchestrator:9090/metrics", { signal: AbortSignal.timeout(3000) }).then(() => console.log("open"), () => console.log("blocked"))'
-	check "a pod cannot read the orchestrator's metrics" blocked "$(k -n kubelab exec deploy/kubelab-web -c web -- node -e "'$js'")"
+	local path h code v4 v6 app port allow
+	for path in orchestrator gateway postgres node; do
+		for h in "" "X-Forwarded-For: 127.0.0.1"; do
+			code=$(curl -s -o /dev/null -w '%{http_code}' ${h:+-H "$h" -H "X-Real-Ip: 127.0.0.1"} "https://gateway.$host/scrape/$path")
+			check "scrape/$path refuses without the scraper's address and password${h:+, also with a forged X-Forwarded-For}" refused "$(case $code in 401 | 403 | 404) echo refused ;; *) echo "$code" ;; esac)"
+		done
+	done
+	allow=$(k -n kubelab get middleware.traefik.io scrape-from -o json 2>/dev/null || echo '{"absent":true}')
+	check "scrape allowlist is absent or checks the remote address against narrow ranges" ok "$(jq -r 'if .absent then "ok" elif (.spec|keys)==["ipAllowList"] and .spec.ipAllowList.ipStrategy==null and all(.spec.ipAllowList.sourceRange[]; (endswith("/0") or startswith("10.") or startswith("fd")) | not) then "ok" else "wrong" end' <<<"$allow")"
+	check "the web pod reaches the gateway (control)" open "$(reach "http://kubelab-gateway:8081/healthz")"
+	for app in orchestrator:9090 gateway:9091; do
+		port=${app#*:} app=${app%:*}
+		read -r v4 v6 _ <<<"$(k -n kubelab get pod -l "app.kubernetes.io/name=kubelab-$app" -o "jsonpath='{.items[0].status.podIPs[*].ip}'")"
+		check "a pod cannot read the $app's metrics over IPv4" blocked "$(reach "http://$v4:$port/metrics")"
+		check "a pod cannot read the $app's metrics over IPv6" blocked "$([ -n "$v6" ] && reach "http://[$v6]:$port/metrics" || echo "no IPv6 address")"
+	done
 	check "node exporter answers on the node" 200 "$(r curl -s -o /dev/null -w '%{http_code}' "http://$IPV4:9100/metrics")"
+	check "nc reaches the node's HTTPS port (control)" open "$(nc -z -w 3 "$IPV4" 443 >/dev/null 2>&1 && echo open || echo blocked)"
 	check "node exporter is closed from outside" blocked "$(nc -z -w 3 "$IPV4" 9100 >/dev/null 2>&1 && echo open || echo blocked)"
 	check "resolver answers allowlisted names with the egress address" "$EGRESS6" "$(r dig +short +time=3 "@$EGRESS6" github.com AAAA)"
 	check "resolver refuses other names" NXDOMAIN "$(r dig +time=3 "@$EGRESS6" example.com | sed -n 's/.*status: \([A-Z]*\).*/\1/p')"
@@ -405,19 +418,18 @@ down() {
 	echo "down: $name, its learner VMs and firewalls deleted. Snapshots stay."
 }
 
-# /metrics listens on the pod's loopback only (LAB_METRICS_ADDR): no Service,
-# no Ingress. Port-forward on the node, read once, close the forward.
+# /metrics listens on the pod's IPv4 (ADR 0020). Its NetworkPolicy admits
+# Traefik and the node, so read it from the node.
 metrics() {
-	local app=${1:-orchestrator} port
+	local app=${1:-orchestrator} port ip
 	case $app in
 	orchestrator) port=9090 ;;
 	gateway) port=9091 ;;
 	*) echo "usage: $0 metrics ENV [orchestrator|gateway]" >&2; exit 2 ;;
 	esac
-	r "k3s kubectl -n kubelab port-forward deploy/kubelab-$app 1$port:$port >/dev/null & pf=\$!
-		trap 'kill \$pf' EXIT
-		for _ in \$(seq 20); do curl -fsS 127.0.0.1:1$port/metrics 2>/dev/null && exit; sleep 0.5; done
-		echo 'no metrics from kubelab-$app' >&2; exit 1"
+	ip=$(k -n kubelab get pod -l "app.kubernetes.io/name=kubelab-$app" -o jsonpath='{.items..status.podIP}' | cut -d' ' -f1)
+	[ -n "$ip" ] || { echo "no kubelab-$app pod" >&2; exit 1; }
+	r curl -fsS "http://$ip:$port/metrics"
 }
 
 case $cmd in

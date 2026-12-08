@@ -94,9 +94,9 @@ ports:
 endpoints:
   - addresses: ['@IPV4@']
 ---
-# Metrics listen on every pod address now (LAB_METRICS_ADDR, kustomization.yaml).
-# Only Traefik may connect to them. k3s enforces these rules for IPv4 only, and
-# pods reach Services over IPv4.
+# Metrics listen on the pod's IPv4 alone (POD_IP and LAB_METRICS_ADDR in
+# kustomization.yaml): k3s enforces these rules for IPv4 only. Only Traefik may
+# connect to them.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:

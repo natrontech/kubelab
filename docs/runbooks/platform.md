@@ -178,7 +178,7 @@ This is the in-app column of ADR 0020. It does not notice a dead node or a dead 
 
 ## Metrics
 
-The orchestrator and the gateway serve Prometheus metrics on `9090` and `9091` (`LAB_METRICS_ADDR`, `off` turns them off). Locally and in kind they listen on the pod's loopback. On the platform node they listen on the pod address for the scrape route (see [Alerts](#alerts)), and NetworkPolicies admit only Traefik. The gateway's public listener (8081) has no `/metrics`, and the smoke test checks that `https://gateway.<host>/metrics` answers 404.
+The orchestrator and the gateway serve Prometheus metrics on `9090` and `9091` (`LAB_METRICS_ADDR`, `off` turns them off). Locally and in kind they listen on the pod's loopback. On the platform node they listen on the pod's IPv4 for the scrape route (see [Alerts](#alerts)). NetworkPolicies admit only Traefik and the node: k3s enforces them for IPv4 only, so the listener has no IPv6 address. One scrape runs at a time. The gateway's public listener (8081) has no `/metrics`, and the smoke test checks that `https://gateway.<host>/metrics` answers 404.
 
 ```sh
 ./deploy/platform.sh metrics prod | grep '^kubelab_'          # orchestrator
@@ -213,18 +213,18 @@ The owner's Prometheus scrapes the lab plane, Postgres and the node, probes the 
 
 ### Scrape route
 
-`https://gateway.<host>/scrape/<target>` with `orchestrator`, `gateway`, `postgres` and `node` (`deploy/platform/app/scrape.yaml`). Traefik rewrites each path to `/metrics`. Two things guard it, and both come from sops in kubelab-ops, `secrets/prod/kubelab-scrape.yaml`:
+`https://gateway.<host>/scrape/<target>` with `orchestrator`, `gateway`, `postgres` and `node` (`deploy/platform/app/scrape.yaml`). Traefik rewrites each path to `/metrics`. Two things guard it, and both come from the private ops repository, encrypted with sops:
 
 - the Middleware `scrape-from` in namespace `kubelab`: an `ipAllowList` with the scraper's egress addresses
-- the Secret `kubelab-scrape` in namespace `kubelab`: basic auth, `printf %s "$pw" | htpasswd -niB prometheus` lines under the key `users`
+- the Secret `kubelab-scrape` in namespace `kubelab`: basic auth, `printf %s "$pw" | htpasswd -niB <user>` lines under the key `users`
 
-While either is missing, Traefik drops the route and it answers 404. From an address outside the list it answers 403, and without the password 401. The smoke test checks that it refuses, that the web pod cannot reach the orchestrator's metrics port, and that the node exporter answers on the node but not from outside.
+While either is missing, Traefik drops the route and it answers 404. From an address outside the list it answers 403, and without the password 401. The smoke test checks that every path refuses, also with a forged `X-Forwarded-For`, that the web pod cannot reach the orchestrator's or the gateway's metrics port over IPv4 or IPv6, and that the node exporter answers on the node but not from outside.
 
 The node exporter (`deploy/platform/node-exporter.yaml`) runs on the host network, bound to the node's IPv4 on 9100. The cloud firewall keeps 9100 closed. Postgres serves CloudNativePG's metrics on 9187, including the Barman Cloud plugin's `barman_cloud_cloudnative_pg_io_last_available_backup_timestamp`.
 
 ### Scraper setup
 
-On the owner's Prometheus, with the password from kubelab-ops:
+On the owner's Prometheus, with the password from the ops repository:
 
 ```yaml
 scrape_configs:
@@ -232,7 +232,7 @@ scrape_configs:
     scrape_interval: 30s
     scheme: https
     metrics_path: /scrape/orchestrator
-    basic_auth: { username: prometheus, password_file: /etc/prometheus/secrets/kubelab }
+    basic_auth: { username: <user>, password_file: <file with the password> }
     static_configs: [{ targets: [gateway.kubelab.ch] }]
   - job_name: kubelab-probe
     metrics_path: /probe

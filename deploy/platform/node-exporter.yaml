@@ -38,6 +38,17 @@ spec:
             - --path.procfs=/host/proc
             - --path.sysfs=/host/sys
             - --path.rootfs=/host/root
+            # What the alerts and the runbook read, nothing else.
+            - --collector.disable-defaults
+            - --collector.cpu
+            - --collector.diskstats
+            - --collector.filesystem
+            - --collector.loadavg
+            - --collector.meminfo
+            - --collector.netdev
+            - --collector.pressure
+            - --collector.time
+            - --collector.filesystem.mount-points-exclude=^/(dev|proc|run|sys|var/lib/kubelet|var/lib/rancher)($|/)
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -46,9 +57,9 @@ spec:
             requests: { cpu: 10m, memory: 24Mi }
             limits: { memory: 64Mi }
           volumeMounts:
-            - { name: proc, mountPath: /host/proc, readOnly: true }
-            - { name: sys, mountPath: /host/sys, readOnly: true }
-            - { name: root, mountPath: /host/root, readOnly: true }
+            - { name: proc, mountPath: /host/proc, readOnly: true, recursiveReadOnly: Enabled }
+            - { name: sys, mountPath: /host/sys, readOnly: true, recursiveReadOnly: Enabled }
+            - { name: root, mountPath: /host/root, readOnly: true, recursiveReadOnly: Enabled }
       volumes:
         - { name: proc, hostPath: { path: /proc } }
         - { name: sys, hostPath: { path: /sys } }

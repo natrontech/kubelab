@@ -109,7 +109,7 @@ check-fast: ## Lint, types and unit tests (under 2 min)
 	pnpm --filter web exec vitest run
 check: check-fast content-lint ## Everything except e2e and content runs
 
-PROMTOOL = docker run --rm -v "$(CURDIR)/deploy:/w:ro" -w /w --entrypoint promtool quay.io/prometheus/prometheus:v3.16.0@sha256:9332054523223e2ddc18d8101799d54a4a8d823b030c53216f063a6c117773cd
+PROMTOOL = docker run --rm --network none -v "$(CURDIR)/deploy:/w:ro" -w /w --entrypoint promtool quay.io/prometheus/prometheus:v3.16.0@sha256:9332054523223e2ddc18d8101799d54a4a8d823b030c53216f063a6c117773cd
 .PHONY: alerts-test
 alerts-test: ## Check and unit-test the alert rules for the owner's Prometheus (deploy/alerts.yaml)
 	$(PROMTOOL) check rules alerts.yaml
