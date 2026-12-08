@@ -46,6 +46,7 @@ type O struct {
 	inflight   sync.Map // env id -> struct{}
 	activating sync.Map // env id -> context.CancelFunc, so a stop interrupts activation
 	archiveErr sync.Map // env id -> time.Time of its first failed archive
+	slotUsed   sync.Map // env id -> time.Duration of archive slot time its stop has used
 	http       *http.Client
 	fwOK       atomic.Bool          // learner firewall rules confirmed (driver.Guard)
 	fwTried    time.Time            // last guard attempt; Run's goroutine only
@@ -586,11 +587,15 @@ func (o *O) activate(ctx context.Context) error {
 // release keeps retrying a failed archive for archiveRetry after the first
 // failure. A busy gateway (429, all archive slots taken) is no failure: it
 // waits its turn, up to archiveGiveUp after the stop, so a stuck archive
-// cannot keep a VM running for ever.
+// cannot keep a VM running for ever. All attempts of one stop share
+// archiveBudget of slot time: the learner is root in the VM and decides how
+// each attempt ends, so attempts that each fail just inside these rules must
+// not add up. The last attempt may run the gateway's minute of grace over it.
 var (
 	archiveRetry      = 3 * time.Minute
 	archiveGiveUp     = 20 * time.Minute
 	archiveBusyGiveUp = time.Hour
+	archiveBudget     = 300 * time.Second
 )
 
 // release archives state and recycles or deletes the VM (sched.OnRelease).
@@ -618,25 +623,38 @@ func (o *O) release(ctx context.Context) error {
 				key, save = evidenceKey(e.vm), e.vmState == "ready"
 			}
 			if save {
-				if code, err := o.gateway(ctx, "/internal/archive", map[string]any{"vm_id": e.vm, "key": key, "script": archiveScript, "timeout": 300}); err != nil {
+				v, _ := o.slotUsed.Load(e.env)
+				used, _ := v.(time.Duration)
+				began := time.Now()
+				if code, err := o.gateway(ctx, "/internal/archive", map[string]any{"vm_id": e.vm, "key": key, "script": archiveScript,
+					"timeout": max(1, int((archiveBudget-used)/time.Second))}); err != nil {
 					// A gateway rollout or an agent reconnect passes: try again next tick.
 					first, giveUp := time.Now(), archiveGiveUp
 					if code == http.StatusTooManyRequests {
 						// Waiting for a slot is no failure of this lab: agents that hold
 						// every slot must not cost other learners their work.
-						// ponytail: VMs wait up to an hour; a per-archive throughput floor if slots stay taken.
+						// ponytail: VMs wait up to an hour. One stop holds a slot for archiveBudget and
+						// a minute at most; a budget per account and hour if slots stay taken.
 						giveUp = archiveBusyGiveUp
 					} else {
 						v, _ := o.archiveErr.LoadOrStore(e.env, first)
 						first = v.(time.Time)
+						// No answer is the gateway going away (a rollout), not the VM: that
+						// attempt is not the stop's.
+						if code != 0 {
+							used += time.Since(began)
+							o.slotUsed.Store(e.env, used)
+						}
 					}
 					// Too large stays too large: retrying only streams the 2 GiB again.
+					// A stream the gateway cut as stalled, or one that used its whole
+					// timeout (504), would hold an archive slot that long again.
 					// Without object storage (dev), nothing can be saved at all.
 					// A VM the provider reported powered off has no agent to answer:
 					// retrying only keeps the lab in stopping.
-					if code != http.StatusRequestEntityTooLarge && code != http.StatusNotImplemented &&
-						!(code == http.StatusServiceUnavailable && e.off) &&
-						time.Since(first) < archiveRetry && time.Since(e.stopped) < giveUp {
+					if code != http.StatusRequestEntityTooLarge && code != http.StatusGatewayTimeout &&
+						code != http.StatusNotImplemented && !(code == http.StatusServiceUnavailable && e.off) &&
+						used < archiveBudget && time.Since(first) < archiveRetry && time.Since(e.stopped) < giveUp {
 						slog.Warn("archive failed, retrying", "env", e.env, "err", err)
 						return
 					}
@@ -662,6 +680,7 @@ func (o *O) release(ctx context.Context) error {
 				return
 			}
 			o.archiveErr.Delete(e.env)
+			o.slotUsed.Delete(e.env)
 			o.cfg.DB.Exec(ctx, `UPDATE vm_assignment SET ended_at = now() WHERE environment_id = $1::uuid AND ended_at IS NULL`, e.env)
 			slog.Info("environment stopped", "env", e.env)
 		})

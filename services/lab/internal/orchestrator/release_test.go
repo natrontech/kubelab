@@ -2,11 +2,14 @@ package orchestrator
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -187,31 +190,85 @@ func TestArchiveRetry(t *testing.T) {
 	}
 }
 
-// TestArchiveWithoutStorage: without object storage (dev) nothing can be saved, so the
-// stop does not wait out the retries: the lab is free again at once, marked unsaved.
-func TestArchiveWithoutStorage(t *testing.T) {
+// TestArchiveFailsForGood: some answers will not change, so the stop does not wait
+// out the retries and the lab is free again at once, marked unsaved. 501: no object
+// storage (dev), nothing can be saved. 504: the stream stalled or used its whole
+// timeout, and a second try would hold an archive slot that long again.
+func TestArchiveFailsForGood(t *testing.T) {
 	db := testDB(t)
 	ctx := context.Background()
-	env := stoppingEnv(t, db, "archive-501-test")
-	gw := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusNotImplemented)
+	for code, user := range map[int]string{http.StatusNotImplemented: "archive-501-test", http.StatusGatewayTimeout: "archive-504-test"} {
+		env := stoppingEnv(t, db, user)
+		gw := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(code)
+		}))
+		defer gw.Close()
+		o := New(Config{DB: db, Driver: &recorder{}, GatewayAPI: gw.URL, Paused: func() bool { return true }})
+		if err := o.release(ctx); err != nil {
+			t.Fatal(err)
+		}
+		var state string
+		var persist bool
+		for range 50 {
+			db.QueryRow(ctx, `SELECT state, persist FROM environment WHERE id = $1::uuid`, env).Scan(&state, &persist)
+			if state == "stopped" {
+				break
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		if state != "stopped" || persist {
+			t.Errorf("%d: state %s, persist %v; want stopped, not saved", code, state, persist)
+		}
+	}
+}
+
+// TestArchiveBudget: the learner is root in the VM and decides how an archive
+// attempt ends. Attempts that each fail inside the retry rules share one budget
+// of slot time, and each gets only what is left of it.
+func TestArchiveBudget(t *testing.T) {
+	db := testDB(t)
+	ctx := context.Background()
+	env := stoppingEnv(t, db, "archive-budget-test")
+	defer func(d time.Duration) { archiveBudget = d }(archiveBudget)
+	archiveBudget = 2 * time.Second
+
+	var mu sync.Mutex
+	var timeouts []int
+	gw := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var q struct{ Timeout int }
+		json.NewDecoder(r.Body).Decode(&q)
+		mu.Lock()
+		timeouts = append(timeouts, q.Timeout)
+		mu.Unlock()
+		time.Sleep(1200 * time.Millisecond) // the script runs, then fails
+		w.WriteHeader(http.StatusBadGateway)
 	}))
 	defer gw.Close()
 	o := New(Config{DB: db, Driver: &recorder{}, GatewayAPI: gw.URL, Paused: func() bool { return true }})
-	if err := o.release(ctx); err != nil {
-		t.Fatal(err)
-	}
-	var state string
-	var persist bool
-	for range 50 {
-		db.QueryRow(ctx, `SELECT state, persist FROM environment WHERE id = $1::uuid`, env).Scan(&state, &persist)
-		if state == "stopped" {
-			break
+	pass := func() (state string, persist bool) {
+		if err := o.release(ctx); err != nil {
+			t.Fatal(err)
 		}
-		time.Sleep(50 * time.Millisecond)
+		for range 100 {
+			if _, busy := o.inflight.Load(env); !busy {
+				break
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		db.QueryRow(ctx, `SELECT state, persist FROM environment WHERE id = $1::uuid`, env).Scan(&state, &persist)
+		return
 	}
-	if state != "stopped" || persist {
-		t.Errorf("state %s, persist %v; want stopped, not saved", state, persist)
+	if state, _ := pass(); state != "stopping" {
+		t.Fatalf("first failure with budget left: %s; want stopping, to try again", state)
+	}
+	if state, persist := pass(); state != "stopped" || persist {
+		t.Fatalf("budget used up: %s, persist %v; want stopped, not saved", state, persist)
+	}
+	if fmt.Sprint(timeouts) != "[2 1]" {
+		t.Fatalf("asked for timeouts %v; want [2 1]: the whole budget, then what is left", timeouts)
+	}
+	if _, kept := o.slotUsed.Load(env); kept {
+		t.Fatal("the budget of a finished stop is still kept")
 	}
 }
 
