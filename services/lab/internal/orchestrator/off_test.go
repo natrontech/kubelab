@@ -101,14 +101,19 @@ func TestOffAsksOnlyForSilentLabs(t *testing.T) {
 	}
 }
 
-// TestArchiveGivesUpOnAGoneAgent: a stop of a powered-off VM ends at once. Before,
-// it retried the archive against the offline agent for three minutes.
-func TestArchiveGivesUpOnAGoneAgent(t *testing.T) {
+// TestArchiveGivesUpOnAPoweredOffVM: the provider reported the VM off, so the
+// agent cannot answer: one try, then the lab stops without a save. Any other 503
+// (a gateway restart, agents still reconnecting) keeps its 3 minutes of retries.
+func TestArchiveGivesUpOnAPoweredOffVM(t *testing.T) {
 	db := testDB(t)
 	ctx := context.Background()
-	env := stoppingEnv(t, db, "archive-gone-test")
-	db.Exec(ctx, `UPDATE vm SET last_seen_at = now() - interval '2 minutes' WHERE env_id = $1::uuid`, env)
-	// Another agent proves the gateway up.
+	off := stoppingEnv(t, db, "archive-off-test")
+	lost := stoppingEnv(t, db, "archive-lost-test")
+	db.Exec(ctx, `UPDATE environment SET error = 'vm off' WHERE id = $1::uuid`, off)
+	db.Exec(ctx, `UPDATE environment SET error = 'vm lost' WHERE id = $1::uuid`, lost)
+	// Silent for 2 minutes while another agent proves the gateway up: still no proof
+	// the VM is gone, its agent may be in a reconnect backoff.
+	db.Exec(ctx, `UPDATE vm SET last_seen_at = now() - interval '2 minutes' WHERE env_id IN ($1::uuid, $2::uuid)`, off, lost)
 	var alive string
 	if err := db.QueryRow(ctx, `INSERT INTO vm (provider, size, state, boot_key_hash, paid_until, last_seen_at)
 		VALUES ('docker', 'archive-test', 'ready', 'x', now() + interval '1 hour', now()) RETURNING id::text`).Scan(&alive); err != nil {
@@ -129,13 +134,17 @@ func TestArchiveGivesUpOnAGoneAgent(t *testing.T) {
 	var state string
 	var persist bool
 	for range 50 {
-		db.QueryRow(ctx, `SELECT state, persist FROM environment WHERE id = $1::uuid`, env).Scan(&state, &persist)
+		db.QueryRow(ctx, `SELECT state, persist FROM environment WHERE id = $1::uuid`, off).Scan(&state, &persist)
 		if state == "stopped" {
 			break
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
 	if state != "stopped" || persist {
-		t.Errorf("state %s, persist %v; want stopped, not saved, after one try", state, persist)
+		t.Errorf("vm off: state %s, persist %v; want stopped, not saved, after one try", state, persist)
+	}
+	db.QueryRow(ctx, `SELECT state, persist FROM environment WHERE id = $1::uuid`, lost).Scan(&state, &persist)
+	if state != "stopping" || !persist {
+		t.Errorf("vm lost: state %s, persist %v; want stopping and saved, retrying", state, persist)
 	}
 }

@@ -430,7 +430,7 @@ func (o *O) createVM(ctx context.Context, size, env string) (string, error) {
 
 type envVM struct {
 	env, user, size, vm, vmState, providerID string
-	persist, wasReady, quarantine            bool
+	persist, wasReady, quarantine, off       bool // off: the provider reported the VM powered off
 	paid, stopped                            time.Time
 }
 
@@ -439,14 +439,14 @@ func (o *O) envs(ctx context.Context, where string) ([]envVM, error) {
 	// died before it wrote 'stopped' must never reach the VM's next learner.
 	rows, err := o.cfg.DB.Query(ctx, `SELECT e.id::text, e.user_id, e.size, e.persist, e.ready_at IS NOT NULL,
 		coalesce(v.id::text,''), coalesce(v.state,''), coalesce(v.provider_id,''), coalesce(v.paid_until, now()),
-		coalesce(e.stopped_at, e.updated_at), v.quarantine_until IS NOT NULL
+		coalesce(e.stopped_at, e.updated_at), v.quarantine_until IS NOT NULL, coalesce(e.error, '') = 'vm off'
 		FROM environment e LEFT JOIN vm v ON v.id = e.vm_id AND v.env_id = e.id WHERE `+where)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (envVM, error) {
 		var e envVM
-		return e, r.Scan(&e.env, &e.user, &e.size, &e.persist, &e.wasReady, &e.vm, &e.vmState, &e.providerID, &e.paid, &e.stopped, &e.quarantine)
+		return e, r.Scan(&e.env, &e.user, &e.size, &e.persist, &e.wasReady, &e.vm, &e.vmState, &e.providerID, &e.paid, &e.stopped, &e.quarantine, &e.off)
 	})
 }
 
@@ -568,11 +568,6 @@ var (
 // release archives state and recycles or deletes the VM (sched.OnRelease).
 func (o *O) release(ctx context.Context) error {
 	list, err := o.envs(ctx, `e.state = 'stopping'`)
-	if err != nil || len(list) == 0 {
-		return err
-	}
-	// Run's goroutine only: the archives below run in their own.
-	steady, err := o.gatewaySteady(ctx)
 	if err != nil {
 		return err
 	}
@@ -609,10 +604,10 @@ func (o *O) release(ctx context.Context) error {
 					}
 					// Too large stays too large: retrying only streams the 2 GiB again.
 					// Without object storage (dev), nothing can be saved at all.
-					// An agent that missed three pings while the gateway is up is gone
-					// (VM powered off, agent stopped): retrying only keeps the lab in stopping.
+					// A VM the provider reported powered off has no agent to answer:
+					// retrying only keeps the lab in stopping.
 					if code != http.StatusRequestEntityTooLarge && code != http.StatusNotImplemented &&
-						!(code == http.StatusServiceUnavailable && steady && o.silent75(ctx, e.vm)) &&
+						!(code == http.StatusServiceUnavailable && e.off) &&
 						time.Since(first) < archiveRetry && time.Since(e.stopped) < giveUp {
 						slog.Warn("archive failed, retrying", "env", e.env, "err", err)
 						return
@@ -644,13 +639,6 @@ func (o *O) release(ctx context.Context) error {
 		})
 	}
 	return nil
-}
-
-// silent75 reports whether the VM's agent missed three pings, as claim counts them.
-func (o *O) silent75(ctx context.Context, vm string) bool {
-	var silent bool
-	o.cfg.DB.QueryRow(ctx, `SELECT coalesce(last_seen_at, now()) < now() - interval '75 seconds' FROM vm WHERE id = $1::uuid`, vm).Scan(&silent)
-	return silent
 }
 
 // quarantineVM keeps a quarantined VM as it is for the admin, without its
