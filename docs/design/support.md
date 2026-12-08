@@ -55,26 +55,26 @@ Browser     Firefox 133 on macOS
 Screen      1440 x 900
 ```
 
-The plan name is always attached. Opt-in, off by default: the screenshot, as a chip with a thumbnail (opens full size) and Remove. It is re-encoded in the browser as a JPEG of at most 1600 px, so no photo location or other metadata leaves the device. Only a confirmed address can add one, at most 10 in 30 days, and only admins can open it (`/admin/support/[id]/screenshot`). The admin MCP sees only that there is one. Never attached: terminal output, files, tokens, other learners' data.
+The plan name is always attached. Opt-in, off by default: the screenshot, as a chip with a thumbnail (opens full size) and Remove. It is re-encoded in the browser as a JPEG of at most 1600 px, so no photo location or other metadata leaves the device. Only a confirmed address can add one, at most 20 per account while they are kept, and only admins can open it (`/admin/support/[id]/screenshot`). The admin MCP sees only that there is one. Never attached: terminal output, files, tokens, other learners' data.
 
 ## States
 
-| State        | What the learner sees                                                                                                     |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------- |
-| Empty list   | "No messages yet. Questions about an exercise, a bug, an idea: write to us." Button: New message                          |
-| Empty draft  | Send enabled. On Send: inline error under the textarea.                                                                   |
-| Sending      | Send shows a spinner and "Sending", fields read-only.                                                                     |
-| Sent         | Check icon, "Sent. We usually answer within a day.", "Replies also go to {email}.", link "View message", button "Done".   |
-| Error        | Inline banner above Send: "Could not send. Your message is still here. Try again." Draft kept.                            |
-| Rate-limited | "You sent several messages in a short time. Try again in {n} min." Send disabled with the reason in text.                 |
-| Offline      | "You are offline. We keep your draft and you can send it when you are back." Send disabled.                               |
-| Unread reply | Dot on the launcher. Thread is bold with "New reply". The "Your messages" tab shows the count.                            |
-| Answered     | Status chip "Answered" (success tone). Reply box open.                                                                    |
-| Closed       | Chip "Closed" (neutral). Reply box with note "Replying reopens this conversation."                                        |
-| Loading list | Three skeleton rows, no spinner.                                                                                          |
-| Unconfirmed  | "Confirm your address to add a screenshot." in place of the button. Text messages still send.                             |
-| Shot limit   | After 10 screenshots in 30 days, Send shows "You added 10 screenshots in 30 days, the most we keep. Send it without one." |
-| Bad file     | "That file could not be added. Try a PNG or JPEG image." An attached screenshot stays and the message says so.            |
+| State        | What the learner sees                                                                                                          |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| Empty list   | "No messages yet. Questions about an exercise, a bug, an idea: write to us." Button: New message                               |
+| Empty draft  | Send enabled. On Send: inline error under the textarea.                                                                        |
+| Sending      | Send shows a spinner and "Sending", fields read-only.                                                                          |
+| Sent         | Check icon, "Sent. We usually answer within a day.", "Replies also go to {email}.", link "View message", button "Done".        |
+| Error        | Inline banner above Send: "Could not send. Your message is still here. Try again." Draft kept.                                 |
+| Rate-limited | "You sent several messages in a short time. Try again in {n} min." Send disabled with the reason in text.                      |
+| Offline      | "You are offline. We keep your draft and you can send it when you are back." Send disabled.                                    |
+| Unread reply | Dot on the launcher. Thread is bold with "New reply". The "Your messages" tab shows the count.                                 |
+| Answered     | Status chip "Answered" (success tone). Reply box open.                                                                         |
+| Closed       | Chip "Closed" (neutral). Reply box with note "Replying reopens this conversation."                                             |
+| Loading list | Three skeleton rows, no spinner.                                                                                               |
+| Unconfirmed  | "Confirm your address to add a screenshot." in place of the button. Text messages still send.                                  |
+| Shot limit   | After 20 kept screenshots, Send shows "We keep at most 20 screenshots per account, and you reached that. Send it without one." |
+| Bad file     | "That file could not be added. Try a PNG or JPEG image." An attached screenshot stays and the message says so.                 |
 
 Drafts persist per tab in `sessionStorage` until sent, so closing the sheet by mistake loses nothing.
 

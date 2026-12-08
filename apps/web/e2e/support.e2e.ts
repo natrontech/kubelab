@@ -296,6 +296,11 @@ test('a screenshot is opt-in, shown before sending and only admins see it', asyn
 			headers: { origin: new URL(learner.url()).origin }
 		});
 		expect(fake.status()).toBe(400);
+		// The learner's own copy: the data export carries it as base64, encoded by Postgres.
+		const exported = await (await learner.request.get('/app/settings/account/export')).json();
+		const [copy] = exported.supportScreenshots;
+		expect(Buffer.from(copy.jpeg, 'base64').equals(msg.jpeg)).toBe(true);
+
 		// An unconfirmed address sends text only: screenshots are what fill the disk.
 		await sql`UPDATE "user" SET email_verified = false WHERE id = ${id}`;
 		const unconfirmed = await learner.request.post('/api/support', {

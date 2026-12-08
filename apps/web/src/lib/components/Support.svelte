@@ -235,6 +235,8 @@
 	}
 
 	function pasted(e: ClipboardEvent) {
+		// Word and Excel put a picture of the selection next to its text: the text wins.
+		if (e.clipboardData?.types.includes('text/plain')) return;
 		const f = [...(e.clipboardData?.files ?? [])].find((f) => f.type.startsWith('image/'));
 		if (!f || busy) return;
 		e.preventDefault();

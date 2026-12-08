@@ -25,8 +25,8 @@ export const MAX_TEXT = 4000;
 export const MAX_SHOT = 1_000_000;
 /** The panel redraws at most 1600 px: a bigger frame did not come from it. */
 const MAX_SIDE = 4096;
-/** Per account in 30 days: they live in Postgres for a year. */
-const MAX_SHOTS = 10;
+/** Per account while kept (a year, account.ts): it bounds storage and the data export. */
+const MAX_SHOTS = 20;
 const HOUR = 3600_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** A staff reply the learner has not opened in the app for this long goes out by mail. */
@@ -181,7 +181,9 @@ export function jpegSize(b: Buffer) {
 		}
 		if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc)
 			return { height: b.readUInt16BE(i + 5), width: b.readUInt16BE(i + 7) };
-		if (m === 0xda) return null;
+		// Only segments with a length may come before the frame: APPn, DHT, DAC, DQT, DRI, COM.
+		// A marker without one (TEM, RSTn) makes a decoder read a frame this loop would skip.
+		if (!(m >= 0xe0 && m <= 0xef) && ![0xc4, 0xcc, 0xdb, 0xdd, 0xfe].includes(m)) return null;
 		i += 2 + b.readUInt16BE(i + 2);
 	}
 	return null;
@@ -215,15 +217,10 @@ export async function create(
 			.select({ n: count() })
 			.from(supportScreenshot)
 			.innerJoin(supportMessage, eq(supportMessage.id, supportScreenshot.messageId))
-			.where(
-				and(
-					eq(supportMessage.userId, u.id),
-					gt(supportScreenshot.createdAt, new Date(Date.now() - 30 * DAY))
-				)
-			);
+			.where(eq(supportMessage.userId, u.id));
 		if (n >= MAX_SHOTS)
 			throw new SupportError(
-				`You added ${MAX_SHOTS} screenshots in 30 days, the most we keep. Send it without one.`
+				`We keep at most ${MAX_SHOTS} screenshots per account, and you reached that. Send it without one.`
 			);
 	}
 	limit(`support:${u.id}`, 5, HOUR);

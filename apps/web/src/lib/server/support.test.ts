@@ -41,6 +41,12 @@ describe('jpegSize', () => {
 	it('reads the frame header after other segments', () => {
 		expect(jpegSize(jpeg)).toEqual({ width: 200, height: 100 });
 	});
+	it('refuses a marker without a length before the frame, as a decoder would read it', () => {
+		const tem = Buffer.from([
+			0xff, 0xd8, 0xff, 0x01, 0xff, 0xc0, 0x00, 0x11, 0x08, 0xff, 0xff, 0xff, 0xff, 0x03
+		]);
+		expect(jpegSize(tem)).toBeNull();
+	});
 	it('gives up on a scan before any frame, or on garbage', () => {
 		expect(
 			jpegSize(Buffer.from([0xff, 0xd8, 0xff, 0xda, 0x00, 0x08, 0, 0, 0, 0, 0, 0]))
