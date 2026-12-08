@@ -125,7 +125,8 @@ test('an admin tab hears once when a system check turns red', async ({ page }) =
 				})
 			: r.fallback()
 	);
-	await login(page, 'admin@example.test', '/admin');
+	// Overview and System list red checks themselves; the banner shows on every other page.
+	await login(page, 'admin@example.test', '/admin/users');
 	await page.evaluate(() => ((window as unknown as { stub: Stub }).stub.hidden = true));
 	const banner = page.getByRole('status').filter({ hasText: 'Red check' });
 	await expect(banner).toBeHidden();

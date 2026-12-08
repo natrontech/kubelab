@@ -86,6 +86,7 @@ cert-manager/cert-manager v                 deploy/platform/system.yaml      ver
 cloudnative-pg/charts  cloudnative-pg-v     deploy/platform/system.yaml      chart: cloudnative-pg[[:space:]]+version: ([0-9.]+)
 cloudnative-pg/charts  plugin-barman-cloud-v deploy/platform/system.yaml     chart: plugin-barman-cloud[[:space:]]+version: ([0-9.]+)
 grafana/k6             v                    Makefile                         k6:([0-9.]+)
+prometheus/prometheus  v                    Makefile                         prometheus:v([0-9.]+)
 hetznercloud/packer-plugin-hcloud v        images/env/env.pkr.hcl           version[[:space:]]*=[[:space:]]*"= ([0-9.]+)"
 EOF
 exit $drift

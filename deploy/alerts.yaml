@@ -1,0 +1,125 @@
+# Alert rules for the owner's Prometheus (ADR 0020). It loads this file as is.
+# Scrape jobs, named as below: kubelab-orchestrator, kubelab-gateway,
+# kubelab-postgres and kubelab-node through https://gateway.kubelab.ch/scrape/<target>,
+# and kubelab-probe, a blackbox http_2xx probe of https://kubelab.ch/healthz and
+# https://gateway.kubelab.ch/healthz. Setup: docs/runbooks/platform.md#alerts.
+# severity page wakes someone, ticket opens an ops issue (ADR 0019).
+# Test: make alerts-test.
+#
+# Not here: failed provider calls, labs that do not start, VMs that do not boot
+# and labs that hang in stopping. The orchestrator posts those to Slack itself
+# (LAB_ALERT_WEBHOOK). Prometheus adds what it cannot see from inside: a dead
+# node or app, the disk, backups and certificates.
+groups:
+  - name: kubelab
+    rules:
+      - alert: KubeLabScrapeFails
+        expr: up{job=~"kubelab-(orchestrator|gateway|postgres|node)"} == 0
+        for: 3m
+        labels: { severity: page }
+        annotations:
+          summary: '{{ $labels.job }} cannot be scraped'
+          description: All four at once, with KubeLabProbeFails, means the node is down. One alone is a crashed pod.
+          runbook_url: https://github.com/natrontech/kubelab/blob/main/docs/runbooks/platform.md#alerts
+
+      - alert: KubeLabProbeFails
+        expr: probe_success{job="kubelab-probe"} == 0
+        for: 3m
+        labels: { severity: page }
+        annotations:
+          summary: '{{ $labels.instance }} does not answer'
+          runbook_url: https://github.com/natrontech/kubelab/blob/main/docs/runbooks/platform.md#alerts
+
+      # A scrape config that went missing alerts on nothing else.
+      - alert: KubeLabScrapeMissing
+        expr: absent(up{job="kubelab-orchestrator"}) or absent(probe_success{job="kubelab-probe"})
+        for: 15m
+        labels: { severity: ticket }
+        annotations:
+          summary: The KubeLab scrape or probe is not configured
+          runbook_url: https://github.com/natrontech/kubelab/blob/main/docs/runbooks/platform.md#alerts
+
+      - alert: KubeLabWALArchivingFails
+        expr: cnpg_pg_stat_archiver_last_failed_time > cnpg_pg_stat_archiver_last_archived_time
+        for: 10m
+        labels: { severity: page }
+        annotations:
+          summary: Postgres cannot archive WAL to object storage
+          description: Point-in-time restore stops at the last archived segment. A wrong or rotated storage key is the usual cause.
+          runbook_url: https://github.com/natrontech/kubelab/blob/main/docs/runbooks/platform.md#alerts
+
+      # The orchestrator writes every minute, and CloudNativePG switches WAL
+      # segments every 5 minutes when there were writes.
+      - alert: KubeLabWALArchivingStale
+        expr: cnpg_pg_stat_archiver_seconds_since_last_archival > 1800
+        for: 10m
+        labels: { severity: page }
+        annotations:
+          summary: Postgres archived no WAL for {{ $value | humanizeDuration }}
+          runbook_url: https://github.com/natrontech/kubelab/blob/main/docs/runbooks/platform.md#alerts
+
+      # The daily base backup runs at 03:00 UTC.
+      - alert: KubeLabBackupStale
+        expr: time() - barman_cloud_cloudnative_pg_io_last_available_backup_timestamp > 26 * 3600
+        labels: { severity: ticket }
+        annotations:
+          summary: The last base backup is {{ $value | humanizeDuration }} old
+          runbook_url: https://github.com/natrontech/kubelab/blob/main/docs/runbooks/platform.md#alerts
+
+      - alert: KubeLabLearnerFirewallDown
+        expr: kubelab_learner_firewall_ok == 0
+        for: 5m
+        labels: { severity: page }
+        annotations:
+          summary: The learner firewall is not confirmed, so no lab VM is created or rebuilt
+          description: Restart the orchestrator once. If it stays, the provider token or the firewall is the problem.
+          runbook_url: https://github.com/natrontech/kubelab/blob/main/docs/runbooks/platform.md#alerts
+
+      - alert: KubeLabAgentsDisconnected
+        expr: kubelab_gateway_agents == 0 and on() sum(kubelab_vms{state="ready"}) > 0
+        for: 5m
+        labels: { severity: page }
+        annotations:
+          summary: Lab VMs are ready but no agent reaches the gateway
+          description: Restart the gateway once. If it stays, check the gateway's DNS, certificate and the learner firewall.
+          runbook_url: https://github.com/natrontech/kubelab/blob/main/docs/runbooks/platform.md#alerts
+
+      - alert: KubeLabDiskFull
+        expr: 1 - node_filesystem_avail_bytes{job="kubelab-node", mountpoint="/"} / node_filesystem_size_bytes{job="kubelab-node", mountpoint="/"} > 0.8
+        for: 15m
+        labels: { severity: page }
+        annotations:
+          summary: The platform node's disk is {{ $value | humanizePercentage }} full
+          description: Postgres writes to this disk. The mirror cache has a filesystem of its own and is not counted.
+          runbook_url: https://github.com/natrontech/kubelab/blob/main/docs/runbooks/platform.md#alerts
+
+      - alert: KubeLabVMDeleteHangs
+        expr: sum(kubelab_vms{state="deleting"}) > 0
+        for: 10m
+        labels: { severity: ticket }
+        annotations:
+          summary: A lab VM delete hangs, and the server keeps costing money
+          runbook_url: https://github.com/natrontech/kubelab/blob/main/docs/runbooks/platform.md#alerts
+
+      - alert: KubeLabNoCapacity
+        expr: increase(kubelab_environment_failures_total{reason="no_capacity"}[1h]) > 0
+        labels: { severity: ticket }
+        annotations:
+          summary: Labs failed with "no capacity" in the last hour
+          runbook_url: https://github.com/natrontech/kubelab/blob/main/docs/runbooks/platform.md#alerts
+
+      - alert: KubeLabPoolBelowTarget
+        expr: kubelab_pool_ready < kubelab_pool_target and on() kubelab_labs_paused == 0
+        for: 15m
+        labels: { severity: ticket }
+        annotations:
+          summary: The {{ $labels.size }} warm pool stays below its target
+          runbook_url: https://github.com/natrontech/kubelab/blob/main/docs/runbooks/platform.md#alerts
+
+      - alert: KubeLabCertificateExpires
+        expr: probe_ssl_earliest_cert_expiry{job="kubelab-probe"} - time() < 14 * 86400
+        labels: { severity: ticket }
+        annotations:
+          summary: The certificate of {{ $labels.instance }} expires in {{ $value | humanizeDuration }}
+          description: cert-manager renews 30 days ahead, so renewal has failed for two weeks.
+          runbook_url: https://github.com/natrontech/kubelab/blob/main/docs/runbooks/platform.md#alerts

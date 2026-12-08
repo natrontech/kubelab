@@ -9,7 +9,9 @@
 
 	let { attention }: { attention: Promise<Attention | null> } = $props();
 
-	const SHOW = 5;
+	// Three rows on a phone keep the key numbers near the fold.
+	let width = $state(1024);
+	const SHOW = $derived(width < 768 ? 3 : 5);
 	const look = {
 		critical: {
 			icon: CircleX,
@@ -33,14 +35,20 @@
 			minute: '2-digit'
 		});
 
+	// The last answer stays while the next one loads: no "Checking…" flash every 30 s,
+	// and an open "Show more" stays open. Undefined until the first answer.
+	let a = $state<Attention | null>();
 	// Screen readers hear when the count goes up, not on every refresh.
 	let said = $state('');
 	let seen: number | null = null;
 	$effect(() => {
 		let live = true;
-		attention.then((a) => {
-			if (!live || !a) return;
-			const n = a.issues.length;
+		attention.then((v) => {
+			if (!live) return;
+			// A failed refresh keeps the last list; its "Checked" time shows how old it is.
+			a = v ?? a ?? null;
+			if (!v) return;
+			const n = v.issues.length;
 			if (seen !== null && n > seen)
 				said = `${n} ${n === 1 ? 'issue needs' : 'issues need'} attention`;
 			seen = n;
@@ -48,6 +56,8 @@
 		return () => (live = false);
 	});
 </script>
+
+<svelte:window bind:innerWidth={width} />
 
 {#snippet row(i: Attention['issues'][number])}
 	{@const l = look[i.level]}
@@ -61,7 +71,7 @@
 				<span class="block truncate text-sm font-medium sm:shrink-0">{i.title}</span>
 				<span class="block truncate text-sm text-muted">{i.detail}</span>
 			</span>
-			<span class="rounded-xs px-2 py-0.5 text-xs font-medium {l.tag} max-md:sr-only">
+			<span class="rounded-xs px-2 py-0.5 text-xs font-medium {l.tag}">
 				{l.word}
 			</span>
 			<span class="hidden text-sm font-medium whitespace-nowrap text-accent-600 lg:inline">
@@ -73,10 +83,10 @@
 {/snippet}
 
 <section class="mt-6" aria-labelledby="attention-title">
-	{#await attention}
+	{#if a === undefined}
 		<h2 id="attention-title" class="text-sm font-medium text-muted">Needs attention</h2>
 		<p class="mt-2 card px-4 py-3 text-sm text-muted">Checking…</p>
-	{:then a}
+	{:else}
 		<div class="flex items-baseline justify-between gap-3">
 			<h2 id="attention-title" class="flex items-center gap-2 text-sm font-medium text-muted">
 				Needs attention
@@ -85,7 +95,7 @@
 						class="inline-grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-xs font-semibold tabular-nums {a.issues.some(
 							(i) => i.level === 'critical'
 						)
-							? 'bg-danger-600 text-white'
+							? 'bg-danger-600 text-surface'
 							: 'border border-warning-200 bg-warning-50 text-warning-700'}"
 					>
 						{a.issues.length}
@@ -112,7 +122,7 @@
 			</ul>
 			{#if a.issues.length > SHOW}
 				<details class="mt-2">
-					<summary class="cursor-pointer text-sm font-medium text-accent-600">
+					<summary class="cursor-pointer py-2 text-sm font-medium text-accent-600">
 						Show {a.issues.length - SHOW} more
 					</summary>
 					<ul class="mt-2 card-list">
@@ -123,6 +133,6 @@
 				</details>
 			{/if}
 		{/if}
-	{/await}
+	{/if}
 	<p class="sr-only" aria-live="polite">{said}</p>
 </section>
