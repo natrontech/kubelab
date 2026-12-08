@@ -39,6 +39,7 @@ type Config struct {
 	MeterToken    string                // its bearer token; empty: no traffic counts
 	Metrics       prometheus.Registerer // nil: metrics are kept but never served
 	AlertWebhook  string                // Slack incoming webhook; empty: no alerts
+	LogsURL       string                // the log store (ADR 0024); empty: no log alerts
 }
 
 type O struct {
@@ -60,6 +61,7 @@ type O struct {
 	targets    map[string]poolNow   // size -> pool when its target last changed; Run's goroutine only
 	refused    map[string]string    // size -> last logged refusal; Run's goroutine only
 	firing     []bool               // alerts index -> red when last posted; Run's goroutine only
+	logsDown   int                  // minutes in a row the log store did not answer; Run's goroutine only
 	errSamples []errSample          // provider error totals of the last 15 minutes; Run's goroutine only
 	m          *meters
 }
