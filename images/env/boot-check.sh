@@ -75,5 +75,12 @@ for _ in $(seq 60); do
 	sleep 5
 done
 [ -n "$ran" ] || unproven "running server"
-echo "snapshot $id does not boot: do not deploy it" >&2
+# The verdict sticks to the snapshot. The dev deploy takes the newest
+# kubelab/image=env, the prod deploy only a kubelab/version that is its
+# release (deploy/platform.sh): neither takes this one any more.
+if hcloud image add-label --overwrite "$id" kubelab/version=does-not-boot kubelab/image=env-does-not-boot >/dev/null; then
+	echo "snapshot $id does not boot: relabelled so no deploy takes it" >&2
+else
+	echo "snapshot $id does not boot: do not deploy it, its labels are unchanged" >&2
+fi
 exit 1
