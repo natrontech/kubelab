@@ -185,6 +185,10 @@
 	async function attach(file: File | undefined) {
 		shotError = '';
 		if (!file) return;
+		if (!mailTo) {
+			shotError = 'Confirm your address to add a screenshot.';
+			return;
+		}
 		try {
 			if (!file.type.startsWith('image/')) throw new Error();
 			const img = await createImageBitmap(file);
@@ -478,6 +482,8 @@
 											</button>
 										</div>
 									</div>
+								{:else if !mailTo}
+									<p class="text-xs text-muted">Confirm your address to add a screenshot.</p>
 								{:else}
 									<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
 										<button
@@ -529,7 +535,9 @@
 												{ctx.browser}{ctx.viewport ? `, ${ctx.viewport.replace('x', ' × ')}` : ''}
 											</dd>
 											<dt class="text-muted">Screenshot</dt>
-											<dd>{shot ? 'The one above' : 'None, unless you add one'}</dd>
+											<dd>
+												{shot ? 'The one above' : mailTo ? 'None, unless you add one' : 'None'}
+											</dd>
 										</dl>
 									{:else}
 										<p class="text-muted">Loading…</p>

@@ -14,6 +14,7 @@ import {
 } from '#lib/server/db/auth.schema.ts';
 import * as t from '#lib/server/db/schema.ts';
 import { bonusPrefix } from '#lib/server/lab.ts';
+import { wait } from '#lib/server/limit.ts';
 
 // Everything we hold about the signed-in user, as JSON (nFADP and GDPR access right).
 // Secrets stay out: OAuth and session tokens, passkey keys.
@@ -21,6 +22,9 @@ export const GET = async (ev) => {
 	// Support sees the app as the learner does, not a bulk copy of their data.
 	if (ev.locals.session?.impersonatedBy) error(403, 'Not while impersonating.');
 	const { id, email } = requireUser(ev);
+	// Screenshots make an export up to some 15 MB: a few an hour is plenty.
+	if (wait(`export:${id}`, 3))
+		error(429, 'You downloaded your data several times. Try again in an hour.');
 	const own = (table: PgTable & { userId: PgColumn }) =>
 		db.select().from(table).where(eq(table.userId, id));
 	const attempts = await db.select().from(t.examAttempt).where(eq(t.examAttempt.userId, id));

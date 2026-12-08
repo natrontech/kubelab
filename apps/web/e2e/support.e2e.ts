@@ -258,6 +258,18 @@ test('a screenshot is opt-in, shown before sending and only admins see it', asyn
 			headers: { origin: new URL(learner.url()).origin }
 		});
 		expect(fake.status()).toBe(400);
+		// An unconfirmed address sends text only: screenshots are what fill the disk.
+		await sql`UPDATE "user" SET email_verified = false WHERE id = ${id}`;
+		const unconfirmed = await learner.request.post('/api/support', {
+			multipart: {
+				kind: 'bug',
+				text: 'x',
+				screenshot: { name: 'x.jpg', mimeType: 'image/jpeg', buffer: msg.jpeg }
+			},
+			headers: { origin: new URL(learner.url()).origin }
+		});
+		expect(unconfirmed.status()).toBe(400);
+		expect((await unconfirmed.json()).message).toMatch(/Confirm your address/);
 		await learner.context().close();
 
 		const admin = await (await browser.newContext()).newPage();

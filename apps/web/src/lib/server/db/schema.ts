@@ -454,8 +454,9 @@ export const supportReply = pgTable(
 
 const bytea = customType<{ data: Buffer }>({ dataType: () => 'bytea' });
 
-// A screenshot the learner chose to add in the Help panel: a JPEG the browser redrew (no
-// EXIF), at most 1 MB, checked on the server. Only admins see it (/admin/support/[id]/screenshot).
+// A screenshot the learner chose to add in the Help panel. The panel redraws it as a JPEG
+// without EXIF; the server only checks it is a JPEG of at most 1 MB and 4096 px a side, so a
+// direct POST can still carry the sender's own metadata. Only admins see it.
 export const supportScreenshot = pgTable('support_screenshot', {
 	messageId: uuid('message_id')
 		.primaryKey()
