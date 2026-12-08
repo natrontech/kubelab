@@ -27,3 +27,8 @@ patches:
       - { op: replace, path: /data/HCLOUD_MIRROR_HOST, value: 'mirror.@HOST@' }
       - { op: replace, path: /data/S3_ENDPOINT, value: 'https://fsn1.your-objectstorage.com' }
       - { op: replace, path: /data/LAB_METER_URL, value: 'http://kubelab-meter.kubelab-egress:9180' }
+  # The orchestrator reads HCLOUD_IMAGE at start. A new snapshot with the same
+  # release tag changes no pod otherwise, and VMs kept booting the old one (2026-12-08).
+  - target: { kind: Deployment, name: kubelab-orchestrator }
+    patch: |-
+      - { op: add, path: /spec/template/metadata/annotations, value: { kubelab/snapshot: '@HCLOUD_IMAGE@' } }
