@@ -36,6 +36,7 @@ export const load = async ({ locals, depends }) => {
 				createdAt: vm.createdAt,
 				paidUntil: vm.paidUntil,
 				lastSeenAt: vm.lastSeenAt,
+				updatedAt: vm.updatedAt,
 				error: vm.error
 			})
 			.from(vm)
@@ -76,7 +77,8 @@ export const load = async ({ locals, depends }) => {
 			...v,
 			createdAt: ms(v.createdAt)!,
 			paidUntil: ms(v.paidUntil)!,
-			lastSeenAt: ms(v.lastSeenAt)
+			lastSeenAt: ms(v.lastSeenAt),
+			updatedAt: ms(v.updatedAt)!
 		})),
 		reservations: reservations.map((r) => ({
 			id: r.id,

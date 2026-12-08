@@ -21,6 +21,8 @@ export type Lab = {
 	exercise: { id: string; title: string; course: string } | null;
 	requestedAt: number;
 	readyAt: number | null;
+	/** When the state last changed. */
+	updatedAt: number;
 	expiresAt: number;
 	lastActivityAt: number;
 	checks: number;
