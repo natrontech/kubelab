@@ -204,8 +204,10 @@ func runGateway(ctx context.Context) error {
 	go metrics.Serve(ctx, env("LAB_METRICS_ADDR", "127.0.0.1:9091"), reg)
 	go func() {
 		for t := time.NewTicker(time.Hour); ; {
-			if n, err := gw.PruneArchives(ctx); err != nil || n > 0 {
-				slog.Info("pruned saved labs of deleted accounts and old evidence", "count", n, "err", err)
+			if n, err := gw.PruneArchives(ctx); err != nil {
+				slog.Error("prune of saved labs and evidence stopped", "count", n, "err", err)
+			} else if n > 0 {
+				slog.Info("pruned saved labs of deleted accounts and old evidence", "count", n)
 			}
 			select {
 			case <-ctx.Done():

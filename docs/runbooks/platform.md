@@ -94,7 +94,7 @@ Backups: WAL continuously, a base backup daily at 03:00 UTC, kept 30 days, in th
    ```
 
 4. Point the `kubelab-db-app` Secret's `uri` at the new cluster, or rename the clusters once the data checks out.
-5. Scale the web app up, then the orchestrator. The orchestrator's sweeper deletes lab servers without a live row, so check `SELECT count(*) FROM vm WHERE state <> 'deleted'` against the lab project's server list first.
+5. Scale the web app up, then the orchestrator. The orchestrator's sweeper deletes lab servers without a live row, so check `SELECT count(*) FROM vm WHERE state <> 'deleted'` against the lab project's server list first. Two floors catch a wrong or empty database: the sweeper refuses when it never had a row for two or more servers (Servers and rows), and the gateway's hourly prune of saved labs refuses when none of two or more saved labs has an account (`prune of saved labs and evidence stopped` in the gateway log). A database that knows some of them gets no such stop.
 
 Test this restore once before launch, into a throwaway cluster, and write the date here.
 
@@ -159,7 +159,7 @@ Fleet lists the errors of the last 24 hours. `no capacity`: a learner waited 10 
 
 ### Servers and rows
 
-From the sweeper, every 5 minutes. An orphan is a server with this installation's label and no live VM row. The sweeper deletes it, but it should not exist: find out which row was lost or deleted early. Orphans not deleted: `sweep delete failed` in the orchestrator log. "The last sweep stopped early": a database lookup failed mid-sweep, so the counts are incomplete; look for `sweep stopped` in the orchestrator log. A row without a server: someone deleted the server outside KubeLab, or the provider lost it. `hcloud --context kubelab-labs server list -l kubelab/managed-by=kubelab-prod` lists the servers.
+From the sweeper, every 5 minutes. An orphan is a server with this installation's label and no live VM row. The sweeper deletes it, but it should not exist: find out which row was lost or deleted early. Orphans not deleted: `sweep delete failed` in the orchestrator log, or `sweep refused`. The sweeper refuses when the database never had a row for two or more of the servers: that is the wrong database or one before its restore, and it deletes nothing until the rows are there. Servers that really belong to no database go by hand, with the `hcloud` line below. "The last sweep stopped early": a database lookup failed mid-sweep, so the counts are incomplete; look for `sweep stopped` in the orchestrator log. A row without a server: someone deleted the server outside KubeLab, or the provider lost it. `hcloud --context kubelab-labs server list -l kubelab/managed-by=kubelab-prod` lists the servers.
 
 ## Lab alerts
 

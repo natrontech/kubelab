@@ -62,5 +62,5 @@ The switch from the legacy site to KubeLab 2.0. Work top to bottom. Each step na
 
 - Daily: `/admin` overview (labs, failures, VM hours), `/admin/support`, Stripe events, Hetzner spend.
 - Metrics: `deploy/platform.sh metrics prod` for environment failures, provider errors and time to ready (platform.md, "Metrics").
-- The orphan sweep runs every 5 minutes; `make sweep` by hand after any incident.
+- The orphan sweep runs every 5 minutes on its own. After an incident, read "Servers and rows" on `/admin/system`.
 - Feedback and support mail turn into issues the same day.

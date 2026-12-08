@@ -17,10 +17,14 @@ import (
 
 type listOnly struct {
 	driver.Driver
+	servers []driver.Server // nil: srv-1, an hour old
 	deleted []string
 }
 
 func (d *listOnly) List(context.Context) ([]driver.Server, error) {
+	if d.servers != nil {
+		return d.servers, nil
+	}
 	return []driver.Server{{ID: "srv-1", Created: time.Now().Add(-time.Hour)}}, nil
 }
 
@@ -129,6 +133,55 @@ func TestSweepKeepsServersWhenTheDatabaseIsDown(t *testing.T) {
 	// /admin/system must not call these counts complete.
 	if !o.swept.Partial {
 		t.Error("a sweep stopped by the database is not marked partial")
+	}
+}
+
+// TestSweepKeepsServersOfAnotherDatabase: on a wrong or empty database every
+// learner VM looks like an orphan. The sweep deletes none of them, also after
+// the pool on that database made a VM of its own.
+func TestSweepKeepsServersOfAnotherDatabase(t *testing.T) {
+	db := testDB(t)
+	ctx := context.Background()
+	const size = "sweep-floor-test"
+	defer db.Exec(ctx, `DELETE FROM vm WHERE size = $1`, size)
+	row := func(providerID, state string) (id string) {
+		t.Helper()
+		if err := db.QueryRow(ctx, `INSERT INTO vm (provider, provider_id, size, state, boot_key_hash, paid_until)
+			VALUES ('docker', nullif($1, ''), $2, $3, 'x', now() + interval '1 hour') RETURNING id::text`, providerID, size, state).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	old := time.Now().Add(-time.Hour)
+	row("floor-own", "ready")
+	d := &listOnly{servers: []driver.Server{
+		{ID: "floor-a", VMID: "00000000-0000-4000-8000-00000000000a", Created: old},
+		{ID: "floor-b", VMID: "00000000-0000-4000-8000-00000000000b", Created: old},
+		{ID: "floor-own", Created: old},
+	}}
+	o := New(Config{DB: db, Driver: d})
+	if n := o.Sweep(ctx); n != 0 || len(d.deleted) != 0 {
+		t.Fatalf("swept %d, deleted %v; want nothing deleted", n, d.deleted)
+	}
+	// /admin/system shows them as orphans that were not deleted.
+	if w := o.swept; w.Orphans != 2 || w.Deleted != 0 {
+		t.Fatalf("sweep = %+v; want 2 orphans, none deleted", w)
+	}
+
+	// One server without any row still goes. So does every orphan of this database,
+	// however many: a create whose answer was lost leaves a deleted row with the id
+	// in the server's label, a delete that did not take one with its provider id.
+	lost := row("", "deleted")
+	row("floor-gone", "deleted")
+	d = &listOnly{servers: []driver.Server{
+		{ID: "floor-a", VMID: "00000000-0000-4000-8000-00000000000a", Created: old},
+		{ID: "floor-lost", VMID: lost, Created: old},
+		{ID: "floor-gone", Created: old},
+		{ID: "floor-own", Created: old},
+	}}
+	o = New(Config{DB: db, Driver: d})
+	if n := o.Sweep(ctx); n != 3 || strings.Join(d.deleted, " ") != "floor-a floor-lost floor-gone" {
+		t.Fatalf("swept %d, deleted %v; want the three orphans, not the live server", n, d.deleted)
 	}
 }
 

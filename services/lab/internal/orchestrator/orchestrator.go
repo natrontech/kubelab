@@ -1076,19 +1076,39 @@ func (o *O) Sweep(ctx context.Context) int {
 	}
 	st.Servers = len(servers)
 	ids := make([]string, 0, len(servers))
+	var orphans []driver.Server
+	unknown := 0 // orphans this database never had a row for
 	for _, s := range servers {
 		ids = append(ids, s.ID)
-		var live bool
+		var live, known bool
 		// A failed lookup is never "orphan": with the database down, every server would go.
-		if err := o.cfg.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM vm WHERE provider_id = $1 AND state NOT IN ('deleted'))`, s.ID).Scan(&live); err != nil {
+		// A server's row outlives it by 90 days, under its provider id or the id in its label.
+		if err := o.cfg.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM vm WHERE provider_id = $1 AND state NOT IN ('deleted')),
+			EXISTS (SELECT 1 FROM vm WHERE provider_id = $1 OR id::text = $2)`, s.ID, s.VMID).Scan(&live, &known); err != nil {
 			slog.Error("sweep stopped: vm lookup failed", "server", s.ID, "err", err)
 			st.Partial = true
-			return st.Deleted
+			return 0
 		}
 		if live || time.Since(s.Created) < 2*time.Minute {
 			continue
 		}
-		st.Orphans++
+		orphans = append(orphans, s)
+		if !known {
+			unknown++
+		}
+	}
+	st.Orphans = len(orphans)
+	// The floor: an orphan of this database still has its deleted row. Two servers
+	// without any row mean the wrong database (a laptop with the dev DATABASE_URL)
+	// or an empty one (a new node before its restore), where every learner VM looks
+	// like an orphan. Counting live rows instead would not hold: on an empty
+	// database the pool creates a VM of its own within seconds.
+	if unknown >= 2 {
+		slog.Error("sweep refused, nothing deleted: this database never had a row for these servers. Is it the right database?",
+			"servers", len(servers), "orphans", len(orphans), "unknown", unknown)
+		orphans = nil
+	}
+	for _, s := range orphans {
 		if err := o.cfg.Driver.Delete(ctx, s.ID); err != nil {
 			o.m.providerErrors.WithLabelValues("delete").Inc()
 			slog.Error("sweep delete failed", "server", s.ID, "err", err)
