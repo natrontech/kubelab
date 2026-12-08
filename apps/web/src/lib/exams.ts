@@ -73,10 +73,14 @@ export const exams: ExamDef[] = [
 			// Changes the default StorageClass that other tasks' claims rely on.
 			'kubernetes-advanced/storage-classes/default-storage-class',
 			// A long puzzle that also creates PersistentVolumes.
-			'kubernetes-advanced/pro/cluster-management-and-troubleshooting'
+			'kubernetes-advanced/pro/cluster-management-and-troubleshooting',
+			// Installs a CSI driver for the whole cluster and resets StorageClasses by name.
+			'cluster-administration/node-runtime/csi-driver'
 		],
-		// The tasks bind the built-in ClusterRoles view and edit and create none.
-		shared: ['cluster-wide clusterrole']
+		// The tasks bind the built-in ClusterRoles view and edit and create none. In
+		// kube-system, the etcd task adds its own static pod and the Gateway task
+		// configures Traefik: different objects.
+		shared: ['cluster-wide clusterrole', 'namespace kube-system']
 	}
 ];
 
