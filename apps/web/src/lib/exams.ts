@@ -42,20 +42,6 @@ export const exams: ExamDef[] = [
 		]
 	},
 	{
-		id: 'kubernetes-security',
-		title: 'Kubernetes security practice exam',
-		summary: 'Ten tasks from Kubernetes security on your own cluster, against the clock.',
-		track: 'cks',
-		source: 'Kubernetes security',
-		tasks: 10,
-		minutes: 90,
-		passMark: 67,
-		exclude: [],
-		// Each task names its own ClusterRoleBindings from its params and only binds
-		// built-in ClusterRoles (view, edit, cluster-admin).
-		shared: ['cluster-wide clusterrole', 'cluster-wide clusterrolebinding']
-	},
-	{
 		id: 'cluster-administration',
 		title: 'Cluster administration practice exam',
 		summary:
@@ -81,6 +67,20 @@ export const exams: ExamDef[] = [
 		// kube-system, the etcd task adds its own static pod and the Gateway task
 		// configures Traefik: different objects.
 		shared: ['cluster-wide clusterrole', 'namespace kube-system']
+	},
+	{
+		id: 'kubernetes-security',
+		title: 'Kubernetes security practice exam',
+		summary: 'Ten tasks from Kubernetes security on your own cluster, against the clock.',
+		track: 'cks',
+		source: 'Kubernetes security',
+		tasks: 10,
+		minutes: 90,
+		passMark: 67,
+		exclude: [],
+		// Each task names its own ClusterRoleBindings from its params and only binds
+		// built-in ClusterRoles (view, edit, cluster-admin).
+		shared: ['cluster-wide clusterrole', 'cluster-wide clusterrolebinding']
 	}
 ];
 
