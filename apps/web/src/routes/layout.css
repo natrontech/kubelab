@@ -135,7 +135,6 @@
 	--animate-fade-up: fade-up 220ms var(--ease-out) both;
 	--animate-pass: pass 520ms var(--ease-out) both;
 	--animate-flame: flame 2.4s var(--ease-in-out) infinite;
-	--animate-blink: blink 1.1s steps(1) infinite;
 	--animate-burst: burst 560ms var(--ease-out) both;
 	--animate-shake: shake 420ms var(--ease-out) both;
 	--animate-reveal: reveal 420ms var(--ease-out) both;
@@ -240,11 +239,6 @@
 		}
 		50% {
 			transform: rotate(3deg) scale(1.08);
-		}
-	}
-	@keyframes blink {
-		50% {
-			opacity: 0;
 		}
 	}
 	--duration-fast: 120ms;
@@ -537,9 +531,6 @@
 /* Dark accent-600 is a light blue: white text on it fails contrast, the canvas passes. */
 @utility btn-primary {
 	@apply btn bg-accent-600 text-white hover:bg-accent-700 dark:text-canvas;
-}
-@utility btn-accent {
-	@apply btn bg-accent-600 text-white hover:bg-accent-700;
 }
 @utility btn-secondary {
 	@apply btn bg-subtle text-fg hover:bg-accent-100;
