@@ -20,6 +20,34 @@ export function verifySvix(secret: string, body: string, h: Headers, now = Date.
 	});
 }
 
+/**
+ * True if an inbound mail goes to Spam in /admin/support instead of the inbox. Resend gives no
+ * spam score: this reads what it does give, its DMARC verdict and the attachment list.
+ * Nothing is dropped, and an admin moves a mail either way with one click.
+ */
+export function spam(m: {
+	from: string;
+	/** The address has a confirmed account. */
+	account: boolean;
+	/** An earlier message from the address is in the inbox: a conversation, or "Not spam". */
+	known: boolean;
+	/** pass | fail | gray (the domain enforces no policy) | unknown, undefined without an API key. */
+	dmarc?: string;
+	/** Files, without inline images such as a signature logo. */
+	attachments: number;
+}) {
+	// The From domain asks receivers to refuse this mail, so the address below proves nothing.
+	if (m.dmarc === 'fail') return true;
+	if (m.known || m.account) return false;
+	// A stranger: no address to answer, or a file we never fetch from a sender nobody vouches
+	// for. A file from a sender that passes DMARC stays: a withdrawal or an order can be a PDF.
+	return (
+		!m.from ||
+		/^(no|do[-_.]?not)[-_.]?reply/.test(m.from) ||
+		(m.attachments > 0 && m.dmarc !== 'pass')
+	);
+}
+
 /** The bare address from "Name <a@b>" or "a@b", lowercased; '' if none. */
 export function address(from: string) {
 	const m = /<([^<>\s]+@[^<>\s]+)>/.exec(from) ?? /([^<>\s]+@[^<>\s]+)/.exec(from);

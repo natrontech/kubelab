@@ -1,6 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import postgres from 'postgres';
+import { login } from './helpers.ts';
 
 // Resend's inbound webhook, signed like Svix does. Without RESEND_API_KEY the body
 // is not fetched, so this runs offline.
@@ -56,4 +57,65 @@ test('inbound support mail is stored only with a valid signature', async ({ requ
 	expect(rows).toHaveLength(1);
 	expect(rows[0].from_address).toBe('learner@example.test');
 	expect(rows[0].user_id).not.toBeNull();
+});
+
+test('mail that looks like spam waits under Spam, and an admin moves it both ways', async ({
+	page,
+	request
+}) => {
+	// The mail of 2026-12-08: an invoice nobody asked for, from a no-reply address.
+	const subject = `Rechnung - Hotel ${Date.now()}`;
+	const body = JSON.stringify({
+		type: 'email.received',
+		data: {
+			email_id: `e2e-spam-${Date.now()}`,
+			from: 'no-reply@shortlink.example',
+			to: ['support@kubelab.ch'],
+			subject,
+			attachments: [{ id: 'a1', filename: 'Rechnung.pdf', content_disposition: 'attachment' }]
+		}
+	});
+	const ok = await request.post('/api/inbound', {
+		data: body,
+		headers: { 'content-type': 'application/json', ...signed(body) }
+	});
+	expect(ok.status()).toBe(200);
+
+	const sql = postgres(process.env.DATABASE_URL!);
+	const status = async () =>
+		(await sql`SELECT status FROM support_message WHERE subject = ${subject}`)[0]?.status;
+	try {
+		expect(await status()).toBe('spam');
+		await login(page, 'admin@example.test', '/admin/support?show=all');
+		const row = page.getByRole('listitem').filter({ hasText: subject });
+		const tab = (name: RegExp) =>
+			page.getByRole('navigation', { name: 'Message filter' }).getByRole('link', { name });
+		await expect(tab(/^All$/)).toHaveAttribute('aria-current', 'page');
+		await expect(row).toHaveCount(0);
+
+		await tab(/^Spam \(\d+\)$/).click();
+		await row.getByRole('button', { name: /^Not spam/ }).click();
+		await expect(page.getByText('Moved to To do.')).toBeVisible();
+		// The admin stays under Spam for the next mail.
+		await expect(tab(/^Spam/)).toHaveAttribute('aria-current', 'page');
+		await expect(row).toHaveCount(0);
+		expect(await status()).toBe('new');
+
+		await tab(/^To do/).click();
+		await row.getByRole('button', { name: /^Spam/ }).click();
+		await expect(page.getByText('Moved to Spam.')).toBeVisible();
+		await expect(row).toHaveCount(0);
+		expect(await status()).toBe('spam');
+
+		// Spam goes 30 days after it arrived: an old mail cannot be sent there by a slip.
+		await sql`UPDATE support_message SET status = 'new', created_at = now() - interval '8 days'
+			WHERE subject = ${subject}`;
+		await page.reload();
+		await row.getByRole('button', { name: /^Spam/ }).click();
+		await expect(page.getByRole('alert')).toContainText('Only mail of the last 7 days');
+		expect(await status()).toBe('new');
+	} finally {
+		await sql`DELETE FROM support_message WHERE subject = ${subject}`;
+		await sql.end();
+	}
 });

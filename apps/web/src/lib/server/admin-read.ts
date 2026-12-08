@@ -1,5 +1,5 @@
 // Reads shared by the admin pages and the admin MCP (ADR 0022). Callers cap the page size.
-import { asc, count, desc, eq, getTableColumns, ilike, inArray, or, sql } from 'drizzle-orm';
+import { asc, count, desc, eq, getTableColumns, ilike, inArray, ne, or, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import {
 	member,
@@ -150,16 +150,26 @@ export const SUPPORT_STATUSES = ['new', 'answered', 'escalated', 'closed'];
 /** Mail that still waits for us. The rest shows under All. */
 const TODO = ['new', 'escalated'];
 
+/** To do: what waits for us. All: the inbox. Spam: mail the webhook or an admin filed there. */
+export type SupportView = 'todo' | 'all' | 'spam';
+
 /** Support mail, open first: closed mail must not push an unanswered one off the page. */
-export async function supportMessages(all: boolean, limit: number, offset = 0) {
-	const [messages, [{ todo, total }]] = await Promise.all([
+export async function supportMessages(view: SupportView, limit: number, offset = 0) {
+	const isSpam = eq(supportMessage.status, 'spam');
+	const [messages, [{ todo, spam, total }]] = await Promise.all([
 		db
 			// verified: the account's address is confirmed. Before that, the account may not be
 			// the address owner's (auth.ts claim()).
 			.select({ ...getTableColumns(supportMessage), verified: user.emailVerified })
 			.from(supportMessage)
 			.leftJoin(user, eq(user.id, supportMessage.userId))
-			.where(all ? undefined : inArray(supportMessage.status, TODO))
+			.where(
+				view === 'todo'
+					? inArray(supportMessage.status, TODO)
+					: view === 'spam'
+						? isSpam
+						: ne(supportMessage.status, 'spam')
+			)
 			// Escalated first, closed last, newest first within each.
 			.orderBy(
 				sql`${supportMessage.status} = 'escalated' desc`,
@@ -172,6 +182,7 @@ export async function supportMessages(all: boolean, limit: number, offset = 0) {
 		db
 			.select({
 				todo: sql<number>`(count(*) filter (where ${inArray(supportMessage.status, TODO)}))::int`,
+				spam: sql<number>`(count(*) filter (where ${isSpam}))::int`,
 				total: count()
 			})
 			.from(supportMessage)
@@ -180,7 +191,8 @@ export async function supportMessages(all: boolean, limit: number, offset = 0) {
 		messages: messages.slice(0, limit).map((m) => ({ ...m, createdAt: m.createdAt.getTime() })),
 		more: messages.length > limit,
 		todo,
-		total: all ? total : todo
+		spam,
+		total: view === 'todo' ? todo : view === 'spam' ? spam : total - spam
 	};
 }
 
