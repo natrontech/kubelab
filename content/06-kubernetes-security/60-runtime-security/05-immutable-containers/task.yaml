@@ -105,6 +105,7 @@ checks:
     within: 60s
   - id: serves
     title: The Service {{app}} still answers HTTP
+    guard: true
     http: { service: '{{app}}', namespace: '{{app}}-site', port: 80, path: / }
     expect: status == 200
     fail: 'The Service {{app}} answers with status {{status}}: {{body}}'

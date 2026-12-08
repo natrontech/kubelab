@@ -1,0 +1,173 @@
+version: 1
+title: Provision volumes with a CSI driver
+difficulty: intermediate
+minutes: 10
+xp: 50
+topology: k3s
+objectives:
+  - Find the CSI drivers a cluster knows and the nodes that run them
+  - Connect a StorageClass to a CSI driver
+  - Follow a claim from Pending to a volume the driver provisioned
+concepts:
+  - k8s.csi
+  - k8s.storageclass
+params:
+  app: { pick: [ledger, archive, vault] }
+  ns: { pick: [csi-alpha, csi-bravo, csi-charlie] }
+  claim: { pick: [orders-data, audit-data, media-data] }
+  sc: { pick: [fast-local, node-disk, local-csi] }
+namespaces: ['{{ns}}']
+setup:
+  # The CSI hostpath driver keeps each volume in a directory on the node. Upstream runs
+  # its controller and node part as a StatefulSet plus sidecars; one DaemonSet with the
+  # provisioner and the registrar is enough on one node without attach or snapshots.
+  script: |
+    kubectl apply -f - >/dev/null <<'YAML'
+    apiVersion: v1
+    kind: Namespace
+    metadata: { name: csi-hostpath }
+    ---
+    apiVersion: storage.k8s.io/v1
+    kind: CSIDriver
+    metadata: { name: hostpath.csi.k8s.io }
+    spec:
+      attachRequired: false
+      podInfoOnMount: true
+      volumeLifecycleModes: [Persistent]
+    ---
+    apiVersion: v1
+    kind: ServiceAccount
+    metadata: { name: csi-hostpath, namespace: csi-hostpath }
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRole
+    metadata: { name: kubelab-csi-provisioner }
+    rules:
+    - { apiGroups: [""], resources: [persistentvolumes], verbs: [get, list, watch, create, patch, delete] }
+    - { apiGroups: [""], resources: [persistentvolumeclaims], verbs: [get, list, watch, update] }
+    - { apiGroups: [""], resources: [events], verbs: [list, watch, create, update, patch] }
+    - { apiGroups: [""], resources: [nodes], verbs: [get, list, watch] }
+    - { apiGroups: [storage.k8s.io], resources: [storageclasses, csinodes, volumeattachments], verbs: [get, list, watch] }
+    - { apiGroups: [snapshot.storage.k8s.io], resources: [volumesnapshots, volumesnapshotcontents], verbs: [get, list] }
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRoleBinding
+    metadata: { name: kubelab-csi-provisioner }
+    subjects: [{ kind: ServiceAccount, name: csi-hostpath, namespace: csi-hostpath }]
+    roleRef: { kind: ClusterRole, name: kubelab-csi-provisioner, apiGroup: rbac.authorization.k8s.io }
+    ---
+    apiVersion: apps/v1
+    kind: DaemonSet
+    metadata: { name: csi-hostpathplugin, namespace: csi-hostpath }
+    spec:
+      selector: { matchLabels: { app: csi-hostpathplugin } }
+      template:
+        metadata: { labels: { app: csi-hostpathplugin } }
+        spec:
+          serviceAccountName: csi-hostpath
+          containers:
+          - name: hostpath
+            image: registry.k8s.io/sig-storage/hostpathplugin:v1.19.0
+            args: [--drivername=hostpath.csi.k8s.io, --endpoint=unix:///csi/csi.sock, --nodeid=$(NODE), --v=2]
+            env: [{ name: NODE, valueFrom: { fieldRef: { fieldPath: spec.nodeName } } }]
+            securityContext: { privileged: true }
+            volumeMounts:
+            - { name: socket-dir, mountPath: /csi }
+            - { name: mountpoint-dir, mountPath: /var/lib/kubelet/pods, mountPropagation: Bidirectional }
+            - { name: plugins-dir, mountPath: /var/lib/kubelet/plugins, mountPropagation: Bidirectional }
+            - { name: csi-data-dir, mountPath: /csi-data-dir }
+            - { name: dev-dir, mountPath: /dev }
+          - name: node-driver-registrar
+            image: registry.k8s.io/sig-storage/csi-node-driver-registrar:v2.18.1
+            args: [--csi-address=/csi/csi.sock, --kubelet-registration-path=/var/lib/kubelet/plugins/csi-hostpath/csi.sock]
+            volumeMounts:
+            - { name: socket-dir, mountPath: /csi }
+            - { name: registration-dir, mountPath: /registration }
+          - name: csi-provisioner
+            image: registry.k8s.io/sig-storage/csi-provisioner:v6.4.1
+            args: [--csi-address=/csi/csi.sock, --v=2]
+            volumeMounts: [{ name: socket-dir, mountPath: /csi }]
+          volumes:
+          - { name: socket-dir, hostPath: { path: /var/lib/kubelet/plugins/csi-hostpath, type: DirectoryOrCreate } }
+          - { name: mountpoint-dir, hostPath: { path: /var/lib/kubelet/pods, type: DirectoryOrCreate } }
+          - { name: registration-dir, hostPath: { path: /var/lib/kubelet/plugins_registry, type: Directory } }
+          - { name: plugins-dir, hostPath: { path: /var/lib/kubelet/plugins, type: Directory } }
+          - { name: csi-data-dir, hostPath: { path: /var/lib/csi-hostpath-data, type: DirectoryOrCreate } }
+          - { name: dev-dir, hostPath: { path: /dev, type: Directory } }
+    YAML
+    kubectl -n csi-hostpath rollout status ds/csi-hostpathplugin --timeout=120s >/dev/null
+    # The node part registers with the kubelet, which then lists the driver in the CSINode.
+    for _ in $(seq 20); do
+      kubectl get csinode kubelab -o jsonpath='{.spec.drivers[*].name}' | grep -qw hostpath.csi.k8s.io && break
+      sleep 2
+    done
+    # A class left from an earlier run would bind the new claim right away.
+    kubectl delete storageclass fast-local node-disk local-csi --ignore-not-found >/dev/null
+    kubectl apply -f - >/dev/null <<YAML
+    apiVersion: v1
+    kind: PersistentVolumeClaim
+    metadata: { name: {{claim}}, namespace: {{ns}} }
+    spec:
+      storageClassName: {{sc}}
+      accessModes: [ReadWriteOnce]
+      resources: { requests: { storage: 100Mi } }
+    ---
+    apiVersion: v1
+    kind: Pod
+    metadata: { name: {{app}}, namespace: {{ns}} }
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+      - name: {{app}}
+        image: busybox:1.37
+        command: [sh, -c, 'date > /data/started && exec sleep 86400']
+        volumeMounts: [{ name: data, mountPath: /data }]
+      volumes: [{ name: data, persistentVolumeClaim: { claimName: {{claim}} } }]
+    YAML
+checks:
+  - id: class
+    title: The StorageClass {{sc}} provisions with the CSI driver hostpath.csi.k8s.io
+    k8s: { kind: storageclass, name: '{{sc}}' }
+    expect: exists && object.provisioner == 'hostpath.csi.k8s.io'
+    fail: 'The StorageClass {{sc}} is missing or has the provisioner {{object.provisioner}}. `kubectl get csidrivers` names the driver of this cluster.'
+  - id: volume
+    title: The CSI driver provisioned the volume of {{claim}}
+    command:
+      run: |
+        pv=$(kubectl -n {{ns}} get pvc {{claim}} -o jsonpath='{.spec.volumeName}' 2>/dev/null)
+        [ -n "$pv" ] || { echo "The claim {{claim}} has no volume yet. kubectl describe pvc {{claim}} -n {{ns}} shows why."; exit 1; }
+        d=$(kubectl get pv "$pv" -o jsonpath='{.spec.csi.driver}')
+        [ "$d" = hostpath.csi.k8s.io ] || { echo "The volume $pv of {{claim}} does not come from the CSI driver hostpath.csi.k8s.io."; exit 1; }
+    fail: '{{stdout}}'
+    within: 60s
+  - id: pod
+    title: '{{app}} runs with the claim {{claim}}'
+    k8s: { kind: pod, name: '{{app}}', namespace: '{{ns}}' }
+    expect: >-
+      exists && object.status.?phase.orValue('') == 'Running' &&
+      object.spec.volumes.exists(v, v.?persistentVolumeClaim.claimName.orValue('') == params.claim)
+    fail: 'The pod {{app}} in {{ns}} is missing, does not mount {{claim}}, or is not running. Phase: {{object.status.phase}}.'
+    within: 60s
+hints:
+  - '`kubectl describe pod {{app}} -n {{ns}}` and `kubectl describe pvc {{claim}} -n {{ns}}` show what they wait for. `kubectl get csidrivers` lists the CSI drivers of the cluster, `kubectl get csinode kubelab -o yaml` the ones running on the node.'
+  - 'A StorageClass names its driver in `provisioner`. The claim already names the class, so the class only has to exist.'
+  - |
+    ```yaml
+    apiVersion: storage.k8s.io/v1
+    kind: StorageClass
+    metadata:
+      name: {{sc}}
+    provisioner: hostpath.csi.k8s.io
+    volumeBindingMode: WaitForFirstConsumer
+    ```
+solution:
+  run: |
+    kubectl apply -f - <<'YAML'
+    apiVersion: storage.k8s.io/v1
+    kind: StorageClass
+    metadata:
+      name: {{sc}}
+    provisioner: hostpath.csi.k8s.io
+    volumeBindingMode: WaitForFirstConsumer
+    YAML
+    kubectl -n {{ns}} wait --for=condition=Ready pod/{{app}} --timeout=90s

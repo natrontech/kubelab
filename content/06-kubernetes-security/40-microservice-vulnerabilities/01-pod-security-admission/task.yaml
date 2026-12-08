@@ -58,6 +58,7 @@ checks:
     fail: '{{stdout}}'
   - id: deployment-ready
     title: All {{replicas}} pods of {{app}} run the current pod template and are ready
+    guard: true
     k8s: { kind: deployment, name: '{{app}}', namespace: 'psa-{{app}}' }
     expect: >-
       exists && object.spec.replicas == params.replicas &&

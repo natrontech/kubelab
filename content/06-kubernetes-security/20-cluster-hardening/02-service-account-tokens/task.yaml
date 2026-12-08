@@ -71,6 +71,7 @@ checks:
     within: 90s
   - id: ready
     title: All {{replicas}} pods of {{app}} are ready
+    guard: true
     k8s: { kind: deployment, name: '{{app}}', namespace: 'tokens-{{app}}' }
     expect: >-
       exists && object.spec.replicas == params.replicas &&
