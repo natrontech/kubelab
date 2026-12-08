@@ -34,6 +34,7 @@
 	"footer_imprint": "Impressum",
 	"footer_subprocessors": "Unterauftragsverarbeiter",
 	"footer_source": "Quellcode",
+	"footer_exam": "{exam}-Vorbereitung",
 	"footer_copyright": "© 2026 Natron Tech AG, Bern, Schweiz",
 	"footer_trademark": "CKA, CKAD und CKS sind Marken der Linux Foundation. Kubernetes und die anderen Projektnamen und Logos sind Marken ihrer Inhaber. KubeLab ist nicht mit der Linux Foundation oder der CNCF verbunden.",
 	"newsletter_sent": "Schau in dein Postfach und bestätige mit dem Link. Vorher schicken wir nichts.",

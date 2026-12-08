@@ -34,6 +34,7 @@
 	"footer_imprint": "Imprint",
 	"footer_subprocessors": "Subprocessors",
 	"footer_source": "Source",
+	"footer_exam": "{exam} practice",
 	"footer_copyright": "© 2026 Natron Tech AG, Bern, Switzerland",
 	"footer_trademark": "CKA, CKAD and CKS are trademarks of The Linux Foundation. Kubernetes and the other project names and logos are trademarks of their owners. KubeLab is not affiliated with The Linux Foundation or the CNCF.",
 	"newsletter_sent": "Check your inbox and confirm with the link. Nothing arrives until you do.",
