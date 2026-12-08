@@ -458,7 +458,9 @@ func (o *O) activate(ctx context.Context) error {
 				if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 					o.m.failures.WithLabelValues("cluster_start").Inc()
 					slog.Error("start ran past its deadline, stopping environment", "env", e.env)
-					o.cfg.DB.Exec(context.WithoutCancel(ctx), `UPDATE environment SET state = 'stopping', persist = false,
+					wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+					defer cancel()
+					o.cfg.DB.Exec(wctx, `UPDATE environment SET state = 'stopping', persist = false,
 						error = 'did not start in time', stopped_at = now(), updated_at = now()
 						WHERE id = $1::uuid AND state = 'provisioning' AND vm_id = $2::uuid`, e.env, e.vm)
 				}
@@ -515,8 +517,11 @@ func (o *O) activate(ctx context.Context) error {
 				return
 			}
 			var waited float64
-			// The session runs from ready: queue and boot time do not shorten it.
-			if o.cfg.DB.QueryRow(ctx, `UPDATE environment SET state = 'ready', ready_at = now(), last_activity_at = now(),
+			// The session runs from ready: queue and boot time do not shorten it. Its own
+			// context: a deadline passing now would leave a started cluster provisioning.
+			wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+			defer cancel()
+			if o.cfg.DB.QueryRow(wctx, `UPDATE environment SET state = 'ready', ready_at = now(), last_activity_at = now(),
 				expires_at = now() + (expires_at - requested_at), updated_at = now()
 				WHERE id = $1::uuid AND state = 'provisioning' AND vm_id = $2::uuid
 				RETURNING extract(epoch FROM now() - requested_at)::float8`, e.env, e.vm).Scan(&waited) == nil {
