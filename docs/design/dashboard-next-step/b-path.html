@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Direction B: the path is the home</title>
+<link rel="stylesheet" href="mock.css" />
+<style>
+	.map text { font-family: Inter, system-ui, sans-serif; fill: var(--fg); }
+	.map .t { font-size: 13px; font-weight: 600; }
+	.map .s { font-size: 11px; fill: var(--muted); }
+	.map .k { font-size: 10px; font-weight: 600; fill: var(--a600); }
+	.map .node { fill: #fff; stroke: var(--line); }
+	.map .done { fill: var(--ok50); stroke: transparent; }
+	.map .here { fill: #fff; stroke: var(--a500); stroke-width: 2; }
+	.map .exam { fill: #fff; stroke: var(--line-strong); stroke-dasharray: 4 3; }
+	.map .wire { stroke: var(--line-strong); stroke-width: 1.5; fill: none; }
+	.strip { display: flex; gap: 8px; flex-wrap: wrap; }
+	.go { background: var(--a600); color: #fff; border-radius: 14px; padding: 16px 20px; display: flex; align-items: center; gap: 16px; }
+	.go .crumb { color: var(--a100); font-size: 13px; }
+	.go b { font: 700 20px Bricolage, Inter, sans-serif; color: #fff; }
+	.mod { display: grid; grid-template-columns: 180px 1fr 70px; align-items: center; gap: 12px; }
+	.dots { display: flex; gap: 5px; }
+	.upnext { background: var(--a50); border-radius: 10px; padding: 10px 12px !important; margin: 4px -12px; border-top: 0 !important; }
+	.rail { position: relative; padding-left: 28px; }
+	.rail::before { content: ''; position: absolute; left: 9px; top: 6px; bottom: 6px; width: 2px; background: var(--line); }
+	.rail > div { position: relative; padding: 10px 0; }
+	.rail > div::before { content: ''; position: absolute; left: -25px; top: 14px; width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 2px solid var(--faint); }
+	.rail > div.exam::before { border-style: dashed; border-radius: 4px; }
+	.opt { background: #fff; color: var(--fg); border-radius: 10px; padding: 12px 14px; display: block; }
+	.opt + .opt { margin-top: 8px; }
+</style>
+</head>
+<body>
+<script>if (location.search.includes('new')) document.body.classList.add('new');</script>
+<div class="tag persona returning">Direction B · The path is the home · mockup · returning learner, 39 of 133 solved</div>
+<div class="tag persona newbie">Direction B · mockup · 0 solved, opened one Cluster administration exercise</div>
+<nav class="nav"><div>
+	<span class="logo">KubeLab</span>
+	<span class="tabs"><span class="on">Home</span><span>Exams</span><span>Teach</span></span>
+	<span class="grow"></span><span class="search">Search</span><span class="avatar">A</span>
+</div></nav>
+
+<main class="persona returning">
+	<div class="between">
+		<div><p class="eyebrow">Home</p><h1>Welcome back, Alex</h1></div>
+		<div class="strip">
+			<span class="chip">Level 5 · 845 XP</span><span class="chip">3-day streak</span><span class="chip">4 badges</span><span class="chip">Lab time 41 h 20 min</span>
+		</div>
+	</div>
+
+	<a class="go mt24">
+		<div style="flex:1">
+			<p class="crumb">Continue · Kubernetes basics › Networking · exercise 3 of 5 · started 6 Dec</p>
+			<b>Expose a Pod through an Ingress</b>
+		</div>
+		<span class="small" style="color:var(--a100)">10 min</span>
+		<span class="pill">Continue →</span>
+	</a>
+
+	<section class="card mt16">
+		<div class="between"><h2>Your path</h2><span class="small muted">39 of 133 solved · 2 of 6 courses done</span></div>
+		<svg class="map mt16" viewBox="0 0 1112 236" width="100%" role="img" aria-label="Learning path">
+			<path class="wire" d="M160 62H190M350 62H380M540 62H570M730 62H760M920 62H950M460 104V140M650 104V182H760M920 182H950" />
+			<rect class="node done" x="0" y="20" width="160" height="84" rx="12" /><text class="k" x="14" y="40">STEP 1 · DONE</text><text class="t" x="14" y="62">Linux basics</text><text class="s" x="14" y="84">11 of 11 · certificate</text>
+			<rect class="node done" x="190" y="20" width="160" height="84" rx="12" /><text class="k" x="204" y="40">STEP 2 · DONE</text><text class="t" x="204" y="62">Containers</text><text class="s" x="204" y="84">8 of 8 · certificate</text>
+			<rect class="node here" x="380" y="20" width="160" height="84" rx="12" /><text class="k" x="394" y="40">STEP 3 · YOU ARE HERE</text><text class="t" x="394" y="62">Kubernetes basics</text><text class="s" x="394" y="80">20 of 64</text>
+			<rect x="394" y="88" width="132" height="4" rx="2" fill="var(--line)" /><rect x="394" y="88" width="41" height="4" rx="2" fill="var(--a500)" />
+			<rect class="node" x="570" y="20" width="160" height="84" rx="12" /><text class="k" x="584" y="40" style="fill:var(--muted)">STEP 4</text><text class="t" x="584" y="62">Kubernetes advanced</text><text class="s" x="584" y="84">0 of 16 · CKA track</text>
+			<rect class="node" x="760" y="20" width="160" height="84" rx="12" /><text class="k" x="774" y="40" style="fill:var(--muted)">STEP 5</text><text class="t" x="774" y="62">Cluster administration</text><text class="s" x="774" y="84">0 of 8 · 1 opened</text>
+			<rect class="node exam" x="950" y="20" width="160" height="84" rx="12" /><text class="k" x="964" y="40" style="fill:var(--muted)">PRACTICE EXAM · CKA</text><text class="t" x="964" y="62">Cluster admin exam</text><text class="s" x="964" y="84">8 tasks · 100 min</text>
+			<rect class="node exam" x="380" y="140" width="160" height="84" rx="12" /><text class="k" x="394" y="160" style="fill:var(--muted)">PRACTICE EXAM · CKAD</text><text class="t" x="394" y="182">Kubernetes exam</text><text class="s" x="394" y="204">10 tasks · 60 min</text>
+			<rect class="node" x="760" y="140" width="160" height="84" rx="12" /><text class="k" x="774" y="160" style="fill:var(--muted)">STEP 5 · OR</text><text class="t" x="774" y="182">Kubernetes security</text><text class="s" x="774" y="204">0 of 26 · CKS track</text>
+			<rect class="node exam" x="950" y="140" width="160" height="84" rx="12" /><text class="k" x="964" y="160" style="fill:var(--muted)">PRACTICE EXAM · CKS</text><text class="t" x="964" y="182">Security exam</text><text class="s" x="964" y="204">10 tasks</text>
+		</svg>
+		<p class="callout mt12">The map replaces the course grid. Each node is a course or a practice exam. The fork after step 4 is the CKA or CKS choice. Click a node to see its modules below.</p>
+	</section>
+
+	<div class="grid g-hero mt16">
+		<section class="card line">
+			<div class="between"><div class="row"><span class="icon i-k8s">⎈</span><div><h2>Kubernetes basics</h2><p class="small muted">Step 3 of 6 · 20 of 64 solved · 3 of 14 modules done</p></div></div><span class="link small">Open course</span></div>
+			<div class="list mt16">
+				<div class="mod"><span>Introduction</span><span class="dots"><i class="dot d"></i><i class="dot d"></i><i class="dot d"></i><i class="dot d"></i><i class="dot d"></i><i class="dot d"></i></span><span class="chip ok">Done</span></div>
+				<div class="mod"><span>First steps</span><span class="dots"><i class="dot d"></i><i class="dot d"></i><i class="dot d"></i><i class="dot d"></i><i class="dot d"></i><i class="dot d"></i></span><span class="chip ok">Done</span></div>
+				<div class="mod"><span>Deploy and scale</span><span class="dots"><i class="dot d"></i><i class="dot d"></i><i class="dot d"></i><i class="dot d"></i><i class="dot d"></i><i class="dot d"></i></span><span class="chip ok">Done</span></div>
+				<div class="mod upnext"><b>Networking</b><span class="dots"><i class="dot d"></i><i class="dot d"></i><i class="dot n"></i><i class="dot"></i><i class="dot"></i><span class="small" style="margin-left:8px;color:var(--a700)">Up next: Expose a Pod through an Ingress</span></span><span class="mono small">2 of 5</span></div>
+				<div class="mod"><span>Troubleshooting</span><span class="dots"><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i></span><span class="mono small muted">0 of 5</span></div>
+				<div class="mod"><span>Storage</span><span class="dots"><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i></span><span class="mono small muted">0 of 5</span></div>
+				<div><span class="link small">8 more modules, 38 exercises</span></div>
+			</div>
+		</section>
+		<div>
+			<section class="card">
+				<p class="eyebrow">After this course</p>
+				<p class="mt8"><b>Kubernetes practice exam</b></p>
+				<p class="small muted">10 tasks from this course, 60 min, against the clock.</p>
+				<p class="mt12"><b>Then step 4: Kubernetes advanced</b></p>
+				<p class="small muted">16 exercises, CKA track.</p>
+			</section>
+			<section class="card line mt16">
+				<p><b>Opened off the path</b></p>
+				<p class="small muted mt4">Back up and restore etcd, step 5. Open it any time.</p>
+				<span class="btn sec sm mt12">Open</span>
+			</section>
+			<p class="callout mt12">Cut: the whole right column. XP, streak, badges and lab time become chips next to the greeting and link to a progress page.</p>
+		</div>
+	</div>
+</main>
+
+<main class="persona newbie">
+	<p class="eyebrow">Home</p>
+	<h1>Welcome back, Alex</h1>
+	<div class="strip mt8"><span class="chip">Lab time 59 h 57 min</span><span class="chip">0 solved</span></div>
+	<section class="hero mt16">
+		<p class="eyebrow">Your path</p>
+		<h2 style="font-size:26px">Where do you start?</h2>
+		<p class="why">Six courses lead from the shell to the CKA and CKS. Pick your first step.</p>
+		<div class="mt16">
+			<a class="opt"><b>I am new to Linux</b><br /><span class="small muted">Linux basics · 11 exercises · 1 h 25 min</span></a>
+			<a class="opt"><b>I know the shell</b><br /><span class="small muted">Containers · 8 exercises · 1 h 11 min</span></a>
+			<a class="opt"><b>I know containers</b><br /><span class="small muted">Kubernetes basics · 64 exercises · 6 h 23 min</span></a>
+		</div>
+		<p class="small mt12" style="color:var(--a100)">Skipped courses stay open. You can change this later.</p>
+	</section>
+	<section class="card mt16">
+		<h2>Your path</h2>
+		<div class="rail mt12">
+			<div><b>1 · Linux basics</b><p class="small muted">0 of 11</p></div>
+			<div><b>2 · Containers</b><p class="small muted">0 of 8</p></div>
+			<div><b>3 · Kubernetes basics</b><p class="small muted">0 of 64 · CKAD track</p></div>
+			<div class="exam"><span class="muted">Practice exam: Kubernetes</span></div>
+			<div><b>4 · Kubernetes advanced</b><p class="small muted">0 of 16 · CKA track</p></div>
+			<div><b>5 · Cluster administration</b><p class="small muted">0 of 8 · you opened Back up and restore etcd</p></div>
+			<div class="exam"><span class="muted">Practice exam: Cluster administration</span></div>
+			<div><b>5 · or Kubernetes security</b><p class="small muted">0 of 26 · CKS track</p></div>
+			<div class="exam"><span class="muted">Practice exam: Kubernetes security</span></div>
+		</div>
+	</section>
+</main>
+</body>
+</html>
