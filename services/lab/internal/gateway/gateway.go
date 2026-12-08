@@ -54,7 +54,7 @@ type Server struct {
 	touched sync.Map // env id -> time.Time of the last activity write
 
 	connectBySource, connectByVM *limiter
-	fsByEnv                      *limiter
+	fsByEnv, termByEnv           *limiter
 	fsBusy                       map[string]int // env id -> file requests in flight, under mu
 	termBusy                     map[string]int // env id -> open terminals, under mu
 	archives                     chan struct{}  // archive slots: each buffers a 16 MiB upload part
@@ -90,7 +90,9 @@ func New(cfg Config) *Server {
 		connectBySource: newLimiter(60, time.Minute),
 		connectByVM:     newLimiter(12, time.Minute),
 		// The editor lists a directory per click and saves per Ctrl+S.
-		fsByEnv: newLimiter(120, time.Minute)}
+		fsByEnv: newLimiter(120, time.Minute),
+		// A tab retries a dropped terminal every 1 to 5 s.
+		termByEnv: newLimiter(120, time.Minute)}
 	s.m = newMeters(cfg.Metrics, s)
 	return s
 }
@@ -476,6 +478,11 @@ func (s *Server) term(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusUnauthorized)
 		return
 	}
+	// Before the lookup: a token works for 60 s, and each GET would query Postgres.
+	if !s.termByEnv.allow(env, time.Now()) {
+		http.Error(w, "too many terminal connections", http.StatusTooManyRequests)
+		return
+	}
 	vm, err := s.readyVM(r.Context(), env, user)
 	if errors.Is(err, errLookup) {
 		http.Error(w, err.Error(), http.StatusServiceUnavailable)
@@ -508,6 +515,8 @@ func (s *Server) term(w http.ResponseWriter, r *http.Request) {
 	}
 	defer close(a.done)
 	defer a.c.CloseNow()
+	// The agent reads the PTY in 32 KiB: a larger frame would sit in memory while paced.
+	a.c.SetReadLimit(64 << 10)
 	s.m.terminals.Inc()
 	defer s.m.terminals.Dec()
 	s.touch(ctx, env)
@@ -532,22 +541,59 @@ func (s *Server) term(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}()
+	pace := func(p *pacer, n int) bool {
+		d := p.wait(n, time.Now())
+		if d == 0 {
+			return true
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(d):
+			return true
+		}
+	}
 	go func() {
 		defer cancel()
+		var down pacer
 		for {
 			typ, data, err := a.c.Read(ctx)
-			if err != nil || b.Write(ctx, typ, data) != nil {
+			if err != nil || !pace(&down, len(data)) || b.Write(ctx, typ, data) != nil {
 				return
 			}
 		}
 	}()
+	var up pacer
 	for {
 		typ, data, err := b.Read(ctx)
-		if err != nil || a.c.Write(ctx, typ, data) != nil {
+		if err != nil || !pace(&up, len(data)) || a.c.Write(ctx, typ, data) != nil {
 			return
 		}
 		s.touch(ctx, env)
 	}
+}
+
+// termRate caps one terminal in each direction. Without it, `cat /dev/urandom`
+// in eight tabs, drained by a script, takes the platform node's CPU and uplink
+// from everyone else. A person reads far less; a large paste still passes at once.
+// ponytail: per terminal, so a lab gets 8 x termRate; a bucket per lab if that is too much.
+const termRate = 512 << 10 // bytes per second
+
+// pacer keeps one stream under termRate after a second of burst.
+type pacer struct{ next time.Time }
+
+// frameCost is the least a frame counts: empty frames still cost a read, a
+// write and a TLS record each.
+const frameCost = 1 << 10
+
+// wait returns how long to hold a frame of n bytes.
+func (p *pacer) wait(n int, now time.Time) time.Duration {
+	n = max(n, frameCost)
+	if p.next.Before(now) {
+		p.next = now
+	}
+	p.next = p.next.Add(time.Duration(n) * time.Second / termRate)
+	return max(0, p.next.Sub(now)-time.Second)
 }
 
 func (s *Server) internal(h func(http.ResponseWriter, *http.Request)) http.HandlerFunc {
