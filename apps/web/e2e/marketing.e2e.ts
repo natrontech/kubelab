@@ -274,6 +274,7 @@ test('the footer newsletter field is wide enough on a tablet', async ({ page }) 
 for (const path of [
 	'/courses/kubernetes-basics/helm/update-helm-release',
 	'/courses/kubernetes-basics/storage/create-pvc-for-deployment',
+	'/courses/cluster-administration',
 	'/de',
 	'/de/legal/subprocessors'
 ]) {
