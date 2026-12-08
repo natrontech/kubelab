@@ -175,7 +175,7 @@ func (o *O) expire(ctx context.Context) error {
 		return err
 	}
 	// Provisioning has its own deadline: a few minutes left must not end every start.
-	// updated_at is the claim; restore and cluster wait take at most 8 minutes.
+	// updated_at is the claim; restore and cluster wait end at activateTimeout.
 	_, err = o.cfg.DB.Exec(ctx, `
 		UPDATE environment SET state = 'stopping', error = 'did not start in time', stopped_at = now(), updated_at = now()
 		WHERE state = 'provisioning' AND updated_at < now() - interval '20 minutes'`)
@@ -479,6 +479,10 @@ func stateKey(user string) string { return "state/" + user + ".tar.gz" }
 // evidenceKey is where a quarantined VM's archive goes. The gateway prunes it after 90 days.
 func evidenceKey(vm string) string { return "evidence/" + vm + ".tar.gz" }
 
+// activateTimeout covers the restore (480 s) and the cluster wait (180 s) with
+// their retries.
+var activateTimeout = 12 * time.Minute
+
 // activate restores state into a freshly claimed VM and waits for Kubernetes.
 func (o *O) activate(ctx context.Context) error {
 	list, err := o.envs(ctx, `e.state = 'provisioning' AND v.state = 'ready'`)
@@ -487,10 +491,25 @@ func (o *O) activate(ctx context.Context) error {
 	}
 	for _, e := range list {
 		o.async(e.env, func() {
-			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Minute)
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), activateTimeout)
 			defer cancel()
 			o.activating.Store(e.env, cancel)
 			defer o.activating.Delete(e.env)
+			// A stop cancels; past the deadline the start has failed. Left provisioning,
+			// the next tick would restore again until the 20-minute expiry. persist
+			// false: a cut restore may leave a fresh cluster, never archive it over the save.
+			gone := func() bool {
+				if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+					o.m.failures.WithLabelValues("cluster_start").Inc()
+					slog.Error("start ran past its deadline, stopping environment", "env", e.env)
+					wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+					defer cancel()
+					o.cfg.DB.Exec(wctx, `UPDATE environment SET state = 'stopping', persist = false,
+						error = 'did not start in time', stopped_at = now(), updated_at = now()
+						WHERE id = $1::uuid AND state = 'provisioning' AND vm_id = $2::uuid`, e.env, e.vm)
+				}
+				return ctx.Err() != nil
+			}
 			if !o.still(ctx, e, "provisioning") {
 				return
 			}
@@ -516,7 +535,7 @@ func (o *O) activate(ctx context.Context) error {
 			}
 			if e.persist {
 				if _, err := o.gatewayRetry(ctx, "/internal/restore", map[string]any{"vm_id": e.vm, "key": stateKey(e.user), "script": restoreScript, "timeout": 480}, false); err != nil {
-					if ctx.Err() != nil {
+					if gone() {
 						return
 					}
 					// Never archive over state we failed to restore.
@@ -532,7 +551,7 @@ func (o *O) activate(ctx context.Context) error {
 				}
 			}
 			if _, err := o.gatewayRetry(ctx, "/internal/exec", map[string]any{"vm_id": e.vm, "script": waitScript, "timeout": 180, "kind": "wait"}, true); err != nil {
-				if ctx.Err() != nil {
+				if gone() {
 					return
 				}
 				o.m.failures.WithLabelValues("cluster_start").Inc()
@@ -542,8 +561,11 @@ func (o *O) activate(ctx context.Context) error {
 				return
 			}
 			var waited float64
-			// The session runs from ready: queue and boot time do not shorten it.
-			if o.cfg.DB.QueryRow(ctx, `UPDATE environment SET state = 'ready', ready_at = now(), last_activity_at = now(),
+			// The session runs from ready: queue and boot time do not shorten it. Its own
+			// context: a deadline passing now would leave a started cluster provisioning.
+			wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+			defer cancel()
+			if o.cfg.DB.QueryRow(wctx, `UPDATE environment SET state = 'ready', ready_at = now(), last_activity_at = now(),
 				expires_at = now() + (expires_at - requested_at), updated_at = now()
 				WHERE id = $1::uuid AND state = 'provisioning' AND vm_id = $2::uuid
 				RETURNING extract(epoch FROM now() - requested_at)::float8`, e.env, e.vm).Scan(&waited) == nil {
