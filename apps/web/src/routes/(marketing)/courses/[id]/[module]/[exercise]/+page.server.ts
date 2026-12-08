@@ -15,7 +15,13 @@ export const load = ({ params }) => {
 	const i = c.exercises.indexOf(e);
 	const link = (x?: Exercise) => (x ? { id: x.id, title: x.title } : null);
 	return {
-		course: { id: c.id, title: c.title, track: c.track ?? null, free: c.level === 'beginner' },
+		course: {
+			id: c.id,
+			title: c.title,
+			track: c.track ?? null,
+			free: c.level === 'beginner',
+			first: c.exercises[0].id
+		},
 		module: c.modules.find((m) => m.id === e.moduleId)?.title ?? '',
 		exercise: {
 			id: e.id,

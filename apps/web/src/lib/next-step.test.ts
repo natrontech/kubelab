@@ -1,0 +1,104 @@
+import { describe, expect, it } from 'vitest';
+import { ALSO_DAYS, nextIn, onDay, pickNext, type Progress } from './next-step.ts';
+
+const course = (id: string, after: string[], n: number) => ({
+	id,
+	title: id,
+	after,
+	exercises: Array.from({ length: n }, (_, i) => ({ id: `${id}/${i + 1}` }))
+});
+const path = [
+	course('linux', [], 3),
+	course('containers', ['linux'], 2),
+	course('k8s', ['containers'], 4),
+	course('advanced', ['k8s'], 2),
+	course('admin', ['advanced'], 2),
+	course('security', ['advanced'], 2)
+];
+const now = new Date('2026-12-08T12:00:00Z');
+const day = (d: number) => new Date(now.getTime() - d * 86_400_000);
+type Row = [string, { completedAt: Date | null; startedAt: Date }];
+const solve = (id: string, d = 5): Row => [id, { completedAt: day(d), startedAt: day(d) }];
+const open = (id: string, d = 1): Row => [id, { completedAt: null, startedAt: day(d) }];
+const all = { open: () => true, start: 'k8s', now };
+const ids = (r: ReturnType<typeof pickNext>) => [r.pick?.id, r.pick?.why.kind, r.also?.id];
+
+describe('pickNext', () => {
+	it('starts a new learner at the start course, and a peek ahead waits beside it', () => {
+		const p: Progress = new Map([open('admin/2')]);
+		expect(ids(pickNext(path, p, all))).toEqual(['k8s/1', 'start', 'admin/2']);
+	});
+
+	it('continues the course with the latest solve, not the newest peek', () => {
+		const p: Progress = new Map([
+			solve('linux/1', 9),
+			solve('k8s/1', 4),
+			solve('k8s/2', 3),
+			open('k8s/3', 2),
+			open('admin/2', 1)
+		]);
+		const r = pickNext(path, p, all);
+		expect(ids(r)).toEqual(['k8s/3', 'started', 'admin/2']);
+		expect(r.pick?.why).toEqual({ kind: 'started', at: day(2) });
+	});
+
+	it('says "next in the course" when nothing in it is open', () => {
+		const p: Progress = new Map([solve('k8s/1'), solve('k8s/2')]);
+		expect(ids(pickNext(path, p, all))).toEqual(['k8s/3', 'course', undefined]);
+	});
+
+	it('moves to the course that follows a finished one', () => {
+		const p: Progress = new Map([solve('linux/1'), solve('linux/2'), solve('linux/3')]);
+		const r = pickNext(path, p, all);
+		expect(ids(r)).toEqual(['containers/1', 'path', undefined]);
+		expect(r.pick?.why).toEqual({ kind: 'path', after: 'linux' });
+	});
+
+	it('follows the running lab', () => {
+		const p: Progress = new Map([solve('k8s/1'), open('admin/2')]);
+		expect(ids(pickNext(path, p, { ...all, running: 'admin/2' }))).toEqual([
+			'admin/2',
+			'running',
+			undefined
+		]);
+	});
+
+	it('never offers a course the plan does not open', () => {
+		const p: Progress = new Map([open('admin/2')]);
+		const free = {
+			...all,
+			open: (c: { id: string }) => ['linux', 'containers', 'k8s'].includes(c.id)
+		};
+		expect(ids(pickNext(path, p, free))).toEqual(['k8s/1', 'start', undefined]);
+	});
+
+	it('does not claim a finished course when the last one is only closed', () => {
+		const p: Progress = new Map([solve('admin/1')]);
+		const free = { ...all, open: (c: { id: string }) => c.id !== 'admin' };
+		expect(ids(pickNext(path, p, free))).toEqual(['k8s/1', 'first', undefined]);
+	});
+
+	it(`forgets a peek after ${ALSO_DAYS} days`, () => {
+		const p: Progress = new Map([open('admin/2', ALSO_DAYS + 1)]);
+		expect(pickNext(path, p, all).also).toBeNull();
+	});
+
+	it('has nothing to offer when every course is done', () => {
+		const p: Progress = new Map(path.flatMap((c) => c.exercises.map((e) => solve(e.id))));
+		expect(pickNext(path, p, all)).toEqual({ pick: null, also: null });
+	});
+});
+
+describe('nextIn', () => {
+	it('prefers the exercise left open most recently over the first unsolved', () => {
+		const p: Progress = new Map([open('k8s/3', 3), open('k8s/4', 1)]);
+		expect(nextIn(path[2], p).id).toBe('k8s/4');
+	});
+});
+
+it('onDay names today and yesterday in UTC, older days by date', () => {
+	const now = new Date('2026-12-08T00:30:00Z');
+	expect(onDay('2026-12-08T00:10:00Z', now)).toBe('today');
+	expect(onDay('2026-12-07T23:50:00Z', now)).toBe('yesterday');
+	expect(onDay('2026-12-06T12:00:00Z', now)).toBe('on Dec 6');
+});

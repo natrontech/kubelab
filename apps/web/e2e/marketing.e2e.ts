@@ -198,15 +198,15 @@ for (const [path, compute] of [
 	});
 }
 
-test('the landing names both practice exams, with one German word for them', async ({ page }) => {
+test('the landing names all practice exams, with one German word for them', async ({ page }) => {
 	await open(page, '/');
 	await expect(
-		page.getByText('Timed practice exams for the CKAD and CKS', { exact: true })
+		page.getByText('Timed practice exams for the CKAD, CKA and CKS', { exact: true })
 	).toBeVisible();
 	expect(await page.content()).not.toContain('10 tasks in 60 minutes');
 	await open(page, '/de');
 	await expect(
-		page.getByText('Übungsprüfungen mit Zeitlimit für CKAD und CKS', { exact: true })
+		page.getByText('Übungsprüfungen mit Zeitlimit für CKAD, CKA und CKS', { exact: true })
 	).toBeVisible();
 	expect(await page.content()).not.toContain('Probeprüfung');
 });
