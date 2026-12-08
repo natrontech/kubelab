@@ -24,7 +24,7 @@ sources:
   audit:
     type: file
     include: [/var/lib/rancher/k3s/server/logs/audit.log]
-    max_line_bytes: 65536
+    max_line_bytes: 4194304
 
 transforms:
   shape:
@@ -52,7 +52,7 @@ transforms:
             path = replace(path, r'^((?:/de)?/(?:join|app/team/accept)/)[^/]+', "$1[redacted]")
             # ClientAddr is the socket's peer. ClientHost can come from X-Forwarded-For.
             client = replace(string(a.ClientAddr) ?? "", r'^\[?(.*?)\]?:\d+$', "$1")
-            out = merge(out, {"source": "access", "status": to_string(a.DownstreamStatus) ?? "", "method": a.RequestMethod, "host": a.RequestHost, "path": path, "client": client, "router": a.RouterName})
+            out = merge(out, {"source": "access", "status": to_string(a.DownstreamStatus) ?? "", "method": a.RequestMethod, "host": downcase(a.RequestHost) ?? null, "path": path, "client": client, "router": a.RouterName})
             out._msg = join!(filter([out.method, out.host, path, out.status]) -> |_i, v| { is_string(v) }, " ")
           }
         }
@@ -66,7 +66,7 @@ transforms:
         where = join!(filter([o.namespace, o.name]) -> |_i, v| { is_string(v) }, "/")
         code = to_string(a.responseStatus.code) ?? ""
         . = {"_time": a.requestReceivedTimestamp, "_msg": join!([a.verb, what, where, "by", who, code], " "), "source": "audit",
-          "user": who, "verb": a.verb, "resource": what, "object": where, "status": code, "client": a.sourceIPs[0]}
+          "user": who, "verb": a.verb, "resource": what, "object": where, "status": code, "client": a.sourceIPs[-1]}
       }
       . = compact(.)
 
