@@ -67,6 +67,25 @@
 					<p class="mt-2 max-h-96 overflow-auto text-sm break-words whitespace-pre-wrap">
 						{m.text}
 					</p>
+					{#if m.screenshot}
+						<figure class="mt-3">
+							<img
+								src="/admin/support/{m.id}/screenshot"
+								alt="Screenshot the learner attached"
+								class="max-h-64 min-h-24 max-w-full rounded-md bg-subtle ring-1 ring-fg/15"
+							/>
+							<figcaption class="mt-1 text-xs">
+								<a
+									class="text-accent-600 hover:underline"
+									href="/admin/support/{m.id}/screenshot"
+									target="_blank"
+									rel="noopener"
+								>
+									Open the screenshot full size
+								</a>
+							</figcaption>
+						</figure>
+					{/if}
 				</li>
 				{#each m.replies as r (r.id)}
 					<li class="rounded-xl p-4 {r.staff ? 'ml-6 bg-accent-50' : 'bg-surface'}">

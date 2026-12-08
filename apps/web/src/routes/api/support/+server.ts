@@ -22,7 +22,11 @@ export const GET = async (event) => {
 export const POST = (event) =>
 	answered(async () => {
 		const u = learner(event);
-		const b = await event.request.json().catch(() => ({}));
+		// The panel sends a form (it may carry a screenshot); JSON still works for scripts.
+		const multipart = event.request.headers.get('content-type')?.startsWith('multipart/');
+		const b = multipart
+			? Object.fromEntries(await event.request.formData().catch(() => new FormData()))
+			: await event.request.json().catch(() => ({}));
 		const id = await create(u, { ...b, ua: ua(event) });
 		return { id };
 	});

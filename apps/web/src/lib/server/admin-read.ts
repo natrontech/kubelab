@@ -6,6 +6,7 @@ import {
 	organization,
 	supportMessage,
 	supportReply,
+	supportScreenshot,
 	user,
 	workshop
 } from '#lib/server/db/schema.ts';
@@ -187,9 +188,14 @@ export async function supportMessages(all: boolean, limit: number, offset = 0) {
 export async function supportThread(id: string) {
 	if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null;
 	const [m] = await db
-		.select({ ...getTableColumns(supportMessage), verified: user.emailVerified })
+		.select({
+			...getTableColumns(supportMessage),
+			verified: user.emailVerified,
+			screenshot: sql<boolean>`${supportScreenshot.messageId} is not null`
+		})
 		.from(supportMessage)
 		.leftJoin(user, eq(user.id, supportMessage.userId))
+		.leftJoin(supportScreenshot, eq(supportScreenshot.messageId, supportMessage.id))
 		.where(eq(supportMessage.id, id));
 	if (!m) return null;
 	const replies = await db
@@ -214,6 +220,16 @@ export async function supportThread(id: string) {
 			mailedAt: r.mailedAt?.getTime() ?? null
 		}))
 	};
+}
+
+/** The JPEG a learner attached in the Help panel, for /admin/support/[id]/screenshot. */
+export async function supportScreenshotJpeg(id: string) {
+	if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null;
+	const [r] = await db
+		.select({ jpeg: supportScreenshot.jpeg })
+		.from(supportScreenshot)
+		.where(eq(supportScreenshot.messageId, id));
+	return r?.jpeg ?? null;
 }
 
 export const CONTENT_RANGES = { '30d': 30, '90d': 90, all: null } as const;

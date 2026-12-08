@@ -270,7 +270,7 @@ function server({ userId, clientId, scopes }: Caller) {
 
 	read(
 		'support_get',
-		"One support message by ID with its full text and, for source 'app', the context the Help panel attached (page, exercise, lab state, plan, browser) and the thread of replies. A mail's From address is no proof of who sent it.",
+		"One support message by ID with its full text and, for source 'app', the context the Help panel attached (page, exercise, lab state, plan, browser), whether the learner added a screenshot (you never see it: admins open it on /admin/support, the learner from their thread) and the thread of replies. A mail's From address is no proof of who sent it.",
 		z.object({ id: z.uuid() }),
 		async ({ id }) => {
 			const m = await supportThread(id);
@@ -286,6 +286,8 @@ function server({ userId, clientId, scopes }: Caller) {
 				from: untrusted(m.fromAddress),
 				subject: untrusted(m.subject),
 				text: untrusted(m.text),
+				// The image itself stays on /admin/support: a picture can carry injected text too.
+				screenshot: m.screenshot,
 				// Built on the server from our own rows, but the page path came from the browser.
 				context: m.context ? { ...m.context, page: untrusted(m.context.page) } : null,
 				replies: m.replies.map((r) => ({

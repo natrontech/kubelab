@@ -1,4 +1,5 @@
 import { error } from '@sveltejs/kit';
+import { ORIGIN } from '$app/env/private';
 import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
 import { requireUser } from '#lib/server/api.ts';
@@ -162,6 +163,18 @@ export const GET = async (ev) => {
 			.from(t.supportReply)
 			.innerJoin(t.supportMessage, eq(t.supportMessage.id, t.supportReply.messageId))
 			.where(eq(t.supportMessage.userId, id)),
+		// Links, not bytes: one image at a time keeps the export small. Each opens while you
+		// are signed in.
+		supportScreenshots: (
+			await db
+				.select({
+					messageId: t.supportScreenshot.messageId,
+					createdAt: t.supportScreenshot.createdAt
+				})
+				.from(t.supportScreenshot)
+				.innerJoin(t.supportMessage, eq(t.supportMessage.id, t.supportScreenshot.messageId))
+				.where(eq(t.supportMessage.userId, id))
+		).map((s) => ({ ...s, url: `${ORIGIN}/api/support/${s.messageId}/screenshot` })),
 		// Keyed by address: the newsletter needs no account.
 		newsletter: await db
 			.select({
