@@ -8,6 +8,7 @@ import { oauthClient } from '#lib/server/db/schema.ts';
 import { FRESH_SIGN_IN, auth } from '#lib/server/auth.ts';
 import { requireAdmin } from '#lib/server/admin.ts';
 import { audit } from '#lib/server/events.ts';
+import { withNext } from '#lib/next.ts';
 import { ACT_SCOPES, claudeCallback } from '#lib/server/mcp/oauth.ts';
 
 // Claude's connector lands here to sign in and to ask for consent (ADR 0022). /admin needs an
@@ -81,5 +82,12 @@ async function decide(locals: App.Locals, req: Request, accept: boolean) {
 
 export const actions = {
 	allow: ({ locals, request }) => decide(locals, request, true),
-	deny: ({ locals, request }) => decide(locals, request, false)
+	deny: ({ locals, request }) => decide(locals, request, false),
+	// A stale sign-in: sign out, and the sign-in page returns to this same request.
+	reauth: async ({ locals, request }) => {
+		requireAdmin(locals);
+		const query = String((await request.formData()).get('query') ?? '');
+		await auth.api.signOut({ headers: request.headers });
+		redirect(303, withNext('/login', `/admin/connect?${query}`));
+	}
 };

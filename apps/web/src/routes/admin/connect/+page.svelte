@@ -1,15 +1,8 @@
 <script lang="ts">
 	import { ShieldCheck } from '@lucide/svelte';
-	import { authClient } from '#lib/auth-client.ts';
 
 	let { data } = $props();
 	const act = $derived(data.scopes.filter((s) => s === 'support' || s === 'admin:act'));
-
-	// Signed out, /admin sends the reload to the sign-in page and back here with the same request.
-	async function signInAgain() {
-		await authClient.signOut();
-		location.reload();
-	}
 </script>
 
 <svelte:head><title>Connect Claude · Admin · KubeLab</title></svelte:head>
@@ -88,7 +81,7 @@
 		{#if data.fresh}
 			<button class="btn-primary" formaction="?/allow">Allow</button>
 		{:else}
-			<button type="button" class="btn-primary" onclick={signInAgain}>Sign in again</button>
+			<button class="btn-primary" formaction="?/reauth">Sign in again</button>
 		{/if}
 		<button class="btn-secondary" formaction="?/deny">Deny</button>
 	</form>
