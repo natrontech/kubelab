@@ -166,6 +166,8 @@ test('back from an hour-pack checkout, the page shows the pack once it lands', a
 		`/app/settings/billing?checkout=done&plan=hours&since=${Math.floor(t / 1000)}`
 	);
 	await expect(page.getByText(/lab hours added/)).toBeVisible();
+	const soon = page.getByText('It shows here within a few seconds.');
+	await expect(soon).toBeVisible();
 	await expect(page.getByText(/h left in hour packs/)).toBeHidden();
 	// A broken link shows the page, not an error.
 	await open(page, '/app/settings/billing?checkout=done&plan=hours&since=Infinity');
@@ -178,6 +180,9 @@ test('back from an hour-pack checkout, the page shows the pack once it lands', a
 	await sql`INSERT INTO lab_pack (id, user_id, minutes, bought_at, expires_at, payment_intent)
 		VALUES (${session}, ${me.id}, 1200, now(), now() + interval '365 days', 'pi_e2e')`;
 	await expect(page.getByText('20 h left in hour packs')).toBeVisible({ timeout: 10_000 });
+	// The pack shows: the banner no longer says that it will.
+	await expect(soon).toBeHidden();
+	await expect(page.getByText('Payment received.', { exact: true })).toBeVisible();
 	await sql.end();
 });
 

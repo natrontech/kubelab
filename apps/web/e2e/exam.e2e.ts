@@ -1,4 +1,5 @@
 import { expect, test, type Page, type WebSocketRoute } from '@playwright/test';
+import postgres from 'postgres';
 import { login, open } from './helpers.ts';
 
 // Practice exams (ADR 0012). The lab is faked like in resilience.e2e.ts: /api/env, the two
@@ -176,6 +177,11 @@ test('a free account sees the exam with an upgrade prompt and cannot start it', 
 	await login(page, 'new@example.test');
 	await open(page, '/app/exams/kubernetes');
 	await expect(page.getByText('Practice exams come with Pro and Exam Pass')).toBeVisible();
+	// The plan the wall names is one click from its review page.
+	await expect(page.getByRole('link', { name: 'Buy Exam Pass' })).toHaveAttribute(
+		'href',
+		'/app/checkout?plan=pass'
+	);
 	await expect(page.getByRole('link', { name: 'See plans' })).toHaveAttribute('href', '/pricing');
 	await expect(page.getByRole('button', { name: 'Start exam' })).toHaveCount(0);
 
@@ -185,4 +191,47 @@ test('a free account sees the exam with an upgrade prompt and cannot start it', 
 	});
 	expect(r.status()).toBe(409);
 	expect((await r.json()).message).toContain('Pro and Exam Pass');
+});
+
+test('an exam that takes more lab time than is left offers an hour pack', async ({ page }) => {
+	// Its own Pro account: no other test can leave an exam running on it.
+	const sql = postgres(process.env.DATABASE_URL!);
+	const id = `e2e-exam-hours-${Date.now()}`;
+	await sql`INSERT INTO "user" (id, name, email, email_verified, created_at, updated_at)
+		VALUES (${id}, 'E2E Short', ${`${id}@example.test`}, true, now(), now())`;
+	await sql`INSERT INTO subscription (id, user_id, stripe_customer_id, plan, status, seats, current_period_end)
+		VALUES (${'sub_' + id}, ${id}, 'cus_e2e', 'pro', 'active', 1, now() + interval '20 days')`;
+	try {
+		// No lab runs, and 10 of the plan's minutes are left: the exam takes 60.
+		await page.route('**/api/env', (r) =>
+			r.fulfill({
+				json: {
+					env: null,
+					lastError: null,
+					stopReason: null,
+					saved: true,
+					terminal: null,
+					plan: {
+						id: 'pro',
+						name: 'Pro',
+						minutesTotal: 3600,
+						minutesUsed: 3590,
+						sizes: ['small']
+					},
+					now: Date.now()
+				}
+			})
+		);
+		await login(page, `${id}@example.test`, '/app/exams/kubernetes');
+		await expect(
+			page.getByText('The exam takes 60 min of lab time. You have 10 min left this month.')
+		).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Start exam' })).toBeDisabled();
+		await page.getByRole('link', { name: 'Add 20 hours' }).click();
+		await expect(page).toHaveURL(/\/app\/checkout\?plan=hours$/);
+		await expect(page.getByRole('heading', { name: 'Check your purchase' })).toBeVisible();
+	} finally {
+		await sql`DELETE FROM "user" WHERE id = ${id}`;
+		await sql.end();
+	}
 });

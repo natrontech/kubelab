@@ -130,6 +130,11 @@ test('a free learner who opens an advanced exercise lands on its course page', a
 	await expect(page.getByText('Free to try', { exact: true })).toBeVisible();
 	const title = page.getByText('Autoscale a Deployment with an HPA', { exact: true });
 	expect((await title.boundingBox())!.height).toBeLessThanOrEqual(42);
+	// The wall names Pro and leads straight to its review page.
+	await expect(page.getByRole('link', { name: 'Unlock with Pro' }).first()).toHaveAttribute(
+		'href',
+		'/app/checkout?plan=pro'
+	);
 	// The first exercise of a locked course is free to try.
 	await page.getByRole('link', { name: 'Try the first exercise free' }).last().click();
 	await page.waitForURL('**/app/learn/kubernetes-advanced/autoscaling/create-hpa');
