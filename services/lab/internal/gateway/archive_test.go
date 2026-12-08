@@ -22,10 +22,16 @@ import (
 	"github.com/natrontech/kubelab/services/lab/internal/token"
 )
 
+// storageDown makes uploads refuse a new upload.
+var storageDown atomic.Bool
+
 // uploads answers what one archive asks of S3: a multipart upload, the copy
 // and the deletes. It keeps nothing.
 func uploads(w http.ResponseWriter, r *http.Request) {
 	switch q := r.URL.Query(); {
+	case r.Method == http.MethodPost && q.Has("uploads") && storageDown.Load():
+		w.WriteHeader(http.StatusForbidden)
+		fmt.Fprint(w, `<Error><Code>AccessDenied</Code><Message>storage down</Message></Error>`)
 	case r.Method == http.MethodPost && q.Has("uploads"):
 		fmt.Fprint(w, `<InitiateMultipartUploadResult><UploadId>u</UploadId></InitiateMultipartUploadResult>`)
 	case r.Method == http.MethodPost:
@@ -42,7 +48,8 @@ func uploads(w http.ResponseWriter, r *http.Request) {
 
 // TestArchiveCutsAStalledStream: the learner is root in the VM and can make the
 // archive stream never end. The gateway cuts it and its slot is free again. A
-// slow stream that keeps coming passes, however long it takes.
+// stream that starts late and keeps coming slowly passes. Only the stream makes
+// an archive final (504): a failure of object storage stays a 502.
 func TestArchiveCutsAStalledStream(t *testing.T) {
 	dsn := os.Getenv("DATABASE_URL")
 	if dsn == "" {
@@ -67,8 +74,8 @@ func TestArchiveCutsAStalledStream(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func(w time.Duration, f int) { archiveWindow, archiveFloor = w, f }(archiveWindow, archiveFloor)
-	archiveWindow, archiveFloor = time.Second, 200
+	defer func(a, w time.Duration, f int) { archiveFirst, archiveWindow, archiveFloor = a, w, f }(archiveFirst, archiveWindow, archiveFloor)
+	archiveFirst, archiveWindow, archiveFloor = 3*time.Second, time.Second, 200
 
 	s := New(Config{DB: db, S3: s3, Bucket: "saved-labs", InternalToken: "secret"})
 	ts := httptest.NewServer(s.Handler())
@@ -80,10 +87,11 @@ func TestArchiveCutsAStalledStream(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer c.CloseNow()
-	// The agent's script: 100 bytes every 50 ms. Stalled, it stops after the first
-	// 100 and keeps the stream open. Otherwise it sends 3000 bytes in 1.5 s, longer
-	// than the window, and exits 0.
-	var stalled atomic.Bool
+	// The agent runs what the request names as its script:
+	//   stall   100 bytes at once, then nothing, with the stream left open
+	//   late N  nothing for 1.5 s (longer than the window), then 3000 bytes in
+	//           1.5 s (longer than the window again), then exit N
+	//   fail    100 bytes, then exit 1
 	go func() {
 		for {
 			var m proto.Open
@@ -99,14 +107,22 @@ func TestArchiveCutsAStalledStream(t *testing.T) {
 					return
 				}
 				defer sc.CloseNow()
-				for range 30 {
-					if sc.Write(ctx, websocket.MessageBinary, make([]byte, 100)) != nil || stalled.Load() {
-						break
+				send := func() bool { return sc.Write(ctx, websocket.MessageBinary, make([]byte, 100)) == nil }
+				switch m.Script {
+				case "stall":
+					send()
+				case "fail":
+					send()
+					wsjson.Write(ctx, sc, proto.Ctrl{Type: "exit", Code: 1})
+				default:
+					time.Sleep(1500 * time.Millisecond)
+					for range 30 {
+						if !send() {
+							break
+						}
+						time.Sleep(50 * time.Millisecond)
 					}
-					time.Sleep(50 * time.Millisecond)
-				}
-				if !stalled.Load() {
-					wsjson.Write(ctx, sc, proto.Ctrl{Type: "exit"})
+					wsjson.Write(ctx, sc, proto.Ctrl{Type: "exit", Code: int(m.Script[len(m.Script)-1] - '0')})
 				}
 				sc.Read(ctx) // until the gateway closes the stream
 			}()
@@ -121,9 +137,9 @@ func TestArchiveCutsAStalledStream(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	// The real timeout: the gateway's own deadline would come after 360 s.
-	archive := func() (int, string) {
-		req, _ := http.NewRequest("POST", ts.URL+"/internal/archive", strings.NewReader(`{"vm_id":"`+vm+`","key":"state/archive-test.tar.gz","script":"tar","timeout":300}`))
+	archive := func(script string, timeout int) (int, string) {
+		req, _ := http.NewRequest("POST", ts.URL+"/internal/archive", strings.NewReader(
+			fmt.Sprintf(`{"vm_id":%q,"key":"state/archive-test.tar.gz","script":%q,"timeout":%d}`, vm, script, timeout)))
 		req.Header.Set("Authorization", "Bearer secret")
 		res, err := (&http.Client{Timeout: 20 * time.Second}).Do(req)
 		if err != nil {
@@ -133,16 +149,26 @@ func TestArchiveCutsAStalledStream(t *testing.T) {
 		b, _ := io.ReadAll(res.Body)
 		return res.StatusCode, strings.TrimSpace(string(b))
 	}
-
-	stalled.Store(true)
-	if code, body := archive(); code != http.StatusGatewayTimeout || body != errStalled.Error() {
-		t.Fatalf("stalled stream: %d %s; want 504 %s", code, body, errStalled)
-	}
-	if n := len(s.archives); n != 0 {
-		t.Fatalf("%d archive slots still taken after the cut", n)
-	}
-	stalled.Store(false)
-	if code, body := archive(); code != http.StatusOK || !strings.Contains(body, `"bytes":3000`) {
-		t.Fatalf("slow steady stream: %d %s; want 200 and 3000 bytes", code, body)
+	// 300 is the real timeout: the gateway's own deadline would come after 360 s.
+	for _, c := range []struct {
+		name, script string
+		timeout      int
+		storageDown  bool
+		code         int
+		body         string
+	}{
+		{"a stream that stops is cut", "stall", 300, false, http.StatusGatewayTimeout, errStalled.Error()},
+		{"a late and slow stream passes", "late 0", 300, false, http.StatusOK, `"bytes":3000`},
+		{"a script that fails early may run again", "fail", 300, false, http.StatusBadGateway, "exited 1"},
+		{"a script that fails after its whole timeout is final", "late 1", 1, false, http.StatusGatewayTimeout, "exited 1"},
+		{"object storage that fails is not the stream's fault", "late 0", 1, true, http.StatusBadGateway, "storage down"},
+	} {
+		storageDown.Store(c.storageDown)
+		if code, body := archive(c.script, c.timeout); code != c.code || !strings.Contains(body, c.body) {
+			t.Errorf("%s: %d %s; want %d %s", c.name, code, body, c.code, c.body)
+		}
+		if n := len(s.archives); n != 0 {
+			t.Fatalf("%s: %d archive slots still taken", c.name, n)
+		}
 	}
 }
