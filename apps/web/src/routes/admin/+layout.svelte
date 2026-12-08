@@ -3,6 +3,7 @@
 	import { afterNavigate } from '$app/navigation';
 	import { navigating, page } from '$app/state';
 	import {
+		Activity,
 		ArrowLeft,
 		Banknote,
 		BookOpen,
@@ -38,6 +39,7 @@
 		{ href: '/admin/finance', label: 'Finance', icon: Banknote },
 		{ heading: 'Platform' },
 		{ href: '/admin/fleet', label: 'Fleet', icon: Server },
+		{ href: '/admin/system', label: 'System', icon: Activity },
 		{ href: '/admin/errors', label: 'Errors', icon: Bug },
 		{ href: '/admin/content', label: 'Content', icon: BookOpen },
 		{ href: '/admin/newsletter', label: 'Newsletter', icon: Mail },

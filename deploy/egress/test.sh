@@ -8,9 +8,11 @@ net=kubelab-egress-test
 addr=172.31.53.2
 mirror=mirror.kubelab.test
 work=$(mktemp -d)
-COREDNS=coredns/coredns:1.15.0
-NGINX=nginx:1.30-alpine
-ZOT=ghcr.io/project-zot/zot:v2.1.23
+# The images come from the manifest, so a bump there is what this test runs.
+img() { sed -n "s#^[[:space:]]*image: \(.*$1.*\)#\1#p" "$here/egress.yaml" | head -n 1; }
+COREDNS=$(img coredns/coredns)
+NGINX=$(img nginx)
+ZOT=$(img project-zot/zot)
 
 cleanup() {
 	docker rm -f egress-dns egress-proxy egress-mirror egress-meter >/dev/null 2>&1 || true

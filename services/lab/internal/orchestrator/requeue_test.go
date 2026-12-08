@@ -175,11 +175,11 @@ func TestReservationOwesOnlyUnheldVMs(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	_, target, err := New(Config{DB: db}).poolState(ctx, "requeue-test")
+	p, err := New(Config{DB: db}).poolState(ctx, "requeue-test")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if target != 1 {
-		t.Errorf("target %d, want 1: two of three reserved VMs are held", target)
+	if p.target != 1 {
+		t.Errorf("target %d, want 1: two of three reserved VMs are held", p.target)
 	}
 }

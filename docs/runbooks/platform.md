@@ -101,6 +101,66 @@ Test this restore once before launch, into a throwaway cluster, and write the da
 - 2026-12-05, rehearsal: `make restore-rehearsal` (kind, SeaweedFS as S3, the manifests from `deploy/platform/app` and the pinned add-ons). A base backup plus WAL restored with the manifest above: 1'010 of 1'010 rows. Run it again after a CloudNativePG or plugin upgrade.
 - 2026-12-07, production: base backup plus WAL from `kubelab-backups` restored into a throwaway cluster on the production node. Row counts of all 34 tables matched the live database.
 
+## System page
+
+`/admin/system` answers "is everything OK right now?". Each yellow or red line links to its section here. The web app reads Postgres, the gateway's internal API and a status row the orchestrator writes every minute (`setting` key `orchestrator_status`). It has no Kubernetes access, so base backups are not on the page.
+
+Below, `k` stands for `CONFIRM=prod ./deploy/platform.sh ssh prod k3s kubectl -n kubelab`.
+
+### Web app
+
+The page loaded, so the web app runs. If it does not load: `k get pods`, `k logs deploy/kubelab-web`.
+
+### Postgres
+
+`k get cluster kubelab-db`, `k logs kubelab-db-1`. A lost database: [Restore Postgres](#restore-postgres).
+
+### WAL archiving
+
+Red: the last archive attempt failed, and a restore would lose every change since the last archived segment. `k get cluster kubelab-db -o jsonpath='{.status.conditions}'` shows the `ContinuousArchiving` condition and its message. A wrong or rotated key in `kubelab-backup-s3` is the usual cause; once the Secret is right, archiving resumes on its own. Yellow: no segment for 30 minutes. Check the same condition. "Off" is normal on the local and kind databases.
+
+### Base backup
+
+`k get backup` lists them. One should have completed in the last 26 hours; the smoke check warns otherwise. A failed one: `k describe backup <name>`. To take one now, apply a Backup with `spec: { cluster: { name: kubelab-db }, method: plugin, pluginConfiguration: { name: barman-cloud.cloudnative-pg.io } }`.
+
+### Orchestrator
+
+Red: no status row for 3 minutes. Nothing starts, stops or recycles labs, and the pool does not fill. `k get pods -l app.kubernetes.io/name=kubelab-orchestrator`, `k logs deploy/kubelab-orchestrator`. "No status" means it never ran against this database, or runs a release older than the page.
+
+### Learner firewall
+
+The orchestrator writes the learner firewall's rules every 5 minutes. Until that works it creates and rebuilds no VM; running labs go on. Look for `learner firewall not confirmed` in its log, and check the provider token in `kubelab-orchestrator`.
+
+### New labs
+
+The kill switch is on: the setting from the Overview page, or the kill file (`LAB_KILL_FILE`) in the orchestrator pod. Resume on Overview, and delete the file if one exists.
+
+### Gateway
+
+The web app cannot reach the gateway's internal API. Terminals, checks, saving and restoring labs all fail. `k logs deploy/kubelab-gateway`; from outside, `curl https://gateway.kubelab.ch/healthz`.
+
+### Agent connections
+
+Ready VMs whose agent has no connection to the gateway. None connected: learner VMs cannot reach the gateway. Check the gateway's DNS records and certificate, and the learner firewall. Some: those VMs hang. The reaper replaces silent warm VMs; a learner on a claimed one gets no terminal.
+
+### Learner VMs
+
+At the cap (`LAB_MAX_VMS`), new learners queue. Raise the cap in the overlay if that happens often. A VM in `deleting` for over 10 minutes: the provider delete hangs and the server keeps costing money. The reaper retries; look for `delete` errors in the orchestrator log.
+
+### Warm pool
+
+Fewer warm VMs than the target, so the next learners wait for a cold boot. Normal for a few minutes after claims. If it stays for 15 minutes while labs are not paused: the VM cap, provider errors or no capacity in the location. Look for `pool fill stopped` in the orchestrator log.
+
+"Warm pool scaling" below the checks shows why: each create, refusal, rebuild and delete of the last 24 hours with its reason, and the pool against its target over time. A refusal names the cause (`vm_cap`, `cooldown`, `firewall`, `paused`).
+
+### Failed lab starts
+
+Fleet lists the errors of the last 24 hours. `no capacity`: a learner waited 10 minutes for a VM (see Warm pool and Learner VMs). Other errors: the orchestrator log around that time.
+
+### Servers and rows
+
+From the sweeper, every 5 minutes. An orphan is a server with this installation's label and no live VM row. The sweeper deletes it, but it should not exist: find out which row was lost or deleted early. Orphans not deleted: `sweep delete failed` in the orchestrator log. "The last sweep stopped early": a database lookup failed mid-sweep, so the counts are incomplete; look for `sweep stopped` in the orchestrator log. A row without a server: someone deleted the server outside KubeLab, or the provider lost it. `hcloud --context kubelab-labs server list -l kubelab/managed-by=kubelab-prod` lists the servers.
+
 ## Metrics
 
 The orchestrator and the gateway serve Prometheus metrics on the pod's loopback: orchestrator `127.0.0.1:9090`, gateway `127.0.0.1:9091` (`LAB_METRICS_ADDR`, `off` turns them off). No Service, Ingress, other pod or learner VM reaches them. The gateway's public listener (8081) has no `/metrics`, and the smoke test checks that `https://gateway.<host>/metrics` answers 404.
