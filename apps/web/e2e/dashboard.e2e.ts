@@ -32,6 +32,8 @@ test('a peek into a later course does not take over the continue card', async ({
 		VALUES (${u.id}, 'cluster-administration/control-plane/etcd-backup-restore', 2, 0)`;
 	await sql.end();
 	await page.reload();
+	// The hide button acts only once the page has hydrated.
+	await page.waitForLoadState('networkidle');
 	const card = hero(page);
 	await expect(card.getByText('Kubernetes basics · Introduction', { exact: true })).toBeVisible();
 	await expect(card).toContainText(
