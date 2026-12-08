@@ -73,7 +73,7 @@ hcloud --context kubelab-labs server list -o json | jq -r '.[] | [.name, .image.
 CONFIRM=prod make platform-test ENV=prod
 ```
 
-The test claims a warm VM. Run it only when every lab VM in the list shows the new snapshot id.
+The test claims a warm VM. Run it only when every lab VM in the list shows the new snapshot id. Waiting alone may never get there: the pool keeps an idle warm VM for another paid hour as long as it needs one, so an old VM stays until someone claims it. Claim it with the test instead. The claim takes the old VM first (it is ready and its paid hour ends first), and the VM is rebuilt from the new snapshot or deleted when the test ends. Repeat while the list still shows the old id, then run the test once more: that last run is the proof.
 
 ## 6. Changelog and newsletter
 
