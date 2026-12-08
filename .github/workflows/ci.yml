@@ -261,10 +261,11 @@ jobs:
 
   # One check under the old name for the shards, so it can be watched or required as before.
   # Shards skipped because no input changed pass; a failed or cancelled shard fails it.
+  # always(), not !cancelled(): a skipped check would count as passed if it were required.
   content-result:
     name: Content in real environments
     needs: [changes, content]
-    if: ${{ !cancelled() }}
+    if: always()
     timeout-minutes: 5
     runs-on: ubuntu-latest
     steps:
