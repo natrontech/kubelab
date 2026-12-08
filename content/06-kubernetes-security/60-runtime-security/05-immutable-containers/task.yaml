@@ -76,6 +76,7 @@ checks:
     fail: 'Each container of {{app}} needs privileged off and allowPrivilegeEscalation: false. The first container has {{object.spec.template.spec.containers.0.securityContext}}.'
   - id: rolled-out
     title: All 2 pods of {{app}} run the new spec and are ready
+    guard: true
     k8s: { kind: deployment, name: '{{app}}', namespace: '{{app}}-site' }
     expect: >-
       exists && object.spec.replicas == 2 &&
