@@ -403,8 +403,8 @@ export async function keepAlive(userId: string) {
 		.where(and(eq(environment.userId, userId), eq(environment.state, 'ready')));
 }
 
-/** With `workshopId`, only a lab that workshop granted. */
-export async function stopEnv(userId: string, workshopId?: string) {
+/** With `workshopId`, only a lab that workshop granted. With null, only the learner's own lab. */
+export async function stopEnv(userId: string, workshopId?: string | null) {
 	await db
 		.update(environment)
 		// Billing ends here, not after the archive (orchestrator release keeps this time).
@@ -413,7 +413,11 @@ export async function stopEnv(userId: string, workshopId?: string) {
 			and(
 				eq(environment.userId, userId),
 				inArray(environment.state, ['requested', 'provisioning', 'ready']),
-				workshopId ? eq(environment.workshopId, workshopId) : undefined
+				workshopId === null
+					? isNull(environment.workshopId)
+					: workshopId
+						? eq(environment.workshopId, workshopId)
+						: undefined
 			)
 		);
 }

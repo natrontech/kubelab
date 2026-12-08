@@ -334,7 +334,7 @@ export async function withdraw(u: Learner, id: string) {
 		}
 	}
 	// A running lab was sized by the hours before the withdrawal and would run on to its end.
-	await stopEnv(u.id);
+	await stopEnv(u.id, null);
 	// The withdrawal stands even if the mail fails: the event row is the record, and the
 	// mail job sends the receipt again (mail-jobs.ts).
 	if (first)
