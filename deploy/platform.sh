@@ -4,6 +4,7 @@
 #   up     ENV        server, firewalls, SSH key; cloud-init installs k3s
 #   deploy ENV        dev: build images on the node from this tree. Apply,
 #                     wait, smoke test, roll back the apps on failure.
+#   smoke  ENV        the smoke checks of a deploy alone: read-only, changes nothing
 #   test   ENV [EX]   one exercise in a real learner VM (costs a VM hour)
 #   upgrade ENV       OS packages, k3s to the version in cloud-init.yaml, a
 #                     reboot if the kernel asks for one, smoke test
@@ -49,6 +50,9 @@ ip4() { hc server ip "$name"; }
 sshopts=(-i "$key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="$key.known_hosts" -o ConnectTimeout=10 -o ServerAliveInterval=30)
 r() { ssh "${sshopts[@]}" root@"$(ip4)" "$@"; }
 k() { r k3s kubectl "$@"; }
+# refused for the codes Traefik answers a guarded route with, else the code. A
+# function: bash 3.2 (macOS) ends $( ) at the first ")" of a case pattern.
+refused() { case $1 in 401 | 403 | 404) echo refused ;; *) echo "$1" ;; esac; }
 # open or blocked: can the web pod fetch $1? Single quotes for the node's shell.
 reach() { k -n kubelab exec deploy/kubelab-web -c web -- node -e "'fetch(\"$1\", { signal: AbortSignal.timeout(3000) }).then(() => console.log(\"open\"), () => console.log(\"blocked\"))'"; }
 
@@ -290,7 +294,7 @@ smoke() {
 	for path in orchestrator gateway postgres node; do
 		for h in "" "X-Forwarded-For: 127.0.0.1"; do
 			code=$(curl -s -o /dev/null -w '%{http_code}' ${h:+-H "$h" -H "X-Real-Ip: 127.0.0.1"} "https://gateway.$host/scrape/$path")
-			check "scrape/$path refuses without the scraper's address and password${h:+, also with a forged X-Forwarded-For}" refused "$(case $code in 401 | 403 | 404) echo refused ;; *) echo "$code" ;; esac)"
+			check "scrape/$path refuses without the scraper's address and password${h:+, also with a forged X-Forwarded-For}" refused "$(refused "$code")"
 		done
 	done
 	allow=$(k -n kubelab get middleware.traefik.io scrape-from -o json 2>/dev/null || echo '{"absent":true}')
@@ -435,6 +439,7 @@ metrics() {
 case $cmd in
 up) up ;;
 deploy) deploy ;;
+smoke) addresses; smoke ;; # the deploy's checks alone, read-only
 test) labtest "${3:-}" ;;
 upgrade) upgrade ;;
 down) down ;;
@@ -442,5 +447,5 @@ ssh) shift 2; r "$@" ;;
 # The Mailpit UI has no Service: port-forward it on the node, tunnel that here.
 mail) echo "Mailpit: http://localhost:8025"; ssh "${sshopts[@]}" -o ExitOnForwardFailure=yes -L 8025:127.0.0.1:18025 root@"$(ip4)" k3s kubectl -n kubelab port-forward deploy/mailpit 18025:8025 ;;
 metrics) metrics "${3:-}" ;;
-*) echo "usage: $0 up|deploy|test|down|ssh|mail|metrics dev|prod" >&2; exit 2 ;;
+*) echo "usage: $0 up|deploy|smoke|test|down|ssh|mail|metrics dev|prod" >&2; exit 2 ;;
 esac
