@@ -179,6 +179,8 @@ test('a sign-up confirms with the code from the mail, and a scanner confirms not
 	const email = unique('signup-code');
 	const since = Date.now() - 1_000;
 	await signUpForm(page, email);
+	// The page asks for the code its field takes, not for a click.
+	await expect(page.getByText('Type the 6-digit code from the email.')).toBeVisible();
 	const sql = postgres(process.env.DATABASE_URL!);
 	const verified = async () =>
 		(await sql`SELECT email_verified FROM "user" WHERE email = ${email}`)[0].email_verified;

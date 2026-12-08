@@ -65,7 +65,7 @@
 
 <AuthShell
 	title={m.check_email_title()}
-	subtitle={isLink ? m.check_email_link_on_way() : m.auth_one_click()}
+	subtitle={isLink ? m.check_email_link_on_way() : m.check_email_type_code()}
 >
 	<div class="flex gap-4 card p-5">
 		<MailCheck class="size-6 shrink-0 text-accent-600" />
