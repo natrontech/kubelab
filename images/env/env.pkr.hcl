@@ -14,6 +14,11 @@ variable "version" {
   type    = string
   default = "dev"
 }
+# sha256sum lines of every upload, by its name in /tmp. make snapshot passes
+# them, so they don't travel through the uploads they check.
+variable "sha256sums" {
+  type = string
+}
 variable "location" {
   type    = string
   default = "fsn1"
@@ -43,11 +48,11 @@ build {
 
   provisioner "file" {
     source      = "${path.root}/../../services/lab/bin/lab-linux-amd64"
-    destination = "/tmp/lab"
+    destination = "/tmp/lab-linux-amd64"
   }
   provisioner "file" {
     source      = "${path.root}/../../services/lab/bin/kubelab-demo-linux-amd64"
-    destination = "/tmp/kubelab-demo"
+    destination = "/tmp/kubelab-demo-linux-amd64"
   }
   provisioner "file" {
     sources     = ["${path.root}/install.sh", "${path.root}/kubelab-k3s", "${path.root}/systemd/k3s.service", "${path.root}/systemd/kubelab-agent.service"]
@@ -56,9 +61,12 @@ build {
   provisioner "shell" {
     inline = [
       "set -eu",
+      # On 2026-12-08 the file provisioner left truncated files without an error
+      # and the snapshot shipped empty units.
+      "cd /tmp && echo '${var.sha256sums}' | sha256sum -c --strict -",
       "sh /tmp/install.sh",
-      "install -m 0755 /tmp/lab /usr/local/bin/lab",
-      "install -m 0755 /tmp/kubelab-demo /usr/local/bin/kubelab-demo",
+      "install -m 0755 /tmp/lab-linux-amd64 /usr/local/bin/lab",
+      "install -m 0755 /tmp/kubelab-demo-linux-amd64 /usr/local/bin/kubelab-demo",
       "install -m 0755 /tmp/kubelab-k3s /usr/local/bin/kubelab-k3s",
       "install -m 0644 /tmp/k3s.service /tmp/kubelab-agent.service /etc/systemd/system/",
       "systemctl daemon-reload && systemctl enable k3s.service",

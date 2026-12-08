@@ -15,9 +15,11 @@ export type EnvStatus = {
 		/** The restore failed: the lab started empty and is not archived. */
 		unsaved: boolean;
 		queue: number;
+		/** The VM's agent answers. False after a reboot or a shutdown from inside the lab. */
+		responding: boolean;
 	} | null;
 	lastError: string | null;
-	/** Why the last lab stopped on its own: idle, session limit or account suspended. */
+	/** Why the last lab stopped on its own: idle, session limit, account suspended, vm lost or vm off. */
 	stopReason: string | null;
 	/** The last lab was archived when it stopped. */
 	saved: boolean;
@@ -111,7 +113,10 @@ export class Env {
 		const wait = !s
 			? Math.min(15_000, 1000 * 2 ** this.#fails)
 			: st === 'ready'
-				? 30_000
+				? // A VM that does not answer either comes back or ends: show either soon.
+					s.env?.responding === false
+					? 5000
+					: 30_000
 				: st
 					? 1500
 					: 0;

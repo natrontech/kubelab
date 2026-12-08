@@ -72,7 +72,11 @@ snapshot: ## Build the Hetzner snapshot (needs HCLOUD_TOKEN of the kubelab proje
 	fi
 	cd $(LAB) && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-X main.version=$(or $(VERSION),dev)" -o bin/lab-linux-amd64 .
 	cd $(LAB) && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o bin/kubelab-demo-linux-amd64 ./cmd/demo
-	cd images/env && packer init env.pkr.hcl && packer build -var version=$(or $(VERSION),dev) env.pkr.hcl
+	@# The build server checks every upload against these hashes (env.pkr.hcl).
+	cd $(LAB)/bin && shasum -a 256 lab-linux-amd64 kubelab-demo-linux-amd64 >SHA256SUMS
+	cd images/env && shasum -a 256 install.sh kubelab-k3s >>../../$(LAB)/bin/SHA256SUMS
+	cd images/env/systemd && shasum -a 256 k3s.service kubelab-agent.service >>../../../$(LAB)/bin/SHA256SUMS
+	cd images/env && packer init env.pkr.hcl && packer build -var version=$(or $(VERSION),dev) -var "sha256sums=$$(cat ../../$(LAB)/bin/SHA256SUMS)" env.pkr.hcl
 
 .PHONY: build
 build: ## Build the lab binary and the web app

@@ -66,6 +66,15 @@ Then point the daily maintenance run at the new snapshot. It checks that the liv
 gh variable set HCLOUD_IMAGE --body <snapshot id>
 ```
 
+Then prove the snapshot in a lab. Warm VMs from the old snapshot keep running after the deploy, and a test on one proves nothing: on 2026-12-08 a test passed on an old VM while every new VM failed to boot. Wait until a VM on the new snapshot is warm, then run the lab test:
+
+```bash
+hcloud --context kubelab-labs server list -o json | jq -r '.[] | [.name, .image.id, .status] | @tsv'
+CONFIRM=prod make platform-test ENV=prod
+```
+
+The test claims a warm VM. Run it only when every lab VM in the list shows the new snapshot id.
+
 ## 6. Changelog and newsletter
 
 1. `/changelog` shows the highlights on top and the notes below. Open it and check the new section.

@@ -8,7 +8,8 @@ import {
 	quota,
 	startEnv,
 	stopEnv,
-	terminalToken
+	terminalToken,
+	vmAnswers
 } from '#lib/server/lab.ts';
 import { and, count, eq } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
@@ -16,7 +17,7 @@ import { event as eventTable } from '#lib/server/db/schema.ts';
 import { track } from '#lib/server/events.ts';
 
 /** Why the orchestrator stopped a lab on its own (expire): shown, not reported as a failure. */
-const STOPS = ['idle', 'session limit', 'account suspended', 'vm lost'];
+const STOPS = ['idle', 'session limit', 'account suspended', 'vm lost', 'vm off'];
 
 // An impersonating admin gets no terminal: the shell outlives the socket (one dtach
 // session per VM), so it would be the learner's own live shell.
@@ -40,7 +41,8 @@ async function status(userId: string, impersonated = false) {
 			lastActivityAt: env.lastActivityAt,
 			// The restore failed: this lab started empty and its work is not saved.
 			unsaved: !env.persist,
-			queue
+			queue,
+			responding: env.state !== 'ready' || !env.vmId || (await vmAnswers(env.vmId))
 		},
 		// A lab that never got ready failed, whether it ended as failed or went through stopping.
 		lastError:

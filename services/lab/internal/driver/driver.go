@@ -22,6 +22,8 @@ type Server struct {
 	ID      string
 	VMID    string
 	Created time.Time
+	// Off: powered off. The learner is root and can shut the VM down.
+	Off bool
 }
 
 type Driver interface {
