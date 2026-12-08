@@ -11,10 +11,12 @@ async function fakeLab(page: Page) {
 		setups: [] as number[],
 		checks: [] as number[],
 		typed: '',
+		stops: 0,
 		sockets: [] as WebSocketRoute[]
 	};
 	await page.route('**/api/env', (r) => {
 		const now = Date.now();
+		if (r.request().method() === 'DELETE') lab.stops++;
 		return r.fulfill({
 			json: {
 				env: {
@@ -118,6 +120,17 @@ test('start an exam, work and flag tasks, finish, read the result', async ({ pag
 	await page.getByRole('dialog').getByRole('button', { name: 'Set up again' }).click();
 	await expect.poll(() => lab.setups.length).toBe(11);
 	expect(lab.setups.at(-1)).toBe(2);
+
+	// Stop lab asks first: the clock keeps running while the lab is stopped.
+	await page.getByRole('button', { name: 'Stop lab' }).click();
+	const stop = page.getByRole('dialog', { name: 'Stop the lab?' });
+	await expect(stop).toContainText('The exam clock keeps running');
+	await stop.getByRole('button', { name: 'Cancel' }).click();
+	await expect(stop).toBeHidden();
+	expect(lab.stops).toBe(0);
+	await page.getByRole('button', { name: 'Stop lab' }).click();
+	await stop.getByRole('button', { name: 'Stop lab' }).click();
+	await expect.poll(() => lab.stops).toBe(1);
 
 	// The flag and the clock live on the server.
 	await page.reload();
