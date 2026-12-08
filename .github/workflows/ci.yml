@@ -2,6 +2,8 @@ name: CI
 on:
   push:
     branches: [main]
+    # A release tag (release.yml's pattern) gets a run of its own for the exact commit.
+    tags: ['[0-9][0-9].[0-9]+.[0-9]+']
   pull_request:
   schedule:
     - cron: '30 2 * * *' # nightly content run
@@ -10,8 +12,8 @@ on:
 permissions:
   contents: read
 
-# Per event: a push to main supersedes a queued push, never the nightly run, so
-# the nightly badge in the README always reports a finished run.
+# Per event and ref: a push to main supersedes a queued push to main, but never the nightly
+# run (so the README badge reports a finished run) or a tag's run (so every release has one).
 concurrency:
   group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }} # let main runs finish
@@ -191,14 +193,14 @@ jobs:
           CONTENT: ^(content/|images/env/|services/lab/|apps/web/e2e/fixtures/pack/|apps/web/drizzle/|apps/web/scripts/(content-test|lab|migrate)\.ts$|apps/web/src/lib/server/(content|task)\.ts$|apps/web/src/lib/course-look\.ts$|(apps/web/)?package\.json$|pnpm-(lock|workspace)\.yaml$|compose\.yaml$|\.dockerignore$|\.github/workflows/ci\.yml$)
           EGRESS: ^(deploy/egress/|\.github/workflows/ci\.yml$)
         run: |
+          base=
           case "$GITHUB_EVENT_NAME" in
             pull_request) base=$PR_BASE ;;
-            # A newer push cancels a queued one, so a push compares with the last main commit
-            # whose CI passed, not with the push before it.
-            push) base=$(gh run list --workflow ci.yml --branch main --event push --status success --limit 1 --json headSha --jq '.[0].headSha // ""') ;;
-            *) base= ;;
+            # A newer push cancels a queued one, so a push to main compares with the last main
+            # commit whose CI passed, not with the push before it. A release tag runs everything.
+            push) [ "$GITHUB_REF_TYPE" = tag ] || base=$(gh run list --workflow ci.yml --branch main --event push --status success --limit 1 --json headSha --jq '.[0].headSha // ""') ;;
           esac
-          # No base or no diff (schedule, dispatch, unknown commit): run everything.
+          # No base or no diff (tag, schedule, dispatch, unknown commit): run everything.
           if [ -z "$base" ] || ! files=$(git diff --name-only "$base" HEAD); then
             echo content=true >> "$GITHUB_OUTPUT"; echo egress=true >> "$GITHUB_OUTPUT"; exit 0
           fi
