@@ -1,0 +1,21 @@
+# The archive (ADR 0024): the same redacted lines as the store gets, as
+# gzipped JSON lines under date=YYYY-MM-DD/ in an S3 bucket. Loaded only where
+# the Secret kubelab-logs-s3 exists (logs.yaml); the key comes from there as
+# AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY. The bucket's lifecycle rule
+# deletes old objects; nothing here does. Bucket names are global at the
+# provider, like kubelab-ch-archives.
+sinks:
+  archive:
+    type: aws_s3
+    inputs: [redact]
+    endpoint: https://fsn1.your-objectstorage.com
+    region: fsn1
+    bucket: kubelab-ch-logs
+    key_prefix: date=%F/
+    compression: gzip
+    encoding: { codec: json }
+    framing: { method: newline_delimited }
+    batch: { timeout_secs: 300 }
+    # A bucket that does not answer must not stop the search copy.
+    buffer: { when_full: drop_newest }
+    healthcheck: { enabled: false }

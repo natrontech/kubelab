@@ -14,6 +14,7 @@
 #   ssh    ENV [cmd]  a shell or one command on the node
 #   mail   ENV        Mailpit on http://localhost:8025 until Ctrl-C (dev)
 #   metrics ENV [app] Prometheus metrics of orchestrator (default) or gateway, once
+#   logs   ENV        the log search on http://localhost:9428/select/vmui/ until Ctrl-C (ADR 0024)
 # ENV dev: everything in the hcloud context "kubelab", names on sslip.io.
 # The dev node runs unreviewed builds, so dev and prod never share a project.
 # ENV prod: node in "kubelab-platform", learner VMs in "kubelab-labs", a
@@ -41,7 +42,7 @@ prod)
 		[ "$c" != "${HCLOUD_DEV_CONTEXT:-kubelab}" ] || { echo "prod must not use the dev project ($c)" >&2; exit 2; }
 	done
 	;;
-*) echo "usage: $0 up|deploy|test|upgrade|down|ssh|mail|metrics dev|prod" >&2; exit 2 ;;
+*) echo "usage: $0 up|deploy|test|upgrade|down|ssh|mail|metrics|logs dev|prod" >&2; exit 2 ;;
 esac
 name=kubelab-$env owner=kubelab-$env
 key=$HOME/.ssh/$name
@@ -212,6 +213,13 @@ deploy() {
 			docker save kubelab-web:$tag kubelab-lab:$tag | k3s ctr images import - >/dev/null"
 	fi
 
+	# ADR 0024, on dev until the owner's yes for production: the Kubernetes audit
+	# log and Traefik's access log. Before the apply, so a k3s that does not come
+	# back stops the deploy with nothing applied.
+	if [ "$env" = dev ]; then
+		echo "== node settings"
+		r sh -s <deploy/logs/node.sh
+	fi
 	[ "$env" = dev ] && restore_certs
 	# Prod checks its Secrets before the first apply: the ScheduledBackup fires its
 	# immediate backup once, and without credentials that backup fails for good.
@@ -310,6 +318,8 @@ EOF
 		k -n "${d%/*}" rollout status "deploy/${d#*/}" --timeout=300s >/dev/null || { echo "not ready: $d"; ok=0; }
 	done
 	k -n kubelab-node rollout status ds/node-exporter --timeout=120s >/dev/null || { echo "not ready: kubelab-node/node-exporter"; ok=0; }
+	# Logs never fail a deploy: the smoke test warns when no line arrives.
+	[ "$env" != dev ] || k -n kubelab-logs rollout status deploy/victorialogs ds/vector --timeout=120s >/dev/null || echo "not ready: kubelab-logs (the release goes on without log search)"
 	local again=''
 	if [ $ok = 1 ] && ! smoke; then
 		echo "== a check failed: all of them once more in 20 s, one miss can be the network"
@@ -377,6 +387,23 @@ smoke() {
 	check "proxy cannot reach a cluster pod over IPv4" blocked "$($e nc -z -w 3 "$(k -n kubelab get pod kubelab-db-1 -o jsonpath='{.status.podIP}')" 5432 >/dev/null 2>&1 && echo open || echo blocked)"
 	# k3s does not enforce the pod's IPv6 rules, so nginx must not resolve AAAA.
 	check "proxy resolves upstreams over IPv4 only" 2 "$($e grep -c 'ipv6=off' /run/egress/nginx.conf)"
+	# ADR 0024, on dev until the owner's yes for production: the log store has no
+	# login. Only the collector, the orchestrator and the node reach it. A store
+	# without an address and missing lines only warn: a broken log pipeline must
+	# not revert a good release.
+	if [ "$env" = dev ]; then
+		read -r v4 v6 _ <<<"$(k -n kubelab-logs get pod -l app.kubernetes.io/name=victorialogs -o "jsonpath='{.items[0].status.podIPs[*].ip}'" 2>/dev/null)"
+		warn "the log store has a pod address" yes "$([ -n "$v4" ] && echo yes || echo no)"
+	fi
+	if [ "$env" = dev ] && [ -n "$v4" ]; then
+		check "a pod cannot read the log store over IPv4" blocked "$(reach "http://$v4:9428/health")"
+		[ -z "$v6" ] || check "a pod cannot read the log store over IPv6" blocked "$(reach "http://[$v6]:9428/health")"
+		arrived() { r "curl -s -m 5 http://$v4:9428/select/logsql/stats_query --data-urlencode 'query=_time:5m source:$1 | stats count() n'" | jq -r '(.data.result[0].value[1] // "0" | tonumber) > 0' 2>/dev/null; }
+		for app in pod access journal audit; do
+			for _ in $(seq 6); do [ "$(arrived $app)" = true ] && break; sleep 5; done
+			warn "log lines of the last 5 minutes are searchable: $app" true "$(arrived $app)"
+		done
+	fi
 	if [ "$env" = prod ]; then
 		# A wrong or rotated storage key fails archiving while Postgres stays Ready. Backups
 		# warn only: a failed nightly backup must not revert a good release, nor a rollback
@@ -517,5 +544,7 @@ ssh) shift 2; r "$@" ;;
 # The Mailpit UI has no Service: port-forward it on the node, tunnel that here.
 mail) echo "Mailpit: http://localhost:8025"; ssh -o ControlPath=none "${sshopts[@]}" -o ExitOnForwardFailure=yes -L 8025:127.0.0.1:18025 root@"$(ip4)" k3s kubectl -n kubelab port-forward deploy/mailpit 18025:8025 ;;
 metrics) metrics "${3:-}" ;;
-*) echo "usage: $0 up|deploy|smoke|test|down|ssh|mail|metrics dev|prod" >&2; exit 2 ;;
+# The log store has no route and no login (ADR 0024): tunnel to its Service on the node.
+logs) echo "Logs: http://localhost:9428/select/vmui/"; ssh -o ControlPath=none "${sshopts[@]}" -o ExitOnForwardFailure=yes -N -L "9428:$(k -n kubelab-logs get svc victorialogs -o jsonpath='{.spec.clusterIP}'):9428" root@"$(ip4)" ;;
+*) echo "usage: $0 up|deploy|smoke|test|down|ssh|mail|metrics|logs dev|prod" >&2; exit 2 ;;
 esac

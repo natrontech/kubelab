@@ -1,11 +1,14 @@
 package orchestrator
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -195,6 +198,7 @@ func TestAlertPostsOncePerTransition(t *testing.T) {
 	o := New(Config{AlertWebhook: srv.URL})
 	ctx := context.Background()
 	quiet := make([]int, len(alerts))
+	quiet[alertIndex(t, "Logs stopped arriving")] = 2 // both sources send lines
 	broken := append([]int{}, quiet...)
 	broken[alertIndex(t, "New lab VMs do not boot")] = 3
 
@@ -219,5 +223,160 @@ func TestAlertPostsOncePerTransition(t *testing.T) {
 	o.notify(ctx, broken)
 	if len(posts) != 4 || posts[3] != posts[2] {
 		t.Fatalf("a failed post was not retried once: %q", posts)
+	}
+}
+
+// The log store answers like Prometheus: one row whose value is [time, "count"].
+// Only that number is read, and a store that fails is "no news", never a count.
+func TestLogCountReadsOnlyTheNumber(t *testing.T) {
+	body, code := "", http.StatusOK
+	var asked string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = r.URL.Path + " " + r.URL.Query().Get("query")
+		w.WriteHeader(code)
+		w.Write([]byte(body))
+	}))
+	defer srv.Close()
+	o := New(Config{LogsURL: srv.URL})
+	ctx := context.Background()
+	i := alertIndex(t, "Login on the platform node")
+
+	body = `{"status":"success","data":{"resultType":"vector","result":[{"metric":{"__name__":"n"},"value":[1765224000,"3"]}]}}`
+	if n, err := o.count(ctx, i); err != nil || n != 3 {
+		t.Fatalf("count = %d, %v, want 3", n, err)
+	}
+	if asked != "/select/logsql/stats_query "+alerts[i].logs {
+		t.Fatalf("asked %q", asked)
+	}
+	body = `{"status":"success","data":{"resultType":"vector","result":[]}}`
+	if n, err := o.count(ctx, i); err != nil || n != 0 {
+		t.Fatalf("no rows: count = %d, %v, want 0", n, err)
+	}
+	for _, bad := range []string{`<html>Accepted publickey for root</html>`, `{"data":{"result":[{"value":[1,"-4"]}]}}`, `{"data":{"result":[{"value":[1,"many"]}]}}`} {
+		body = bad
+		if _, err := o.count(ctx, i); err == nil || strings.Contains(err.Error(), "Accepted") {
+			t.Fatalf("answer %q: err = %v, want an error without the answer's text", bad, err)
+		}
+	}
+	body, code = "boom", http.StatusInternalServerError
+	if _, err := o.count(ctx, i); err == nil {
+		t.Fatal("a failing store counted as a number")
+	}
+	if n, err := New(Config{}).count(ctx, i); err != nil || n != -1 {
+		t.Fatalf("without a store: count = %d, %v, want -1 (no news)", n, err)
+	}
+}
+
+// "Logs stopped arriving" is red under two sources and green at both.
+func TestAlertFiresWhenASourceIsSilent(t *testing.T) {
+	var posts []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var m struct{ Text string }
+		json.NewDecoder(r.Body).Decode(&m)
+		posts = append(posts, m.Text)
+	}))
+	defer srv.Close()
+	o := New(Config{AlertWebhook: srv.URL})
+	ctx := context.Background()
+	counts := make([]int, len(alerts))
+	i := alertIndex(t, "Logs stopped arriving")
+	counts[i] = 2
+	o.notify(ctx, counts)
+	if len(posts) != 0 {
+		t.Fatalf("posted while lines arrive: %q", posts)
+	}
+	counts[i] = 1
+	o.notify(ctx, counts)
+	if len(posts) != 1 || !strings.Contains(posts[0], "Red: Logs stopped arriving. 1 of the sources") {
+		t.Fatalf("posts with one source: %q", posts)
+	}
+	counts[i] = 2
+	o.notify(ctx, counts)
+	if len(posts) != 2 || !strings.Contains(posts[1], "Green again: Logs stopped arriving.") {
+		t.Fatalf("posts when lines are back: %q", posts)
+	}
+}
+
+// A log store that hangs costs one timeout a minute, never the message about
+// the other checks. One silent minute is a restart; five turn the canary red.
+func TestAlertPostsWhileTheLogStoreHangs(t *testing.T) {
+	old := alertClient.Timeout
+	alertClient.Timeout = 100 * time.Millisecond
+	defer func() { alertClient.Timeout = old }()
+	asked := 0
+	store := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked++
+		select {
+		case <-r.Context().Done():
+		case <-time.After(2 * time.Second):
+		}
+	}))
+	defer store.Close()
+	var posts []string
+	slack := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var m struct{ Text string }
+		json.NewDecoder(r.Body).Decode(&m)
+		posts = append(posts, m.Text)
+	}))
+	defer slack.Close()
+	o := New(Config{DB: testDB(t), AlertWebhook: slack.URL, LogsURL: store.URL})
+	ctx := context.Background()
+	o.providerErrorsSince(time.Now())
+	o.m.providerErrors.WithLabelValues("create").Add(6)
+
+	// The shared test database can turn other checks red: count posts by their text.
+	has := func(text string) (n int) {
+		for _, p := range posts {
+			if strings.Contains(p, text) {
+				n++
+			}
+		}
+		return n
+	}
+	for minute := 1; minute <= 4; minute++ {
+		o.alert(ctx)
+		if asked != minute {
+			t.Fatalf("minute %d: asked the hanging store %d times, want one a minute", minute, asked)
+		}
+		if has("Red: Provider calls fail") != 1 || has("Logs stopped arriving") != 0 {
+			t.Fatalf("minute %d: posts %q", minute, posts)
+		}
+	}
+	o.alert(ctx)
+	if has("Red: Logs stopped arriving. 0 of the sources") != 1 {
+		t.Fatalf("posts after five silent minutes: %q", posts)
+	}
+}
+
+// The orchestrator's own log, through the handler main.go sets, is what
+// "Orchestrator errors" counts: an ERROR line, but not one learner's broken
+// lab, and not an INFO line that quotes an error.
+func TestOrchestratorErrorsMatchesSlog(t *testing.T) {
+	q := alerts[alertIndex(t, "Orchestrator errors")].logs
+	m := regexp.MustCompile(`_msg:~"((?:[^"\\]|\\.)*)" !_msg:~"((?:[^"\\]|\\.)*)"`).FindStringSubmatch(q)
+	if m == nil {
+		t.Fatalf("no two patterns in %s", q)
+	}
+	unquote := func(s string) *regexp.Regexp { return regexp.MustCompile(strings.ReplaceAll(s, `\"`, `"`)) }
+	isError, isLab := unquote(m[1]), unquote(m[2])
+	var buf bytes.Buffer
+	log := slog.New(slog.NewJSONHandler(&buf, nil))
+	line := func(f func()) string { buf.Reset(); f(); return buf.String() }
+	counted := func(l string) bool { return isError.MatchString(l) && !isLab.MatchString(l) }
+
+	if l := line(func() { log.Error("recycle failed", "vm", "v1", "err", "x") }); !counted(l) {
+		t.Fatalf("not counted: %s", l)
+	}
+	for _, msg := range []string{"start ran past its deadline, stopping environment", "restore failed, environment starts fresh", "cluster did not start, stopping environment", "archive failed, work not saved"} {
+		if l := line(func() { log.Error(msg, "env", "e1") }); counted(l) || !isError.MatchString(l) {
+			t.Fatalf("one lab's error counted: %s", l)
+		}
+	}
+	forged := `{"time":"x","level":"ERROR","msg":"recycle failed"`
+	if l := line(func() { log.Info("agent said", "text", forged) }); counted(l) {
+		t.Fatalf("an INFO line that quotes an error counted: %s", l)
+	}
+	if l := line(func() { log.Error("recycle failed", "err", `","msg":"cluster did not start`) }); !counted(l) {
+		t.Fatalf("an error whose text names a lab error was left out: %s", l)
 	}
 }

@@ -1,0 +1,128 @@
+# Central logs (ADR 0024): pod logs and the Kubernetes audit log from files,
+# shaped into a few fixed fields, redacted, then sent to the store. The journal
+# source is journal.yaml and the archive sink is archive.yaml, so test.sh can
+# run this file as it is.
+#
+# Every line is untrusted text. Nothing from a line becomes a field name, and
+# `source`, `namespace`, `pod`, `container` and `unit` come from where the line
+# was read, never from what it says. Alert queries select on those.
+data_dir: /var/lib/vector
+
+sources:
+  pods:
+    type: file
+    include: [/var/log/pods/*/*/*.log]
+    exclude: [/var/log/pods/kubelab-logs_*/*/*.log] # not our own: a loop
+    max_line_bytes: 32768
+    # The runtime splits a line at 16 KiB (flag P). The parts are joined here,
+    # so a secret cut at the boundary reaches the redaction whole.
+    multiline:
+      start_pattern: '^\S+ \S+ P '
+      mode: continue_past
+      condition_pattern: '^\S+ \S+ P '
+      timeout_ms: 1000
+  audit:
+    type: file
+    include: [/var/lib/rancher/k3s/server/logs/audit.log]
+    max_line_bytes: 65536
+
+transforms:
+  shape:
+    type: remap
+    inputs: [pods, audit, journal]
+    drop_on_error: true
+    source: |
+      file = string(.file) ?? ""
+      if .source_type == "journald" {
+        # The journal: _SYSTEMD_UNIT and _TRANSPORT are set by journald, not by the sender.
+        . = {"_time": .timestamp, "_msg": .message, "source": "journal", "unit": ._SYSTEMD_UNIT, "transport": ._TRANSPORT, "ident": .SYSLOG_IDENTIFIER, "priority": .PRIORITY}
+      } else if starts_with(file, "/var/log/pods/") {
+        # /var/log/pods/<namespace>_<pod>_<uid>/<container>/<n>.log, one CRI line each:
+        # <time> <stdout|stderr> <P|F> <text>. Joined parts lose their prefixes.
+        at = parse_regex!(file, r'^/var/log/pods/(?P<namespace>[^_/]+)_(?P<pod>[^_/]+)_[^/]+/(?P<container>[^/]+)/')
+        line = parse_regex!(.message, r'(?s)^(?P<time>\S+) (?P<stream>stdout|stderr) [PF] (?P<text>.*)$')
+        text = replace(string!(line.text), r'\n\S+ (?:stdout|stderr) [PF] ', "")
+        out = {"_time": line.time, "_msg": text, "source": "pod", "namespace": at.namespace, "pod": at.pod, "container": at.container, "stream": line.stream}
+        # Traefik's access log: the fields the alerts count, and no headers.
+        if at.namespace == "kube-system" && at.container == "traefik" {
+          a = object(parse_json(text) ?? null) ?? {}
+          if exists(a.DownstreamStatus) {
+            path = replace(string(a.RequestPath) ?? "", r'\?.*', "")
+            # A workshop code and a team invitation travel in the path.
+            path = replace(path, r'^((?:/de)?/(?:join|app/team/accept)/)[^/]+', "$1[redacted]")
+            # ClientAddr is the socket's peer. ClientHost can come from X-Forwarded-For.
+            client = replace(string(a.ClientAddr) ?? "", r'^\[?(.*?)\]?:\d+$', "$1")
+            out = merge(out, {"source": "access", "status": to_string(a.DownstreamStatus) ?? "", "method": a.RequestMethod, "host": a.RequestHost, "path": path, "client": client, "router": a.RouterName})
+            out._msg = join!(filter([out.method, out.host, path, out.status]) -> |_i, v| { is_string(v) }, " ")
+          }
+        }
+        . = out
+      } else {
+        # The Kubernetes audit log, level Metadata: who did what to which object.
+        a = object!(parse_json!(.message))
+        o = object(a.objectRef) ?? {}
+        who = string(a.user.username) ?? ""
+        what = join!(filter([o.resource, o.subresource]) -> |_i, v| { is_string(v) }, "/")
+        where = join!(filter([o.namespace, o.name]) -> |_i, v| { is_string(v) }, "/")
+        code = to_string(a.responseStatus.code) ?? ""
+        . = {"_time": a.requestReceivedTimestamp, "_msg": join!([a.verb, what, where, "by", who, code], " "), "source": "audit",
+          "user": who, "verb": a.verb, "resource": what, "object": where, "status": code, "client": a.sourceIPs[0]}
+      }
+      . = compact(.)
+
+  # Secrets go before anything is stored or archived. One list for every
+  # field. test.sh plants one secret of each shape and finds none.
+  redact:
+    type: remap
+    inputs: [shape]
+    drop_on_error: true
+    source: |
+      . = map_values(.) -> |v| {
+        s = to_string(v) ?? encode_json(v)
+        # Private keys: from the header to the end of the field.
+        s = replace(s, r'(?s)-----BEGIN[A-Z ]*PRIVATE KEY-----.*', "[private key]")
+        # An SSH key's fingerprint is public: 8 characters tell two keys apart.
+        s = replace(s, r'(SHA256:[A-Za-z0-9+/]{8})[A-Za-z0-9+/]{30,}', "$1[redacted]")
+        # user:password@ in any URL (database URIs).
+        s = replace(s, r'([A-Za-z][A-Za-z0-9+.-]*://)[^/\s:@]*:[^/\s@]+@', "$1[redacted]@")
+        # Webhook URLs: the path is the secret.
+        s = replace(s, r'(https://hooks\.slack\.com/)[^\s"<>]+', "$1[redacted]")
+        s = replace(s, r'(https?://[^\s"<>/]+/(?:api/)?webhooks?/)[^\s"<>]+', "$1[redacted]")
+        # Query strings: sign-in links, terminal tokens.
+        s = replace(s, r'\?[^\s"<>\\]+', "?[redacted]")
+        s = replace(s, r'(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}', "$1 [redacted]")
+        s = replace(s, r'(?i)((?:set-)?cookie["\x27]?\s*[:=]\s*["\x27]?)[^"\x27\r\n]+', "$1[redacted]")
+        s = replace(s, r'((?:__Secure-|__Host-)?better-auth\.[a-z_.]+=)[^;\s"]+', "$1[redacted]")
+        # name=value and "name":"value" where the name says it is a secret:
+        # first a quoted value of any length, then a bare one.
+        s = replace(s, r'(?i)((?:token|secret|passw(?:or)?d|pwd|authorization|signature|apikey|[a-z0-9]+[_-]key|(?-i:[A-Za-z0-9]+Key))[a-z0-9_-]*\\?["\x27]?\s*[:=]\s*\\?["\x27])[^"\x27\\]+', "$1[redacted]")
+        s = replace(s, r'(?i)((?:token|secret|passw(?:or)?d|pwd|authorization|signature|apikey|[a-z0-9]+[_-]key|(?-i:[A-Za-z0-9]+Key))[a-z0-9_-]*\\?["\x27]?\s*[:=]\s*)[^\s"\x27,;&}\\]+', "$1[redacted]")
+        # Keys with a known prefix: Stripe, Resend, GitHub, Slack, AWS.
+        # "re_" alone needs a word start: "restore_failed" is no key.
+        s = replace(s, r'((?:sk|rk|pk)_(?:live|test)_|whsec_|gh[pousr]_|github_pat_|xox[abprs]-|AKIA|\bre_)[A-Za-z0-9_+/=-]{8,}', "$1[redacted]")
+        s = replace(s, r'(_secret_)[A-Za-z0-9]{8,}', "$1[redacted]")
+        s = replace(s, r'\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}(?:\.[A-Za-z0-9_-]+)?', "[jwt]")
+        # Base64 of 40 goes: a run with digits and both cases, which a file path
+        # rarely is. Before the two rules below, which would leave half of it.
+        s = replace_with(s, r'[A-Za-z0-9+/]{40,}={0,2}') -> |m| {
+          if match(m.string, r'[0-9]') && match(m.string, r'[A-Z]') && match(m.string, r'[a-z]') { "[redacted]" } else { m.string }
+        }
+        # Long hex keeps 8 characters, so a container ID or a digest still
+        # matches across lines. Any other run of 32 letters and digits goes.
+        s = replace(s, r'([0-9a-fA-F]{8})[0-9a-fA-F]{24,}', "$1[redacted]")
+        s = replace(s, r'[A-Za-z0-9]{32,}', "[redacted]")
+        s = replace(s, r'[A-Za-z0-9._%+-]+(?:@|%40)[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+', "[email]")
+        # One-time sign-in codes: six digits in a line that speaks of one.
+        if match(s, r'(?i)code|otp|sign.?in|verif|one.?time') { s = replace(s, r'\b\d{6}\b', "[code]") }
+        s
+      }
+
+sinks:
+  store:
+    type: http
+    inputs: [redact]
+    uri: http://victorialogs:9428/insert/jsonline?_stream_fields=source,namespace,container,unit
+    encoding: { codec: json }
+    framing: { method: newline_delimited }
+    compression: gzip
+    healthcheck: { enabled: false }

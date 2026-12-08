@@ -183,6 +183,7 @@ jobs:
       content: ${{ steps.diff.outputs.content }}
       egress: ${{ steps.diff.outputs.egress }}
       alerts: ${{ steps.diff.outputs.alerts }}
+      logs: ${{ steps.diff.outputs.logs }}
       exercises: ${{ steps.diff.outputs.exercises }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -199,6 +200,7 @@ jobs:
           CONTENT: ^(content/|images/env/|services/lab/|apps/web/e2e/fixtures/pack/|apps/web/drizzle/|apps/web/scripts/(content-test|lab|migrate)\.ts$|apps/web/src/lib/server/(content|task)\.ts$|apps/web/src/lib/course-look\.ts$|(apps/web/)?package\.json$|pnpm-(lock|workspace)\.yaml$|compose\.yaml$|\.dockerignore$|\.github/workflows/ci\.yml$)
           EGRESS: ^(deploy/egress/|\.github/workflows/ci\.yml$)
           ALERTS: ^(deploy/alerts|Makefile$|\.github/workflows/ci\.yml$)
+          LOGS: ^(deploy/logs/|services/lab/internal/orchestrator/alert\.go$|\.github/workflows/ci\.yml$)
         run: |
           base=
           case "$GITHUB_EVENT_NAME" in
@@ -209,13 +211,14 @@ jobs:
           esac
           # No base or no diff (tag, schedule, dispatch, unknown commit): run everything.
           if [ -z "$base" ] || ! files=$(git diff --name-only "$base" HEAD); then
-            printf '%s\n' content=true egress=true alerts=true >> "$GITHUB_OUTPUT"; exit 0
+            printf '%s\n' content=true egress=true alerts=true logs=true >> "$GITHUB_OUTPUT"; exit 0
           fi
           # A here-string, not a pipe into grep -q: with pipefail an early exit could read as no match.
           match() { if grep -E "$1" <<< "$files" > /dev/null; then echo true; else echo false; fi; }
           echo "content=$(match "$CONTENT")" | tee -a "$GITHUB_OUTPUT"
           echo "egress=$(match "$EGRESS")" | tee -a "$GITHUB_OUTPUT"
           echo "alerts=$(match "$ALERTS")" | tee -a "$GITHUB_OUTPUT"
+          echo "logs=$(match "$LOGS")" | tee -a "$GITHUB_OUTPUT"
           # A PR whose content inputs are all inside exercise directories (a task.yaml above the
           # file) tests those exercises and the smoke set on one runner. Any other input, a file
           # outside an exercise or a deleted exercise runs the whole suite on four.
@@ -251,6 +254,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # promtool from the Prometheus image: the rules parse and each alert fires on its test series.
       - run: make alerts-test
+
+  logs:
+    name: Log redaction and archive
+    timeout-minutes: 10
+    needs: [changes]
+    if: needs.changes.outputs.logs == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Collector, store and a bucket in Docker: planted secrets must reach neither (ADR 0024).
+      - run: sh deploy/logs/test.sh
 
   content:
     name: Content in real environments (${{ matrix.shard }}/${{ needs.changes.outputs.exercises && 1 || 4 }})

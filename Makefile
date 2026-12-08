@@ -117,6 +117,10 @@ alerts-test: ## Check and unit-test the alert rules for the owner's Prometheus (
 	$(PROMTOOL) check rules alerts.yaml
 	$(PROMTOOL) test rules alerts.test.yaml
 
+.PHONY: logs-test
+logs-test: ## Central logs in Docker: planted secrets must not reach the store or the archive, and the archive restores (ADR 0024)
+	sh deploy/logs/test.sh
+
 .PHONY: og
 og: ## Render the link preview images (apps/web/static/og) and the GitHub preview (assets/social-preview.png)
 	cd apps/web && node og/render.ts
