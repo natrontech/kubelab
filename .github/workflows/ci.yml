@@ -120,7 +120,10 @@ jobs:
           node-version: 26
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps chromium
+      # No --with-deps: the runner image has Chromium's libraries, and apt on a slow
+      # mirror held this step until the job timeout (3 of 12 runs on 2026-12-08).
+      # A missing library fails the first test with Playwright's own message.
+      - run: pnpm exec playwright install chromium
       - run: node scripts/migrate.ts
       - run: node scripts/seed.ts
       - run: pnpm exec playwright test --shard ${{ matrix.shard }}/2
