@@ -29,6 +29,8 @@ async function fakeLab(page: Page) {
 		failPost: 0,
 		failDelete: 0,
 		starts: [] as string[],
+		/** The exercise the lab holds unsolved: the server sets up no other one unasked. */
+		held: null as { id: string; title: string } | null,
 		sockets: [] as WebSocketRoute[]
 	};
 	await page.route('**/api/env', (r) => {
@@ -85,6 +87,8 @@ async function fakeLab(page: Page) {
 		if (r.request().url().endsWith('/start')) {
 			const body = r.request().postDataJSON();
 			lab.starts.push(body.id + (body.fresh ? ' fresh' : ''));
+			if (lab.held && lab.held.id !== body.id && !body.fresh)
+				return r.fulfill({ json: { held: lab.held } });
 		}
 		return r.fulfill({ json: {} });
 	});
@@ -221,6 +225,40 @@ test('going back to an exercise sets it up again after another ran', async ({ pa
 	await expect.poll(() => lab.starts).toEqual([EX_ID, EX_ID, OTHER_ID]);
 	await open(page, EX);
 	await expect.poll(() => lab.starts).toEqual([EX_ID, EX_ID, OTHER_ID, EX_ID]);
+});
+
+// A setup deletes the other exercises' namespaces. The server runs none while the lab holds
+// an exercise the learner has not solved (startScript): the page asks instead.
+test('opening another exercise keeps an unsolved one until the learner decides', async ({
+	page
+}) => {
+	const lab = await fakeLab(page);
+	await login(page, 'learner@example.test');
+	await open(page, EX);
+	await expect(check(page)).toBeEnabled();
+	lab.held = { id: EX_ID, title: 'Check the kubectl version' };
+
+	await page.getByRole('link', { name: 'Next exercise' }).click();
+	await expect(page).toHaveURL(OTHER);
+	const bar = page.getByRole('status').filter({ hasText: 'Your lab still has your work' });
+	await expect(bar).toContainText('“Check the kubectl version”, which is not solved');
+	await expect(page.getByRole('button', { name: /^Lab: Not set up/ })).toBeVisible();
+	await expect(check(page)).toBeDisabled();
+	expect(lab.starts).toEqual([EX_ID, OTHER_ID]);
+	// Other tabs still read the lab as holding the first exercise.
+	expect(await page.evaluate(() => localStorage.getItem('kubelab:setup:e2e-env'))).toBe(EX_ID);
+
+	// Back there the page is ready at once: the server said what the lab holds.
+	await bar.getByRole('link', { name: 'Back to that exercise' }).click();
+	await expect(page).toHaveURL(EX);
+	await expect(check(page)).toBeEnabled();
+	await expect(bar).toBeHidden();
+
+	await page.getByRole('link', { name: 'Next exercise' }).click();
+	await bar.getByRole('button', { name: 'Set up this exercise' }).click();
+	await expect(check(page)).toBeEnabled();
+	await expect(bar).toBeHidden();
+	expect(lab.starts).toEqual([EX_ID, OTHER_ID, OTHER_ID, `${OTHER_ID} fresh`]);
 });
 
 test('an idle lab warns before it stops, and Keep running holds it', async ({ page }) => {

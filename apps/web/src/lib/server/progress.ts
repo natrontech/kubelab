@@ -1,5 +1,5 @@
 // Checks, XP, streaks, badges and certificates.
-import { and, count, desc, eq, isNotNull, lte, sql } from 'drizzle-orm';
+import { and, count, desc, eq, isNotNull, isNull, lte, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import {
 	badge,
@@ -13,15 +13,7 @@ import {
 } from '#lib/server/db/schema.ts';
 import { allCourses, courseById, exerciseById, mayOpen } from '#lib/server/catalog.ts';
 import { renderExercise, type Exercise } from '#lib/server/content.ts';
-import {
-	checkScript,
-	checkSpec,
-	cleanupOthers,
-	forgetSetUp,
-	keepIfSetUp,
-	markSetUp,
-	parseCheckOutput
-} from '#lib/server/task.ts';
+import { checkScript, checkSpec, parseCheckOutput, startScript } from '#lib/server/task.ts';
 import { activeEnv, exec, LabError, planFor } from '#lib/server/lab.ts';
 import { track } from '#lib/server/events.ts';
 import type { ExerciseStats } from '#lib/exercise-stats.ts';
@@ -102,8 +94,10 @@ async function workable(userId: string, exerciseId: string) {
 }
 
 /**
- * `fresh` runs the setup even when the restored lab holds this exercise already (Reset,
- * Try again). `reset` marks the learner's own Reset for their stats.
+ * `fresh` runs the setup whatever the lab holds (Reset, Try again, the learner's choice to
+ * set up over another exercise). `reset` marks the learner's own Reset for their stats.
+ * Returns the exercise the lab holds instead, when the learner has not solved it: a setup
+ * deletes the other exercises' work, so nothing ran and the learner decides.
  */
 export async function startExercise(
 	userId: string,
@@ -114,18 +108,30 @@ export async function startExercise(
 	const ex = await workable(userId, exerciseId);
 	const env = await activeEnv(userId);
 	if (!env || env.state !== 'ready') throw new LabError('Your environment is not ready.');
+	const unsolved = fresh
+		? []
+		: (
+				await db
+					.select({ id: exerciseProgress.exerciseId })
+					.from(exerciseProgress)
+					.where(
+						and(
+							eq(exerciseProgress.userId, userId),
+							isNull(exerciseProgress.completedAt)
+						)
+					)
+			)
+				.map((p) => p.id)
+				.filter((id) => id !== ex.id && exerciseById(id));
+	const { setup } = renderExercise(ex, userId);
+	const r = await exec(env.id, startScript(ex.id, setup, fresh, unsolved), 180, 'setup');
+	// Output of the learner's VM: only an id the script was given counts.
+	const held = r.exit_code === 0 && unsolved.find((id) => id === r.stdout.trim());
+	if (held) return { id: held, title: exerciseById(held)!.title };
 	await db
 		.insert(exerciseProgress)
 		.values({ userId, exerciseId, checksTotal: ex.checks.length })
 		.onConflictDoNothing();
-	const { setup } = renderExercise(ex, userId);
-	const script =
-		(fresh ? '' : keepIfSetUp(ex.id)) +
-		forgetSetUp +
-		cleanupOthers(ex.id) +
-		setup +
-		markSetUp(ex.id);
-	const r = await exec(env.id, script, 180, 'setup');
 	if (r.exit_code !== 0)
 		throw new LabError(
 			'The exercise could not be prepared. Reset your environment and try again.'
@@ -135,6 +141,7 @@ export async function startExercise(
 		userId,
 		reset ? { exercise: exerciseId, reset } : { exercise: exerciseId }
 	);
+	return null;
 }
 
 /** Runs an exercise's checks with one `lab check` call. Exams use it too; the seed picks the params. */
