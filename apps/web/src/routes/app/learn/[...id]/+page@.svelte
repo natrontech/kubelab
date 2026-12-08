@@ -518,6 +518,12 @@
 			startLab(true);
 	};
 
+	// A lab that ran is saved when it stops, in an earlier visit or in this one.
+	let ran = $state(false);
+	$effect(() => {
+		if (env.state === 'ready') ran = true;
+	});
+
 	// Stop and Cancel vanish with the click: focus goes to Start once the stopped screen shows.
 	let startBtn = $state<HTMLButtonElement>();
 	let refocus = $state(false);
@@ -1119,7 +1125,8 @@
 					</p>{/if}
 				{#if data.firstLab && !completed}
 					<p class="mt-4 rounded-lg bg-accent-50 px-4 py-3 text-sm text-accent-700">
-						This is your own cluster. Type commands in the terminal, then press Check.
+						This is your own cluster. Type commands in the terminal, then press Check. Press Stop
+						when you leave: the lab keeps using your hours after you close the tab.
 					</p>
 				{/if}
 				<!-- Trusted repo content, rendered on the server. -->
@@ -1738,7 +1745,7 @@
 									{:else if env.status?.lastError}
 										<p class="text-lg font-semibold text-term-fg">Your lab did not start</p>
 										<p class="mt-2 text-sm">
-											This is on our side. Try again; if it fails twice, use the feedback button.
+											This is on our side. Try again. If it fails twice, write to us under Help.
 										</p>
 										<p class="mt-2 font-mono text-xs">{env.status.lastError}</p>
 									{:else if env.minutesLeft <= 0}
@@ -1772,13 +1779,15 @@
 											<Play class="size-4" />
 											{env.status?.lastError ? 'Try again' : 'Start lab'}
 										</button>
-										<button
-											class="mt-3 flex items-center gap-1.5 text-sm underline underline-offset-4 hover:text-term-fg"
-											onclick={startFresh}
-											disabled={env.busy}
-										>
-											<RotateCcw class="size-3.5" /> Start fresh
-										</button>
+										{#if data.savedLab || ran}
+											<button
+												class="mt-3 flex items-center gap-1.5 text-sm underline underline-offset-4 hover:text-term-fg"
+												onclick={startFresh}
+												disabled={env.busy}
+											>
+												<RotateCcw class="size-3.5" /> Start fresh
+											</button>
+										{/if}
 									{:else if env.status?.plan.once}
 										<!-- Pro first, the pack as the small step. -->
 										<a class="mt-6 btn-primary" href="/pricing">See Pro</a>

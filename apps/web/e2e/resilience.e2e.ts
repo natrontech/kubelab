@@ -1,4 +1,6 @@
+import { randomUUID } from 'node:crypto';
 import { expect, test, type Page, type WebSocketRoute } from '@playwright/test';
+import postgres from 'postgres';
 import { login, open } from './helpers.ts';
 
 // Lost networks and slow servers. The lab is faked: /api/env and the terminal socket are
@@ -304,6 +306,48 @@ test('a start that waited too long for a VM says so', async ({ page }) => {
 	await open(page, EX);
 	await expect(page.getByText('No lab VM was free')).toBeVisible();
 	await expect(page.getByText(/stayed busy for 10 minutes/)).toBeVisible();
+});
+
+// The feedback button exists in the demo only, and Start fresh deletes a saved lab: an
+// account whose first lab failed has none.
+test('a failed first lab points to Help and offers no Start fresh', async ({ page }) => {
+	const sql = postgres(process.env.DATABASE_URL!);
+	const id = `e2e-first-${randomUUID().slice(0, 8)}`;
+	const fresh = page.getByRole('button', { name: 'Start fresh' });
+	try {
+		await sql`INSERT INTO "user" (id, name, email, email_verified, created_at, updated_at)
+			VALUES (${id}, 'First', ${`${id}@example.test`}, true, now(), now())`;
+		const lab = await fakeLab(page);
+		lab.state = 'none';
+		lab.lastError = 'boot failed';
+		await login(page, `${id}@example.test`, '/');
+		await open(page, EX);
+		await expect(page.getByText('Your lab did not start')).toBeVisible();
+		await expect(fresh).toHaveCount(0);
+		await expect(page.getByText(/If it fails twice, write to us under Help/)).toBeVisible();
+
+		// The lab ran in this visit: it is saved when it stops.
+		lab.state = 'ready';
+		lab.lastError = null;
+		await page.getByRole('button', { name: 'Try again' }).click();
+		await expect(check(page)).toBeEnabled();
+		lab.state = 'none';
+		await page.getByRole('button', { name: 'Stop', exact: true }).click();
+		await expect(fresh).toBeVisible();
+
+		// A lab that ran in an earlier visit, and a start that fails now.
+		await sql`INSERT INTO environment (user_id, size, state, requested_at, ready_at, stopped_at, expires_at)
+			VALUES (${id}, 'small', 'stopped', now() - interval '2 hours', now() - interval '2 hours',
+				now() - interval '1 hour', now())`;
+		lab.lastError = 'boot failed';
+		await page.reload();
+		await expect(page.getByText('Your lab did not start')).toBeVisible();
+		await expect(fresh).toBeVisible();
+	} finally {
+		await sql`DELETE FROM environment WHERE user_id = ${id}`;
+		await sql`DELETE FROM "user" WHERE id = ${id}`;
+		await sql.end();
+	}
 });
 
 // These forms post through JavaScript; the routes have no form action. A click before the
