@@ -999,6 +999,18 @@
 			</span>
 		</p>
 	{/if}
+	{#if env.state === 'ready' && env.status?.env?.responding === false}
+		<p
+			class="flex shrink-0 items-start gap-2 border-b border-warning-200 bg-warning-50 px-4 py-2 text-sm text-warning-700"
+			role="status"
+		>
+			<TriangleAlert class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+			<span class="min-w-0">
+				Your lab VM does not answer. After a reboot it comes back on its own. If it was shut down,
+				the lab ends within 3 minutes and you can start a new one.
+			</span>
+		</p>
+	{/if}
 	{#if env.error && env.state === 'ready'}
 		<p
 			class="flex shrink-0 items-start gap-2 border-b border-danger-200 bg-danger-50 px-4 py-2 text-sm text-danger-700"
@@ -1717,7 +1729,9 @@
 													? 'Session ended'
 													: env.status?.stopReason === 'vm lost'
 														? 'Your lab stopped responding'
-														: 'Lab stopped'}
+														: env.status?.stopReason === 'vm off'
+															? 'Your lab VM was shut down'
+															: 'Lab stopped'}
 										</p>
 										<p class="mt-2 text-sm">
 											{env.status?.saved === false

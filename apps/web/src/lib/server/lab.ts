@@ -30,6 +30,7 @@ import {
 	setting,
 	subscription,
 	user,
+	vm,
 	workshop,
 	workshopMember
 } from '#lib/server/db/schema.ts';
@@ -304,6 +305,18 @@ export async function activeEnv(userId: string) {
 		.orderBy(desc(environment.requestedAt))
 		.limit(1);
 	return e ?? null;
+}
+
+/**
+ * The VM's agent pinged in the last 45 s (it pings every 20 s). The learner is root: a
+ * reboot or a shutdown silences it, and the terminal alone does not say which.
+ */
+export async function vmAnswers(vmId: string) {
+	const [r] = await db
+		.select({ ok: sql<boolean>`${vm.lastSeenAt} > now() - interval '45 seconds'` })
+		.from(vm)
+		.where(eq(vm.id, vmId));
+	return r?.ok ?? true;
 }
 
 export async function lastEnv(userId: string) {

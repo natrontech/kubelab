@@ -208,7 +208,8 @@ func (h *hetzner) List(ctx context.Context) ([]Server, error) {
 	}
 	out := make([]Server, 0, len(all))
 	for _, s := range all {
-		out = append(out, Server{ID: strconv.FormatInt(s.ID, 10), VMID: s.Labels["kubelab/vm"], Created: s.Created})
+		out = append(out, Server{ID: strconv.FormatInt(s.ID, 10), VMID: s.Labels["kubelab/vm"], Created: s.Created,
+			Off: s.Status == hcloud.ServerStatusOff})
 	}
 	return out, nil
 }

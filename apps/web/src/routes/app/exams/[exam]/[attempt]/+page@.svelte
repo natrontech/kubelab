@@ -273,6 +273,8 @@
 	const pill = $derived.by(() => {
 		if (env.lost || !net.online)
 			return { dot: 'bg-warning-500 animate-pulse', text: 'Connection lost' };
+		if (env.state === 'ready' && env.status?.env?.responding === false)
+			return { dot: 'bg-warning-500 animate-pulse', text: 'Lab not answering' };
 		if (env.state === 'ready') return { dot: 'bg-success-600', text: 'Lab running' };
 		if (starting) return { dot: 'bg-warning-500 animate-pulse', text: 'Booting' };
 		if (env.state === 'stopping') return { dot: 'bg-warning-500 animate-pulse', text: 'Saving' };
