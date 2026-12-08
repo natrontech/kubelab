@@ -60,6 +60,8 @@ jobs:
       - run: go vet ./...
       - run: go test -race ./...
       - run: CGO_ENABLED=0 go build -o bin/lab .
+      # The snapshot's boot check against a fake hcloud (make snapshot runs the real one).
+      - run: ../../images/env/boot-check.test.sh
 
   web:
     name: Web app
