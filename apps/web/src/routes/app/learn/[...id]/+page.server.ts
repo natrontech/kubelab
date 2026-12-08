@@ -31,6 +31,7 @@ export const load = async ({ params, locals }) => {
 	const { plan } = await planFor(locals.user!.id);
 	if (!opens(plan, course, ex.id)) redirect(303, `/app/courses/${course.id}`);
 	const mod = course.modules.find((m) => m.id === ex.moduleId);
+	const nav = neighbours(ex);
 	// One query for the whole course: the outline and this exercise's own progress.
 	const rows = await db
 		.select()
@@ -82,12 +83,12 @@ export const load = async ({ params, locals }) => {
 				} as const;
 			})
 		})),
-		nav: neighbours(ex),
+		nav,
+		// Free: the taster of a course above beginner ends at a wall, which the page names.
+		nextLocked: Boolean(nav.next && !opens(plan, course, nav.next)),
 		stats: progress?.completedAt ? await exerciseStats(locals.user!.id, ex.id) : null,
 		// The last exercise points to the next course on the learning path.
-		nextCourse: neighbours(ex).next
-			? null
-			: ((await following(locals.user!.id, course.id))[0] ?? null),
+		nextCourse: nav.next ? null : ((await following(locals.user!.id, course.id))[0] ?? null),
 		progress: progress
 			? {
 					completed: Boolean(progress.completedAt),
