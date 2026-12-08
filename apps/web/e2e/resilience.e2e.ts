@@ -346,6 +346,27 @@ test('a start that waited too long for a VM says so', async ({ page }) => {
 	await expect(page.getByText(/stayed busy for 10 minutes/)).toBeVisible();
 });
 
+// Below 1024 px the lab's screens sit behind the Terminal tab: its label says when to look.
+test('on a phone the Terminal tab says when the lab needs a look', async ({ page }) => {
+	const lab = await fakeLab(page);
+	lab.state = 'none';
+	lab.lastError = 'boot failed';
+	await page.setViewportSize({ width: 375, height: 740 });
+	await login(page, 'learner@example.test');
+	await open(page, EX);
+	const tab = page
+		.getByRole('group', { name: 'View' })
+		.getByRole('button', { name: /^Terminal/ });
+	await expect(tab).toHaveText(/^Terminal\s*Lab failed$/);
+
+	await tab.click();
+	lab.state = 'ready';
+	lab.lastError = null;
+	await page.getByRole('button', { name: 'Try again' }).click();
+	// A running lab needs no word: the green dot alone.
+	await expect(tab).toHaveText('Terminal');
+});
+
 // The feedback button exists in the demo only, and Start fresh deletes a saved lab: an
 // account whose first lab failed has none.
 test('a failed first lab points to Help and offers no Start fresh', async ({ page }) => {
