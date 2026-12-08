@@ -531,8 +531,9 @@
 @utility btn {
 	@apply inline-flex h-9 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold whitespace-nowrap transition-[background-color,border-color,color,transform] duration-(--duration-fast) select-none active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50 forced-colors:border;
 }
+/* Dark accent-600 is a light blue: white text on it fails contrast, the canvas passes. */
 @utility btn-primary {
-	@apply btn bg-accent-600 text-white hover:bg-accent-700;
+	@apply btn bg-accent-600 text-white hover:bg-accent-700 dark:text-canvas;
 }
 @utility btn-accent {
 	@apply btn bg-accent-600 text-white hover:bg-accent-700;

@@ -1,0 +1,148 @@
+import { expect, test } from '@playwright/test';
+import postgres from 'postgres';
+import { fromMail, login } from './helpers.ts';
+
+// In-app support: a learner writes from the Help panel, an admin answers in /admin/support,
+// the learner reads it in the panel, and an unread reply goes out by mail.
+const sql = postgres(process.env.DATABASE_URL!, { max: 2, onnotice: () => {} });
+test.afterAll(() => sql.end());
+
+test('a learner asks in the app and reads the answer there', async ({ browser, request }) => {
+	const t = Date.now();
+	const id = `e2e-support-${t}`;
+	const email = `${id}@example.test`;
+	await sql`INSERT INTO "user" (id, name, email, email_verified, created_at, updated_at)
+		VALUES (${id}, 'E2E Support', ${email}, true, now(), now())`;
+	const text = `The check says my pod is not running ${t}`;
+	try {
+		const learner = await browser.newPage();
+		await login(learner, email, '/app/exams');
+		const help = learner.getByRole('button', { name: 'Help', exact: true });
+
+		await test.step('send a bug with its context in one panel', async () => {
+			await help.click();
+			const sheet = learner.getByRole('dialog', { name: 'Support' });
+			await expect(sheet).toBeVisible();
+			// The radios are visually hidden: people click their labels.
+			await sheet.getByText('Bug', { exact: true }).click();
+			await expect(sheet.getByRole('radio', { name: 'Bug' })).toBeChecked();
+			await sheet.getByText('What we attach').click();
+			await expect(sheet.getByText('/app/exams')).toBeVisible();
+			await expect(sheet.getByText('Never attached: what is in your terminal')).toBeVisible();
+			await sheet.getByRole('button', { name: 'Send' }).click();
+			await expect(sheet.getByRole('alert')).toHaveText('Write a few words first.');
+			await sheet.getByLabel('Message', { exact: true }).fill(text);
+			await sheet.getByLabel('Message', { exact: true }).press('ControlOrMeta+Enter');
+			await expect(sheet.getByRole('heading', { name: 'Sent' })).toBeFocused();
+			await learner.keyboard.press('Escape');
+			await expect(sheet).toBeHidden();
+			await expect(help).toBeFocused();
+		});
+
+		const [msg] = await sql<
+			{
+				id: string;
+				kind: string;
+				subject: string;
+				context: { page: string; browser: string };
+			}[]
+		>`
+			SELECT id, kind, subject, context FROM support_message WHERE user_id = ${id}`;
+		expect(msg.kind).toBe('bug');
+		expect(msg.subject).toBe(`Bug: ${text}`);
+		expect(msg.context.page).toBe('/app/exams');
+		expect(msg.context.browser).toMatch(/ on /);
+
+		await test.step('an admin answers in the support queue', async () => {
+			const admin = await browser.newPage();
+			await login(admin, 'admin@example.test', '/admin/support');
+			await admin.getByRole('link', { name: `Bug: ${text}` }).click();
+			await expect(admin.getByText('/app/exams')).toBeVisible();
+			await admin.getByLabel('Reply to the learner').fill('Start the lab again, then run the check.');
+			await admin.getByRole('button', { name: 'Send reply' }).click();
+			await expect(admin.getByText('Reply sent.')).toBeVisible();
+			await expect(admin.getByText('not read yet')).toBeVisible();
+			await admin.close();
+		});
+
+		await test.step('the learner sees the reply in the panel', async () => {
+			await learner.reload();
+			await expect(
+				learner.getByRole('button', { name: 'Help, 1 unread reply' })
+			).toBeVisible();
+			await learner.getByRole('button', { name: 'Help, 1 unread reply' }).click();
+			const sheet = learner.getByRole('dialog', { name: 'Support' });
+			await sheet.getByRole('tab', { name: /Your messages/ }).click();
+			await sheet.getByRole('button', { name: /New reply/ }).click();
+			await expect(sheet.getByText('Start the lab again, then run the check.')).toBeVisible();
+			await sheet.getByLabel('Write a reply').fill('That worked, thanks.');
+			await sheet.getByRole('button', { name: 'Send reply' }).click();
+			await expect(sheet.getByText('That worked, thanks.')).toBeVisible();
+		});
+		const [after] = await sql`SELECT status FROM support_message WHERE id = ${msg.id}`;
+		expect(after.status).toBe('new');
+		await learner.close();
+	} finally {
+		await sql`DELETE FROM support_message WHERE user_id = ${id}`;
+		await sql`DELETE FROM "user" WHERE id = ${id}`;
+	}
+});
+
+test('an unread reply goes out by mail once', async ({ request }) => {
+	const t = Date.now();
+	const id = `e2e-support-mail-${t}`;
+	const email = `${id}@example.test`;
+	await sql`INSERT INTO "user" (id, name, email, email_verified, created_at, updated_at)
+		VALUES (${id}, 'E2E Support Mail', ${email}, true, now(), now())`;
+	try {
+		const [m] = await sql<{ id: string }[]>`INSERT INTO support_message
+			(source, kind, user_id, from_address, subject, text, status, seen_at)
+			VALUES ('app', 'question', ${id}, ${email}, 'Question: e2e', 'e2e', 'answered', now() - interval '1 hour')
+			RETURNING id`;
+		await sql`INSERT INTO support_reply (message_id, staff, text, created_at)
+			VALUES (${m.id}, true, ${`Here is the answer ${t}`}, now() - interval '20 minutes')`;
+		const run = async () => (await (await request.get('/api/dev/mail-jobs')).json()).support;
+		expect(await run()).toBeGreaterThanOrEqual(1);
+		expect(await fromMail(email, /(Here is the answer \d+)/)).toBe(`Here is the answer ${t}`);
+		expect(await fromMail(email, /(https?:\/\/\S+\/app\?support=[0-9a-f-]+)/)).toContain(m.id);
+		// Claimed: a second run sends nothing for it.
+		const [r] = await sql`SELECT mailed_at FROM support_reply WHERE message_id = ${m.id}`;
+		expect(r.mailed_at).not.toBeNull();
+	} finally {
+		await sql`DELETE FROM support_message WHERE user_id = ${id}`;
+		await sql`DELETE FROM "user" WHERE id = ${id}`;
+	}
+});
+
+test('the support API refuses strangers and other learners', async ({ page, request }) => {
+	expect((await request.get('/api/support')).status()).toBe(401);
+	// 401 from the API, or 403 from the cross-site check before it: never through.
+	const post = await request.post('/api/support', { data: { kind: 'bug', text: 'x' } });
+	expect([401, 403]).toContain(post.status());
+	const t = Date.now();
+	const [a, b] = [`e2e-support-a-${t}`, `e2e-support-b-${t}`];
+	for (const id of [a, b])
+		await sql`INSERT INTO "user" (id, name, email, email_verified, created_at, updated_at)
+			VALUES (${id}, 'E2E Support', ${`${id}@example.test`}, true, now(), now())`;
+	try {
+		const [m] = await sql<{ id: string }[]>`INSERT INTO support_message
+			(source, kind, user_id, from_address, subject, text)
+			VALUES ('app', 'bug', ${b}, ${`${b}@example.test`}, 'Bug: private', 'private') RETURNING id`;
+		await login(page, `${a}@example.test`, '/app/exams');
+		expect((await page.request.get(`/api/support/${m.id}`)).status()).toBe(404);
+		const post = await page.request.post(`/api/support/${m.id}`, {
+			data: { text: 'hi' },
+			headers: { origin: new URL(page.url()).origin }
+		});
+		expect(post.status()).toBe(404);
+		const list = await (await page.request.get('/api/support?page=/app')).json();
+		expect(list.threads).toEqual([]);
+		expect(list.context.page).toBe('/app');
+		// Only the path: a query string or a foreign URL never becomes the page.
+		const odd = await (await page.request.get('/api/support?page=https://evil.test/x')).json();
+		expect(odd.context.page).toBe('/app');
+	} finally {
+		await sql`DELETE FROM support_message WHERE user_id IN (${a}, ${b})`;
+		await sql`DELETE FROM "user" WHERE id IN (${a}, ${b})`;
+	}
+});

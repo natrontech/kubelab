@@ -4,7 +4,7 @@ import { fail } from '@sveltejs/kit';
 import { APIError } from 'better-auth/api';
 import { eq, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
-import { setting, supportMessage } from '#lib/server/db/schema.ts';
+import { setting, supportMessage, supportReply } from '#lib/server/db/schema.ts';
 import { auth } from '#lib/server/auth.ts';
 import { bonusKey, bonusPrefix } from '#lib/server/lab.ts';
 import { SUPPORT_STATUSES, findUser } from '#lib/server/admin-read.ts';
@@ -75,6 +75,34 @@ export async function saveDraft(adminId: string, id: string, text: string, via: 
 		.where(eq(supportMessage.id, id))
 		.returning({ id: supportMessage.id });
 	if (!saved.length) throw new ActError('This message no longer exists.', 404);
+}
+
+/**
+ * Answers an in-app message in its thread. The learner reads it in the Help panel, and by
+ * mail when they have not opened it within a few minutes (support.ts mailUnread). Mail
+ * messages have no thread: an admin answers those from their mail app.
+ */
+export async function replySupport(adminId: string, id: string, text: string) {
+	const t = text.trim();
+	if (!t || t.length > MAX_DRAFT) throw new ActError(`A reply has 1 to ${MAX_DRAFT} characters.`);
+	if (!/^[0-9a-f-]{36}$/i.test(id)) throw new ActError('This message no longer exists.', 404);
+	const [msg] = await db
+		.select({ source: supportMessage.source, userId: supportMessage.userId })
+		.from(supportMessage)
+		.where(eq(supportMessage.id, id));
+	if (!msg) throw new ActError('This message no longer exists.', 404);
+	if (msg.source !== 'app' || !msg.userId)
+		throw new ActError('This came by mail: answer it from your mail app.');
+	await audit('admin_support_reply', adminId, { message: id });
+	await db.transaction(async (tx) => {
+		await tx
+			.insert(supportReply)
+			.values({ messageId: id, staff: true, userId: adminId, text: t });
+		await tx
+			.update(supportMessage)
+			.set({ status: 'answered', draft: null })
+			.where(eq(supportMessage.id, id));
+	});
 }
 
 export async function resendVerification(adminId: string, userId: string, via: Via = {}) {
