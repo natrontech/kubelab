@@ -74,6 +74,20 @@ test('a course on a track links to its exam page', async ({ page }) => {
 	await expect(page).toHaveURL(/\/ckad$/);
 });
 
+test('the footer links to the exam pages, in both languages', async ({ page }) => {
+	const footer = page.getByRole('contentinfo');
+	await open(page, '/pricing');
+	for (const exam of ['ckad', 'cka', 'cks'])
+		await expect(
+			footer.getByRole('link', { name: `${exam.toUpperCase()} practice`, exact: true })
+		).toHaveAttribute('href', `/${exam}`);
+	// The exam pages are English only: the German footer links to the same pages.
+	await open(page, '/de/pricing');
+	await expect(
+		footer.getByRole('link', { name: 'CKA-Vorbereitung', exact: true })
+	).toHaveAttribute('href', '/cka');
+});
+
 test('a signed-in learner starts an exam page course in the app, not at sign-up', async ({
 	page
 }) => {

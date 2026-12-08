@@ -35,5 +35,12 @@ export function wait(key: string, max: number, window = HOUR, now = Date.now()) 
 	return 0;
 }
 
+/**
+ * For a count that must never refuse: counts the hit and says when to warn somebody. True
+ * once per window, while more than `max` hits fall into it.
+ */
+export const over = (key: string, max: number, window = HOUR, now = Date.now()) =>
+	wait(key, max, window, now) > 0 && wait(`${key}:alert`, 1, window, now) === 0;
+
 /** Takes back one hit, for a try that turned out right: only failures should add up. */
 export const forgive = (key: string) => void hits.get(key)?.pop();

@@ -54,7 +54,7 @@ The switch from the legacy site to KubeLab 2.0. Work top to bottom. Each step na
 
 ## 4. Rollback
 
-- App: `make deploy ENV=prod VERSION=<previous> HCLOUD_IMAGE=<previous id> CONFIRM=prod`. Migrations only add, so the previous version runs on the new schema. Run it from a checkout of the previous tag (`git checkout <previous>`): the manifests come from the checkout. `deploy/platform.sh` refuses a release older than the meter from a newer checkout.
+- App: `make deploy ENV=prod VERSION=<previous> HCLOUD_IMAGE=<previous id> CONFIRM=prod`. Most migrations only add, and the previous version then runs on the new schema. Check the migrations between the two releases for a `DROP` or a rename first: no rollback undoes those (platform.md, "Deploys and rollback"). Run it from a checkout of the previous tag (`git checkout <previous>`): the manifests come from the checkout. `deploy/platform.sh` refuses a release older than the meter from a newer checkout.
 - Site: point DNS back to the legacy landing page.
 - Labs: the kill switch on `/admin` stops new labs; running ones end at their limit.
 
@@ -62,5 +62,5 @@ The switch from the legacy site to KubeLab 2.0. Work top to bottom. Each step na
 
 - Daily: `/admin` overview (labs, failures, VM hours), `/admin/support`, Stripe events, Hetzner spend.
 - Metrics: `deploy/platform.sh metrics prod` for environment failures, provider errors and time to ready (platform.md, "Metrics").
-- The orphan sweep runs every 5 minutes; `make sweep` by hand after any incident.
+- The orphan sweep runs every 5 minutes on its own. After an incident, read "Servers and rows" on `/admin/system`.
 - Feedback and support mail turn into issues the same day.

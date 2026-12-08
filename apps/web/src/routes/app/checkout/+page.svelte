@@ -160,11 +160,18 @@
 
 			<p class="text-sm text-muted {team ? '' : 'mt-5'}">{m.checkout_next({}, loc)}</p>
 			<div class="mt-4 flex flex-wrap items-center justify-end gap-3">
+				<!-- The pay button is disabled until the box is ticked: say so next to it. -->
+				{#if !team && !start}
+					<p id="tick-first" class="w-full text-sm text-fg-2 sm:mr-auto sm:w-auto">
+						{m.checkout_tick_first({}, loc)}
+					</p>
+				{/if}
 				<a class="btn-secondary btn-sm" href={back}>{m.checkout_back({}, loc)}</a>
 				<button
 					class="btn-primary btn-sm"
 					disabled={busy || (!team && !start)}
 					aria-busy={busy}
+					aria-describedby={!team && !start ? 'tick-first' : undefined}
 					onclick={pay}
 				>
 					{busy ? m.plan_opening_checkout({}, loc) : m.checkout_continue({}, loc)}

@@ -29,6 +29,7 @@ Better Auth ships everything a passwordless setup needs: `@better-auth/passkey`,
 
 - `emailOTP` and `magicLink` with `disableSignUp`: they sign in existing accounts only. Codes have six digits, last five minutes, allow three tries and are stored hashed. One IP may send 30 a minute, so a class behind one NAT signs in at once. One inbox gets at most 5 codes an hour per network and 30 in all, and takes at most 10 wrong codes an hour from any network. Only sign-in codes are sent. Unknown addresses get no mail, and the answer does not wait for the mail, so its timing does not reveal whether an account exists.
 - Every auth mail is capped at 5 an hour per network and 30 per inbox.
+- All confirmation mails together have no cap: a cap would let one attacker close sign-up for everyone. Past 100 an hour the admins get an alert, at most one an hour.
 - A code or link to an unconfirmed account confirms it. Whatever reached the account before the owner proved the mailbox goes: provider accounts, passkeys and sessions.
 
 ### 4. Admins

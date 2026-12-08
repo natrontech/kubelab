@@ -116,7 +116,8 @@ func (o *O) Run(ctx context.Context) error {
 				o.guard(ctx)
 			}
 			if o.sweepAsked(ctx) {
-				slog.Info("sweep asked by an admin", "swept", o.Sweep(ctx))
+				n, _ := o.Sweep(ctx) // Sweep logs its own errors
+				slog.Info("sweep asked by an admin", "swept", n)
 			}
 			o.Tick(ctx)
 		}
@@ -1071,8 +1072,9 @@ func (o *O) sweepAsked(ctx context.Context) bool {
 }
 
 // Sweep deletes provider servers without a live VM row. They cost money and
-// nobody would ever notice them otherwise.
-func (o *O) Sweep(ctx context.Context) int {
+// nobody would ever notice them otherwise. It returns how many it deleted, and
+// an error when it could not look or refused some (see the floor below).
+func (o *O) Sweep(ctx context.Context) (int, error) {
 	// Assignments: close rows a crash left open, keep 90 days (ADR 0004).
 	// now(), not stopped_at: the learner's pods run on the IP until the archive and recycle end.
 	o.cfg.DB.Exec(ctx, `UPDATE vm_assignment a SET ended_at = now() FROM environment e
@@ -1091,23 +1093,47 @@ func (o *O) Sweep(ctx context.Context) int {
 		o.m.providerErrors.WithLabelValues("list").Inc()
 		slog.Error("sweep list failed", "err", err)
 		st.ListFailed = true
-		return 0
+		return 0, fmt.Errorf("sweep list failed: %w", err)
 	}
 	st.Servers = len(servers)
 	ids := make([]string, 0, len(servers))
+	var orphans, unknown []driver.Server // unknown: orphans this database never had a row for
 	for _, s := range servers {
 		ids = append(ids, s.ID)
-		var live bool
+		var live, known bool
 		// A failed lookup is never "orphan": with the database down, every server would go.
-		if err := o.cfg.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM vm WHERE provider_id = $1 AND state NOT IN ('deleted'))`, s.ID).Scan(&live); err != nil {
+		// A server's row outlives it by 90 days, under its provider id or the id in its label.
+		if err := o.cfg.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM vm WHERE provider_id = $1 AND state NOT IN ('deleted')),
+			EXISTS (SELECT 1 FROM vm WHERE provider_id = $1 OR id::text = $2)`, s.ID, s.VMID).Scan(&live, &known); err != nil {
 			slog.Error("sweep stopped: vm lookup failed", "server", s.ID, "err", err)
 			st.Partial = true
-			return st.Deleted
+			return 0, fmt.Errorf("sweep stopped: vm lookup failed: %w", err)
 		}
 		if live || time.Since(s.Created) < 2*time.Minute {
 			continue
 		}
-		st.Orphans++
+		if known {
+			orphans = append(orphans, s)
+		} else {
+			unknown = append(unknown, s)
+		}
+	}
+	st.Orphans = len(orphans) + len(unknown)
+	// The floor: an orphan of this database still has its deleted row. Two servers
+	// without any row mean the wrong database (a laptop with the dev DATABASE_URL)
+	// or an empty one (a new node before its restore), where every learner VM looks
+	// like an orphan. Those stay; the orphans this database knows still go. Counting
+	// live rows instead would not hold: on an empty database the pool creates a VM
+	// of its own within seconds.
+	var refused error
+	if len(unknown) >= 2 {
+		st.Refused = len(unknown)
+		refused = fmt.Errorf("sweep refused %d servers: this database never had a VM row for them. Is it the right database?", len(unknown))
+		slog.Error(refused.Error(), "servers", len(servers), "orphans", st.Orphans, "refused", st.Refused)
+	} else {
+		orphans = append(orphans, unknown...)
+	}
+	for _, s := range orphans {
 		if err := o.cfg.Driver.Delete(ctx, s.ID); err != nil {
 			o.m.providerErrors.WithLabelValues("delete").Inc()
 			slog.Error("sweep delete failed", "server", s.ID, "err", err)
@@ -1124,7 +1150,7 @@ func (o *O) Sweep(ctx context.Context) int {
 		slog.Error("sweep: missing servers lookup failed", "err", err)
 		st.Partial = true
 	}
-	return st.Deleted
+	return st.Deleted, refused
 }
 
 func (o *O) gateway(ctx context.Context, path string, body any) (int, error) {

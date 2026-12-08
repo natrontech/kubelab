@@ -32,6 +32,16 @@ The same overlay on a throwaway node, with real learner VMs, all in the `kubelab
 
 `make platform-upgrade` installs package updates, moves k3s to the version pinned in `deploy/platform/cloud-init.yaml`, reboots if the kernel asks for it and runs the smoke checks. Run it on dev first, then with `CONFIRM=prod ... ENV=prod`. When and in which order: `docs/runbooks/maintenance.md`.
 
+## Deploys and rollback
+
+`make deploy ENV=prod` runs from a checkout of the release tag: the images come from the tag, the manifests from the checkout. The tag is the one on `origin`. `ALLOW_TREE=1` lifts the check for a fix of `deploy/` on top of the tag, and the deploy then prints which commit the manifests come from.
+
+When a smoke check fails, all checks run once more after 20 seconds: one miss can be the network. If a check fails again, or the apply itself fails, the deploy puts back `kubelab-config` (the snapshot id is one of its values) and undoes the apps whose revision the apply moved. It prints one line per app (`undone`, `kept`, `NOT UNDONE`) and says whether the settings were restored: read those lines, a rollback can fail too. It does not undo migrations, NetworkPolicies, Ingresses, the egress pod or the node exporter. After a rollback, `CONFIRM=prod ./deploy/platform.sh smoke prod` shows what still fails. It changes nothing.
+
+A migration that dropped or renamed something is not undone by any rollback: the previous release then needs a restore (Restore Postgres), so read a release's migrations before you roll back across it.
+
+Rehearse the rollback on dev: `FAIL_SMOKE=1 make deploy ENV=dev`.
+
 ## Production bootstrap
 
 1. Create two Hetzner projects, one for the node and one for learner VMs, and an hcloud context for each: `hcloud context create kubelab-platform`, `hcloud context create kubelab-labs`.
@@ -94,7 +104,7 @@ Backups: WAL continuously, a base backup daily at 03:00 UTC, kept 30 days, in th
    ```
 
 4. Point the `kubelab-db-app` Secret's `uri` at the new cluster, or rename the clusters once the data checks out.
-5. Scale the web app up, then the orchestrator. The orchestrator's sweeper deletes lab servers without a live row, so check `SELECT count(*) FROM vm WHERE state <> 'deleted'` against the lab project's server list first.
+5. Scale the web app up, then the orchestrator. The orchestrator's sweeper deletes lab servers without a live row, so check `SELECT count(*) FROM vm WHERE state <> 'deleted'` against the lab project's server list first. Two floors catch a wrong or empty database. The sweeper leaves servers it never had a row for when there are two or more of them (Servers and rows). The gateway's hourly prune of saved labs deletes none when two or more have no account and they outnumber the ones that have one (`prune of saved labs and evidence stopped` in the gateway log). A database that knows most of them gets no such stop.
 
 Test this restore once before launch, into a throwaway cluster, and write the date here.
 
@@ -159,7 +169,7 @@ Fleet lists the errors of the last 24 hours. `no capacity`: a learner waited 10 
 
 ### Servers and rows
 
-From the sweeper, every 5 minutes. An orphan is a server with this installation's label and no live VM row. The sweeper deletes it, but it should not exist: find out which row was lost or deleted early. Orphans not deleted: `sweep delete failed` in the orchestrator log. "The last sweep stopped early": a database lookup failed mid-sweep, so the counts are incomplete; look for `sweep stopped` in the orchestrator log. A row without a server: someone deleted the server outside KubeLab, or the provider lost it. `hcloud --context kubelab-labs server list -l kubelab/managed-by=kubelab-prod` lists the servers.
+From the sweeper, every 5 minutes. An orphan is a server with this installation's label and no live VM row. The sweeper deletes it, but it should not exist: find out which row was lost or deleted early. Orphans not deleted: `sweep delete failed` in the orchestrator log, or `sweep refused`. The sweeper refuses servers this database never had a row for when there are two or more of them: that is the wrong database or one before its restore. It leaves those until the rows are there and still deletes the orphans it has a row for. The page says how many it left on purpose. Servers that really belong to no database go by hand, with the `hcloud` line below. A one-shot `lab sweep` that refuses exits 1 with the reason. "The last sweep stopped early": a database lookup failed mid-sweep, so the counts are incomplete; look for `sweep stopped` in the orchestrator log. A row without a server: someone deleted the server outside KubeLab, or the provider lost it. `hcloud --context kubelab-labs server list -l kubelab/managed-by=kubelab-prod` lists the servers.
 
 ## Lab alerts
 
@@ -171,10 +181,13 @@ This is the in-app column of ADR 0020. It does not notice a dead node or a dead 
 
 | Alert | Red when | First step |
 |---|---|---|
-| New lab VMs do not boot | 2 or more VMs reaped as never ready (boot or rebuild) in 30 minutes | Usually the snapshot: it fires without any learner online, because the warm pool keeps creating VMs. Pause new labs on Overview, since each failed boot costs a paid hour. Compare the orchestrator's `HCLOUD_IMAGE` with the last snapshot build. If the new snapshot is broken, deploy again with the previous snapshot id (Production bootstrap, step 6). "Warm pool scaling" shows each `boot_failed`. |
+| New lab VMs do not boot | 2 or more VMs reaped as never ready (boot or rebuild) in 30 minutes | Usually the snapshot: it fires without any learner online, because the warm pool keeps creating VMs. Pause new labs on Overview, since each failed boot costs a paid hour. Compare the orchestrator's `HCLOUD_IMAGE` with the last snapshot build. If the new snapshot is broken, build it again (`make snapshot VERSION=<version>`) and deploy with the new id, or deploy the previous release with its own snapshot from a checkout of its tag: the deploy refuses a snapshot built for another version. "Warm pool scaling" shows each `boot_failed`. |
 | Labs do not start | labs of 3 or more learners ended with `did not start in time` or `cluster did not start` in 30 minutes | If VMs do not boot either, see the alert above. Otherwise check Gateway and Agent connections above, then `k logs deploy/kubelab-orchestrator \| grep -E 'cluster did not start\|restore'`. |
+| Labs get no VM | a lab ended with `no capacity` in 30 minutes | A learner waited 10 minutes and got no VM. Fleet shows the VMs against the cap (`LAB_MAX_VMS`). Below the cap, the location is full or creates fail: `pool fill stopped` in the orchestrator log names the cause, and "Warm pool scaling" shows each refusal. "Provider calls fail" can be green meanwhile, because creates back off to one every 5 minutes. |
 | Labs hang in stopping | a lab in `stopping` for more than 30 minutes | Release cannot finish. Look for `archive failed`, `recycle failed` or `stop not recorded` in the orchestrator log. A lab that waits for an archive slot can stay up to an hour; if the gateway's archive slots stay taken, check its log. |
+| Servers without a record stay | the last sweep left 2 or more servers without a live VM row | They cost money and nothing uses them. "Servers and rows" on `/admin/system` has the count, and [Servers and rows](#servers-and-rows) says what to look for in the orchestrator log. |
 | Provider calls fail | more than 5 failed provider calls in 15 minutes | `./deploy/platform.sh metrics prod \| grep kubelab_provider_errors_total` names the call (`create`, `rebuild`, `delete`, `list`, `firewall`). Check the provider's status page and the token in `kubelab-orchestrator`. Failed creates are often a location without capacity: `pool fill stopped` in the orchestrator log. |
+| WAL archiving fails | the last attempt to archive a WAL segment failed | A restore would lose every change since the last archived segment. See [WAL archiving](#wal-archiving): the `ContinuousArchiving` condition names the error, and a wrong or rotated storage key is the usual cause. Green again after the next segment that goes through. |
 
 ## Metrics
 

@@ -29,6 +29,8 @@ type OrchStatus = {
 		servers: number;
 		orphans: number;
 		deleted: number;
+		/** Orphans the sweeper left on purpose: this database never had a VM row for them. */
+		refused?: number;
 		missing: number;
 		/** A database lookup failed during the sweep: the counts are incomplete. */
 		partial?: boolean;
@@ -393,7 +395,9 @@ export async function systemChecks(): Promise<Check[]> {
 							value:
 								`${s.orphans - s.deleted} orphan server${s.orphans - s.deleted === 1 ? '' : 's'} not deleted.` +
 								at,
-							detail: 'Servers without a VM row cost money and nothing uses them. The sweeper tries again every 5 minutes. Look for delete errors in the orchestrator log.',
+							detail: s.refused
+								? `The sweeper left ${s.refused} of them on purpose: this database never had a VM row for them, which is what a wrong or empty database looks like. If the database is the right one, delete them at the provider. Look for "sweep refused" in the orchestrator log.`
+								: 'Servers without a VM row cost money and nothing uses them. The sweeper tries again every 5 minutes. Look for delete errors in the orchestrator log.',
 							runbook: 'servers-and-rows'
 						}
 					: s.partial

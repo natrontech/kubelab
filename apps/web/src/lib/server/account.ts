@@ -8,7 +8,7 @@ import { alone, db } from '#lib/server/db/index.ts';
 import { event, setting, supportMessage } from '#lib/server/db/schema.ts';
 import { layout, send } from '#lib/server/email.ts';
 import { track } from '#lib/server/events.ts';
-import { ACTIVE, bonusPrefix } from '#lib/server/lab.ts';
+import { ACTIVE, bonusPrefix, discardLab } from '#lib/server/lab.ts';
 import { oldServerErrors } from '#lib/server/errors.ts';
 import { DAY, INACTIVE_DAYS, NOTICE_DAYS, retention } from '#lib/server/retention.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -16,6 +16,11 @@ import { unusedClients } from '#lib/server/mcp/oauth.ts';
 
 /** Deletes the user and their data. Billing must be settled first (cancelForDeletion). */
 export async function purgeAccount(userId: string) {
+	// The saved lab is in object storage, which only the gateway reaches. A gateway
+	// that fails must not keep the account: its hourly prune deletes what is left.
+	await discardLab(userId).catch((e) =>
+		console.error('account deletion: saved lab not discarded', e)
+	);
 	// Events have no foreign key: keep the counts, drop the link to the person, also
 	// where an admin action names them (props.user).
 	// ponytail: scans the event table per deletion; add an index on (props->>'user') once it is big.

@@ -17,10 +17,14 @@ import (
 
 type listOnly struct {
 	driver.Driver
+	servers []driver.Server // nil: srv-1, an hour old
 	deleted []string
 }
 
 func (d *listOnly) List(context.Context) ([]driver.Server, error) {
+	if d.servers != nil {
+		return d.servers, nil
+	}
 	return []driver.Server{{ID: "srv-1", Created: time.Now().Add(-time.Hour)}}, nil
 }
 
@@ -123,12 +127,59 @@ func TestSweepKeepsServersWhenTheDatabaseIsDown(t *testing.T) {
 	defer db.Close()
 	d := &listOnly{}
 	o := New(Config{DB: db, Driver: d})
-	if n := o.Sweep(ctx); n != 0 || len(d.deleted) != 0 {
-		t.Fatalf("swept %d, deleted %v; want nothing deleted", n, d.deleted)
+	if n, err := o.Sweep(ctx); err == nil || n != 0 || len(d.deleted) != 0 {
+		t.Fatalf("swept %d, %v, deleted %v; want an error and nothing deleted", n, err, d.deleted)
 	}
 	// /admin/system must not call these counts complete.
 	if !o.swept.Partial {
 		t.Error("a sweep stopped by the database is not marked partial")
+	}
+}
+
+// TestSweepKeepsServersOfAnotherDatabase: on a wrong or empty database every
+// learner VM looks like an orphan. The sweep leaves servers this database never
+// had a row for, also after the pool on that database made a VM of its own. It
+// still deletes the orphans this database knows, and says that it refused.
+func TestSweepKeepsServersOfAnotherDatabase(t *testing.T) {
+	db := testDB(t)
+	ctx := context.Background()
+	const size = "sweep-floor-test"
+	defer db.Exec(ctx, `DELETE FROM vm WHERE size = $1`, size)
+	row := func(providerID, state string) (id string) {
+		t.Helper()
+		if err := db.QueryRow(ctx, `INSERT INTO vm (provider, provider_id, size, state, boot_key_hash, paid_until)
+			VALUES ('docker', nullif($1, ''), $2, $3, 'x', now() + interval '1 hour') RETURNING id::text`, providerID, size, state).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	old := time.Now().Add(-time.Hour)
+	a := driver.Server{ID: "floor-a", VMID: "00000000-0000-4000-8000-00000000000a", Created: old}
+	b := driver.Server{ID: "floor-b", VMID: "00000000-0000-4000-8000-00000000000b", Created: old}
+	own := driver.Server{ID: "floor-own", Created: old}
+	row("floor-own", "ready")
+	// Orphans of this database: a create whose answer was lost leaves a deleted row
+	// with the id in the server's label, a delete that did not take one with its provider id.
+	lost := driver.Server{ID: "floor-lost", VMID: row("", "deleted"), Created: old}
+	gone := driver.Server{ID: "floor-gone", Created: old}
+	row("floor-gone", "deleted")
+
+	d := &listOnly{servers: []driver.Server{a, b, own, lost, gone}}
+	o := New(Config{DB: db, Driver: d})
+	n, err := o.Sweep(ctx)
+	if err == nil || n != 2 || strings.Join(d.deleted, " ") != "floor-lost floor-gone" {
+		t.Fatalf("swept %d, %v, deleted %v; want a refusal and only this database's two orphans deleted", n, err, d.deleted)
+	}
+	// /admin/system shows the two it left, apart from failed deletes.
+	if w := o.swept; w.Orphans != 4 || w.Deleted != 2 || w.Refused != 2 {
+		t.Fatalf("sweep = %+v; want 4 orphans, 2 deleted, 2 refused", w)
+	}
+
+	// One server without any row still goes.
+	d = &listOnly{servers: []driver.Server{a, own}}
+	o = New(Config{DB: db, Driver: d})
+	if n, err := o.Sweep(ctx); err != nil || n != 1 || strings.Join(d.deleted, " ") != "floor-a" || o.swept.Refused != 0 {
+		t.Fatalf("swept %d, %v, deleted %v; want the one unknown server deleted, not the live one", n, err, d.deleted)
 	}
 }
 
@@ -170,7 +221,7 @@ func TestStatusReportsTheSweep(t *testing.T) {
 	}
 	// The web app reads these names (apps/web/src/lib/server/system.ts).
 	b, _ := json.Marshal(s)
-	for _, k := range []string{`"firewallOk":true`, `"paused":false`, `"targets":{`, `"listFailed":false`, `"servers":1`, `"orphans":1`, `"deleted":1`, `"missing":`} {
+	for _, k := range []string{`"firewallOk":true`, `"paused":false`, `"targets":{`, `"listFailed":false`, `"servers":1`, `"orphans":1`, `"deleted":1`, `"refused":0`, `"missing":`} {
 		if !strings.Contains(string(b), k) {
 			t.Fatalf("status JSON %s lacks %s", b, k)
 		}
