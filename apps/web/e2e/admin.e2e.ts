@@ -552,7 +552,10 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 			await sql`INSERT INTO support_message (from_address, subject, text, status)
 				VALUES ('a@example.test', ${`Phone ${t}`}, 'help', 'new')`;
 			await open(page, '/admin/support');
-			const subject = page.getByText(`Phone ${t}`, { exact: true });
+			// The subject is a link now: measure its line.
+			const subject = page.locator('p', {
+				has: page.getByRole('link', { name: `Phone ${t}`, exact: true })
+			});
 			// Before, the status form kept the line and left the subject about 150 px.
 			expect((await subject.boundingBox())!.width).toBeGreaterThan(250);
 		} finally {
