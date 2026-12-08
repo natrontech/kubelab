@@ -156,6 +156,7 @@ jobs:
     outputs:
       content: ${{ steps.diff.outputs.content }}
       egress: ${{ steps.diff.outputs.egress }}
+      exercises: ${{ steps.diff.outputs.exercises }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -186,6 +187,19 @@ jobs:
           match() { if grep -E "$1" <<< "$files" > /dev/null; then echo true; else echo false; fi; }
           echo "content=$(match "$CONTENT")" | tee -a "$GITHUB_OUTPUT"
           echo "egress=$(match "$EGRESS")" | tee -a "$GITHUB_OUTPUT"
+          # A PR whose content inputs are all inside exercise directories (a task.yaml above the
+          # file) tests those exercises and the smoke set on one runner. Any other input, a file
+          # outside an exercise or a deleted exercise runs the whole suite on four.
+          exercises=
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && [ "$(match "$CONTENT")" = true ]; then
+            exercises=$(grep -E "$CONTENT" <<< "$files" | while read -r f; do
+              d=$(dirname "$f")
+              while [ "$d" != . ] && [ ! -f "$d/task.yaml" ]; do d=$(dirname "$d"); done
+              case $d in content/*) echo "$d" ;; *) echo all ;; esac
+            done | sort -u | tr '\n' ' ')
+            case " $exercises" in *" all "*) exercises= ;; esac
+          fi
+          echo "exercises=$exercises" | tee -a "$GITHUB_OUTPUT"
 
   egress:
     name: Egress allowlist
@@ -199,18 +213,24 @@ jobs:
       - run: sh deploy/egress/test.sh
 
   content:
-    name: Content in real environments (${{ matrix.shard }}/4)
+    name: Content in real environments (${{ matrix.shard }}/${{ needs.changes.outputs.exercises && 1 || 4 }})
     needs: [changes]
     if: needs.changes.outputs.content == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    # Four runners with two environments each.
+    # The whole suite on four runners with two environments each; changed exercises on one.
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: ${{ fromJSON(needs.changes.outputs.exercises && '[1]' || '[1, 2, 3, 4]') }}
     env:
-      CONTENT_TEST_SHARD: ${{ matrix.shard }}/4
+      CONTENT_TEST_SHARD: ${{ matrix.shard }}/${{ needs.changes.outputs.exercises && 1 || 4 }}
+      EXERCISES: ${{ needs.changes.outputs.exercises }}
+      # Quick exercises for the shell, containers, Deployments and Services. They run after the
+      # changed ones in the same environments and catch a cluster a changed exercise left broken.
+      SMOKE: >-
+        linux-basics/linux-basics/shell-commands containers/run-containers/run-container
+        kubernetes-basics/deploy-and-scale/create-deploy kubernetes-basics/networking/get-service
       LAB_DRIVER: docker
       LAB_GATEWAY_PUBLIC: http://host.docker.internal:8081
       LAB_GATEWAY_API: http://127.0.0.1:8081
@@ -254,7 +274,10 @@ jobs:
           (bin/lab gateway > /tmp/gateway.log 2>&1 &)
           (bin/lab orchestrator > /tmp/orchestrator.log 2>&1 &)
       - name: Run every exercise
-        run: CONTENT_TEST_PARALLEL=2 pnpm --filter web exec node scripts/content-test.ts
+        # EXERCISES and SMOKE are space-separated lists: word splitting is wanted.
+        run: |
+          # shellcheck disable=SC2086
+          CONTENT_TEST_PARALLEL=2 pnpm --filter web exec node scripts/content-test.ts $EXERCISES ${EXERCISES:+$SMOKE}
       - name: Lab plane logs
         if: failure()
         run: tail -n 200 /tmp/gateway.log /tmp/orchestrator.log

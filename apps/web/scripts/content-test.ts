@@ -2,23 +2,26 @@
 // after setup the checks fail (guards may pass), after the solution they pass, and
 // after setup runs again they fail again. Needs the local stack, gateway and orchestrator (`make dev`).
 //
-// Usage: node scripts/content-test.ts [filter]   filter matches exercise id prefixes
+// Usage: node scripts/content-test.ts [filter...]   a filter matches an exercise id prefix or a
+// directory. Exercises run in filter order, so CI runs the changed ones before its smoke set.
 import { loadPacks, renderExercise, type Exercise } from '../src/lib/server/content.ts';
 import { checks, dropEnv, newEnv, run, sql } from './lab.ts';
 import { cleanupOthers } from '../src/lib/server/task.ts';
 
-const filter = (process.argv[2] ?? '').replace(/^content\//, '').replace(/\/$/, '');
+const filters = process.argv.slice(2).map((f) => f.replace(/^content\//, '').replace(/\/$/, ''));
 const packs = [
 	process.env.CONTENT_DIR ?? '../../content',
 	...(process.env.CONTENT_PACKS ?? '').split(',').filter(Boolean)
 ];
-const matching = loadPacks(packs)
-	.flatMap((c) => c.exercises)
-	.filter((e) => !filter || e.id.startsWith(filter) || e.dir.includes(filter));
-if (!matching.length) {
-	console.error(`no exercise matches "${filter}"`);
+const all = loadPacks(packs).flatMap((c) => c.exercises);
+const hits = (e: Exercise, f: string) => e.id.startsWith(f) || e.dir.includes(f);
+const rank = (e: Exercise) => (filters.length ? filters.findIndex((f) => hits(e, f)) : 0);
+const missing = filters.filter((f) => !all.some((e) => hits(e, f)));
+if (missing.length) {
+	console.error(`no exercise matches "${missing.join('", "')}"`);
 	process.exit(2);
 }
+const matching = all.filter((e) => rank(e) >= 0).sort((a, b) => rank(a) - rank(b));
 // CONTENT_TEST_SHARD=2/4 tests every fourth exercise from the second on. CI splits the suite
 // over runners this way; the shards together test every exercise once.
 const [shard, shards] = (process.env.CONTENT_TEST_SHARD ?? '1/1').split('/').map(Number);
