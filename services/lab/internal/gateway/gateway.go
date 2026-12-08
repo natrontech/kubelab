@@ -497,8 +497,9 @@ func (s *Server) term(w http.ResponseWriter, r *http.Request) {
 	}
 	defer b.CloseNow()
 	b.SetReadLimit(64 << 10)
-	cols, _ := strconv.Atoi(r.URL.Query().Get("cols"))
-	rows, _ := strconv.Atoi(r.URL.Query().Get("rows"))
+	// The browser sends its size. Too large clamps to 65535, anything unparsable is 0 and the agent raises it to its minimum.
+	cols, _ := strconv.ParseUint(r.URL.Query().Get("cols"), 10, 16)
+	rows, _ := strconv.ParseUint(r.URL.Query().Get("rows"), 10, 16)
 	ctx := r.Context()
 	a, err := s.open(ctx, vm, proto.Open{Kind: proto.KindPTY, Cols: uint16(cols), Rows: uint16(rows)})
 	if err != nil {
