@@ -149,11 +149,18 @@ func runOrchestrator(ctx context.Context, sweepOnly bool) error {
 	if os.Getenv("LAB_METER_URL") != "" && os.Getenv("LAB_METER_TOKEN") == "" {
 		slog.Warn("LAB_METER_URL is set but LAB_METER_TOKEN is not: no traffic counts and no flags (ADR 0021)")
 	}
+	// A Slack incoming webhook. The URL is the secret: never log it, nor a parse error that contains it.
+	hook := strings.TrimSpace(os.Getenv("LAB_ALERT_WEBHOOK"))
+	if u, err := url.Parse(hook); hook != "" && (err != nil || u.Scheme != "https" || u.Host != "hooks.slack.com" || u.User != nil) {
+		slog.Error("LAB_ALERT_WEBHOOK is not a Slack incoming webhook (https://hooks.slack.com/...): no alerts")
+		hook = ""
+	}
 	o := orchestrator.New(orchestrator.Config{
 		DB: pool, Driver: drv,
 		GatewayPublic: must("LAB_GATEWAY_PUBLIC"), GatewayAPI: must("LAB_GATEWAY_API"),
 		InternalToken: must("LAB_INTERNAL_TOKEN"), MinPool: minPool, MaxVMs: maxVMs, Boot: boot,
 		Paused: paused, Metrics: reg, MeterURL: os.Getenv("LAB_METER_URL"), MeterToken: os.Getenv("LAB_METER_TOKEN"),
+		AlertWebhook: hook,
 	})
 	if sweepOnly {
 		fmt.Println("swept", o.Sweep(ctx))
@@ -161,7 +168,7 @@ func runOrchestrator(ctx context.Context, sweepOnly bool) error {
 	}
 	// Loopback by default: no Service, no Ingress, port-forward only.
 	go metrics.Serve(ctx, env("LAB_METRICS_ADDR", "127.0.0.1:9090"), reg)
-	slog.Info("orchestrator started", "driver", drv.Name(), "version", version)
+	slog.Info("orchestrator started", "driver", drv.Name(), "version", version, "alerts", hook != "")
 	return o.Run(ctx)
 }
 
