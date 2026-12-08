@@ -384,6 +384,7 @@
 	"check_email_page_title": "Schau in dein Postfach · KubeLab",
 	"check_email_title": "Schau in dein Postfach",
 	"check_email_link_on_way": "Dein Anmeldelink ist unterwegs.",
+	"check_email_type_code": "Gib den 6-stelligen Code aus der E-Mail ein.",
 	"check_email_sent_before": "Wir haben einen Link an",
 	"check_email_inbox": "dein Postfach",
 	"check_email_sent_after": " geschickt. Das kann eine Minute dauern. Kommt nichts an, schau im Spam-Ordner nach.",

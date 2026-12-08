@@ -384,6 +384,7 @@
 	"check_email_page_title": "Check your email · KubeLab",
 	"check_email_title": "Check your email",
 	"check_email_link_on_way": "Your sign-in link is on its way.",
+	"check_email_type_code": "Type the 6-digit code from the email.",
 	"check_email_sent_before": "We sent a link to",
 	"check_email_inbox": "your inbox",
 	"check_email_sent_after": ". It can take a minute. Check your spam folder if nothing arrives.",
