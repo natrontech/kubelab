@@ -163,8 +163,9 @@ func runOrchestrator(ctx context.Context, sweepOnly bool) error {
 		AlertWebhook: hook,
 	})
 	if sweepOnly {
-		fmt.Println("swept", o.Sweep(ctx))
-		return nil
+		n, err := o.Sweep(ctx)
+		fmt.Println("swept", n)
+		return err // a refused sweep exits 1 with the reason
 	}
 	// Loopback by default: no Service, no Ingress, port-forward only.
 	go metrics.Serve(ctx, env("LAB_METRICS_ADDR", "127.0.0.1:9090"), reg)

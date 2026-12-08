@@ -127,8 +127,8 @@ func TestSweepKeepsServersWhenTheDatabaseIsDown(t *testing.T) {
 	defer db.Close()
 	d := &listOnly{}
 	o := New(Config{DB: db, Driver: d})
-	if n := o.Sweep(ctx); n != 0 || len(d.deleted) != 0 {
-		t.Fatalf("swept %d, deleted %v; want nothing deleted", n, d.deleted)
+	if n, err := o.Sweep(ctx); err == nil || n != 0 || len(d.deleted) != 0 {
+		t.Fatalf("swept %d, %v, deleted %v; want an error and nothing deleted", n, err, d.deleted)
 	}
 	// /admin/system must not call these counts complete.
 	if !o.swept.Partial {
@@ -137,8 +137,9 @@ func TestSweepKeepsServersWhenTheDatabaseIsDown(t *testing.T) {
 }
 
 // TestSweepKeepsServersOfAnotherDatabase: on a wrong or empty database every
-// learner VM looks like an orphan. The sweep deletes none of them, also after
-// the pool on that database made a VM of its own.
+// learner VM looks like an orphan. The sweep leaves servers this database never
+// had a row for, also after the pool on that database made a VM of its own. It
+// still deletes the orphans this database knows, and says that it refused.
 func TestSweepKeepsServersOfAnotherDatabase(t *testing.T) {
 	db := testDB(t)
 	ctx := context.Background()
@@ -153,35 +154,32 @@ func TestSweepKeepsServersOfAnotherDatabase(t *testing.T) {
 		return id
 	}
 	old := time.Now().Add(-time.Hour)
+	a := driver.Server{ID: "floor-a", VMID: "00000000-0000-4000-8000-00000000000a", Created: old}
+	b := driver.Server{ID: "floor-b", VMID: "00000000-0000-4000-8000-00000000000b", Created: old}
+	own := driver.Server{ID: "floor-own", Created: old}
 	row("floor-own", "ready")
-	d := &listOnly{servers: []driver.Server{
-		{ID: "floor-a", VMID: "00000000-0000-4000-8000-00000000000a", Created: old},
-		{ID: "floor-b", VMID: "00000000-0000-4000-8000-00000000000b", Created: old},
-		{ID: "floor-own", Created: old},
-	}}
+	// Orphans of this database: a create whose answer was lost leaves a deleted row
+	// with the id in the server's label, a delete that did not take one with its provider id.
+	lost := driver.Server{ID: "floor-lost", VMID: row("", "deleted"), Created: old}
+	gone := driver.Server{ID: "floor-gone", Created: old}
+	row("floor-gone", "deleted")
+
+	d := &listOnly{servers: []driver.Server{a, b, own, lost, gone}}
 	o := New(Config{DB: db, Driver: d})
-	if n := o.Sweep(ctx); n != 0 || len(d.deleted) != 0 {
-		t.Fatalf("swept %d, deleted %v; want nothing deleted", n, d.deleted)
+	n, err := o.Sweep(ctx)
+	if err == nil || n != 2 || strings.Join(d.deleted, " ") != "floor-lost floor-gone" {
+		t.Fatalf("swept %d, %v, deleted %v; want a refusal and only this database's two orphans deleted", n, err, d.deleted)
 	}
-	// /admin/system shows them as orphans that were not deleted.
-	if w := o.swept; w.Orphans != 2 || w.Deleted != 0 {
-		t.Fatalf("sweep = %+v; want 2 orphans, none deleted", w)
+	// /admin/system shows the two it left, apart from failed deletes.
+	if w := o.swept; w.Orphans != 4 || w.Deleted != 2 || w.Refused != 2 {
+		t.Fatalf("sweep = %+v; want 4 orphans, 2 deleted, 2 refused", w)
 	}
 
-	// One server without any row still goes. So does every orphan of this database,
-	// however many: a create whose answer was lost leaves a deleted row with the id
-	// in the server's label, a delete that did not take one with its provider id.
-	lost := row("", "deleted")
-	row("floor-gone", "deleted")
-	d = &listOnly{servers: []driver.Server{
-		{ID: "floor-a", VMID: "00000000-0000-4000-8000-00000000000a", Created: old},
-		{ID: "floor-lost", VMID: lost, Created: old},
-		{ID: "floor-gone", Created: old},
-		{ID: "floor-own", Created: old},
-	}}
+	// One server without any row still goes.
+	d = &listOnly{servers: []driver.Server{a, own}}
 	o = New(Config{DB: db, Driver: d})
-	if n := o.Sweep(ctx); n != 3 || strings.Join(d.deleted, " ") != "floor-a floor-lost floor-gone" {
-		t.Fatalf("swept %d, deleted %v; want the three orphans, not the live server", n, d.deleted)
+	if n, err := o.Sweep(ctx); err != nil || n != 1 || strings.Join(d.deleted, " ") != "floor-a" || o.swept.Refused != 0 {
+		t.Fatalf("swept %d, %v, deleted %v; want the one unknown server deleted, not the live one", n, err, d.deleted)
 	}
 }
 
@@ -223,7 +221,7 @@ func TestStatusReportsTheSweep(t *testing.T) {
 	}
 	// The web app reads these names (apps/web/src/lib/server/system.ts).
 	b, _ := json.Marshal(s)
-	for _, k := range []string{`"firewallOk":true`, `"paused":false`, `"targets":{`, `"listFailed":false`, `"servers":1`, `"orphans":1`, `"deleted":1`, `"missing":`} {
+	for _, k := range []string{`"firewallOk":true`, `"paused":false`, `"targets":{`, `"listFailed":false`, `"servers":1`, `"orphans":1`, `"deleted":1`, `"refused":0`, `"missing":`} {
 		if !strings.Contains(string(b), k) {
 			t.Fatalf("status JSON %s lacks %s", b, k)
 		}

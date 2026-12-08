@@ -3,10 +3,12 @@ package gateway
 import (
 	"context"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -88,14 +90,26 @@ func (b *bucket) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprint(w, `</ListBucketResult>`)
 }
 
-func (b *bucket) has(key string) bool {
+func (b *bucket) set(keys []string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return b.keys[key]
+	b.keys = map[string]bool{}
+	for _, k := range keys {
+		b.keys[k] = true
+	}
 }
 
-// TestPruneKeepsSavedLabsOfAnotherDatabase: on a wrong or empty database no
-// saved lab has an account. Prune deletes none of them.
+func (b *bucket) list() []string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return slices.Sorted(maps.Keys(b.keys))
+}
+
+func sorted(s []string) []string { return slices.Sorted(slices.Values(s)) }
+
+// TestPruneKeepsSavedLabsOfAnotherDatabase: on a wrong or empty database the
+// saved labs have no account. Prune deletes none of them, also after one lab
+// was saved against that database.
 func TestPruneKeepsSavedLabsOfAnotherDatabase(t *testing.T) {
 	dsn := os.Getenv("DATABASE_URL")
 	if dsn == "" {
@@ -109,7 +123,11 @@ func TestPruneKeepsSavedLabsOfAnotherDatabase(t *testing.T) {
 	defer db.Close()
 	key := func(user string) string { return "state/" + user + ".tar.gz" }
 	live, gone, gone2 := "test-"+token.Random(8), "test-"+token.Random(8), "test-"+token.Random(8)
-	b := &bucket{keys: map[string]bool{key(gone): true, key(gone2): true}}
+	if _, err := db.Exec(ctx, `INSERT INTO "user" (id, name, email, email_verified) VALUES ($1, 'Prune test', $1 || '@example.test', true)`, live); err != nil {
+		t.Fatal(err)
+	}
+	defer db.Exec(ctx, `DELETE FROM "user" WHERE id = $1`, live)
+	b := &bucket{}
 	srv := httptest.NewServer(b)
 	defer srv.Close()
 	s3, err := minio.New(strings.TrimPrefix(srv.URL, "http://"), &minio.Options{Creds: credentials.NewStaticV4("x", "x", ""), Region: "us-east-1"})
@@ -117,19 +135,23 @@ func TestPruneKeepsSavedLabsOfAnotherDatabase(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := New(Config{DB: db, S3: s3, Bucket: "saved-labs"})
-	if n, err := s.PruneArchives(ctx); err == nil || !strings.Contains(err.Error(), "refused") || n != 0 || !b.has(key(gone)) || !b.has(key(gone2)) {
-		t.Fatalf("pruned %d, %v, left %v; want a refusal and both saved labs", n, err, b.keys)
-	}
-
-	// One account is deleted, the other exists: the usual hour.
-	if _, err := db.Exec(ctx, `INSERT INTO "user" (id, name, email, email_verified) VALUES ($1, 'Prune test', $1 || '@example.test', true)`, live); err != nil {
-		t.Fatal(err)
-	}
-	defer db.Exec(ctx, `DELETE FROM "user" WHERE id = $1`, live)
-	b.mu.Lock()
-	b.keys = map[string]bool{key(gone): true, key(live): true}
-	b.mu.Unlock()
-	if n, err := s.PruneArchives(ctx); err != nil || n != 1 || b.has(key(gone)) || !b.has(key(live)) {
-		t.Fatalf("pruned %d, %v, left %v; want the deleted account's saved lab gone, the other kept", n, err, b.keys)
+	for _, c := range []struct {
+		name    string
+		keys    []string
+		refused bool
+		left    []string
+	}{
+		{"no saved lab has an account", []string{key(gone), key(gone2)}, true, []string{key(gone), key(gone2)}},
+		{"one lab was saved against this database", []string{key(gone), key(gone2), key(live)}, true, []string{key(gone), key(gone2), key(live)}},
+		{"one account was deleted", []string{key(gone), key(live)}, false, []string{key(live)}},
+	} {
+		b.set(c.keys)
+		n, err := s.PruneArchives(ctx)
+		if refused := err != nil && strings.Contains(err.Error(), "refused"); refused != c.refused || (err != nil) != c.refused {
+			t.Fatalf("%s: pruned %d, %v; want refused %v", c.name, n, err, c.refused)
+		}
+		if left := b.list(); strings.Join(left, " ") != strings.Join(sorted(c.left), " ") {
+			t.Fatalf("%s: left %v, want %v", c.name, left, c.left)
+		}
 	}
 }

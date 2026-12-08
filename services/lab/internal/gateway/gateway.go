@@ -973,11 +973,12 @@ func (s *Server) PruneArchives(ctx context.Context) (int, error) {
 			gone = append(gone, obj.Key)
 		}
 	}
-	// The floor: accounts go one at a time. When no saved lab has an account, this
-	// is the wrong database or an empty one (a new node before its restore), and
-	// a deleted saved lab does not come back.
-	if kept == 0 && len(gone) >= 2 {
-		return n, fmt.Errorf("refused: none of the %d saved labs has an account in this database, none deleted", len(gone))
+	// The floor: accounts go one at a time. When most saved labs have no account,
+	// this is the wrong database or an empty one (a new node before its restore),
+	// and a deleted saved lab does not come back. Most, not all: one lab saved
+	// against the wrong database must not open the door for the rest.
+	if len(gone) >= 2 && len(gone) > kept {
+		return n, fmt.Errorf("refused: %d of %d saved labs have no account in this database, none deleted", len(gone), len(gone)+kept)
 	}
 	for _, key := range gone {
 		if err := s.cfg.S3.RemoveObject(ctx, s.cfg.Bucket, key, minio.RemoveObjectOptions{}); err != nil {
