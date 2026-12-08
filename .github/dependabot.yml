@@ -26,6 +26,7 @@ updates:
   - package-ecosystem: docker
     directories: [/apps/web, /services/lab, /images/env, /deploy/egress, /deploy/dev, /deploy/kind]
     schedule: { interval: weekly, day: monday, time: '06:00', timezone: Europe/Zurich }
+    cooldown: { default-days: 7 }
     commit-message: { prefix: chore }
     groups:
       docker: { patterns: ['*'] }
