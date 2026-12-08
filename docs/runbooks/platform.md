@@ -120,7 +120,7 @@ Below, `k` stands for `CONFIRM=prod ./deploy/platform.sh ssh prod k3s kubectl -n
 
 ### Web app
 
-The page loaded, so the web app runs. If it does not load: `k get pods`, `k logs deploy/kubelab-web`.
+If the web app does not load: `k get pods`, `k logs deploy/kubelab-web`.
 
 ### Postgres
 
@@ -160,17 +160,17 @@ At the cap (`LAB_MAX_VMS`), new learners queue. Raise the cap in the overlay if 
 
 ### Warm pool
 
-Fewer warm VMs than the target, so the next learners wait for a cold boot. Normal for a few minutes after claims. If it stays for 15 minutes while labs are not paused: the VM cap, provider errors or no capacity in the location. Look for `pool fill stopped` in the orchestrator log.
+Yellow: fewer warm VMs than the target and none starting to refill them, while labs are not paused. The orchestrator starts a VM within seconds of a claim, so this means its fill stopped: the VM cap, provider errors or no capacity in the location. Look for `pool fill stopped` in the orchestrator log.
 
 "Pool decisions" below the checks lists why: each create, refusal, rebuild and delete of the last 24 hours with its reason. A refusal names the cause (`vm_cap`, `cooldown`, `firewall`, `paused`).
 
 ### Failed lab starts
 
-Fleet lists the errors of the last 24 hours. `no capacity`: a learner waited 10 minutes for a VM (see Warm pool and Learner VMs). Other errors: the orchestrator log around that time. The row is yellow while the newest failure is under an hour old, or while no lab got ready after it. Once a lab has started since, the row turns green and keeps the count and the time of the last failure.
+Fleet lists the errors of the last 24 hours. `no capacity`: a learner waited 10 minutes for a VM (see Warm pool and Learner VMs). Other errors: the orchestrator log around that time. The row is yellow while the newest failure is under an hour old, or while no lab got ready after it. Once a lab has started since, the row turns green and says how long ago the last failure was.
 
 ### Servers and rows
 
-From the sweeper, every 5 minutes. An orphan is a server with this installation's label and no live VM row. The sweeper deletes it, but it should not exist: find out which row was lost or deleted early. Orphans not deleted: `sweep delete failed` in the orchestrator log, or `sweep refused`. The sweeper refuses servers this database never had a row for when there are two or more of them: that is the wrong database or one before its restore. It leaves those until the rows are there and still deletes the orphans it has a row for. The page says how many it left on purpose. Servers that really belong to no database go by hand, with the `hcloud` line below. A one-shot `lab sweep` that refuses exits 1 with the reason. "The last sweep stopped early": a database lookup failed mid-sweep, so the counts are incomplete; look for `sweep stopped` in the orchestrator log. A row without a server: someone deleted the server outside KubeLab, or the provider lost it. `hcloud --context kubelab-labs server list -l kubelab/managed-by=kubelab-prod` lists the servers.
+From the sweeper, every 5 minutes. An orphan is a server with this installation's label and no live VM row. The sweeper deletes it, but it should not exist: find out which row was lost or deleted early. Orphans not deleted: `sweep delete failed` in the orchestrator log, or `sweep refused`. The sweeper refuses servers this database never had a row for when there are two or more of them: that is the wrong database or one before its restore. It leaves those until the rows are there and still deletes the orphans it has a row for. The page says how many it left on purpose. Servers that really belong to no database go by hand, with the `hcloud` line below. A one-shot `lab sweep` that refuses exits 1 with the reason. "Last sweep stopped early": a database lookup failed mid-sweep, so the counts are incomplete; look for `sweep stopped` in the orchestrator log. A row without a server: someone deleted the server outside KubeLab, or the provider lost it. `hcloud --context kubelab-labs server list -l kubelab/managed-by=kubelab-prod` lists the servers.
 
 ## Lab alerts
 
