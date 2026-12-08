@@ -226,3 +226,11 @@ describe.each(exams)('the $title pool', (def) => {
 		}
 	});
 });
+
+describe('exams', () => {
+	it('come in the order of their courses', () => {
+		const first = exams.map((e) => courses.findIndex((c) => c.track === e.track));
+		expect(first).not.toContain(-1);
+		expect(first).toEqual([...first].sort((a, b) => a - b));
+	});
+});
