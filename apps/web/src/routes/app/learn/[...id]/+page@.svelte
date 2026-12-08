@@ -65,7 +65,9 @@
 
 	const env = new Env();
 	let prepared = $state<string | null>(null); // "<env>:<exercise>" set up last
-	let moved = $state(false); // another tab set up a different exercise
+	let moved = $state(false); // the lab holds a different exercise
+	// The one it holds, when the learner has not solved it: setting up here deletes its work.
+	let held = $state<{ id: string; title: string } | null>(null);
 	let preparing = $state(false);
 	let prepError = $state('');
 	let checking = $state(false);
@@ -360,8 +362,10 @@
 
 	// The lab holds one exercise at a time: each setup deletes the other exercises'
 	// namespaces. The server skips the setup when the lab holds this exercise already; it
-	// knows best, since an exam or another device may have changed the lab. The key tells
-	// other tabs which exercise this lab holds.
+	// knows best, since an exam or another device may have changed the lab. It also skips
+	// it when the lab holds another exercise the learner has not solved: opening a page
+	// must not delete that work, so the learner decides. The key tells other tabs which
+	// exercise this lab holds.
 	const setupKey = (envId: string) => `kubelab:setup:${envId}`;
 
 	async function prepare(force = false, reset = false) {
@@ -382,12 +386,24 @@
 		preparing = true;
 		prepError = '';
 		moved = false;
+		held = null;
 		// Reset and Try again set up anew; otherwise a restored lab keeps its work.
 		const r = await post('start', force ? { fresh: true, reset } : {});
 		preparing = false;
 		if (!r.ok) {
 			prepFor = k;
 			return (prepError = r.message);
+		}
+		if (r.held) {
+			// The server read the lab: back on that exercise, the page is ready at once.
+			prepared = `${envId}:${r.held.id}`;
+			prepFor = k;
+			moved = true;
+			held = r.held;
+			prepError =
+				`Your lab still has your work on “${r.held.title}”, which is not solved. ` +
+				'Setting up this exercise deletes it.';
+			return;
 		}
 		localStorage.setItem(setupKey(envId), id);
 		prepared = k;
@@ -398,9 +414,9 @@
 	// namespaces. Say so instead of setting up again, or two tabs would undo each other.
 	function displaced(e: StorageEvent) {
 		const envId = env.status?.env?.id;
-		if (!envId || !prepared || e.key !== setupKey(envId)) return;
+		if (!envId || prepared !== want || e.key !== setupKey(envId)) return;
 		if (!e.newValue || e.newValue === ex.id) return;
-		prepared = null;
+		prepared = held = null;
 		prepFor = want ?? '';
 		moved = true;
 		prepError =
@@ -587,6 +603,8 @@
 		// detail hides on phones, where the bar has no room for it
 		if (ready)
 			return { dot: 'bg-success-600', text: 'Running', detail: `${fmtMin(sessionLeft)} left` };
+		// The lab runs, this exercise is not in it: the bar on the terminal says why.
+		if (env.state === 'ready' && prepError) return { dot: 'bg-warning-500', text: 'Not set up' };
 		if (env.state === 'ready' && !ready)
 			return { dot: 'bg-warning-500 animate-pulse', text: 'Setting up' };
 		if (starting)
@@ -1621,15 +1639,24 @@
 						<Terminal connect={env.terminal} onstate={(s) => (termState = s)} {tabMoves} />
 						{#if preparing || prepError}
 							<div
-								class="absolute inset-x-0 top-0 flex items-center gap-2 border-b border-term-line bg-term-chrome/95 px-4 py-2.5 font-mono text-sm text-term-muted"
+								class="absolute inset-x-0 top-0 flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-term-line bg-term-chrome/95 px-4 py-2.5 text-sm text-term-muted"
 								role="status"
 							>
-								{#if preparing}<Loader class="size-4 animate-spin text-term-accent" /> Running exercise
-									setup
-								{:else}<CircleX class="size-4 text-term-danger" />
-									{prepError}
-									<button class="ml-auto text-term-fg underline" onclick={() => prepare(true)}>
-										{moved ? 'Set up again' : 'Try again'}
+								{#if preparing}<Loader class="size-4 animate-spin text-term-accent" />
+									<span class="font-mono">Running exercise setup</span>
+								{:else}
+									<span class="flex min-w-0 flex-1 basis-80 items-start gap-2">
+										{#if moved}<TriangleAlert
+												class="mt-0.5 size-4 shrink-0 text-term-fg"
+												aria-hidden="true"
+											/>{:else}<CircleX class="mt-0.5 size-4 shrink-0 text-term-danger" />{/if}
+										{prepError}
+									</span>
+									{#if held}<a class="ml-2 text-term-fg underline" href="/app/learn/{held.id}">
+											Back to that exercise
+										</a>{/if}
+									<button class="ml-2 text-term-fg underline" onclick={() => prepare(true)}>
+										{held ? 'Set up this exercise' : moved ? 'Set up again' : 'Try again'}
 									</button>{/if}
 							</div>
 						{:else if termState === 'failing'}
