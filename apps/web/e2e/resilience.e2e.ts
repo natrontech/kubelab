@@ -331,6 +331,8 @@ test('a failed first lab points to Help and offers no Start fresh', async ({ pag
 		lab.lastError = null;
 		await page.getByRole('button', { name: 'Try again' }).click();
 		await expect(check(page)).toBeEnabled();
+		// The terminal asks for the lab once more as it connects: wait, or it reads the stop early.
+		await expect.poll(() => lab.sockets.length).toBe(1);
 		lab.state = 'none';
 		await page.getByRole('button', { name: 'Stop', exact: true }).click();
 		await expect(fresh).toBeVisible();
