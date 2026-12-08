@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import NotifyToggle from '#lib/components/NotifyToggle.svelte';
 
 	let { data, form } = $props();
 	let busy = $state(false);
@@ -65,3 +66,14 @@
 		</button>
 	</div>
 </form>
+
+<section class="mt-6 card p-5" aria-labelledby="browser-heading">
+	<h2 id="browser-heading" class="font-semibold">Browser notifications</h2>
+	<p class="mt-0.5 text-sm text-muted">
+		Get a notification when your lab is ready, before it stops, when it stops, and when exam time
+		runs low. Only while KubeLab is open in another tab. Applies to this browser only.
+	</p>
+	<div class="mt-4">
+		<NotifyToggle label="Turn on notifications" manage class="btn-secondary btn-sm" />
+	</div>
+</section>

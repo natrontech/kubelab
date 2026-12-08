@@ -245,8 +245,9 @@ test('a lab says when its restore failed and why it stopped', async ({ page }) =
 	lab.state = 'none';
 	lab.stopReason = 'idle';
 	await page.getByRole('button', { name: 'Stop', exact: true }).click();
-	await expect(page.getByText('Lab stopped after idle time')).toBeVisible();
-	await expect(page.getByText(/This lab was not saved/)).toBeVisible();
+	// The live region says it too.
+	await expect(page.getByText('Lab stopped after idle time', { exact: true })).toBeVisible();
+	await expect(page.getByText(/^This lab was not saved/)).toBeVisible();
 });
 
 test('a failed start or stop stays on screen after the next poll', async ({ page }) => {

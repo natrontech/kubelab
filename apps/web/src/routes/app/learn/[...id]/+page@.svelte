@@ -39,6 +39,9 @@
 	import Splitter from '#lib/components/Splitter.svelte';
 	import { Popover } from 'bits-ui';
 	import { Env } from '#lib/env.svelte.ts';
+	import { labNotice, stopNotice, stopTitle, type LabSnap } from '#lib/lab-notices.ts';
+	import { notify } from '#lib/notify.ts';
+	import NotifyToggle from '#lib/components/NotifyToggle.svelte';
 	import { statsLine, type ExerciseStats } from '#lib/exercise-stats.ts';
 	import { net, request } from '#lib/net.svelte.ts';
 	import { ask } from '#lib/confirm.svelte.ts';
@@ -256,19 +259,34 @@
 	);
 	const idleMin = $derived(Math.max(1, Math.ceil(idleLeft / 60)));
 	const warning = $derived(
-		env.state !== 'ready' ? '' : idleLeft <= 180 ? 'idle' : sessionLeft <= 5 ? 'session' : ''
+		env.state !== 'ready' ? '' : idleLeft <= 180 ? 'idle' : sessionLeft <= 10 ? 'session' : ''
 	);
-	// Screen readers hear a warning once, not every tick of its countdown.
-	let warned = '';
-	$effect(() => {
-		if (warning && warning !== warned)
-			announce =
-				warning === 'idle'
-					? `No activity for a while. Your lab stops in ${idleMin} minutes unless you keep it running.`
-					: `This session ends in ${sessionLeft} minutes.`;
-		warned = warning;
-	});
 	const unsaved = $derived(!!env.status?.env?.unsaved);
+	// Lab news: screen readers hear it once, not every tick of a countdown, and a hidden
+	// tab also shows it as a notification if the learner opted in.
+	let snap: LabSnap | null = null;
+	$effect(() => {
+		const next: LabSnap = {
+			phase: ready
+				? 'ready'
+				: starting
+					? 'starting'
+					: env.state === 'stopping'
+						? 'stopping'
+						: 'none',
+			sessionLeft,
+			idleMin: warning === 'idle' ? idleMin : 0,
+			saved: !unsaved,
+			hoursOut: env.minutesLeft - sessionLeft < 5,
+			exercise: ex.title,
+			stopped: stopNotice(env.status, env.minutesLeft)
+		};
+		const n = labNotice(snap, next);
+		snap = next;
+		if (!n) return;
+		announce = `${n.title}. ${n.body}`;
+		notify(n.title, n.body, 'lab');
+	});
 	const fmtMin = (m: number) => (m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`);
 	const hoursLeft = $derived(`${fmtMin(env.minutesLeft)} left`);
 	// The session control: this lab's time and the plan's hours, each as a share of its whole.
@@ -1668,6 +1686,13 @@
 										>
 											This takes longer than usual. Wait a little more, or cancel and start again.
 										</p>{/if}
+									<div class="mt-5">
+										<NotifyToggle
+											label="Notify me when my lab is ready"
+											on="Notifications are on. You can switch tabs: we notify you when your lab is ready."
+											class="text-sm underline underline-offset-4 hover:text-term-fg"
+										/>
+									</div>
 									{#if env.state !== 'ready'}
 										<button
 											class="mt-5 text-sm underline underline-offset-4 hover:text-term-fg"
@@ -1723,15 +1748,7 @@
 										</p>
 									{:else}
 										<p class="text-lg font-semibold text-term-fg">
-											{env.status?.stopReason === 'idle'
-												? 'Lab stopped after idle time'
-												: env.status?.stopReason === 'session limit'
-													? 'Session ended'
-													: env.status?.stopReason === 'vm lost'
-														? 'Your lab stopped responding'
-														: env.status?.stopReason === 'vm off'
-															? 'Your lab VM was shut down'
-															: 'Lab stopped'}
+											{stopTitle(env.status?.stopReason)}
 										</p>
 										<p class="mt-2 text-sm">
 											{env.status?.saved === false
