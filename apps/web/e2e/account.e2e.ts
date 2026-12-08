@@ -212,6 +212,8 @@ test('hour packs count after the plan, expire after a year and show what is left
 	await expect(page.getByText('18.5 h left in hour packs')).toBeVisible();
 	await expect(page.getByText(`18.5 h valid until ${until}`)).toBeVisible();
 	await expect(page.getByText(/valid until/)).toHaveCount(1);
+	// The pack paid for those 90 minutes, so the plan's hours are untouched.
+	await expect(page.getByText('0 of 60 h used')).toBeVisible();
 	await sql.end();
 });
 

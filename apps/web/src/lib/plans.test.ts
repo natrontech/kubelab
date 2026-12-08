@@ -44,6 +44,23 @@ describe('packBalance', () => {
 		expect(left(r)).toEqual([1200, 1140]);
 	});
 
+	it('keeps past draws on their pack when a newer pack is refunded', () => {
+		// A refund ends pack B early. Its draw-free 20 h are refunded in full, so the
+		// 10 h drawn before must stay on pack A, not move to B and give A its hours back.
+		const refunded = {
+			...pack('2027-01-02', '2028-01-02'),
+			expiresAt: new Date('2027-01-03T15:00Z')
+		};
+		const r = packBalance(
+			[pack('2027-01-01', '2028-01-01'), refunded],
+			[{ at: new Date('2027-01-03T10:00Z'), minutes: 600 }]
+		);
+		expect(r.map((p) => [p.boughtAt, p.left])).toEqual([
+			[d('2027-01-01'), 600],
+			[d('2027-01-02'), 1200]
+		]);
+	});
+
 	it('charges draws in time order', () => {
 		const r = packBalance(
 			[pack('2027-01-01', '2028-01-01', 100), pack('2027-02-01', '2028-02-01', 100)],
