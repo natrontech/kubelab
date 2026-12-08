@@ -49,7 +49,7 @@ test('sign up, confirm the email, land on the dashboard', async ({ page }) => {
 test('a learner with progress sees streak, level and the next exercise', async ({ page }) => {
 	await login(page, 'learner@example.test');
 	await expect(page.getByRole('heading', { name: /Welcome back, Grace/ })).toBeVisible();
-	await expect(page.getByText(/^(Continue|Up next)$/).first()).toBeVisible();
+	await expect(page.getByText(/^Why this one:/)).toBeVisible();
 	await expect(page.getByText('Finished Linux basics')).toBeVisible();
 });
 
@@ -77,8 +77,10 @@ test('after a course, Up next follows the learning path', async ({ page }) => {
 			VALUES (${u.id}, ${e.id}, 1, 1, now())`;
 	await sql.end();
 	await page.reload();
-	await expect(page.getByText('Up next', { exact: true })).toBeVisible();
-	await expect(page.getByText(/^Containers · \d+ min$/)).toBeVisible();
+	await expect(page.getByText(/^Containers · \S/)).toBeVisible();
+	await expect(
+		page.getByText('Why this one: Containers is next on your path. You finished Linux basics.')
+	).toBeVisible();
 });
 
 test('a teacher sees the live workshop', async ({ page }) => {

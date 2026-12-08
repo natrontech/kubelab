@@ -6,6 +6,7 @@ import { CONTENT_DIR, CONTENT_PACKS } from '$app/env/private';
 import { loadPacks, renderExercise, type Course, type Exercise } from '#lib/server/content.ts';
 import { db } from '#lib/server/db/index.ts';
 import { md } from '#lib/server/markdown.ts';
+import { nextIn, type Progress } from '#lib/next-step.ts';
 import { member, workshop, workshopMember } from '#lib/server/db/schema.ts';
 
 export { md };
@@ -108,22 +109,20 @@ export function neighbours(e: Exercise) {
 	};
 }
 
-type Done = Map<string, { completedAt: Date | null; startedAt?: Date | null }>;
+type Done = Progress;
 
 /**
- * A course card: counts and the next exercise to open. Next is the exercise the learner
- * left open most recently, as on the dashboard's Continue card; else the first one not solved.
+ * A course card: counts, per module too, and the next exercise to open. Next is the
+ * exercise the learner left open most recently, else the first one not solved (nextIn).
  */
 export function summarize(c: Course, done: Done) {
-	const completed = c.exercises.filter((e) => done.get(e.id)?.completedAt).length;
-	const startedAt = (id: string) => {
-		const p = done.get(id);
-		return p && !p.completedAt ? (p.startedAt?.getTime() ?? 0) : 0;
-	};
-	const open = c.exercises
-		.filter((e) => startedAt(e.id))
-		.sort((a, b) => startedAt(b.id) - startedAt(a.id))[0];
-	const next = open ?? c.exercises.find((e) => !done.get(e.id)?.completedAt) ?? c.exercises[0];
+	const solved = (id: string) => Boolean(done.get(id)?.completedAt);
+	const completed = c.exercises.filter((e) => solved(e.id)).length;
+	const id = nextIn(c, done).id;
+	const next = c.exercises.find((e) => e.id === id);
+	const last = c.exercises
+		.map((e) => done.get(e.id)?.completedAt?.getTime() ?? 0)
+		.reduce((a, b) => Math.max(a, b), 0);
 	return {
 		id: c.id,
 		title: c.title,
@@ -138,7 +137,15 @@ export function summarize(c: Course, done: Done) {
 		completed,
 		minutes: c.minutes,
 		next: next?.id ?? null,
-		nextTitle: next?.title ?? null
+		nextTitle: next?.title ?? null,
+		// Started and not solved: a course the learner looked into shows it.
+		opened: c.exercises.filter((e) => done.get(e.id) && !solved(e.id)).length,
+		doneAt: completed && completed === c.exercises.length ? new Date(last).toISOString() : null,
+		mods: c.modules.map((m) => ({
+			title: m.title,
+			done: m.exercises.filter((e) => solved(e.id)).length,
+			total: m.exercises.length
+		}))
 	};
 }
 export type CourseSummary = ReturnType<typeof summarize>;
