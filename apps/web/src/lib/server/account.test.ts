@@ -37,4 +37,15 @@ test('deleting an account discards the saved lab first, and a failing gateway do
 	await purgeAccount('u2');
 	expect(order).toEqual(['user']);
 	expect(log).toHaveBeenCalledOnce();
+
+	// The nightly jobs delete many accounts in a row: after a failure the next ones
+	// do not wait for the gateway again. Five minutes later it gets its next try.
+	vi.useFakeTimers({ toFake: ['Date'] });
+	discardLab.mockClear();
+	await purgeAccount('u3');
+	expect(discardLab).not.toHaveBeenCalled();
+	vi.setSystemTime(Date.now() + 5 * 60_000);
+	await purgeAccount('u4');
+	expect(discardLab).toHaveBeenCalledWith('u4');
+	vi.useRealTimers();
 });
