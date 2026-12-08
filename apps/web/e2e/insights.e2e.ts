@@ -25,10 +25,16 @@ test('an admin reads product insights', async ({ page }) => {
 		await sql`INSERT INTO exercise_progress (user_id, exercise_id, created_at)
 			VALUES (${l}, ${RUN_POD}, now() - interval '8 days')`;
 	}
+	// The Content page renders its table only once an exercise event exists. Without this one,
+	// the last step passed only when an earlier file in the same run had written one.
+	const [s] = await sql`INSERT INTO event (user_id, name, props, created_at)
+		VALUES (${left[0]}, 'exercise_start', jsonb_build_object('exercise', ${RUN_POD}::text),
+			now() - interval '8 days')
+		RETURNING id`;
 	try {
 		await read(page, admin);
 	} finally {
-		await sql`DELETE FROM event WHERE id = ${e.id}`;
+		await sql`DELETE FROM event WHERE id IN ${sql([e.id, s.id])}`;
 		await sql`DELETE FROM "user" WHERE id IN ${sql([id, ...left])}`;
 		await sql.end();
 	}
