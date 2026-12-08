@@ -2,6 +2,17 @@
 
 What changed in KubeLab, newest first.
 
+## 26.12.4 (2026-12-08)
+
+### Learning
+
+- On a 320 px phone, long course titles wrap, and course and exam pages fit the screen.
+
+### Accounts and plans
+
+- Lab time an hour pack paid for no longer counts against your plan hours as well.
+- A refunded hour pack or Exam Pass stops a running lab, as a withdrawal does.
+
 ## 26.12.3 (2026-12-08)
 
 ### Learning
