@@ -7,6 +7,7 @@ import {
 	jsonb,
 	pgTable,
 	primaryKey,
+	real,
 	text,
 	timestamp,
 	uniqueIndex,
@@ -490,4 +491,28 @@ export const serverError = pgTable(
 		uniqueIndex('server_error_kind').on(t.route, t.status, t.name, t.message),
 		index('server_error_last_seen').on(t.lastSeen)
 	]
+);
+
+// The warm pool's decisions and a sample every 5 minutes, for /admin/system.
+// The orchestrator writes them and keeps 30 days. Counts and codes only.
+export const poolLog = pgTable(
+	'pool_log',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		at: ts('at').notNull().defaultNow(),
+		size: text('size').notNull(),
+		// create | refuse | extend | rebuild | delete | target | sample
+		action: text('action').notNull(),
+		// A fixed code, e.g. below_target, paid_hour_ending, boot_failed. Empty for a sample.
+		reason: text('reason').notNull().default(''),
+		// The pool before the action.
+		idle: integer('idle').notNull(),
+		busy: integer('busy').notNull(),
+		target: integer('target').notNull(),
+		// Expected lab starts per hour for this hour of the week.
+		lambda: real('lambda').notNull(),
+		reserved: integer('reserved').notNull(),
+		minPool: integer('min_pool').notNull()
+	},
+	(t) => [index('pool_log_at').on(t.at)]
 );

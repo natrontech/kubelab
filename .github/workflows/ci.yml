@@ -150,6 +150,9 @@ jobs:
     name: Changed paths
     timeout-minutes: 5
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read # gh run list, for the base of a push
     outputs:
       content: ${{ steps.diff.outputs.content }}
       egress: ${{ steps.diff.outputs.egress }}
@@ -157,23 +160,32 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+      # Each pattern lists every file its job reads. The content job reads the exercises (and the
+      # fixture pack in CONTENT_PACKS), the env image (built from images/env and services/lab
+      # through .dockerignore), the lab plane, the schema, compose.yaml, the dependencies, and
+      # content-test.ts with its imports: lab.ts, content.ts, task.ts, course-look.ts.
       - id: diff
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          GH_TOKEN: ${{ github.token }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          CONTENT: ^(content/|images/env/|services/lab/|apps/web/e2e/fixtures/pack/|apps/web/drizzle/|apps/web/scripts/(content-test|lab|migrate)\.ts$|apps/web/src/lib/server/(content|task)\.ts$|apps/web/src/lib/course-look\.ts$|(apps/web/)?package\.json$|pnpm-(lock|workspace)\.yaml$|compose\.yaml$|\.dockerignore$|\.github/workflows/ci\.yml$)
+          EGRESS: ^(deploy/egress/|\.github/workflows/ci\.yml$)
         run: |
-          if [ "${{ github.event_name }}" != pull_request ] && [ "${{ github.event_name }}" != push ]; then
+          case "$GITHUB_EVENT_NAME" in
+            pull_request) base=$PR_BASE ;;
+            # A newer push cancels a queued one, so a push compares with the last main commit
+            # whose CI passed, not with the push before it.
+            push) base=$(gh run list --workflow ci.yml --branch main --event push --status success --limit 1 --json headSha --jq '.[0].headSha // ""') ;;
+            *) base= ;;
+          esac
+          # No base or no diff (schedule, dispatch, unknown commit): run everything.
+          if [ -z "$base" ] || ! files=$(git diff --name-only "$base" HEAD); then
             echo content=true >> "$GITHUB_OUTPUT"; echo egress=true >> "$GITHUB_OUTPUT"; exit 0
           fi
-          if git diff --name-only "$BASE" HEAD 2>/dev/null | grep -q '^deploy/egress/'; then
-            echo egress=true >> "$GITHUB_OUTPUT"
-          else
-            echo egress=false >> "$GITHUB_OUTPUT"
-          fi
-          if git diff --name-only "$BASE" HEAD 2>/dev/null | grep -qE '^(content|images/env|services/lab|apps/web/scripts/content-test\.ts|apps/web/src/lib/server/(content|task)\.ts)/?'; then
-            echo content=true >> "$GITHUB_OUTPUT"
-          else
-            echo content=false >> "$GITHUB_OUTPUT"
-          fi
+          # A here-string, not a pipe into grep -q: with pipefail an early exit could read as no match.
+          match() { if grep -E "$1" <<< "$files" > /dev/null; then echo true; else echo false; fi; }
+          echo "content=$(match "$CONTENT")" | tee -a "$GITHUB_OUTPUT"
+          echo "egress=$(match "$EGRESS")" | tee -a "$GITHUB_OUTPUT"
 
   egress:
     name: Egress allowlist

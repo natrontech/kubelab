@@ -50,6 +50,9 @@ type O struct {
 	upSince    time.Time            // since when an agent proves the gateway up; Run's goroutine only
 	upChecked  time.Time            // last successful gatewaySteady check; Run's goroutine only
 	cooldown   map[string]backoff   // size -> wait after failed creates; Run's goroutine only
+	swept      *sweepStat           // last Sweep's counts, for report; Run's goroutine only
+	targets    map[string]poolNow   // size -> pool when its target last changed; Run's goroutine only
+	refused    map[string]string    // size -> last logged refusal; Run's goroutine only
 	m          *meters
 }
 
@@ -66,7 +69,8 @@ func New(cfg Config) *O {
 	if cfg.Metrics == nil {
 		cfg.Metrics = prometheus.NewRegistry()
 	}
-	o := &O{cfg: cfg, http: &http.Client{Timeout: 15 * time.Minute}, silent: map[string]time.Time{}, cooldown: map[string]backoff{}}
+	o := &O{cfg: cfg, http: &http.Client{Timeout: 15 * time.Minute}, silent: map[string]time.Time{}, cooldown: map[string]backoff{},
+		targets: map[string]poolNow{}, refused: map[string]string{}}
 	o.m = newMeters(cfg.Metrics, o)
 	return o
 }
@@ -74,17 +78,29 @@ func New(cfg Config) *O {
 func (o *O) Run(ctx context.Context) error {
 	tick := time.NewTicker(2 * time.Second)
 	sweep := time.NewTicker(5 * time.Minute)
+	status := time.NewTicker(time.Minute)
 	defer tick.Stop()
 	defer sweep.Stop()
+	defer status.Stop()
+	report := func() {
+		if err := o.report(ctx); err != nil {
+			slog.Error("status report failed", "err", err)
+		}
+	}
 	o.guard(ctx)
 	o.Sweep(ctx)
+	o.sample(ctx)
+	report()
 	for {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
+		case <-status.C:
+			report()
 		case <-sweep.C:
 			o.guard(ctx)
 			o.Sweep(ctx)
+			o.sample(ctx)
 		case <-tick.C:
 			if !o.firewallOK() && time.Since(o.fwTried) > 30*time.Second {
 				o.guard(ctx)
@@ -290,23 +306,37 @@ func (b backoff) next(now time.Time) backoff {
 	return b
 }
 
+// refused is why createVM declined before it asked the provider.
+type refused struct{ code, msg string }
+
+func (r refused) Error() string { return r.msg }
+
+// refusal is the pool_log reason for a failed create.
+func refusal(err error) string {
+	var r refused
+	if errors.As(err, &r) {
+		return r.code
+	}
+	return "create_failed"
+}
+
 // createVM inserts the row first so a crash never leaves an untracked server.
 func (o *O) createVM(ctx context.Context, size, env string) (string, error) {
 	if !o.firewallOK() {
-		return "", errors.New("learner firewall not confirmed")
+		return "", refused{"firewall", "learner firewall not confirmed"}
 	}
 	if o.cfg.Paused() {
-		return "", fmt.Errorf("paused by kill switch")
+		return "", refused{"paused", "paused by kill switch"}
 	}
 	var live int
 	if err := o.cfg.DB.QueryRow(ctx, `SELECT count(*) FROM vm WHERE state NOT IN ('deleted')`).Scan(&live); err != nil {
 		return "", err
 	}
 	if live >= o.cfg.MaxVMs {
-		return "", fmt.Errorf("VM cap %d reached", o.cfg.MaxVMs)
+		return "", refused{"vm_cap", fmt.Sprintf("VM cap %d reached", o.cfg.MaxVMs)}
 	}
 	if b := o.cooldown[size]; time.Now().Before(b.until) {
-		return "", fmt.Errorf("creates for %s paused after a provider error", size)
+		return "", refused{"cooldown", fmt.Sprintf("creates for %s paused after a provider error", size)}
 	}
 	key := token.Random(32)
 	var id string
@@ -549,7 +579,7 @@ func (o *O) recycle(ctx context.Context, e envVM) error {
 		_, err := o.cfg.DB.Exec(ctx, `UPDATE vm SET env_id = NULL WHERE id = $1::uuid AND env_id = $2::uuid`, e.vm, e.env)
 		return err
 	}
-	avail, target, err := o.poolState(ctx, e.size)
+	p, err := o.poolState(ctx, e.size)
 	if err != nil {
 		return err
 	}
@@ -562,7 +592,8 @@ func (o *O) recycle(ctx context.Context, e envVM) error {
 	if time.Now().Before(e.paid.Add(-time.Hour)) {
 		e.paid = e.paid.Add(-time.Hour)
 	}
-	if sched.OnRelease(e.paid, time.Now(), avail < target) == sched.Rebuild && !o.cfg.Paused() && o.firewallOK() {
+	rebuild := sched.OnRelease(e.paid, time.Now(), p.idle < p.target) == sched.Rebuild
+	if rebuild && !o.cfg.Paused() && o.firewallOK() {
 		// Swap both keys first: neither the old agent nor a process the last
 		// learner left behind with the old boot key may serve the next learner.
 		// 'rebuilding' refuses every key until the old system is gone: it can
@@ -577,12 +608,28 @@ func (o *O) recycle(ctx context.Context, e envVM) error {
 		pid, err := o.cfg.Driver.Rebuild(ctx, e.providerID, driver.Boot{VMID: e.vm, GatewayURL: o.cfg.GatewayPublic, BootKey: key})
 		if err != nil {
 			o.m.providerErrors.WithLabelValues("rebuild").Inc()
+			o.log(ctx, e.size, "delete", "rebuild_failed", p)
 			return o.deleteVM(ctx, e.vm, e.providerID)
 		}
+		why := "paid_time_left"
+		if p.idle < p.target {
+			why = "below_target"
+		}
+		o.log(ctx, e.size, "rebuild", why, p)
 		_, err = o.cfg.DB.Exec(ctx, `UPDATE vm SET state = 'booting', env_id = NULL, provider_id = $2, updated_at = now()
 			WHERE id = $1::uuid AND state = 'rebuilding'`, e.vm, pid)
 		slog.Info("rebuilt VM into pool", "vm", e.vm, "paid_left", time.Until(e.paid).Round(time.Minute).String())
 		return err
+	}
+	why := "lab_ended"
+	if rebuild {
+		why = "firewall"
+		if o.cfg.Paused() {
+			why = "paused"
+		}
+	}
+	if e.vmState != "deleting" { // a retried delete was logged when it started
+		o.log(ctx, e.size, "delete", why, p)
 	}
 	return o.deleteVM(ctx, e.vm, e.providerID)
 }
@@ -600,12 +647,17 @@ func (o *O) deleteVM(ctx context.Context, id, providerID string) error {
 	return err
 }
 
-// poolState returns idle VMs and the target for one size.
-func (o *O) poolState(ctx context.Context, size string) (avail, target int, err error) {
-	var lambda float64
-	var reserved int
+// poolNow is one size's pool as the orchestrator sees it.
+type poolNow struct {
+	idle, busy, target, reserved, min int
+	lambda                            float64 // expected lab starts per hour, this hour of the week
+}
+
+// poolState returns idle and busy VMs and the target for one size.
+func (o *O) poolState(ctx context.Context, size string) (p poolNow, err error) {
 	err = o.cfg.DB.QueryRow(ctx, `SELECT
 		(SELECT count(*) FROM vm WHERE size = $1 AND env_id IS NULL AND state IN ('creating','booting','ready')),
+		(SELECT count(*) FROM vm WHERE size = $1 AND env_id IS NOT NULL AND state IN ('creating','booting','ready','rebuilding')),
 		(SELECT count(*) / 4.0 FROM environment WHERE size = $1 AND requested_at > now() - interval '28 days'
 			AND extract(isodow FROM requested_at) = extract(isodow FROM now())
 			AND extract(hour FROM requested_at) = extract(hour FROM now())),
@@ -614,13 +666,15 @@ func (o *O) poolState(ctx context.Context, size string) (avail, target int, err 
 				JOIN workshop_member m ON m.user_id = e.user_id AND m.workshop_id = r.workshop_id
 				WHERE e.size = r.size AND e.state IN ('requested','provisioning','ready')), 0)), 0)
 			FROM pool_reservation r WHERE r.size = $1
-			AND r.starts_at - interval '10 minutes' < now() AND r.ends_at > now())`, size).Scan(&avail, &lambda, &reserved)
+			AND r.starts_at - interval '10 minutes' < now() AND r.ends_at > now())`, size).Scan(&p.idle, &p.busy, &p.lambda, &p.reserved)
 	// Demand warms only the sizes in LAB_MIN_POOL. Others get VMs on request and
 	// for workshop reservations: an idle medium or large VM costs too much.
 	if _, ok := o.cfg.MinPool[size]; !ok {
-		lambda = 0
+		p.lambda = 0
 	}
-	return avail, sched.Target(lambda, o.cfg.Boot, o.cfg.MinPool[size]) + reserved, err
+	p.min = o.cfg.MinPool[size]
+	p.target = sched.Target(p.lambda, o.cfg.Boot, p.min) + p.reserved
+	return p, err
 }
 
 // poolSizes returns the sizes with a minimum, a live VM or a reservation. The
@@ -649,53 +703,101 @@ func (o *O) pool(ctx context.Context) error {
 		return err
 	}
 	for size := range sizes {
-		avail, target, err := o.poolState(ctx, size)
-		if err != nil {
+		if err := o.poolSize(ctx, size); err != nil {
 			return err
 		}
-		for ; avail < target; avail++ {
-			if _, err := o.createVM(ctx, size, ""); err != nil {
-				slog.Warn("pool fill stopped", "size", size, "err", err)
-				break
+	}
+	return nil
+}
+
+// poolSize fills one size up to its target and decides on the VMs whose paid
+// hour ends. Every decision goes to pool_log with its reason.
+func (o *O) poolSize(ctx context.Context, size string) error {
+	p, err := o.poolState(ctx, size)
+	if err != nil {
+		return err
+	}
+	if last, ok := o.targets[size]; !ok || last.target != p.target {
+		why := "start"
+		switch {
+		case !ok:
+		case last.reserved != p.reserved:
+			why = "reservation"
+		case last.lambda != p.lambda:
+			why = "demand"
+		default:
+			why = "min_pool"
+		}
+		o.log(ctx, size, "target", why, p)
+		o.targets[size] = p
+	}
+	for ; p.idle < p.target; p.idle++ {
+		if _, err := o.createVM(ctx, size, ""); err != nil {
+			slog.Warn("pool fill stopped", "size", size, "err", err)
+			// Once per cause, not every tick.
+			if why := refusal(err); o.refused[size] != why {
+				o.log(ctx, size, "refuse", why, p)
+				o.refused[size] = why
 			}
+			break
 		}
-		// Paid-hour boundary: extend or drop (sched.AtBoundary).
-		// A warm VM silent at its boundary is dropped, never extended: when no
-		// agent is left to prove the gateway up, reap cannot judge it. So is a VM
-		// whose environment is gone (account deleted) or moved to another VM:
-		// nobody would ever stop it.
-		rows, err := o.cfg.DB.Query(ctx, `SELECT id::text, env_id IS NOT NULL, coalesce(provider_id,''), paid_until,
-			(env_id IS NULL AND state = 'ready' AND last_seen_at < now() - interval '75 seconds')
-			OR (env_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM environment e WHERE e.id = vm.env_id AND e.vm_id = vm.id)) FROM vm
-			WHERE size = $1 AND state IN ('booting','ready') AND paid_until < now() + $2::interval ORDER BY paid_until`,
-			size, fmt.Sprintf("%d seconds", int(sched.DeleteMargin.Seconds())))
-		if err != nil {
-			return err
+		delete(o.refused, size)
+		o.log(ctx, size, "create", "below_target", p)
+	}
+	if p.idle >= p.target { // the next refusal is news again
+		delete(o.refused, size)
+	}
+	// Paid-hour boundary: extend or drop (sched.AtBoundary).
+	// A warm VM silent at its boundary is dropped, never extended: when no
+	// agent is left to prove the gateway up, reap cannot judge it. So is a VM
+	// whose environment is gone (account deleted) or moved to another VM:
+	// nobody would ever stop it.
+	rows, err := o.cfg.DB.Query(ctx, `SELECT id::text, env_id IS NOT NULL, coalesce(provider_id,''), paid_until,
+		(env_id IS NULL AND state = 'ready' AND last_seen_at < now() - interval '75 seconds')
+		OR (env_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM environment e WHERE e.id = vm.env_id AND e.vm_id = vm.id)) FROM vm
+		WHERE size = $1 AND state IN ('booting','ready') AND paid_until < now() + $2::interval ORDER BY paid_until`,
+		size, fmt.Sprintf("%d seconds", int(sched.DeleteMargin.Seconds())))
+	if err != nil {
+		return err
+	}
+	type b struct {
+		id, pid        string
+		assigned, drop bool
+		paid           time.Time
+	}
+	due, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (b, error) {
+		var x b
+		return x, r.Scan(&x.id, &x.assigned, &x.pid, &x.paid, &x.drop)
+	})
+	if err != nil {
+		return err
+	}
+	for _, x := range due {
+		why := ""
+		switch {
+		case x.drop && x.assigned:
+			why = "env_gone"
+		case x.drop:
+			why = "silent"
+		case o.cfg.Paused() && !x.assigned:
+			why = "paused"
+		case sched.AtBoundary(x.assigned, p.idle, p.target) == sched.Drop:
+			why = "paid_hour_ending"
 		}
-		type b struct {
-			id, pid        string
-			assigned, drop bool
-			paid           time.Time
-		}
-		due, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (b, error) {
-			var x b
-			return x, r.Scan(&x.id, &x.assigned, &x.pid, &x.paid, &x.drop)
-		})
-		if err != nil {
-			return err
-		}
-		for _, x := range due {
-			if x.drop || sched.AtBoundary(x.assigned, avail, target) == sched.Drop || (o.cfg.Paused() && !x.assigned) {
-				if err := o.deleteVM(ctx, x.id, x.pid); err != nil {
-					return err
-				}
-				if !x.assigned { // avail counts idle VMs only
-					avail--
-				}
-				continue
+		if why != "" {
+			o.log(ctx, size, "delete", why, p)
+			if err := o.deleteVM(ctx, x.id, x.pid); err != nil {
+				return err
 			}
-			o.cfg.DB.Exec(ctx, `UPDATE vm SET paid_until = paid_until + interval '1 hour' WHERE id = $1::uuid`, x.id)
+			if !x.assigned { // idle counts idle VMs only
+				p.idle--
+			}
+			continue
 		}
+		if !x.assigned { // a learner's VM extends with the learner's time: no pool decision
+			o.log(ctx, size, "extend", "needed", p)
+		}
+		o.cfg.DB.Exec(ctx, `UPDATE vm SET paid_until = paid_until + interval '1 hour' WHERE id = $1::uuid`, x.id)
 	}
 	return nil
 }
@@ -727,16 +829,16 @@ func (o *O) due(ids []string, now time.Time) map[string]bool {
 // reap deletes VMs that never came up or never finished a rebuild, idle VMs
 // whose agent went silent, and retries stuck deletes.
 func (o *O) reap(ctx context.Context) error {
-	rows, err := o.cfg.DB.Query(ctx, `SELECT id::text, coalesce(provider_id,''), coalesce(env_id::text,'') FROM vm
+	rows, err := o.cfg.DB.Query(ctx, `SELECT id::text, coalesce(provider_id,''), coalesce(env_id::text,''), size, state FROM vm
 		WHERE (state IN ('creating','booting','rebuilding') AND updated_at < now() - interval '15 minutes')
 		   OR (state = 'deleting' AND updated_at < now() - interval '2 minutes')`)
 	if err != nil {
 		return err
 	}
-	type s struct{ id, pid, env string }
+	type s struct{ id, pid, env, size, state string }
 	stuck, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (s, error) {
 		var x s
-		return x, r.Scan(&x.id, &x.pid, &x.env)
+		return x, r.Scan(&x.id, &x.pid, &x.env, &x.size, &x.state)
 	})
 	if err != nil {
 		return err
@@ -744,15 +846,15 @@ func (o *O) reap(ctx context.Context) error {
 	// Silent warm VMs. Silence only means something while the gateway is up,
 	// which an agent seen in the last minute proves. With the gateway down,
 	// nothing counts as silent and nothing gets reaped.
-	rows, err = o.cfg.DB.Query(ctx, `SELECT id::text, coalesce(provider_id,'') FROM vm
+	rows, err = o.cfg.DB.Query(ctx, `SELECT id::text, coalesce(provider_id,''), size FROM vm
 		WHERE state = 'ready' AND env_id IS NULL AND last_seen_at < now() - interval '3 minutes'
 		  AND EXISTS (SELECT 1 FROM vm v WHERE v.last_seen_at > now() - interval '1 minute')`)
 	if err != nil {
 		return err
 	}
 	silent, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (s, error) {
-		var x s
-		return x, r.Scan(&x.id, &x.pid)
+		x := s{state: "silent"}
+		return x, r.Scan(&x.id, &x.pid, &x.size)
 	})
 	if err != nil {
 		return err
@@ -776,6 +878,13 @@ func (o *O) reap(ctx context.Context) error {
 	for _, x := range stuck {
 		slog.Warn("reaping stuck VM", "vm", x.id)
 		o.m.reaped.Inc()
+		// A retried delete was logged when it started.
+		if why := map[string]string{"creating": "boot_failed", "booting": "boot_failed", "rebuilding": "rebuild_failed",
+			"silent": "silent"}[x.state]; why != "" {
+			if p, err := o.poolState(ctx, x.size); err == nil {
+				o.log(ctx, x.size, "delete", why, p)
+			}
+		}
 		if x.env != "" {
 			// Only while the environment still waits on this VM: a delete retried later
 			// must not pull it off the VM it moved to. The wait starts over, with the
@@ -806,33 +915,48 @@ func (o *O) Sweep(ctx context.Context) int {
 		AND NOT EXISTS (SELECT 1 FROM environment e WHERE e.id = a.environment_id)`)
 	o.cfg.DB.Exec(ctx, `DELETE FROM vm_assignment WHERE coalesce(ended_at, started_at) < now() - interval '90 days'`)
 	o.cfg.DB.Exec(ctx, `DELETE FROM vm WHERE state = 'deleted' AND deleted_at < now() - interval '90 days'`)
+	listed := time.Now()
+	st := &sweepStat{At: listed}
+	defer func() { o.swept = st }()
 	servers, err := o.cfg.Driver.List(ctx)
 	if err != nil {
 		o.m.providerErrors.WithLabelValues("list").Inc()
 		slog.Error("sweep list failed", "err", err)
+		st.ListFailed = true
 		return 0
 	}
-	n := 0
+	st.Servers = len(servers)
+	ids := make([]string, 0, len(servers))
 	for _, s := range servers {
+		ids = append(ids, s.ID)
 		var live bool
 		// A failed lookup is never "orphan": with the database down, every server would go.
 		if err := o.cfg.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM vm WHERE provider_id = $1 AND state NOT IN ('deleted'))`, s.ID).Scan(&live); err != nil {
 			slog.Error("sweep stopped: vm lookup failed", "server", s.ID, "err", err)
-			return n
+			st.Partial = true
+			return st.Deleted
 		}
 		if live || time.Since(s.Created) < 2*time.Minute {
 			continue
 		}
+		st.Orphans++
 		if err := o.cfg.Driver.Delete(ctx, s.ID); err != nil {
 			o.m.providerErrors.WithLabelValues("delete").Inc()
 			slog.Error("sweep delete failed", "server", s.ID, "err", err)
 			continue
 		}
-		n++
+		st.Deleted++
 		o.m.swept.Inc()
 		slog.Warn("swept orphan server", "server", s.ID, "vm", s.VMID)
 	}
-	return n
+	// The other way round: rows whose server should run but is not on the provider.
+	// created_at is reset when the server is created, so a server made after List is no gap.
+	if err := o.cfg.DB.QueryRow(ctx, `SELECT count(*) FROM vm WHERE state IN ('booting','ready','rebuilding')
+		AND provider_id IS NOT NULL AND provider_id <> ALL($1) AND created_at < $2`, ids, listed).Scan(&st.Missing); err != nil {
+		slog.Error("sweep: missing servers lookup failed", "err", err)
+		st.Partial = true
+	}
+	return st.Deleted
 }
 
 func (o *O) gateway(ctx context.Context, path string, body any) (int, error) {

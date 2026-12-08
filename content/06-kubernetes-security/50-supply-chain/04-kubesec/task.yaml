@@ -69,6 +69,7 @@ checks:
     within: 30s
   - id: ready
     title: The pod of {{app}} is ready
+    guard: true
     k8s: { kind: deployment, name: '{{app}}', namespace: 'scan-{{app}}' }
     expect: object.status.?readyReplicas.orValue(0) >= 1 && object.status.?updatedReplicas.orValue(0) == object.spec.replicas && object.status.?unavailableReplicas.orValue(0) == 0
     fail: 'The pod of {{app}} is not ready, or there is no Deployment {{app}} in scan-{{app}} yet. Describe the pod that does not start: its events say why.'
