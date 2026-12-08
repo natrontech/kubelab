@@ -568,6 +568,7 @@
 	"checkout_terms_link": "Read the terms",
 	"checkout_next": "Next you pay on Stripe's checkout page, where you also accept our terms.",
 	"checkout_continue": "Continue to payment",
+	"checkout_tick_first": "Tick the box above to continue.",
 	"checkout_back": "Back",
 	"checkout_includes": "What you get",
 	"checkout_total": "Total, incl. VAT",
