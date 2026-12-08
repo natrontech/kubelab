@@ -23,6 +23,7 @@ import (
 	"github.com/natrontech/kubelab/services/lab/internal/check"
 	"github.com/natrontech/kubelab/services/lab/internal/driver"
 	"github.com/natrontech/kubelab/services/lab/internal/gateway"
+	"github.com/natrontech/kubelab/services/lab/internal/meter"
 	"github.com/natrontech/kubelab/services/lab/internal/metrics"
 	"github.com/natrontech/kubelab/services/lab/internal/orchestrator"
 )
@@ -34,7 +35,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: lab orchestrator|gateway|agent|check|sweep|provider-check|version")
+		fmt.Fprintln(os.Stderr, "usage: lab orchestrator|gateway|agent|meter|check|sweep|provider-check|version")
 		os.Exit(2)
 	}
 	var err error
@@ -50,6 +51,9 @@ func main() {
 			Gateway: env("KUBELAB_GATEWAY", ""), VM: env("KUBELAB_VM", ""),
 			BootKey: env("KUBELAB_BOOT_KEY", ""), KeyFile: env("KUBELAB_KEY_FILE", "/var/lib/kubelab/agent.key"),
 		})
+	case "meter":
+		// In the egress pod (ADR 0021): what each learner VM asks of the proxy and resolver.
+		err = meter.Main(ctx)
 	case "check":
 		// In the learner VM: a check spec on stdin, results as JSON on stdout (ADR 0005).
 		err = check.Run(ctx, os.Stdin, os.Stdout)
@@ -142,11 +146,14 @@ func runOrchestrator(ctx context.Context, sweepOnly bool) error {
 		return err == nil && v == "true"
 	}
 	reg := metrics.Registry()
+	if os.Getenv("LAB_METER_URL") != "" && os.Getenv("LAB_METER_TOKEN") == "" {
+		slog.Warn("LAB_METER_URL is set but LAB_METER_TOKEN is not: no traffic counts and no flags (ADR 0021)")
+	}
 	o := orchestrator.New(orchestrator.Config{
 		DB: pool, Driver: drv,
 		GatewayPublic: must("LAB_GATEWAY_PUBLIC"), GatewayAPI: must("LAB_GATEWAY_API"),
 		InternalToken: must("LAB_INTERNAL_TOKEN"), MinPool: minPool, MaxVMs: maxVMs, Boot: boot,
-		Paused: paused, Metrics: reg,
+		Paused: paused, Metrics: reg, MeterURL: os.Getenv("LAB_METER_URL"), MeterToken: os.Getenv("LAB_METER_TOKEN"),
 	})
 	if sweepOnly {
 		fmt.Println("swept", o.Sweep(ctx))

@@ -7,6 +7,7 @@ import { auth } from '#lib/server/auth.ts';
 import { activeEnv, bonusKey, bonusPrefix } from '#lib/server/lab.ts';
 import { findUser, userDetail } from '#lib/server/admin-read.ts';
 import { quarantine, stopLab } from '#lib/server/moderation.ts';
+import { labFlags } from '#lib/server/fleet.ts';
 import { requireAdmin } from '#lib/server/admin.ts';
 import { audit } from '#lib/server/events.ts';
 import { dropAssignments } from '#lib/server/workshop.ts';
@@ -18,7 +19,9 @@ export const load = async ({ locals, params }) => {
 	const me = requireAdmin(locals);
 	const u = await findUser(params.id);
 	if (!u) error(404, 'No account with this ID.');
-	return { self: u.id === me.id, ...(await userDetail(u)), maxHours: MAX_HOURS };
+	// Flags stay on this page: userDetail also feeds the admin MCP, and flags carry evidence.
+	const [detail, flags] = await Promise.all([userDetail(u), labFlags(u.id)]);
+	return { self: u.id === me.id, ...detail, flags, maxHours: MAX_HOURS };
 };
 
 async function target(locals: App.Locals, params: { id: string }) {

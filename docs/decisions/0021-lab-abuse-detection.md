@@ -125,6 +125,10 @@ Reasons to start: abuse reports more than once a month, or more labs at once tha
 - A total-bytes rule per lab, from `vm.traffic` summed by the orchestrator.
 - Keep names that look internal in a list of their own in the meter. Today a learner can fill the 32 evidence names, or the meter's last 8, with junk before probing. The counts still show the probe.
 - Scan the meter's image as well as the newest release.
+- Give the Operator agent `actions.json` only once a person confirms each call. `confirm: true` proves intent, not a person.
+- A quarantined VM keeps its assignment until it is deleted, so an IP lookup still finds its learner. That is intended: the evidence stays attributable.
+- Count bytes while a connection runs. nginx logs them when it closes, so a long download shows late.
+- On a prod deploy, refuse a checkout whose `deploy/` differs from the release tag. Today only a release older than the meter is refused.
 
 ## Consequences
 

@@ -25,6 +25,7 @@ data:
   HCLOUD_GATEWAY_IPV6: '' # gateway, TCP 443
   HCLOUD_EGRESS_IPV6: '' # resolver (53), SNI proxy (80, 443), registry mirror (443)
   HCLOUD_MIRROR_HOST: '' # the registry mirror's name; learner VMs pull every image through it
+  LAB_METER_URL: '' # the egress meter (ADR 0021); empty: no traffic counts and no flags
   S3_ENDPOINT: '' # empty: saving and restoring labs is off
   S3_REGION: fsn1
   S3_BUCKET: kubelab-ch-archives # bucket names are global at the provider; kubelab-archives is taken

@@ -5,6 +5,9 @@
 #               everything else is NXDOMAIN. Never asks upstream.
 #   nginx.conf  SNI proxy on 443 and Host proxy on 80 for allowlisted names;
 #               the mirror's name goes to zot.
+#               Both the resolver and the proxy also report to `lab meter` on
+#               loopback (ADR 0021): refused lookups as dnstap, every
+#               connection and request as a syslog line.
 #   zot.json    pull-through cache for five registries, read-only. Docker Hub
 #               images come from Google's cache mirror.gcr.io first: it has no
 #               pull limit. An image it does not hold comes from Docker Hub.
@@ -50,6 +53,7 @@ zones=$(printf '%s\n' $names "$MIRROR_HOST" | sed 's/^\.//' | sort -u | tr '\n' 
 cat >"$out/Corefile" <<EOF
 . {
 	log . "{remote} denied {name} {type}"
+	dnstap tcp://127.0.0.1:6000 full
 	template ANY ANY {
 		rcode NXDOMAIN
 	}
@@ -106,9 +110,17 @@ stream {
 		include $out/sni.map;
 		default 127.0.0.1:9;
 	}
+	# For the meter: a fixed token instead of \$upstream, which holds the SNI.
+	map \$upstream \$listed {
+		127.0.0.1:9 0;
+		default 1;
+	}
 	limit_conn_zone \$src zone=src:10m;
 	log_format egress '\$time_iso8601 tls \$remote_addr \$ssl_preread_server_name \$upstream \$status \$bytes_sent \$bytes_received \$session_time';
 	access_log /dev/stdout egress;
+	# The name goes last: it is the one field a VM chooses, and it may hold spaces.
+	log_format meter 'kubelab-meter tls \$remote_addr \$listed \$bytes_received \$bytes_sent \$ssl_preread_server_name';
+	access_log syslog:server=127.0.0.1:5514,nohostname,tag=tls meter;
 	server {
 		listen $l443;
 		ssl_preread on;
@@ -142,6 +154,8 @@ http {
 	limit_conn_zone \$src zone=src_http:10m;
 	log_format egress '\$time_iso8601 http \$remote_addr \$host \$request_method \$status \$body_bytes_sent \$request_time';
 	access_log /dev/stdout egress;
+	log_format meter 'kubelab-meter http \$remote_addr \$allowed \$request_length \$bytes_sent \$host';
+	access_log syslog:server=127.0.0.1:5514,nohostname,tag=http meter;
 	client_body_temp_path /tmp/client_body;
 	proxy_temp_path /tmp/proxy;
 	fastcgi_temp_path /tmp/fastcgi;
