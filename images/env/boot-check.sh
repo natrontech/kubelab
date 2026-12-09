@@ -25,13 +25,13 @@ unproven() { echo "snapshot $id is not proven to boot, the check has no $1: do n
 # shellcheck disable=SC2086 # the ids are one argument each
 sweep() {
 	local ids
-	ids=$(hcloud server list -l "$label" -o noheader -o columns=id) || return
-	[ -z "$ids" ] || hcloud server delete $ids >/dev/null || return
+	ids=$(hcloud server list -l "$label" -o noheader -o columns=id) || return 1
+	[ -z "$ids" ] || hcloud server delete $ids >/dev/null || return 1
 	# A firewall counts as in use for a minute or two after its server is gone.
 	for _ in $(seq 12); do
-		ids=$(hcloud firewall list -l "$label" -o noheader -o columns=id) || return
+		ids=$(hcloud firewall list -l "$label" -o noheader -o columns=id) || return 1
 		[ -n "$ids" ] || return 0
-		hcloud firewall delete $ids >/dev/null 2>&1 && return
+		hcloud firewall delete $ids >/dev/null 2>&1 && return 0
 		sleep 15
 	done
 	return 1
@@ -39,7 +39,7 @@ sweep() {
 sweep || unproven "clean start"
 cleanup() {
 	trap '' INT TERM HUP
-	sweep || { echo "boot check: a server or firewall may be left, delete it by hand: hcloud server list -l $label" >&2; exit 1; }
+	sweep || { echo "boot check: a server or firewall may be left, delete it by hand: hcloud server list -l $label; hcloud firewall list -l $label" >&2; exit 1; }
 }
 trap cleanup EXIT
 trap 'exit 130' INT TERM HUP
