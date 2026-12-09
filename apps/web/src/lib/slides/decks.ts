@@ -92,9 +92,9 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'A cluster is a team of machines',
 			points: [
-				'Nodes are the machines. They run your apps in pods, small wrappers around containers.',
-				'The control plane is the brain. It picks a node for every pod.',
-				'You do not talk to the nodes. Every request goes to the API server.'
+				'Think of a kitchen. Nodes are the cooks: the machines that do the work.',
+				'Your apps are the dishes. Each runs in a pod, the box Kubernetes puts around an app.',
+				'The control plane is the head chef. It decides which cook makes which dish.'
 			],
 			diagram: Cluster,
 			steps: 2,
@@ -103,31 +103,31 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'kubectl talks to the API server',
 			points: [
-				'kubectl is a program on your machine. The API server runs in the cluster.',
-				'You type `kubectl get pods`. kubectl asks the API server and prints the answer as a table.',
-				'Each side has its own version. `kubectl version` shows both.'
+				'kubectl is the client: a program on your machine. The API server in the cluster answers it.',
+				'Type `kubectl get pods`. kubectl asks the API server and prints the answer as a table.',
+				'Client and server each have a version. `kubectl version` shows both.'
 			],
 			diagram: Kubectl,
 			steps: 2,
 			alt: 'kubectl sends an HTTPS request to the API server, which reads etcd and answers with JSON.'
 		},
 		{
-			title: 'You declare, controllers deliver',
+			title: 'Kubernetes keeps what you ask for',
 			points: [
-				'You write down what you want, for example three pods of your app.',
-				'A controller compares that with what runs, again and again.',
-				'If a pod disappears, the controller starts a new one. Nobody has to wake up.'
+				'Like a thermostat: you set 21 degrees, and it keeps the room there.',
+				'You ask for three pods. A controller, a program in the control plane, counts them again and again.',
+				'A pod crashes? The controller starts a new one. Nobody has to wake up.'
 			],
 			diagram: Reconcile,
 			steps: 2,
 			alt: 'Desired state says three replicas. A controller sees two running pods and creates a third.'
 		},
 		{
-			title: 'Namespaces group objects',
+			title: 'Namespaces are folders',
 			points: [
-				'A namespace is a folder for pods and other objects. Two pods may share a name in different namespaces.',
-				'kubectl looks in the namespace default. Add `-n shop` to look in shop.',
-				'Delete a namespace, and everything in it goes too.'
+				'A namespace is a folder in the cluster. Two pods may both be called web in different folders.',
+				'kubectl looks in the folder default. Add `-n shop` to look in shop.',
+				'Delete a namespace, and everything in it is gone for good.'
 			],
 			diagram: Namespaces,
 			steps: 1,
