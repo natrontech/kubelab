@@ -16,35 +16,62 @@
 		(data.view === 'todo' ? '' : `&show=${data.view}`) + (data.page > 1 ? `&page=${data.page}` : '')
 	);
 	const when = (ms: number) =>
-		new Date(ms).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+		new Date(ms).toLocaleString('en-US', {
+			dateStyle: 'medium',
+			timeStyle: 'short',
+			timeZone: 'UTC'
+		}) + ' UTC';
 	/** "5 min", "3 h", "12 days": how long a mail has waited. */
 	const age = (ms: number) => {
 		const m = Math.max(0, Math.floor(ms / 6e4));
-		return m < 60
-			? `${m} min`
-			: m < 2880
-				? `${Math.floor(m / 60)} h`
-				: `${Math.floor(m / 1440)} days`;
+		return m < 1
+			? 'under 1 min'
+			: m < 60
+				? `${m} min`
+				: m < 2880
+					? `${Math.floor(m / 60)} h`
+					: `${Math.floor(m / 1440)} days`;
 	};
 	const label = (s: string) => s[0].toUpperCase() + s.slice(1);
 	const DAY = 86_400_000;
+	/** Spam takes mail of the last week only (admin-act.ts setSupportStatus). */
+	const spammable = (created: number) => data.at - created < 7 * DAY;
 	const forms: Record<string, HTMLFormElement> = $state({});
+	let list = $state<HTMLUListElement>();
 
-	/** The last change, with the status to go back to. */
-	let toast = $state<{ id: string; subject: string; to: string; back: string } | null>(null);
+	type Change = { id: string; subject: string; back: string; created: number };
+	/** The last change: `back` is the status Undo returns to. */
+	let toast = $state<(Change & { to: string; undone: boolean }) | null>(null);
 	const save =
-		(id: string, subject: string, back: string): SubmitFunction =>
+		(c: Change, undone = false): SubmitFunction =>
 		({ formData }) => {
-			busy = id;
+			busy = c.id;
 			const spam = formData.get('spam');
 			const to = spam === '1' ? 'spam' : spam === '0' ? 'new' : String(formData.get('status'));
+			const i = data.messages.findIndex((m) => m.id === c.id);
 			return async ({ result, update }) => {
 				await update({ reset: false });
 				busy = '';
-				toast = result.type === 'success' ? { id, subject, to, back } : null;
+				toast = result.type === 'success' ? { ...c, to, undone } : null;
+				await tick();
+				// The row or the Undo button left the page: focus goes on, not back to the top.
+				if (document.activeElement && document.activeElement !== document.body) return;
+				const row =
+					document.getElementById(`m-${c.id}`) ?? list?.children[i] ?? list?.children[i - 1];
+				(
+					row?.querySelector<HTMLElement>('form button') ?? document.getElementById('mail-title')
+				)?.focus();
 			};
 		};
+	// Focus moved below the toast scrolls clear of it.
+	$effect(() => {
+		const html = document.documentElement;
+		html.style.scrollPaddingBottom = toast ? '5rem' : '';
+		return () => (html.style.scrollPaddingBottom = '');
+	});
 </script>
+
+<svelte:window onkeydown={(e) => e.key === 'Escape' && (toast = null)} />
 
 <svelte:head><title>Support · Admin · KubeLab</title></svelte:head>
 
@@ -79,34 +106,49 @@
 	</li>
 </ul>
 
-<!-- Stays in the corner, so the confirmation shows wherever the row was. -->
-<div aria-live="polite">
+<!-- Stays in the corner, so the confirmation shows wherever the row was. Escape closes it. -->
+<div
+	class="fixed inset-x-4 bottom-4 z-30 flex items-center gap-3 rounded-lg text-sm text-surface sm:left-auto sm:w-md {toast
+		? 'bg-fg py-2 pr-2 pl-4 shadow-lg'
+		: 'pointer-events-none'}"
+>
+	<!-- Only the message is announced, not the buttons. -->
+	<p class="min-w-0 flex-1 break-words" aria-live="polite">
+		{#if toast?.undone}
+			Undone, “{toast.subject}” is {toast.to === 'spam' ? 'in Spam' : label(toast.to)} again.
+		{:else if toast}
+			{toast.to === 'spam'
+				? 'Moved to Spam'
+				: toast.back === 'spam'
+					? 'Moved to To do'
+					: `Marked ${label(toast.to)}`}: “{toast.subject}”
+		{/if}
+	</p>
 	{#if toast}
-		<div
-			class="fixed inset-x-4 bottom-4 z-30 flex items-center gap-3 rounded-lg bg-fg py-2 pr-2 pl-4 text-sm text-surface shadow-lg sm:left-auto sm:w-md"
-		>
-			<p class="min-w-0 flex-1 break-words">
-				{toast.to === 'spam'
-					? 'Moved to Spam'
-					: toast.back === 'spam'
-						? 'Moved to To do'
-						: `Marked ${label(toast.to)}`}: “{toast.subject}”
-			</p>
+		<!-- Spam takes mail of the last week only, so Undo of "Not spam" may not be possible. -->
+		{#if !toast.undone && (toast.back !== 'spam' || spammable(toast.created))}
 			<form
 				method="POST"
 				action="?/status{here}"
-				use:enhance={save(toast.id, toast.subject, toast.to)}
+				use:enhance={save({ ...toast, back: toast.to }, true)}
 			>
 				<input type="hidden" name="id" value={toast.id} />
 				<input type="hidden" name="status" value={toast.back} />
-				<button class="rounded-md px-2 py-1 font-semibold underline" disabled={busy === toast.id}>
+				<button
+					class="rounded-md px-2 py-1 font-semibold underline focus-visible:outline-current"
+					disabled={busy === toast.id}
+				>
 					Undo
 				</button>
 			</form>
-			<button class="rounded-md p-1" aria-label="Dismiss" onclick={() => (toast = null)}>
-				<X class="size-4" aria-hidden="true" />
-			</button>
-		</div>
+		{/if}
+		<button
+			class="rounded-md p-1 focus-visible:outline-current"
+			aria-label="Dismiss"
+			onclick={() => (toast = null)}
+		>
+			<X class="size-4" aria-hidden="true" />
+		</button>
 	{/if}
 </div>
 {#if form?.error}
@@ -122,7 +164,7 @@
 
 <section class="mt-6" aria-labelledby="mail-title">
 	<div class="flex flex-wrap items-center justify-between gap-3">
-		<h2 id="mail-title" class="text-base font-semibold">Messages</h2>
+		<h2 id="mail-title" class="text-base font-semibold" tabindex="-1">Messages</h2>
 		<nav aria-label="Message filter" class="inline-flex rounded-md bg-subtle p-1">
 			{#each [['todo', `To do (${data.todo})`], ['all', 'All'], ['spam', `Spam (${data.spam})`]] as const as [view, label] (view)}
 				<a
@@ -138,9 +180,9 @@
 		</nav>
 	</div>
 	{#if data.messages.length}
-		<ul class="mt-3 card-list">
+		<ul class="mt-3 card-list" bind:this={list}>
 			{#each data.messages as m (m.id)}
-				<li class="px-5 py-4">
+				<li class="px-5 py-4" id="m-{m.id}">
 					<div class="flex flex-wrap items-start gap-x-4 gap-y-2">
 						<!-- At least 14rem: on a phone the status form wraps below instead of squeezing the subject. -->
 						<div class="min-w-56 flex-1">
@@ -159,7 +201,7 @@
 										? '(signed in)'
 										: '(signed in, address not confirmed)'} ·
 								<time datetime={new Date(m.createdAt).toISOString()} title={when(m.createdAt)}>
-									{age(data.at - m.createdAt)} ago
+									{age(data.at - m.createdAt)} ago<span class="sr-only">, {when(m.createdAt)}</span>
 								</time>
 								{#if m.draft}· Claude drafted a reply{/if}
 							</p>
@@ -174,7 +216,12 @@
 							method="POST"
 							action="?/status{here}"
 							class="flex items-center gap-2"
-							use:enhance={save(m.id, m.subject || '(no subject)', m.status)}
+							use:enhance={save({
+								id: m.id,
+								subject: m.subject || '(no subject)',
+								back: m.status,
+								created: m.createdAt
+							})}
 						>
 							<input type="hidden" name="id" value={m.id} />
 							{#if m.status === 'spam'}
@@ -191,8 +238,8 @@
 									aria-label="Status of {m.subject || 'this message'}"
 									onValueChange={() => tick().then(() => forms[m.id]?.requestSubmit())}
 								/>
-								<!-- New mail only: where an admin decides what a mail is. -->
-								{#if m.source !== 'app' && m.status === 'new'}
+								<!-- New mail of the last week only: where an admin decides what a mail is. -->
+								{#if m.source !== 'app' && m.status === 'new' && spammable(m.createdAt)}
 									<button class="btn-ghost btn-sm" name="spam" value="1" disabled={busy === m.id}>
 										Spam<span class="sr-only">: {m.subject || 'this message'}</span>
 									</button>

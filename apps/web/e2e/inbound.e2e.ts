@@ -111,8 +111,22 @@ test('mail that looks like spam waits under Spam, and an admin moves it both way
 		await sql`UPDATE support_message SET status = 'new', created_at = now() - interval '8 days'
 			WHERE subject = ${subject}`;
 		await page.reload();
-		await row.getByRole('button', { name: /^Spam/ }).click();
-		await expect(page.getByRole('alert')).toContainText('Only mail of the last 7 days');
+		await expect(row).toHaveCount(1);
+		await expect(row.getByRole('button', { name: /^Spam/ })).toHaveCount(0);
+		// The page offers no Spam button for it, and the action refuses it too.
+		const [{ id }] = await sql`SELECT id FROM support_message WHERE subject = ${subject}`;
+		const refused = await page.evaluate(async (id) => {
+			const body = new FormData();
+			body.set('id', id);
+			body.set('spam', '1');
+			const r = await fetch('/admin/support?/status', {
+				method: 'POST',
+				body,
+				headers: { 'x-sveltekit-action': 'true' }
+			});
+			return r.text();
+		}, id);
+		expect(refused).toContain('Only mail of the last 7 days');
 		expect(await status()).toBe('new');
 	} finally {
 		await sql`DELETE FROM support_message WHERE subject = ${subject}`;
