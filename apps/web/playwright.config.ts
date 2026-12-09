@@ -1,4 +1,5 @@
 import { defineConfig } from '@playwright/test';
+import { selfStudy } from './src/lib/slides/self-study.ts';
 
 // E2E_PORT lets a second checkout test its own server; ORIGIN must match it.
 const port = process.env.E2E_PORT ?? '5173';
@@ -18,12 +19,8 @@ export default defineConfig({
 			cookies: [
 				{
 					name: 'concepts',
-					// The selfStudy chapters in src/lib/slides/decks.ts, URL-encoded like cookies.set does.
-					value: encodeURIComponent(
-						['introduction', 'first-steps', 'deploy-and-scale', 'networking']
-							.map((m) => `kubernetes-basics/${m}`)
-							.join(' ')
-					),
+					// URL-encoded like cookies.set does.
+					value: encodeURIComponent([...selfStudy].join(' ')),
 					domain: 'localhost',
 					path: '/app',
 					expires: -1,

@@ -81,16 +81,7 @@ export type Concept = {
 	alt: string;
 };
 
-/**
- * Chapters whose cards are written for self-study: learners see them before the exercises.
- * The other decks only feed the teacher slides until they pass the same review.
- */
-export const selfStudy = new Set([
-	'kubernetes-basics/introduction',
-	'kubernetes-basics/first-steps',
-	'kubernetes-basics/deploy-and-scale',
-	'kubernetes-basics/networking'
-]);
+export { selfStudy } from './self-study.ts';
 
 export const decks: Record<string, Concept[]> = {
 	'kubernetes-basics/introduction': [
@@ -281,9 +272,9 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'Where a pod gets stuck',
 			points: [
-				'The API server rejects pods that break a policy, like a LimitRange.',
-				'Pending means the scheduler finds no node with room for the pod.',
-				'kubectl describe pod lists the events behind each state.'
+				'A pod passes three stations, like a parcel. First the API server: a LimitRange, a namespace rule, can reject it.',
+				'Then the scheduler: Pending means no node has room for its memory request.',
+				'Last the kubelet on the node: ImagePullBackOff, the image cannot be pulled.'
 			],
 			diagram: Stuck,
 			steps: 3,
@@ -292,9 +283,9 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'When an init container fails',
 			points: [
-				'Init containers run first. The app starts only when all succeed.',
-				'A failing init container shows as Init:Error or Init:CrashLoopBackOff.',
-				'kubectl logs with -c <name> reads one container, init containers too.'
+				'Init containers are the prep cooks: they run first, and the app starts only when all succeed.',
+				'A failing one shows as Init:Error or Init:CrashLoopBackOff.',
+				'`kubectl logs` with `-c <name>` reads one container, init containers too.'
 			],
 			diagram: InitFail,
 			steps: 2,
@@ -303,8 +294,8 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'A Service without endpoints',
 			points: [
-				'A Service sends traffic only to ready pods that match its selector.',
-				'No endpoints? Compare the selector with kubectl get pods --show-labels.',
+				'Endpoints are the pods behind a Service. With none, the hotline rings and nobody answers.',
+				'Only ready pods that match the selector count. Compare it with `kubectl get pods --show-labels`.',
 				'Then check that targetPort is the port the app listens on.'
 			],
 			diagram: NoEndpoints,
@@ -316,9 +307,9 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'Volumes in a pod',
 			points: [
-				'The pod lists volumes. A container mounts them with volumeMounts.',
-				'emptyDir starts empty and is deleted with the pod.',
-				'hostPath mounts a file or directory of the node.'
+				'A container restarts with clean files. A volume is a drawer outside it.',
+				'The pod lists volumes. Each container mounts them at a path with volumeMounts. emptyDir lives as long as the pod.',
+				'hostPath mounts a file or folder of the node into the pod.'
 			],
 			diagram: Volumes,
 			steps: 2,
@@ -327,9 +318,9 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'Claim storage with a PVC',
 			points: [
-				'A PersistentVolumeClaim (PVC) asks for a size and an access mode.',
-				'It binds to a PersistentVolume (PV) from an admin or a StorageClass.',
-				'Retain keeps the PV and its data after the claim is deleted.'
+				'Like booking a hotel room: a PersistentVolumeClaim (PVC) asks for a size and access mode.',
+				'It binds to a fitting PersistentVolume (PV), made by hand or by a StorageClass like local-path.',
+				'A pod names the claim under volumes. Until then, local-path leaves it Pending.'
 			],
 			diagram: Claim,
 			steps: 2,
@@ -338,9 +329,9 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'One claim per StatefulSet pod',
 			points: [
-				'volumeClaimTemplates give each pod of a StatefulSet its own PVC.',
-				'The claim name joins template and pod name: data-db-0.',
-				'A replaced pod keeps its name and gets its claim back.'
+				'A StatefulSet runs pods with fixed names, db-0 and db-1. Each gets its own claim, like a named locker.',
+				'volumeClaimTemplates create the claims: data-db-0 for db-0.',
+				'A replaced db-0 gets data-db-0 back, data included. The template cannot change later.'
 			],
 			diagram: StatefulClaims,
 			steps: 2,
@@ -351,9 +342,9 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'RollingUpdate or Recreate',
 			points: [
-				'RollingUpdate is the default. New pods replace old ones step by step.',
-				'For a while, old and new versions run side by side.',
-				'Recreate stops all old pods first. Expect a short downtime.'
+				'The default, RollingUpdate, swaps pods one by one, so old and new run side by side.',
+				'Recreate closes the shop to refit it: all old pods stop, then the new ones start.',
+				'Use it when two versions must never run together. Expect a short downtime.'
 			],
 			diagram: Strategy,
 			steps: 1,
@@ -362,9 +353,9 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'Init containers and sidecars',
 			points: [
-				'Init containers run to completion before the app containers start.',
-				'Use one to wait for a dependency, like a database.',
-				'A sidecar runs next to the app and can share its volumes.'
+				'Init containers are the prep cooks: they finish before the app containers start, for example once a database answers.',
+				'A sidecar is a second container in the pod, running the whole time.',
+				"It can read the app's logs through a shared volume."
 			],
 			diagram: InitSidecar,
 			steps: 2,
@@ -373,9 +364,9 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'Readiness probes',
 			points: [
-				'A readiness probe tells when a container can take traffic.',
-				'Until the probe passes, the pod gets no Service traffic.',
-				'A failing readiness probe does not restart the container.'
+				'A readiness probe is the open sign on the door. Until it lights up, the Service sends no traffic.',
+				'The kubelet, the agent on each node, checks every periodSeconds, for example with tcpSocket on port 80.',
+				'A failing readiness probe never restarts the container.'
 			],
 			diagram: Readiness,
 			steps: 1,
@@ -386,8 +377,8 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'A Job runs to completion',
 			points: [
-				'A Job runs a pod until its command ends.',
-				'Exit code 0 means success. The Job is then Complete.',
+				'A Deployment keeps an app running forever. A Job is a task with an end, like a wash cycle.',
+				'Exit code 0 means success: the Job is Complete. Its pod stays for the logs.',
 				'restartPolicy must be Never or OnFailure, not Always.'
 			],
 			diagram: JobRun,
@@ -397,9 +388,9 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'Completions and parallelism',
 			points: [
-				'completions sets how many pods must succeed.',
-				'parallelism sets how many pods run at the same time.',
-				'When both are unset, both default to 1.'
+				'Think of checkout lanes. completions is how many customers to serve, parallelism how many lanes are open.',
+				'completions: 6 and parallelism: 2 run two pods at a time, in three rounds.',
+				'Unset, both are 1. `kubectl create job` has no flags for them: write YAML.'
 			],
 			diagram: Parallel,
 			steps: 3,
@@ -408,9 +399,9 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'CronJobs run Jobs on a schedule',
 			points: [
-				'A CronJob creates a new Job each time its schedule matches.',
-				'Use * for every value, 9-17 for a range, */10 for steps.',
-				'Schedules use cluster time, UTC in the lab, unless timeZone is set.'
+				'A CronJob is an alarm clock: each time its schedule matches, it creates a Job.',
+				'Five fields: minute, hour, day of month, month, weekday. * means every.',
+				'Weekday 0 is Sunday. `0 9 * * 1-5` is 09:00 Monday to Friday, UTC in the lab.'
 			],
 			diagram: CronSchedule,
 			steps: 2,
@@ -419,7 +410,7 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'A CronJob keeps a short history',
 			points: [
-				'Each run leaves a finished Job and its pod behind.',
+				'Each run leaves a finished Job and its pod behind. The CronJob tidies up the old ones.',
 				'successfulJobsHistoryLimit sets how many successful Jobs stay. Default: 3.',
 				'failedJobsHistoryLimit does the same for failed Jobs. Default: 1.'
 			],
@@ -432,9 +423,9 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'Keep configuration out of the image',
 			points: [
-				'A ConfigMap holds settings as key-value pairs.',
-				'A Secret holds sensitive values like passwords and tokens.',
-				'Change settings without building a new image.'
+				'Like the settings of a phone app: you change them without installing a new app.',
+				'A ConfigMap holds settings as key-value pairs. A Secret holds passwords and tokens.',
+				'`kubectl create configmap` and `kubectl create secret generic` take `--from-literal=key=value`.'
 			],
 			diagram: ConfigOutside,
 			steps: 2,
@@ -443,20 +434,20 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'Into the pod: env variables or files',
 			points: [
-				'valueFrom or envFrom turns keys into env variables.',
-				'Mounted as a volume, each key becomes a file.',
-				'Mounted files update after a short delay. Env variables need a restart.'
+				'A pod reads them two ways: as env variables, or as files from a volume.',
+				'As files: a volume of type configMap or secret, mounted in the container. Each key becomes a file.',
+				'Files update after a short delay. Env variables need a restart.'
 			],
 			diagram: EnvOrFile,
 			steps: 2,
 			alt: 'The ConfigMap shop holds theme and lang. The container gets THEME=dark as an env variable, and a volume gives it the files /etc/shop/theme and /etc/shop/lang.'
 		},
 		{
-			title: 'Secrets are encoded, not encrypted',
+			title: 'Secrets are only encoded',
 			points: [
-				'Secret values are base64-encoded. Anyone can decode them.',
-				'RBAC decides who may read a Secret.',
-				'In the pod, env variables and files hold the decoded value.'
+				'Base64 is like Morse code on a postcard: anyone who knows the code reads it.',
+				'Secret values are stored that way. Anyone who may read the Secret can decode it with `base64 -d`.',
+				'Mounted in a pod, the files hold the decoded value.'
 			],
 			diagram: Base64,
 			steps: 2,
@@ -467,9 +458,9 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'ServiceAccounts: an identity for pods',
 			points: [
-				'Every namespace has a ServiceAccount named default.',
-				'spec.serviceAccountName picks another one for the pod.',
-				'The pod gets a short-lived token. RBAC decides what it may do.'
+				'A ServiceAccount is a staff badge for a pod. The pod shows it to the API server.',
+				'Every namespace has one named default. spec.serviceAccountName picks another.',
+				'RBAC rules say which doors the badge opens. Give each workload only what it needs.'
 			],
 			diagram: PodIdentity,
 			steps: 2,
@@ -478,8 +469,8 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'Run containers with fewer rights',
 			points: [
-				'Many images run as root unless you change it.',
-				'runAsUser sets the UID. runAsNonRoot refuses to start a root container.',
+				'Many images run as root, the admin of the container. A securityContext picks a normal user instead.',
+				'runAsUser sets the UID, like 101. `id -u` shows it. runAsNonRoot refuses to start a root container.',
 				'readOnlyRootFilesystem blocks writes outside mounted volumes.'
 			],
 			diagram: SecurityContext,
@@ -489,9 +480,9 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'Capabilities: root in small pieces',
 			points: [
-				'Linux splits root power into capabilities, like NET_ADMIN.',
-				'A container gets a default set. drop removes, add grants more.',
-				'Drop ALL, then add back only what the app needs.'
+				'Root holds every key on the ring. Linux splits them into capabilities, like SYS_TIME for the clock.',
+				"They sit in the container's securityContext: add grants more, drop removes.",
+				'Safest: drop ALL, add back what the app needs. privileged: true hands over every key.'
 			],
 			diagram: Capabilities,
 			steps: 2,
@@ -501,8 +492,8 @@ export const decks: Record<string, Concept[]> = {
 			title: 'NetworkPolicy: who may connect to a pod',
 			points: [
 				'Without a policy, every pod accepts traffic from every pod.',
-				'Pods a policy selects accept only the traffic its rules allow.',
-				'The network plugin enforces policies. k3s ships one that does.'
+				'A NetworkPolicy gives the pods its podSelector picks a guest list: only traffic its rules allow gets in.',
+				'A rule lets in who matches from, by label, on the ports it lists.'
 			],
 			diagram: NetPolicy,
 			steps: 2,
@@ -513,9 +504,9 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'Chart, release, revision',
 			points: [
-				'A chart packages templates and default values.',
-				'Installing a chart creates a release, and helm list shows it.',
-				'Every install, upgrade and rollback adds a revision.'
+				'A chart is a package of templates, like an app in an app store. Installing it creates a release.',
+				'`helm ls -n shop` lists the releases of a namespace.',
+				'Every install, upgrade and rollback adds a revision. Helm stores each one as a Secret.'
 			],
 			diagram: HelmRelease,
 			steps: 2,
@@ -524,9 +515,9 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'Values and upgrades',
 			points: [
-				"The chart's values.yaml holds the defaults for its templates.",
-				'--set or -f overrides them for your release.',
-				'An upgrade with new --set values drops the ones set before.'
+				'values.yaml holds the chart defaults, like the factory settings of an app.',
+				'--set or -f overrides them for your release. `helm get values` shows yours.',
+				'An upgrade with new --set values starts again from the defaults. --reuse-values keeps yours.'
 			],
 			diagram: HelmValues,
 			steps: 2,
@@ -535,9 +526,9 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'History and rollback',
 			points: [
-				'helm history lists every revision with its status and description.',
-				'A failed upgrade stays in the history with its error.',
-				'helm rollback applies an old revision as a new one.'
+				'helm history lists every revision with its status and description. A failed upgrade keeps its error there.',
+				'helm rollback copies an old revision into a new one, like saving an old document version as the newest.',
+				'Helm never rewrites old revisions.'
 			],
 			diagram: HelmHistory,
 			steps: 2,
@@ -548,9 +539,9 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'Base and overlays',
 			points: [
-				'A base holds the manifests all environments share.',
-				'An overlay lists the base and declares only what differs.',
-				'kubectl apply -k builds the overlay and applies the result.'
+				'Like a base recipe with notes per guest: the base holds what every environment shares.',
+				'An overlay is a folder with its own kustomization.yaml. It lists the base under resources and sets only what differs.',
+				'`kubectl kustomize` prints the result. `kubectl apply -k` applies it.'
 			],
 			diagram: KustomizeOverlay,
 			steps: 2,
@@ -559,9 +550,9 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'Patches from an overlay',
 			points: [
-				'A patch finds its target by kind and name.',
-				'It holds only the fields that change.',
-				'The base stays the same for every environment.'
+				'A patch is a correction slip in a small file, listed under patches. It finds its target by kind and name.',
+				'It holds only the changed fields. For a container, it names the container too.',
+				'The base stays the same.'
 			],
 			diagram: KustomizePatch,
 			steps: 2,
@@ -571,8 +562,8 @@ export const decks: Record<string, Concept[]> = {
 			title: 'Generated ConfigMaps roll out pods',
 			points: [
 				'configMapGenerator builds a ConfigMap from files or literals.',
-				'Kustomize adds a content hash to the name and updates references.',
-				'New content means a new name, so the pods roll out.'
+				'Kustomize adds a hash of the content to the name, like a version stamp, and updates every reference.',
+				'New content, new name: the pod template changes and the pods roll out.'
 			],
 			diagram: KustomizeGenerator,
 			steps: 2,
@@ -583,9 +574,9 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'apiVersion is group and version',
 			points: [
-				'apiVersion is group/version, for example apps/v1.',
-				'Core kinds like Pod and Service have only a version: v1.',
-				'Versions mature from alpha to beta to stable.'
+				'Every manifest starts with apiVersion: a group and a version, like apps/v1.',
+				'Core kinds like Pod and Service have no group, only a version: v1.',
+				'Versions mature: v1alpha1, then v1beta1, then stable v1.'
 			],
 			diagram: ApiVersion,
 			steps: 2,
@@ -594,9 +585,9 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'Ask the cluster',
 			points: [
-				'kubectl api-resources lists every kind the cluster serves.',
-				'Its APIVERSION column is what your manifest needs.',
-				'kubectl explain shows the group, version and fields of a kind.'
+				'Do not guess an apiVersion. Ask the cluster that will run the manifest.',
+				'`kubectl api-resources` lists every kind. Its APIVERSION column is what your manifest needs.',
+				'`kubectl explain` shows the group, version and fields of one kind.'
 			],
 			diagram: ApiResources,
 			steps: 2,
@@ -605,9 +596,9 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'Removed versions break old manifests',
 			points: [
-				'Kubernetes removes beta versions a few releases after stable ships.',
-				'kubectl apply then fails with no matches for kind.',
-				'Change the apiVersion, then check the fields with kubectl explain.'
+				'A new cluster may refuse an old apiVersion, like a plug that no longer fits the socket.',
+				'Beta versions disappear a few releases after stable. `kubectl apply` then fails: no matches for kind.',
+				'Change the apiVersion, then check renamed fields with `kubectl explain`.'
 			],
 			diagram: ApiRemoved,
 			steps: 2,
@@ -618,9 +609,9 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'Role and RoleBinding',
 			points: [
-				'A Role lists verbs on resources, such as get and list on pods.',
-				'A RoleBinding grants the Role to a user, group or ServiceAccount.',
-				'Both are namespaced, so the rights end at the namespace.'
+				'A Role lists verbs on resources: get and list on pods. Core kinds use `apiGroups: [""]`.',
+				'A RoleBinding hands that list to a badge: a user, group or ServiceAccount.',
+				'Both live in a namespace, so the rights end there. `kubectl auth can-i` checks them.'
 			],
 			diagram: RoleGrant,
 			steps: 2,
@@ -629,9 +620,9 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'CRDs extend the API',
 			points: [
-				'A CustomResourceDefinition adds a new kind to the API.',
-				'kubectl get, describe and explain work on it like on Pods.',
-				'A controller watches the new objects and acts on them.'
+				'Like a plugin: a CustomResourceDefinition (CRD) adds a new kind to the API, such as IngressRoute.',
+				'`kubectl get crds` lists them, cluster-wide. kubectl works on their kinds like on Pods.',
+				'A controller watches the new objects and gives them their behavior.'
 			],
 			diagram: CrdKind,
 			steps: 2,
@@ -640,8 +631,8 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'nodeSelector picks nodes by label',
 			points: [
-				'Nodes carry labels, and kubectl label node adds your own.',
-				'A nodeSelector lists the labels a node must have.',
+				'Nodes carry labels too. `kubectl get nodes --show-labels` lists them.',
+				'A nodeSelector in the pod spec is a job ad: only a node with all the listed labels gets the pod.',
 				'If no node has them, the pod stays Pending.'
 			],
 			diagram: NodeSelector,
