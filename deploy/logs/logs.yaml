@@ -11,14 +11,36 @@ metadata:
   labels:
     pod-security.kubernetes.io/enforce: privileged
 ---
+# The store lives on its own 8 GiB filesystem (node.sh), so a flood of lines
+# cannot fill the disk Postgres writes to.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: kubelab-logs
+spec:
+  capacity: { storage: 8Gi }
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: kubelab-logs
+  # The subdirectory exists only inside the mounted file: if the mount fails,
+  # the volume fails too instead of filling the root disk.
+  local: { path: /var/lib/kubelab-logs-store/data }
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - { key: node-role.kubernetes.io/control-plane, operator: In, values: ['true'] }
+---
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: victorialogs
+  name: kubelab-logs
 spec:
+  storageClassName: kubelab-logs
+  volumeName: kubelab-logs
   accessModes: [ReadWriteOnce]
   resources:
-    requests: { storage: 5Gi } # local-path does not enforce it: the store's own limit below does
+    requests: { storage: 8Gi }
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -80,7 +102,7 @@ spec:
             - { name: data, mountPath: /data }
       volumes:
         - name: data
-          persistentVolumeClaim: { claimName: victorialogs }
+          persistentVolumeClaim: { claimName: kubelab-logs }
 ---
 apiVersion: v1
 kind: Service

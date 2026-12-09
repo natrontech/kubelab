@@ -114,6 +114,9 @@ transforms:
         s = replace(s, r'[A-Za-z0-9._%+-]+(?:@|%40)[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+', "[email]")
         # One-time sign-in codes: six digits in a line that speaks of one.
         if match(s, r'(?i)code|otp|sign.?in|verif|one.?time') { s = replace(s, r'\b\d{6}\b', "[code]") }
+        # A pod line joins as many 16 KiB parts as it has, and the store refuses
+        # one over 256 KiB. Cut at 64 KiB, after the rules above saw it whole.
+        if strlen(s) > 65536 { s = truncate(s, 65536) + " [cut]" }
         s
       }
 

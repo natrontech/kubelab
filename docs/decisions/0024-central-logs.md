@@ -131,19 +131,20 @@ A failing certificate renewal is not here: `KubeLabCertificateExpires` (ADR 0020
 
 ### Retention and archive
 
-- **On the node: 30 days, at most 5 GB.** The store drops whole days. When the disk limit is reached it drops the oldest day early.
+- **On the node: 30 days, at most 5 GB.** The store drops whole days. When the disk limit is reached it drops the oldest day early. It keeps the two newest days even above the limit, so it gets a filesystem of its own: an 8 GiB file on the node, like the registry mirror's cache. A flood of lines fills that file and not the disk Postgres writes to.
 - **In object storage: the same redacted lines** as gzipped JSON under `date=YYYY-MM-DD/`, written every 5 minutes. The bucket's lifecycle rule deletes them, set one day under the promise because it runs once a day. How long is an open point: 30 days needs no change to the privacy policy.
 - **Restore:** download the days in question and load them into a store on a laptop. The runbook has the commands, and `test.sh` runs them.
 - The archive key lives on the node. An object storage key is valid for every bucket of its project, so the bucket and its key get a project of their own: the collector's key must not reach the backups. Someone with root on the node can delete the archive. A bucket with Object Lock would stop that. It is a later step, because a locked object cannot be deleted before its time either.
 
 ### What it costs the node
 
-Measured in the dev rehearsal. Limits: 256 Mi for the collector, 512 Mi for the store, 5 GB of disk. No new bill: the bucket fits the object storage that exists.
+Measured in the dev rehearsal. Limits: 256 Mi for the collector, 512 Mi for the store, an 8 GiB file for its data. No new bill: the bucket fits the object storage that exists.
 
 ## Consequences
 
-- One more thing on the node that can fill a disk. The store caps itself, and `KubeLabDiskFull` (ADR 0020) watches the rest.
-- Traefik restarts once to turn the access log on, and k3s restarts once for the audit log. Open terminals reconnect. If k3s does not come back with the audit settings, the node script removes them, restarts k3s and stops the deploy.
+- One more thing on the node that writes to disk. The store's own filesystem caps it at 8 GiB, and `KubeLabDiskFull` (ADR 0020) watches the rest.
+- A line can join many 16 KiB parts. After redaction a value is cut at 64 KiB, below the store's limit of 256 KiB per line, and Traefik refuses requests with more than 32 KiB of headers. Without both, one large request could become a line the store refuses or a few hundred could exhaust the collector's memory.
+- Traefik restarts once to turn the access log and the header limit on, and k3s restarts once for the audit log. Open terminals reconnect. If k3s does not come back with the audit settings, the node script removes them, restarts k3s and stops the deploy.
 - While the node is down there is no search. The archive is complete up to the last 5 minutes.
 - The collector runs as root with no capabilities, reads the node's logs through read-only mounts and has no Kubernetes credentials. A NetworkPolicy lets it reach the store and the bucket.
 - The orchestrator can read the log store and could write lines into it. It already holds the database and the provider token.

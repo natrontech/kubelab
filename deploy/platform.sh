@@ -389,6 +389,7 @@ smoke() {
 	# not revert a good release.
 	read -r v4 v6 _ <<<"$(k -n kubelab-logs get pod -l app.kubernetes.io/name=victorialogs -o "jsonpath='{.items[0].status.podIPs[*].ip}'" 2>/dev/null)"
 	warn "the log store has a pod address" yes "$([ -n "$v4" ] && echo yes || echo no)"
+	warn "the log store writes to its own filesystem" yes "$(r mountpoint -q /var/lib/kubelab-logs-store && echo yes || echo no)"
 	if [ -n "$v4" ]; then
 		check "a pod cannot read the log store over IPv4" blocked "$(reach "http://$v4:9428/health")"
 		[ -z "$v6" ] || check "a pod cannot read the log store over IPv6" blocked "$(reach "http://[$v6]:9428/health")"
