@@ -1,6 +1,6 @@
 # 0024: Central logs
 
-Status: accepted, in production with the owner's yes. The open points at the end wait for the owner.
+Status: accepted. The owner said yes to production on 2026-12-09 and answered the open points (end of this record); it reaches production with the next release.
 
 Builds on: 0002 (platform node), 0004 (lab security), 0020 (observability).
 
@@ -132,7 +132,7 @@ A failing certificate renewal is not here: `KubeLabCertificateExpires` (ADR 0020
 ### Retention and archive
 
 - **On the node: 30 days, at most 5 GB.** The store drops whole days. When the disk limit is reached it drops the oldest day early. It keeps the two newest days even above the limit, so it gets a filesystem of its own: an 8 GiB file on the node, like the registry mirror's cache. A flood of lines fills that file and not the disk Postgres writes to.
-- **In object storage: the same redacted lines** as gzipped JSON under `date=YYYY-MM-DD/`, written every 5 minutes. The bucket's lifecycle rule deletes them, set one day under the promise because it runs once a day. How long is an open point: 30 days needs no change to the privacy policy.
+- **In object storage: the same redacted lines** as gzipped JSON under `date=YYYY-MM-DD/`, written every 5 minutes. The bucket's lifecycle rule deletes them after 89 days, one day under the 90 the privacy policy names, because it runs once a day.
 - **Restore:** download the days in question and load them into a store on a laptop. The runbook has the commands, and `test.sh` runs them.
 - The archive key lives on the node. An object storage key is valid for every bucket of its project, so the bucket and its key get a project of their own: the collector's key must not reach the backups. Someone with root on the node can delete the archive. A bucket with Object Lock would stop that. It is a later step, because a locked object cannot be deleted before its time either.
 
@@ -151,9 +151,9 @@ Measured in the dev rehearsal. Limits: 256 Mi for the collector, 512 Mi for the 
 - The orchestrator can read the log store and could write lines into it. It already holds the database and the provider token.
 - ADR 0020's "Loki step" is replaced by this.
 
-## Open points for the owner
+## The owner's answers (2026-12-09)
 
-1. **Archive.** A bucket and a key for it, and how long the archive lives. 30 days matches the privacy policy as it is. 90 days matches the lab assignment log and needs a new sentence there. Until the Secret exists, the archive is off and everything else works.
-2. **Email addresses.** Masked by default. Unmasked would make "what happened to this learner" a search, and puts addresses in the store and in the archive.
-3. **The privacy policy.** It names the logs of the web app, the gateway and the egress proxy. The node's system logs and the audit log are new. A pull request with the sentence waits for sign-off.
-4. **Production.** Answered with the pull request that moved the stack from the dev overlay to the platform overlay.
+1. **Archive: 90 days**, like the lab assignment log. A break-in is often noticed later than 30 days. The bucket and its key are the owner's step; until the Secret exists, the archive is off and everything else works.
+2. **Email addresses: masked.** "What happened to this learner" starts from the user page and the `event` table, not from a search for the address.
+3. **The privacy policy** names the node's system logs and the audit log, 30 days for server logs and 90 days for the archive copy.
+4. **Production: yes.** The stack moved from the dev overlay to the platform overlay.

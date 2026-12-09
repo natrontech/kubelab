@@ -322,11 +322,11 @@ Tokens, keys, cookies, query strings, passwords in URLs, webhook URLs, sign-in c
 
 ### Retention, archive and restore
 
-The store keeps 30 days and at most 5 GiB; at the limit it drops the oldest day early. The archive is the same redacted lines as gzipped JSON under `date=YYYY-MM-DD/` in the bucket `kubelab-ch-logs`, written every 5 minutes. It is on once the Secret `kubelab-logs-s3` exists. Bucket and key live in a project of their own (see [Secrets](#secrets)). The bucket's lifecycle rule deletes old objects. Set it once, one day under what the privacy policy names, because the rule runs once a day:
+The store keeps 30 days and at most 5 GiB; at the limit it drops the oldest day early. The archive is the same redacted lines as gzipped JSON under `date=YYYY-MM-DD/` in the bucket `kubelab-ch-logs`, written every 5 minutes. It is on once the Secret `kubelab-logs-s3` exists. Bucket and key live in a project of their own (see [Secrets](#secrets)). The bucket's lifecycle rule deletes old objects. The privacy policy names 90 days for the archive copy. Set the rule once, one day under that, because it runs once a day:
 
 ```sh
 aws --endpoint-url https://fsn1.your-objectstorage.com s3api put-bucket-lifecycle-configuration --bucket kubelab-ch-logs \
-  --lifecycle-configuration '{"Rules":[{"ID":"expire","Status":"Enabled","Filter":{"Prefix":""},"Expiration":{"Days":29}}]}'
+  --lifecycle-configuration '{"Rules":[{"ID":"expire","Status":"Enabled","Filter":{"Prefix":""},"Expiration":{"Days":89}}]}'
 ```
 
 To search days the node no longer has, or after the node is lost, load them into a store on your machine:
