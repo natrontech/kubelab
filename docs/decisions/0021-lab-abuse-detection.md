@@ -49,6 +49,7 @@ Over the last 15 minutes, since the lab started:
 - `internal_target`: no exercise sends a crafted Host or SNI to the egress address. One request is enough.
 - `proxy_denied`: the resolver never points an unlisted name at the proxy. A VM gets there only by setting resolution by hand. One or two are a mistake; five in 15 minutes are a pattern.
 - `dns_refused`: tools and exercises try unlisted names all the time (telemetry, typos, package mirrors). 300 is 20 a minute.
+- Ignored names: the meter drops refused lookups of `ntp.hetzner.com` and `update.traefik.io` before it counts. An idle VM from a snapshot built before #735 looks them up by itself, up to 40 times a minute: systemd-timesyncd from the base image, and Traefik's version check. Every lab raised `dns_refused` from them alone. Newer snapshots turn both off (`images/env/install.sh`). The match is exact (`platform` in `internal/meter`): a name under them still counts, and so does a proxy request to them. A flood of these two names goes unseen, and it carries nothing out: the resolver never asks upstream. Drop the list once no VM runs a snapshot from before #735.
 - `bytes_out`: uploads run at most 1 MB/s per connection. 500 MB means a steady upload of more than half a MB/s for 15 minutes. Image pulls are downloads and come through the mirror.
 - `destinations`: the allowlist has 17 entries, some with subdomains.
 
