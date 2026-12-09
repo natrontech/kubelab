@@ -64,7 +64,16 @@ func newMeters(reg prometheus.Registerer, s *Server) *meters {
 		defer s.mu.Unlock()
 		return float64(len(s.agents))
 	})
-	reg.MustRegister(m.terminals, m.scripts, m.scriptSeconds, m.rejected, m.tapHits, m.tapDropped, agents)
+	// Off after a restart with a missing or broken rules file shows here only.
+	tapOn := prometheus.NewGaugeFunc(prometheus.GaugeOpts{
+		Name: "kubelab_gateway_tap_on", Help: "1 while the terminal tap has rules, else 0 (ADR 0026).",
+	}, func() float64 {
+		if s.cfg.TapRules == nil {
+			return 0
+		}
+		return 1
+	})
+	reg.MustRegister(m.terminals, m.scripts, m.scriptSeconds, m.rejected, m.tapHits, m.tapDropped, tapOn, agents)
 	return m
 }
 

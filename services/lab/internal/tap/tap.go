@@ -18,6 +18,7 @@ import (
 	"os"
 	"path"
 	"regexp"
+	"regexp/syntax"
 	"slices"
 	"strconv"
 	"strings"
@@ -60,16 +61,27 @@ func Load(path string) (*Rules, error) {
 		if r.Name == "" || r.Match == "" {
 			return nil, fmt.Errorf("rule %d: name and match are required", i)
 		}
-		if r.match, err = regexp.Compile("(?i)" + r.Match); err != nil {
+		if r.match, err = compile(r.Match); err != nil {
 			return nil, fmt.Errorf("rule %d (%s): %w", i, r.Name, err)
 		}
 		if r.Unless != "" {
-			if r.unless, err = regexp.Compile("(?i)" + r.Unless); err != nil {
+			if r.unless, err = compile(r.Unless); err != nil {
 				return nil, fmt.Errorf("rule %d (%s) unless: %w", i, r.Name, err)
 			}
 		}
 	}
 	return &Rules{rs}, nil
+}
+
+// compile reads a pattern. Its error names the fault without the pattern: the
+// rules are private and the error ends up in the logs.
+func compile(p string) (*regexp.Regexp, error) {
+	re, err := regexp.Compile("(?i)" + p)
+	var se *syntax.Error
+	if errors.As(err, &se) {
+		err = errors.New(string(se.Code))
+	}
+	return re, err
 }
 
 // Check returns the names of the rules a line matches, each once, in file order.

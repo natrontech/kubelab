@@ -50,6 +50,7 @@ func TestMetrics(t *testing.T) {
 	for _, want := range []string{
 		"kubelab_gateway_agents 0",
 		"kubelab_gateway_terminals 0",
+		"kubelab_gateway_tap_on 0",
 		`kubelab_gateway_scripts_total{kind="check",result="failed"} 0`,
 		`kubelab_gateway_script_duration_seconds_bucket{kind="archive",le="+Inf"} 0`,
 		`kubelab_gateway_agent_rejected_total{reason="bad_request"} 2`,

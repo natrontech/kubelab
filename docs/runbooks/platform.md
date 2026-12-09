@@ -65,6 +65,7 @@ The overlay expects these Secrets and never contains them:
 |---|---|---|
 | kubelab | kubelab-web | see `deploy/base/kustomization.yaml` |
 | kubelab | kubelab-gateway | LAB_INTERNAL_TOKEN, LAB_TERMINAL_SECRET, S3_ACCESS_KEY, S3_SECRET_KEY |
+| kubelab | kubelab-tap-rules (optional) | rules.json: the terminal tap's rules. With it the tap is on from the gateway's next start (see [Terminal tap](#terminal-tap)). |
 | kubelab | kubelab-orchestrator | LAB_INTERNAL_TOKEN, HCLOUD_TOKEN (the `kubelab-labs` project), LAB_METER_TOKEN; optional LAB_ALERT_WEBHOOK (see [Lab alerts](#lab-alerts)) |
 | kubelab | kubelab-backup-s3 | ACCESS_KEY_ID, ACCESS_SECRET_KEY |
 | kubelab-logs | kubelab-logs-s3 (optional) | AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY: an Object Storage key for the bucket `kubelab-ch-logs`, both in a project of their own. A key is valid for every bucket of its project, and the collector's key must not reach the backups. Without the Secret the log archive is off and search works (see [Logs](#logs)). Restart `ds/vector` in `kubelab-logs` after a change. |
@@ -202,6 +203,36 @@ The next seven count lines in the log store ([Logs](#logs), ADR 0024). They need
 | Out of memory | the kernel killed a process for memory in the last 60 minutes | `source:journal transport:kernel "Killed process"` names it. A pod over its limit restarts on its own: `kubectl get pods -A` shows which, and the limit or a leak is the cause. A kill outside a pod's limit means the node is short of memory. |
 | Logs stopped arriving | the journal or the pod logs sent no line in 15 minutes, or the store has not answered for 5 minutes | [When no lines arrive](#when-no-lines-arrive). Until it is green, the six alerts above see nothing and keep their last state. One missed minute, such as a restart of the store, posts nothing. |
 
+## Terminal tap
+
+The gateway checks terminal lines and files saved in the editor against abuse rules (ADR 0026). The Secret `kubelab-tap-rules` is the switch: without it the tap is off. Switching it on needs the owner's go, and the privacy policy on the site must have the "Abuse check" paragraph first. The rules stay in the private ops repo.
+
+The gateway reads the rules at start, so a changed or deleted Secret counts only after a restart. The restart drops open terminals for a few seconds, and the tabs reconnect.
+
+Before you switch it on or change the rules, check that they load and match nothing in the courses:
+
+```bash
+TAP_RULES="$KUBELAB_OPS_DIR/tap/rules.json" go test -C services/lab -count=1 -run TestContent ./internal/tap
+```
+
+Then create or update the Secret, and restart:
+
+```bash
+kubectl create secret generic kubelab-tap-rules -n kubelab --from-file=rules.json="$KUBELAB_OPS_DIR/tap/rules.json" --dry-run=client -o yaml | CONFIRM=prod ./deploy/platform.sh ssh prod k3s kubectl apply --server-side -f -
+```
+
+```bash
+CONFIRM=prod ./deploy/platform.sh ssh prod k3s kubectl -n kubelab rollout restart deploy/kubelab-gateway
+```
+
+The gateway's log says `terminal tap on`, and the metric `kubelab_gateway_tap_on` is 1. If the log says `terminal tap off: the rules do not load`, the same line names the broken rule. Terminals work meanwhile, unchecked. After a rebuild of the node, create the Secret again: it is not among the sops files.
+
+To switch it off, delete the Secret, then restart the gateway with the command above:
+
+```bash
+CONFIRM=prod ./deploy/platform.sh ssh prod k3s kubectl -n kubelab delete secret kubelab-tap-rules
+```
+
 ## Metrics
 
 The orchestrator and the gateway serve Prometheus metrics on `9090` and `9091` (`LAB_METRICS_ADDR`, `off` turns them off). Locally and in kind they listen on the pod's loopback. On the platform node they listen on the pod's IPv4 for the scrape route (see [Alerts](#alerts)). NetworkPolicies admit only Traefik and the node: k3s enforces them for IPv4 only, so the listener has no IPv6 address. One scrape runs at a time. The gateway's public listener (8081) has no `/metrics`, and the smoke test checks that `https://gateway.<host>/metrics` answers 404.
@@ -227,6 +258,8 @@ The owner's Prometheus scrapes them (ADR 0020, [Alerts](#alerts)). The web app h
 | `kubelab_sweeper_deleted_total`, `kubelab_vms_reaped_total` | | Orphan servers deleted; VMs that never came up |
 | `kubelab_learner_firewall_ok`, `kubelab_labs_paused` | | 0 or 1. Either one stops new VMs |
 | `kubelab_gateway_agents`, `kubelab_gateway_terminals` | | Open agent connections and browser terminals |
+| `kubelab_gateway_tap_on` | | 1 while the terminal tap has rules, else 0 ([Terminal tap](#terminal-tap)) |
+| `kubelab_gateway_tap_hits_total`, `kubelab_gateway_tap_dropped_total` | | Lines that matched a rule; what the tap skipped to stay within its limits |
 | `kubelab_gateway_scripts_total` | kind, result | kind: `check`, `setup`, `wait`, `archive`, `restore`, `other`. result: `ok`, `failed` (non-zero exit, e.g. a check that did not pass), `offline`, `error` |
 | `kubelab_gateway_script_duration_seconds` | kind | Histogram: internal API request to the script's end |
 | `kubelab_gateway_agent_rejected_total` | reason | `rate_source`, `rate_vm`, `bad_request`, `unknown_vm`, `address`, `bad_key`, `claim` |

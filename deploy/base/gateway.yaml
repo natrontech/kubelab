@@ -33,6 +33,10 @@ spec:
           env:
             - name: DATABASE_URL
               valueFrom: { secretKeyRef: { name: kubelab-db-app, key: uri } }
+            - { name: LAB_TAP_RULES, value: /etc/kubelab-tap/rules.json }
+            - { name: GOMEMLIMIT, value: 450MiB } # collect garbage before the memory limit kills every terminal
+          volumeMounts:
+            - { name: tap-rules, mountPath: /etc/kubelab-tap, readOnly: true }
           readinessProbe:
             httpGet: { path: /healthz, port: http }
             periodSeconds: 5
@@ -46,6 +50,11 @@ spec:
           resources:
             requests: { cpu: 50m, memory: 64Mi }
             limits: { memory: 512Mi }
+      volumes:
+        # The terminal tap's rules (ADR 0026). Without the Secret the tap is off. The
+        # gateway reads it at start (docs/runbooks/platform.md, "Terminal tap").
+        - name: tap-rules
+          secret: { secretName: kubelab-tap-rules, optional: true }
 ---
 apiVersion: v1
 kind: Service
