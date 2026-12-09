@@ -53,7 +53,7 @@
 		<mask id="{id}-m" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
 			<rect width="64" height="64" fill="#fff" />
 			{#if loading}
-				<g class="fizz" style="--d:{rise}px;--g:{grow}">
+				<g class="fizz" style="--flask-rise:{rise}px;--flask-grow:{grow}">
 					<g clip-path={liquid ? `url(#${id}-l)` : undefined}>
 						{#each fizz as b, i (i)}
 							<g class="b" style="--t:{b.t}s;--o:-{b.o}s">
@@ -132,13 +132,14 @@
 </svg>
 
 <style>
-	/* Registered, so the rise and size ease along with the surface when the level changes. */
-	@property --d {
+	/* Registered, so the rise and size ease along with the surface when the level changes.
+	   @property is global, so the names must be the flask's own. */
+	@property --flask-rise {
 		syntax: '<length>';
 		inherits: true;
 		initial-value: 0px;
 	}
-	@property --g {
+	@property --flask-grow {
 		syntax: '<number>';
 		inherits: true;
 		initial-value: 1;
@@ -156,8 +157,8 @@
 	}
 	.fizz {
 		transition:
-			--d 600ms var(--ease-out),
-			--g 600ms var(--ease-out);
+			--flask-rise 600ms var(--ease-out),
+			--flask-grow 600ms var(--ease-out);
 	}
 	.loading .liq {
 		animation: wave 2.6s linear infinite;
@@ -193,20 +194,20 @@
 		}
 		14% {
 			translate: 0 0;
-			scale: calc(var(--g) * 0.5);
+			scale: calc(var(--flask-grow) * 0.5);
 			animation-timing-function: cubic-bezier(0.45, 0, 0.8, 0.8);
 		}
 		86% {
-			translate: 0 calc(var(--d) * -1);
-			scale: var(--g);
+			translate: 0 calc(var(--flask-rise) * -1);
+			scale: var(--flask-grow);
 		}
 		88% {
-			translate: 0 calc(var(--d) * -1);
-			scale: calc(var(--g) * 1.3) calc(var(--g) * 0.5);
+			translate: 0 calc(var(--flask-rise) * -1);
+			scale: calc(var(--flask-grow) * 1.3) calc(var(--flask-grow) * 0.5);
 		}
 		89%,
 		100% {
-			translate: 0 calc(var(--d) * -1);
+			translate: 0 calc(var(--flask-rise) * -1);
 			scale: 0;
 		}
 	}
@@ -225,11 +226,11 @@
 			scale: 0;
 		}
 		89% {
-			scale: calc(var(--g) * 0.6);
+			scale: calc(var(--flask-grow) * 0.6);
 		}
 		97%,
 		100% {
-			scale: calc(var(--g) * 1.7) 0;
+			scale: calc(var(--flask-grow) * 1.7) 0;
 		}
 	}
 	/* The drops arc up and fall back. */
@@ -244,11 +245,11 @@
 			scale: 1;
 		}
 		91% {
-			translate: calc(var(--sx) * var(--g) * 0.6) calc(var(--sy) * var(--g));
+			translate: calc(var(--sx) * var(--flask-grow) * 0.6) calc(var(--sy) * var(--flask-grow));
 		}
 		97%,
 		100% {
-			translate: calc(var(--sx) * var(--g)) calc(var(--sy) * var(--g) * 0.4);
+			translate: calc(var(--sx) * var(--flask-grow)) calc(var(--sy) * var(--flask-grow) * 0.4);
 			scale: 0;
 		}
 	}
