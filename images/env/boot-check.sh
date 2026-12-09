@@ -26,10 +26,15 @@ unproven() { echo "snapshot $id is not proven to boot, the check has no $1: do n
 sweep() {
 	local ids
 	ids=$(hcloud server list -l "$label" -o noheader -o columns=id) || return
-	# hcloud waits until the servers are gone, so the firewalls are free.
 	[ -z "$ids" ] || hcloud server delete $ids >/dev/null || return
-	ids=$(hcloud firewall list -l "$label" -o noheader -o columns=id) || return
-	[ -z "$ids" ] || hcloud firewall delete $ids >/dev/null
+	# A firewall counts as in use for a minute or two after its server is gone.
+	for _ in $(seq 12); do
+		ids=$(hcloud firewall list -l "$label" -o noheader -o columns=id) || return
+		[ -n "$ids" ] || return 0
+		hcloud firewall delete $ids >/dev/null 2>&1 && return
+		sleep 15
+	done
+	return 1
 }
 sweep || unproven "clean start"
 cleanup() {

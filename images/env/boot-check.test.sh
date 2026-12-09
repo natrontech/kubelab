@@ -9,6 +9,8 @@ trap 'rm -f "$bin"/*; rmdir "$bin"' EXIT
 # red check writes on the snapshot in a third. STATUS is what describe answers,
 # call by call, and the last word stays: "gone" is a server that is no longer
 # there, so describe fails. CREATE=no, DELETE=no and RELABEL=no fail those calls.
+# BUSY=yes refuses to delete a firewall twice, as Hetzner does for a while after
+# the server is gone.
 cat >"$bin/hcloud" <<'FAKE'
 #!/bin/sh
 d=$(dirname "$0")
@@ -17,7 +19,10 @@ case "$1 $2" in
 "firewall create") echo 6 >>"$d/firewall" ;;
 # The guest script must parse, and the root password must not reach the output.
 "server create") sh -n && [ "${CREATE:-}" != no ] && echo 7 >>"$d/server" && echo "Root password: hunter2" ;;
-"server delete" | "firewall delete") [ "${DELETE:-}" != no ] && : >"$d/$1" ;;
+"firewall delete" | "server delete")
+	if [ "$1" = firewall ] && [ -n "${BUSY:-}" ] && [ "$(wc -l <"$d/busy")" -lt 2 ]; then echo >>"$d/busy"; exit 1; fi
+	[ "${DELETE:-}" != no ] && : >"$d/$1"
+	;;
 "image add-label") [ "${RELABEL:-}" != no ] && shift 2 && echo "$*" >"$d/labels" ;;
 "server describe")
 	read -r now rest <"$d/status"
@@ -38,6 +43,7 @@ check() {
 	: >"$bin/server"
 	: >"$bin/firewall"
 	: >"$bin/labels"
+	: >"$bin/busy"
 	[ -z "${LEFT:-}" ] || { echo 4 >"$bin/server"; echo 5 >"$bin/firewall"; }
 	out=$(HCLOUD_TOKEN=fake PATH=$bin:$PATH "$here/boot-check.sh" 42 2>&1) || rc=$?
 	[ "$rc" = "$2" ] || { echo "FAIL $1: exit $rc, want $2: $out"; exit 1; }
@@ -51,6 +57,7 @@ check() {
 }
 STATUS="running off" check "a server that runs and powers off passes" 0 "snapshot 42 boots"
 STATUS="running off" LEFT=yes check "what a killed run left behind goes too" 0 "snapshot 42 boots"
+STATUS="running off" BUSY=yes check "a firewall still in use goes a little later" 0 "snapshot 42 boots"
 STATUS=running check "a server that stays up fails and marks the snapshot" 1 "snapshot 42 does not boot: relabelled so no deploy takes it" \
 	"--overwrite 42 kubelab/version=does-not-boot kubelab/image=env-does-not-boot"
 STATUS=running RELABEL=no check "a snapshot it cannot mark fails and says so" 1 "snapshot 42 does not boot: do not deploy it, its labels are unchanged"
