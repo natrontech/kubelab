@@ -644,9 +644,9 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'The file system is one tree',
 			points: [
-				'Every file sits in one tree that starts at /.',
-				'Absolute paths start at /, relative paths start where you are.',
-				'pwd prints where you are, and ~ is your home directory.'
+				'Files sit in one tree, like folders in folders. The top is /.',
+				'An absolute path starts at /. A relative path starts where you are: pwd prints that.',
+				'`cd` moves you. `cd ..` goes up one level, and ~ is your home folder.'
 			],
 			diagram: PathTree,
 			steps: 3,
@@ -655,9 +655,9 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'Pipes join small tools',
 			points: [
-				'A pipe | sends the output of one command into the next.',
-				'grep filters lines, awk picks fields, sort and uniq -c count.',
-				'sed changes text and jq changes JSON, and both print the result.'
+				'A pipe | is an assembly line: the output of one command becomes the input of the next.',
+				'grep keeps matching lines and awk picks fields. sort groups equal lines, then uniq -c counts them.',
+				'> writes the result to a file.'
 			],
 			diagram: ShellPipe,
 			steps: 3,
@@ -666,9 +666,9 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'Permissions and ownership',
 			points: [
-				'Each file has an owner, a group and a mode.',
-				'r, w and x apply to the owner, the group and others.',
-				'chmod changes the mode, chown changes owner and group.'
+				'Each file has an owner, a group of users and a mode: who may read (r), write (w) and run (x) it.',
+				'The mode is three sets of rwx: owner, group, others.',
+				'chmod 750 or chmod o-rwx sets the mode. chown user:group sets the owner.'
 			],
 			diagram: FileModes,
 			steps: 3,
@@ -677,9 +677,9 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'Processes, signals and ports',
 			points: [
-				'pgrep and ps find a process and its PID.',
-				'kill sends TERM, and kill -KILL ends a process that ignores it.',
-				'ss -tlnp shows which process listens on which TCP port.'
+				'A running program is a process with a number, its PID. pgrep finds it.',
+				'kill sends a signal: TERM can be ignored, -KILL cannot. A trailing & runs a command in the background.',
+				'A port is a numbered door. ss -tlnp shows who listens.'
 			],
 			diagram: ProcSignals,
 			steps: 2,
@@ -690,9 +690,9 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'Images and containers',
 			points: [
-				'A container runs from an image, a read-only template.',
-				'-d runs it in the background, -p host:container publishes a port.',
-				'-e NAME=value sets an environment variable when the container is created.'
+				'An image is a read-only template, like a cookie cutter. A container is one cookie from it.',
+				'-d runs it in the background. -p 8080:80 publishes your port 8080 to port 80 inside.',
+				'-e NAME=value sets an environment variable: a setting the app reads.'
 			],
 			diagram: ImageToContainer,
 			steps: 2,
@@ -701,9 +701,9 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'Look inside a running container',
 			points: [
-				'podman logs shows what the main process prints to stdout and stderr.',
-				'podman exec runs another command in the running container.',
-				'-it and sh give you a shell in the container.'
+				"podman logs reads the container's diary: everything its main process printed.",
+				'podman exec runs a second command inside. -it with sh gives you a shell there.',
+				'A container stops when its main process ends. `sleep infinity` keeps an idle one running.'
 			],
 			diagram: LogsExec,
 			steps: 2,
@@ -712,9 +712,9 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'Keep data, connect containers',
 			points: [
-				"A container's own files are gone when you remove it.",
-				'-v name:/path mounts a named volume, which outlives containers.',
-				'On a network you create, containers reach each other by name.'
+				"A container's own files go when you remove it. A volume is like a USB stick that stays.",
+				'-v name:/path plugs it in at /path. Add :ro to plug it in read-only.',
+				'On a network you create, containers find each other by name.'
 			],
 			diagram: VolumeNet,
 			steps: 2,
@@ -725,9 +725,9 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'From Containerfile to image',
 			points: [
-				'FROM picks a base, and RUN and COPY add layers on top.',
-				'podman build -t name:tag . builds from the current directory.',
-				'Podman names images you build localhost/name:tag.'
+				'A Containerfile is a layer cake recipe. FROM picks the bottom layer, RUN and COPY add layers on top.',
+				'`podman build -t name:tag .` bakes the folder `.`. The tag labels a version.',
+				'COPY only sees files in that folder. Podman calls the image localhost/name:tag.'
 			],
 			diagram: BuildLayers,
 			steps: 2,
@@ -736,9 +736,9 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'Small images without root',
 			points: [
-				'A smaller base means fewer files, faster pulls and less to attack.',
-				'USER 10001 runs the app as that user instead of root.',
-				'podman run --health-cmd sets a command that checks the app.'
+				'scratch is an empty image: no shell, no libraries. A static binary needs neither, so it runs there alone.',
+				'With no shell, write commands as JSON lists: ["/app", "-v"].',
+				'USER 10001 runs the app as a normal user instead of root, the all-powerful admin.'
 			],
 			diagram: SmallImage,
 			steps: 2,
@@ -747,9 +747,9 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'Share images through a registry',
 			points: [
-				'The image name says where it lives: registry/name:tag.',
-				'podman tag adds a name, podman push uploads the image.',
-				'podman pull downloads it on any host that can reach the registry.'
+				'A registry is a warehouse for images. It runs as a container itself.',
+				'The first part of the name says which registry: localhost:5000/web:2.1 lives on port 5000 of your machine.',
+				'podman tag adds that name, nothing is copied. podman push uploads, podman pull downloads.'
 			],
 			diagram: RegistryPush,
 			steps: 2,
@@ -760,9 +760,9 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'An HPA scales on CPU usage',
 			points: [
-				'metrics-server measures the CPU use of every pod, about every 15 seconds.',
-				'The HPA compares the usage with the CPU request, in percent.',
-				'It sets replicas on the Deployment, between minReplicas and maxReplicas.'
+				"A HorizontalPodAutoscaler (HPA) is a thermostat for replicas: it reads CPU use and changes a Deployment's replicas.",
+				'Utilization is a percentage of the CPU request. 50% of a 100m request is 50m.',
+				'It stays between minReplicas and maxReplicas.'
 			],
 			diagram: HpaScale,
 			steps: 2,
@@ -771,9 +771,9 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'Why an HPA shows <unknown>',
 			points: [
-				'A Utilization target needs a CPU request in every container.',
-				'It also needs metrics. New pods have none at first.',
-				'kubectl describe hpa shows the reason under Conditions.'
+				'A percentage needs something to divide by: every container needs a CPU request.',
+				'New pods have no metrics yet. Wait a minute before you worry.',
+				'`kubectl describe hpa` shows the reason under Conditions.'
 			],
 			diagram: HpaUnknown,
 			steps: 2,
@@ -782,9 +782,9 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'kubectl top shows live usage',
 			points: [
-				'kubectl top node shows CPU and memory use per node.',
-				'kubectl top pod shows it per pod. --sort-by ranks them.',
-				'Both read metrics-server, the same source the HPA uses.'
+				'Like the task manager on your laptop: `kubectl top pod` shows CPU and memory use per pod.',
+				'`kubectl top node` does the same per node. --sort-by=cpu or memory puts the busiest first.',
+				'metrics-server, a pod in kube-system, collects the numbers. The HPA reads them too.'
 			],
 			diagram: TopUsage,
 			steps: 2,
@@ -795,9 +795,9 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'A StorageClass makes volumes on demand',
 			points: [
-				'A StorageClass names a provisioner, the program that creates volumes.',
+				'A StorageClass is a builder on call: its provisioner creates a PersistentVolume whenever a claim asks.',
 				'A PVC asks for a class by name in storageClassName.',
-				'k3s ships the class local-path. It makes a directory on the node.'
+				'k3s ships the class local-path, provisioner rancher.io/local-path. It makes a directory on the node.'
 			],
 			diagram: ClassProvision,
 			steps: 2,
@@ -806,8 +806,8 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'Binding mode and reclaim policy',
 			points: [
-				'Immediate creates the volume at once. WaitForFirstConsumer waits for a pod.',
-				'Waiting puts a node-local volume where the pod runs.',
+				'Immediate creates the volume at once. WaitForFirstConsumer waits for the first pod that uses the claim.',
+				'Then the scheduler picks the node and the volume is made there. Until then, the claim is Pending.',
 				'reclaimPolicy Delete removes the volume with its claim. Retain keeps it.'
 			],
 			diagram: ReclaimBinding,
@@ -817,9 +817,9 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'The default StorageClass',
 			points: [
-				'A PVC without storageClassName gets the default class.',
-				'An annotation set to "true" makes a class the default.',
-				'Keep one default. A claim keeps its class once created.'
+				'A PVC without storageClassName gets the default class, marked (default) in `kubectl get storageclass`.',
+				'The annotation storageclass.kubernetes.io/is-default-class: "true" makes a class the default.',
+				'Keep exactly one: set the old default to "false".'
 			],
 			diagram: DefaultClass,
 			steps: 2,
@@ -830,9 +830,9 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'Test connections between namespaces',
 			points: [
-				'Every pod reaches every pod by IP, across namespaces, without NAT.',
-				'Test the IP first. If it fails, look for a NetworkPolicy.',
-				'If the IP works but the name fails, look at DNS.'
+				'Every pod reaches every pod by IP, across namespaces. Test the IP first, with nc.',
+				'IP fails? A NetworkPolicy, the guest list, may not match. Check its labels.',
+				'Name fails? DNS, or an egress rule that blocks port 53. Service fails? Check its targetPort.'
 			],
 			diagram: CrossNamespace,
 			steps: 2,
@@ -841,9 +841,9 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'The Gateway API in three objects',
 			points: [
-				'The GatewayClass says which controller serves Gateways.',
-				'A Gateway opens a listener: a protocol on a port.',
-				'An HTTPRoute joins a Gateway in parentRefs and sends hosts to Services.'
+				'The GatewayClass names the controller, here Traefik. It already exists.',
+				'You create a Gateway, which opens a listener: a protocol on a port the controller serves.',
+				'And an HTTPRoute, which attaches to the Gateway in parentRefs and sends hostnames to Services.'
 			],
 			diagram: GatewayRoles,
 			steps: 2,
@@ -852,9 +852,9 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'A broken add-on hits every namespace',
 			points: [
-				'CoreDNS, Traefik and metrics-server run as pods in kube-system.',
-				'If CoreDNS fails, pods in every namespace lose name lookups.',
-				'kubectl logs --previous shows why the last container crashed.'
+				'Add-ons like CoreDNS, Traefik and metrics-server are ordinary pods in kube-system.',
+				'Like a blown fuse in the basement: if CoreDNS fails, every namespace loses name lookups.',
+				'`kubectl logs --previous` shows why the last container crashed.'
 			],
 			diagram: AddonCrash,
 			steps: 2,
@@ -863,9 +863,9 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'Why a node refuses new pods',
 			points: [
-				'A cordoned node takes no new pods. Running pods stay.',
-				'A NoSchedule taint admits only pods that tolerate it.',
-				'Conditions like DiskPressure taint the node automatically.'
+				'A cordoned node takes no new pods, like a closed checkout. Running pods stay.',
+				'A NoSchedule taint lets in only pods with a matching toleration.',
+				'`kubectl describe node` shows Unschedulable and Taints. `kubectl uncordon` reopens it, `kubectl taint` with a trailing dash removes a taint.'
 			],
 			diagram: NodeRefuses,
 			steps: 2,
