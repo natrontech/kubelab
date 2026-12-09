@@ -85,7 +85,12 @@ export type Concept = {
  * Chapters whose cards are written for self-study: learners see them before the exercises.
  * The other decks only feed the teacher slides until they pass the same review.
  */
-export const selfStudy = new Set(['kubernetes-basics/introduction']);
+export const selfStudy = new Set([
+	'kubernetes-basics/introduction',
+	'kubernetes-basics/first-steps',
+	'kubernetes-basics/deploy-and-scale',
+	'kubernetes-basics/networking'
+]);
 
 export const decks: Record<string, Concept[]> = {
 	'kubernetes-basics/introduction': [
@@ -136,11 +141,11 @@ export const decks: Record<string, Concept[]> = {
 	],
 	'kubernetes-basics/first-steps': [
 		{
-			title: 'A pod wraps containers',
+			title: 'A pod is a box around your container',
 			points: [
-				'Most pods run one container.',
-				'Containers in a pod share one IP address and their volumes.',
-				'A controller replaces lost pods. The kubelet restarts crashed containers.'
+				'The smallest thing Kubernetes runs is a pod: a box around one container, sometimes more.',
+				'Containers in one pod share an IP address and can share files.',
+				'Labels can change while a pod runs. Most other fields cannot: to rename a container, replace the pod.'
 			],
 			diagram: PodAnatomy,
 			steps: 2,
@@ -149,31 +154,31 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'Two ways to create a pod',
 			points: [
-				'kubectl run is quick for a test.',
-				'A YAML manifest can be reviewed, versioned and applied again.',
-				'kubectl apply compares the file with the cluster and changes only the difference.'
+				'`kubectl run` orders a pod out loud: one command, quick for a test.',
+				'A manifest is the written order: a YAML file you can review, keep in Git and use again.',
+				'`kubectl apply -f pod.yaml` creates the object in the file, or updates it.'
 			],
 			diagram: TwoWays,
 			steps: 2,
 			alt: 'kubectl run creates a pod directly. A YAML file applied with kubectl apply creates the same pod.'
 		},
 		{
-			title: 'Labels and selectors',
+			title: 'Labels are sticky notes',
 			points: [
-				'Labels are key=value tags you choose.',
-				'A selector finds every object with matching labels.',
-				'Services and Deployments find their pods this way.'
+				'A label is a sticky note on an object: a key and a value, like app=web.',
+				'A selector finds every object with a matching note. `kubectl get pods -l app=web` lists only those.',
+				'Deployments and Services, the next chapters, find their pods the same way.'
 			],
 			diagram: Labels,
 			steps: 2,
 			alt: 'Five pods labelled app=web or app=db. The selector app=web picks the three web pods.'
 		},
 		{
-			title: 'Requests and limits',
+			title: 'Limits stop a hungry container',
 			points: [
-				'A request reserves CPU and memory on a node. The scheduler uses it.',
-				'A limit caps what the container may use.',
-				'Above the memory limit, the container is killed: OOMKilled.'
+				"One node runs many pods. A limit keeps one hungry container from eating everyone's memory and CPU.",
+				'Too much CPU, and it slows down. Too much memory, and it is killed: OOMKilled.',
+				'Limits sit under `resources.limits` in the container. `500m` is half a CPU core.'
 			],
 			diagram: Limits,
 			steps: 2,
@@ -182,44 +187,44 @@ export const decks: Record<string, Concept[]> = {
 	],
 	'kubernetes-basics/deploy-and-scale': [
 		{
-			title: 'Deployment, ReplicaSet, pods',
+			title: 'A Deployment keeps copies running',
 			points: [
-				'You manage the Deployment.',
-				'It creates a ReplicaSet, which keeps the number of pods.',
-				'Pod names start with the ReplicaSet name.'
+				'You ask a Deployment for three copies of your app. It hands the job to a ReplicaSet.',
+				'The ReplicaSet counts the pods with its label and starts new ones until three run.',
+				'Pod names start with the ReplicaSet name, like web-7d9c-x2k8p.'
 			],
 			diagram: Hierarchy,
 			steps: 2,
 			alt: 'A Deployment owns a ReplicaSet, which owns three pods.'
 		},
 		{
-			title: 'Scaling',
+			title: 'Scaling changes one number',
 			points: [
-				'Set replicas in the manifest or run kubectl scale.',
-				'The ReplicaSet adds or removes pods until the count matches.',
-				'Every new pod is a copy of the same template.'
+				'More visitors? Run more copies. The number is called replicas.',
+				'`kubectl scale` sets it. The ReplicaSet starts or stops pods until the count matches.',
+				'All copies share one pod template, the pod part of the Deployment. Scaling keeps it, so no new ReplicaSet appears.'
 			],
 			diagram: Scale,
 			steps: 1,
 			alt: 'A Deployment goes from three to five replicas. Two new pods appear.'
 		},
 		{
-			title: 'Rolling updates',
+			title: 'A rolling update swaps pods one by one',
 			points: [
-				'A new image means a new ReplicaSet.',
-				'New pods start and old ones stop, step by step.',
-				'maxSurge and maxUnavailable set the pace.'
+				'Like swapping players one at a time: the game never stops.',
+				'A new image means a new ReplicaSet. Its pods start while the old ones stop, step by step.',
+				'`kubectl set image` starts the update. `kubectl rollout status` waits until it is done.'
 			],
 			diagram: Rolling,
 			steps: 3,
 			alt: 'Pods of ReplicaSet v1 are replaced one at a time by pods of ReplicaSet v2.'
 		},
 		{
-			title: 'Rollbacks',
+			title: 'Every rollout can be undone',
 			points: [
-				'Every rollout is a revision.',
-				'kubectl rollout history lists them.',
-				'kubectl rollout undo goes back to the previous one.'
+				'Like version history in a document: restoring an old version saves it as the newest.',
+				'Every rollout is a revision. Old ReplicaSets stay, scaled to zero. `kubectl rollout undo` scales one back up.',
+				'revisionHistoryLimit in the Deployment sets how many old revisions stay. Default: 10.'
 			],
 			diagram: Rollback,
 			steps: 2,
@@ -230,9 +235,9 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'Pods come and go, Services stay',
 			points: [
-				'A pod gets a new IP address when it is replaced.',
-				'A Service has a fixed IP address and a DNS name.',
-				'It spreads traffic over the pods its selector matches.'
+				'A Service is like a hotline: the staff changes, the number stays.',
+				'Pods get a new IP address when replaced. The Service keeps one address and spreads calls over its pods.',
+				'The default type, ClusterIP, is reachable only inside the cluster.'
 			],
 			diagram: Service,
 			steps: 1,
@@ -241,9 +246,9 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'port and targetPort',
 			points: [
-				'port is where the Service listens.',
-				'targetPort is where the container listens.',
-				'They may differ: 80 outside, 8080 inside.'
+				'Back to the hotline: callers dial port, and the Service puts them through to targetPort.',
+				'port is where the Service listens, targetPort where the app in the pod listens. They may differ: 80 and 8080.',
+				'`kubectl expose` creates a Service with the right selector.'
 			],
 			diagram: Ports,
 			steps: 1,
@@ -252,9 +257,9 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'Services have DNS names',
 			points: [
-				'In the same namespace, the short name works.',
-				'From another namespace, add the namespace.',
-				'CoreDNS in the cluster answers these names.'
+				'Like the contacts in your phone: you call a name, DNS finds the number.',
+				'In the same namespace, the name is enough. Add the port unless it is 80: `http://web:8080`.',
+				'From another namespace, add it: `web.shop`. The full name is web.shop.svc.cluster.local.'
 			],
 			diagram: Dns,
 			steps: 1,
@@ -263,9 +268,9 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'Ingress: traffic from outside',
 			points: [
-				'An Ingress routes HTTP by host name and path.',
-				'An ingress controller does the routing. The Ingress object is its configuration.',
-				'One entry point serves many Services.'
+				'Like a switchboard: it connects each web request from outside to the right Service.',
+				'A rule matches a host name and a path. Traefik, the ingress controller in the lab, applies the rules.',
+				'A rule points at the Service port, not the container port.'
 			],
 			diagram: Ingress,
 			steps: 2,
