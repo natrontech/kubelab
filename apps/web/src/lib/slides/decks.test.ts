@@ -46,6 +46,7 @@ describe('concept cards', () => {
 
 		it(`${id}: every kubectl command on a card is one the exercises use`, () => {
 			const used = mod.exercises.map((e) => [e.solution, ...e.hints].join('\n')).join('\n');
+			expect(used, 'solutions and hints to compare with').not.toBe('');
 			for (const c of deck)
 				for (const p of c.points)
 					for (const [, cmd] of p.matchAll(/`(kubectl [a-z-]+)/g))
