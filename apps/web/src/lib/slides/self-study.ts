@@ -17,5 +17,11 @@ export const selfStudy = new Set([
 	'kubernetes-basics/helm',
 	'kubernetes-basics/kustomize',
 	'kubernetes-basics/api-versions',
-	'kubernetes-basics/optional'
+	'kubernetes-basics/optional',
+	'linux-basics/linux-basics',
+	'containers/run-containers',
+	'containers/build-images',
+	'kubernetes-advanced/autoscaling',
+	'kubernetes-advanced/storage-classes',
+	'kubernetes-advanced/cluster-troubleshooting'
 ]);
