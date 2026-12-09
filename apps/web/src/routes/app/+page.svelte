@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { ArrowRight, Award, Flag, Flame, KeyRound, Lock, Square, X } from '@lucide/svelte';
-	import { invalidateAll } from '$app/navigation';
-	import { request } from '#lib/net.svelte.ts';
+	import { ArrowRight, Award, Flag, Flame, KeyRound, Lock, X } from '@lucide/svelte';
+	import { appLab } from '#lib/env.svelte.ts';
+	import LabCard from '#lib/components/LabCard.svelte';
 	import { onMount, tick } from 'svelte';
 	import CourseCard from '#lib/components/CourseCard.svelte';
 	import CourseGlyph from '#lib/components/CourseGlyph.svelte';
@@ -17,7 +17,9 @@
 	let { data, form } = $props();
 	const first = $derived(data.me.name?.split(' ')[0] || 'there');
 	const lvlTo = $derived(xpForLevel(data.level + 1));
-	const labLeft = $derived(Math.max(0, data.lab.total - data.lab.used));
+	const env = appLab();
+	const labLeft = $derived(env.minutesLeft);
+	const labTotal = $derived(env.status?.plan.minutesTotal || 1);
 	const labText = $derived(
 		[
 			Math.floor(labLeft / 60) && `${Math.floor(labLeft / 60)} h`,
@@ -150,13 +152,6 @@
 		localStorage[DISMISSED] = '1';
 		prompt = false;
 	}
-	let stopping = $state(false);
-	async function stopLab() {
-		stopping = true;
-		await request('/api/env', { method: 'DELETE' });
-		await invalidateAll();
-		stopping = false;
-	}
 	async function addKey() {
 		adding = true;
 		keyError = '';
@@ -188,31 +183,7 @@
 	</h1>
 </div>
 
-{#if data.running}
-	<section class="mt-6 flex flex-wrap items-center gap-4 card p-5" aria-labelledby="lab-running">
-		<span class="size-2.5 flex-none rounded-full bg-success-600" aria-hidden="true"></span>
-		<!-- A 14rem basis, here and in the passkey prompt: on a phone the buttons wrap below the
-		     text. With flex-1 (basis 0) the text shrank to one word per line instead. -->
-		<div class="min-w-0 grow basis-56">
-			<h2 id="lab-running" class="font-semibold">Your lab is running</h2>
-			<p class="mt-1 text-sm text-fg-2">
-				{#if data.running.title}With {data.running.title}.{/if} It uses lab hours until you stop it. {labText}
-				left. Stopping saves your work.
-			</p>
-		</div>
-		<div class="flex gap-2">
-			{#if data.running.exercise}<a
-					class="btn-primary btn-sm"
-					href="/app/learn/{data.running.exercise}"
-				>
-					Open lab
-				</a>{/if}
-			<button class="btn-ghost btn-sm" onclick={stopLab} disabled={stopping}>
-				<Square class="size-3.5" /> Stop
-			</button>
-		</div>
-	</section>
-{/if}
+<LabCard {env} exercise={data.running} left={labText} />
 {#if prompt}
 	<section class="mt-6 flex flex-wrap items-center gap-4 card p-5" aria-labelledby="passkey-prompt">
 		<KeyRound class="size-5 flex-none text-accent-600" aria-hidden="true" />
@@ -562,12 +533,12 @@
 					aria-label="Lab time left"
 					aria-valuenow={labLeft}
 					aria-valuemin={0}
-					aria-valuemax={data.lab.total}
+					aria-valuemax={labTotal}
 					aria-valuetext="{labText} left"
 				>
 					<div
 						class={labLeft < 60 ? 'bg-warning-500' : 'bg-fg/25'}
-						style="width: {Math.round((labLeft / data.lab.total) * 100)}%"
+						style="width: {Math.round((labLeft / labTotal) * 100)}%"
 					></div>
 				</div>
 				<p class="mt-2 text-xs text-muted">

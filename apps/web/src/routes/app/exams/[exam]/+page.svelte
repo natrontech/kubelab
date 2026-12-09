@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { ArrowLeft, ArrowRight, Loader, Lock, Square } from '@lucide/svelte';
-	import { Env } from '#lib/env.svelte.ts';
+	import { appLab } from '#lib/env.svelte.ts';
 	import { request } from '#lib/net.svelte.ts';
 	import { hourPack } from '#lib/plans.ts';
 
@@ -10,29 +10,21 @@
 	const e = $derived(data.exam);
 	const canStart = $derived(data.entitled && data.verified && !data.open);
 
-	const env = new Env();
+	const env = appLab();
 	let starting = $state(false);
 	let posting = $state(false);
 	let startError = $state('');
-	let now = $state(Date.now());
 
 	onMount(() => {
 		if (canStart) env.poll();
-		const t = setInterval(() => (now = Date.now() + env.skew), 1000);
-		return () => {
-			clearInterval(t);
-			env.dispose();
-		};
 	});
 
 	const lab = $derived(env.status?.env ?? null);
-	const sessionLeft = $derived(
-		lab ? Math.floor((new Date(lab.expiresAt).getTime() - now) / 60_000) : null
-	);
+	const sessionLeft = $derived(env.sessionLeft);
 	// The server refuses these too; saying it here saves a click.
 	const blocker = $derived.by(() => {
 		if (!env.status || starting) return '';
-		if (env.state === 'ready' && sessionLeft !== null && sessionLeft < e.minutes)
+		if (env.state === 'ready' && sessionLeft < e.minutes)
 			return `Your lab session ends in ${sessionLeft} min and the exam takes ${e.minutes} min. Stop the lab, then start the exam.`;
 		if (env.state === 'none' && env.minutesLeft < e.minutes)
 			return `The exam takes ${e.minutes} min of lab time. You have ${env.minutesLeft} min left this month.`;
@@ -42,14 +34,14 @@
 	const booting = $derived(
 		starting && (env.state === 'requested' || env.state === 'provisioning' || env.state === 'none')
 	);
-	const elapsed = $derived(
-		lab && booting ? Math.max(0, Math.round((now - new Date(lab.requestedAt).getTime()) / 1000)) : 0
-	);
+	const elapsed = $derived(booting ? env.bootSeconds : 0);
 
 	async function start() {
 		startError = '';
 		starting = true;
-		if (env.state === 'none') await env.start();
+		// Only this start's error counts: the app's pages share the lab and its last error.
+		if (env.state !== 'none') return;
+		await env.start();
 		if (env.error) {
 			starting = false;
 			startError = env.error;

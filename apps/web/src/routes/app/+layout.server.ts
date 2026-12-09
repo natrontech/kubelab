@@ -1,5 +1,5 @@
-import { stats } from '#lib/server/progress.ts';
-import { planFor } from '#lib/server/lab.ts';
+import { recentActivity, stats } from '#lib/server/progress.ts';
+import { labStatus } from '#lib/server/lab.ts';
 import { mayTeach } from '#lib/server/workshop.ts';
 import { paymentFailed } from '#lib/server/billing.ts';
 import { and, eq, inArray } from 'drizzle-orm';
@@ -11,9 +11,9 @@ export const load = async ({ locals, depends }) => {
 	// Opening "What's new" or dismissing its card reloads this.
 	depends('app:whats-new');
 	const u = locals.user!;
-	const [s, { plan }, teach, unpaid, admin, [pref]] = await Promise.all([
+	const [s, lab, teach, unpaid, admin, [pref]] = await Promise.all([
 		stats(u.id),
-		planFor(u.id),
+		labStatus(u.id),
 		mayTeach(u),
 		paymentFailed(u.id),
 		db
@@ -36,8 +36,11 @@ export const load = async ({ locals, depends }) => {
 		xp: s.xp,
 		level: s.level,
 		streak: s.streak,
-		planName: plan.name,
-		planId: plan.id,
+		planName: lab.plan.name,
+		planId: lab.plan.id,
+		lab,
+		// A running lab holds the exercise started last.
+		labExercise: lab.env ? ((await recentActivity(u.id, 1))[0]?.exerciseId ?? null) : null,
 		teach,
 		paymentFailed: unpaid,
 		// Only team owners and admins see Team; Billing links everyone else to start one.

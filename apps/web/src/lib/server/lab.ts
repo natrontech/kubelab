@@ -36,6 +36,7 @@ import {
 	workshopMember
 } from '#lib/server/db/schema.ts';
 import { signTerminalToken } from '#lib/server/token.ts';
+import type { EnvStatus } from '#lib/env.svelte.ts';
 import {
 	better,
 	hourPack,
@@ -337,6 +338,59 @@ export async function queuePosition(requestedAt: Date) {
 		.from(environment)
 		.where(and(eq(environment.state, 'requested'), lt(environment.requestedAt, requestedAt)));
 	return r?.n ?? 0;
+}
+
+/** Why the orchestrator stopped a lab on its own (expire): shown, not reported as a failure. */
+const STOPS = ['idle', 'session limit', 'account suspended', 'vm lost', 'vm off'];
+
+/** The learner's lab and hours, for /api/env (which adds the terminal) and the app's header. */
+export async function labStatus(userId: string): Promise<EnvStatus> {
+	const [env, { plan, used, total }] = await Promise.all([activeEnv(userId), quota(userId)]);
+	const last = env ?? (await lastEnv(userId));
+	// Waiting long means every VM is taken: tell the learner where they stand.
+	const queue =
+		env?.state === 'requested' && Date.now() - env.requestedAt.getTime() > 10_000
+			? (await queuePosition(env.requestedAt)) + 1
+			: 0;
+	return {
+		env: env && {
+			id: env.id,
+			state: env.state,
+			size: env.size,
+			expiresAt: env.expiresAt.toISOString(),
+			requestedAt: env.requestedAt.toISOString(),
+			readyAt: env.readyAt?.toISOString() ?? null,
+			idleMinutes: env.idleMinutes,
+			lastActivityAt: env.lastActivityAt.toISOString(),
+			// The restore failed: this lab started empty and its work is not saved.
+			unsaved: !env.persist,
+			queue,
+			responding: env.state !== 'ready' || !env.vmId || (await vmAnswers(env.vmId))
+		},
+		// A lab that never got ready failed, whether it ended as failed or went through stopping.
+		lastError:
+			!env &&
+			last?.error &&
+			!STOPS.includes(last.error) &&
+			(last.state === 'failed' || !last.readyAt)
+				? last.error
+				: null,
+		stopReason:
+			!env && last?.state === 'stopped' && STOPS.includes(last.error ?? '')
+				? last.error
+				: null,
+		saved: !env && last ? last.persist : true,
+		terminal: null,
+		plan: {
+			id: plan.id,
+			name: plan.name,
+			minutesTotal: total,
+			minutesUsed: used,
+			sizes: plan.sizes,
+			once: !!plan.once
+		},
+		now: Date.now()
+	};
 }
 
 export class LabError extends Error {}

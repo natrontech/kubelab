@@ -1,6 +1,6 @@
 import { exerciseById, openCourses, summarize } from '#lib/server/catalog.ts';
 import { issueMissingCertificates, recentActivity, stats } from '#lib/server/progress.ts';
-import { activeEnv, quota } from '#lib/server/lab.ts';
+import { activeEnv, planFor } from '#lib/server/lab.ts';
 import { fail } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
@@ -14,18 +14,17 @@ import { FRESH_SIGN_IN, hasPasskey } from '#lib/server/auth.ts';
 
 export const load = async ({ locals }) => {
 	const u = locals.user!;
-	const [s, { plan: sub, used, total }, recent, open_, passkey, , env, [pref]] =
-		await Promise.all([
-			stats(u.id),
-			quota(u.id),
-			recentActivity(u.id, 1),
-			openCourses(u.id),
-			hasPasskey(u.id),
-			// A learner who finished on Free and upgraded gets the certificate here.
-			issueMissingCertificates(u.id),
-			activeEnv(u.id),
-			db.select({ o: userPref.onboarding }).from(userPref).where(eq(userPref.userId, u.id))
-		]);
+	const [s, { plan: sub }, recent, open_, passkey, , env, [pref]] = await Promise.all([
+		stats(u.id),
+		planFor(u.id),
+		recentActivity(u.id, 1),
+		openCourses(u.id),
+		hasPasskey(u.id),
+		// A learner who finished on Free and upgraded gets the certificate here.
+		issueMissingCertificates(u.id),
+		activeEnv(u.id),
+		db.select({ o: userPref.onboarding }).from(userPref).where(eq(userPref.userId, u.id))
+	]);
 	const locked = (c: { level: string }) => !sub.allCourses && c.level !== 'beginner';
 	const step = steps(open_);
 	// The goal from the question on this page: absent until asked, null when skipped.
@@ -142,11 +141,10 @@ export const load = async ({ locals }) => {
 		locked: courses.filter((c) => c.locked && c.completed < c.total).length,
 		badges: s.badges,
 		streakToday: s.today,
-		lab: { used, total },
-		// A running lab uses hours: the dashboard shows it with a way back and a Stop.
+		// The lab card leads back to it. The lab itself comes with the layout.
 		running: env
 			? {
-					exercise: running ?? pick?.id ?? null,
+					id: running ?? pick?.id ?? null,
 					title: exerciseById(running ?? pick?.id ?? '')?.title ?? null
 				}
 			: null,

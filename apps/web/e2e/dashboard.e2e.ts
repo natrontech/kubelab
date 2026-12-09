@@ -58,7 +58,7 @@ test('a peek into a later course does not take over the continue card', async ({
 test('a new learner sees one next step and no wall of zeros', async ({ page }) => {
 	await signUp(page, `e2e-progress-${Date.now()}@example.test`);
 	await page.getByRole('button', { name: 'Skip for now' }).click();
-	await expect(page.getByRole('status').first()).toHaveText(
+	await expect(page.getByRole('status').filter({ hasText: 'goal' })).toHaveText(
 		'No goal for now. Kubernetes basics comes first.'
 	);
 	const card = hero(page);
@@ -92,7 +92,7 @@ test('a goal orders the dashboard and can change', async ({ page }) => {
 		/^Run and repair the cluster itself 3 courses · \d+ exercises · 2 courses need Pro$/
 	);
 	await cka.click();
-	await expect(page.getByRole('status').first()).toHaveText(
+	await expect(page.getByRole('status').filter({ hasText: 'Plan set' })).toHaveText(
 		/^Plan set for the CKA: 3 courses, \d+ exercises\.$/
 	);
 	// The pressed card is gone: focus lands on the Continue link that replaced it.
