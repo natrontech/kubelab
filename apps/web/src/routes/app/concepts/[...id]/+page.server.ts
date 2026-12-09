@@ -6,7 +6,7 @@ import { courseById, mayOpen } from '#lib/server/catalog.ts';
 import { selfStudy } from '#lib/slides/decks.ts';
 
 // The concept cards of one chapter. Reading them needs no lab.
-export const load = async ({ params, locals }) => {
+export const load = async ({ params, locals, cookies }) => {
 	const course = courseById(params.id.split('/')[0]);
 	const mod = course?.modules.find((m) => m.id === params.id);
 	if (!course || !mod || !selfStudy.has(mod.id) || !(await mayOpen(locals.user!.id, course.id)))
@@ -25,6 +25,15 @@ export const load = async ({ params, locals }) => {
 			)
 		);
 	const solved = new Set(done.map((d) => d.id));
+	// The first exercise of a chapter sends here only once (learn/[...id]/+page.server.ts).
+	const seen = new Set((cookies.get('concepts') ?? '').split(' ').filter(Boolean));
+	seen.add(mod.id);
+	cookies.set('concepts', [...seen].join(' '), {
+		path: '/app',
+		httpOnly: true,
+		sameSite: 'lax',
+		maxAge: 365 * 24 * 3600
+	});
 	return {
 		course: { id: course.id, title: course.title, icon: course.icon, color: course.color },
 		module: { id: mod.id, title: mod.title },

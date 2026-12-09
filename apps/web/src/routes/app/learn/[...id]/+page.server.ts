@@ -17,8 +17,9 @@ import { runningAttempt } from '#lib/server/exam.ts';
 import { planFor } from '#lib/server/lab.ts';
 import { exerciseStats } from '#lib/server/progress.ts';
 import { opens } from '#lib/plans.ts';
+import { selfStudy } from '#lib/slides/decks.ts';
 
-export const load = async ({ params, locals }) => {
+export const load = async ({ params, locals, cookies }) => {
 	const ex = exerciseById(params.id);
 	if (!ex || !(await mayOpen(locals.user!.id, ex.courseId)))
 		error(404, 'This exercise does not exist or is no longer open to you.');
@@ -45,6 +46,16 @@ export const load = async ({ params, locals }) => {
 				)
 			)
 		);
+	// A new chapter starts with its concept cards, once. Workshop members hear them from their teacher.
+	if (
+		mod &&
+		selfStudy.has(mod.id) &&
+		mod.exercises[0]?.id === ex.id &&
+		!rows.some((r) => mod.exercises.some((e) => e.id === r.exerciseId)) &&
+		!(cookies.get('concepts') ?? '').split(' ').includes(mod.id) &&
+		!(await playerWorkshop(locals.user!.id, ex.id))
+	)
+		redirect(303, `/app/concepts/${mod.id}`);
 	const progress = rows.find((r) => r.exerciseId === ex.id);
 	const rendered = renderExercise(ex, locals.user!.id);
 	const [anyDone] = await db
