@@ -32,6 +32,8 @@
 					? `${Math.floor(m / 60)} h`
 					: `${Math.floor(m / 1440)} days`;
 	};
+	const day = (ms: number) =>
+		new Date(ms).toLocaleDateString('en-US', { dateStyle: 'medium', timeZone: 'UTC' });
 	const label = (s: string) => s[0].toUpperCase() + s.slice(1);
 	const DAY = 86_400_000;
 	/** Spam takes mail of the last week only (admin-act.ts setSupportStatus). */
@@ -56,13 +58,24 @@
 				await tick();
 				// The row or the Undo button left the page: focus goes on, not back to the top.
 				if (document.activeElement && document.activeElement !== document.body) return;
-				const row =
-					document.getElementById(`m-${c.id}`) ?? list?.children[i] ?? list?.children[i - 1];
-				(
-					row?.querySelector<HTMLElement>('form button') ?? document.getElementById('mail-title')
-				)?.focus();
+				focusRow(c.id, i);
 			};
 		};
+	const focusRow = (id: string, i = -1) => {
+		const row = document.getElementById(`m-${id}`) ?? list?.children[i] ?? list?.children[i - 1];
+		(
+			row?.querySelector<HTMLElement>('form button') ?? document.getElementById('mail-title')
+		)?.focus();
+	};
+	let bar = $state<HTMLDivElement>();
+	/** Closes the toast. Focus inside it goes back to its row. */
+	const close = () => {
+		if (!toast) return;
+		const inside = bar?.contains(document.activeElement);
+		const id = toast.id;
+		toast = null;
+		if (inside) focusRow(id);
+	};
 	// Focus moved below the toast scrolls clear of it.
 	$effect(() => {
 		const html = document.documentElement;
@@ -71,7 +84,7 @@
 	});
 </script>
 
-<svelte:window onkeydown={(e) => e.key === 'Escape' && (toast = null)} />
+<svelte:window onkeydown={(e) => e.key === 'Escape' && close()} />
 
 <svelte:head><title>Support · Admin · KubeLab</title></svelte:head>
 
@@ -99,7 +112,7 @@
 			note={!data.oldest
 				? 'Nothing waits'
 				: data.at - data.oldest > 2 * DAY
-					? `Over 2 days, since ${when(data.oldest)}`
+					? `Over 2 days, since ${day(data.oldest)}`
 					: `Since ${when(data.oldest)}`}
 			alarm={!!data.oldest && data.at - data.oldest > 2 * DAY}
 		/>
@@ -108,14 +121,15 @@
 
 <!-- Stays in the corner, so the confirmation shows wherever the row was. Escape closes it. -->
 <div
+	bind:this={bar}
 	class="fixed inset-x-4 bottom-4 z-30 flex items-center gap-3 rounded-lg text-sm text-surface sm:left-auto sm:w-md {toast
 		? 'bg-fg py-2 pr-2 pl-4 shadow-lg'
 		: 'pointer-events-none'}"
 >
 	<!-- Only the message is announced, not the buttons. -->
-	<p class="min-w-0 flex-1 break-words" aria-live="polite">
+	<p class="line-clamp-2 min-w-0 flex-1 break-words" aria-live="polite">
 		{#if toast?.undone}
-			Undone, “{toast.subject}” is {toast.to === 'spam' ? 'in Spam' : label(toast.to)} again.
+			Undone. “{toast.subject}” is {toast.to === 'spam' ? 'in Spam' : label(toast.to)} again.
 		{:else if toast}
 			{toast.to === 'spam'
 				? 'Moved to Spam'
@@ -145,7 +159,7 @@
 		<button
 			class="rounded-md p-1 focus-visible:outline-current"
 			aria-label="Dismiss"
-			onclick={() => (toast = null)}
+			onclick={close}
 		>
 			<X class="size-4" aria-hidden="true" />
 		</button>

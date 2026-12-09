@@ -178,9 +178,9 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 			await expect(mail.getByText(`Done ${t}`, { exact: true })).toHaveCount(0);
 			// To do lists the mail that waited longest first.
 			const subjects = await mail.getByRole('listitem').allTextContents();
-			expect(subjects.findIndex((s) => s.includes(`Old ${t}`))).toBeLessThan(
-				subjects.findIndex((s) => s.includes(`Open ${t}`))
-			);
+			const old = subjects.findIndex((s) => s.includes(`Old ${t}`));
+			expect(old).toBeGreaterThan(-1);
+			expect(old).toBeLessThan(subjects.findIndex((s) => s.includes(`Open ${t}`)));
 			const row = mail.getByRole('listitem').filter({ hasText: `Open ${t}` });
 			// The status saves once picked, and the confirmation offers Undo.
 			const pick = async () => {
@@ -195,7 +195,7 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 			};
 			await pick();
 			await page.getByRole('button', { name: 'Undo' }).click();
-			await expect(page.getByText(`Undone, “Open ${t}” is New again.`)).toBeVisible();
+			await expect(page.getByText(`Undone. “Open ${t}” is New again.`)).toBeVisible();
 			await expect(mail.getByText(`Open ${t}`, { exact: true })).toBeVisible();
 			await pick();
 			await page.getByRole('link', { name: 'All' }).click();
