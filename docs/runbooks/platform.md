@@ -65,6 +65,7 @@ The overlay expects these Secrets and never contains them:
 |---|---|---|
 | kubelab | kubelab-web | see `deploy/base/kustomization.yaml` |
 | kubelab | kubelab-gateway | LAB_INTERNAL_TOKEN, LAB_TERMINAL_SECRET, S3_ACCESS_KEY, S3_SECRET_KEY |
+| kubelab | kubelab-tap-rules (optional) | rules.json: the terminal tap's rules. With it the tap is on from the gateway's next start (see [Terminal tap](#terminal-tap)). |
 | kubelab | kubelab-orchestrator | LAB_INTERNAL_TOKEN, HCLOUD_TOKEN (the `kubelab-labs` project), LAB_METER_TOKEN; optional LAB_ALERT_WEBHOOK (see [Lab alerts](#lab-alerts)) |
 | kubelab | kubelab-backup-s3 | ACCESS_KEY_ID, ACCESS_SECRET_KEY |
 | kubelab-logs | kubelab-logs-s3 (optional) | AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY: an Object Storage key for the bucket `kubelab-ch-logs`, both in a project of their own. A key is valid for every bucket of its project, and the collector's key must not reach the backups. Without the Secret the log archive is off and search works (see [Logs](#logs)). Restart `ds/vector` in `kubelab-logs` after a change. |
@@ -201,6 +202,32 @@ The next seven count lines in the log store ([Logs](#logs), ADR 0024). They need
 | Orchestrator errors | 5 or more ERROR lines of the orchestrator in 15 minutes, without the errors of one lab | `namespace:kubelab container:orchestrator ERROR`. Left out are `start ran past its deadline`, `restore failed`, `cluster did not start` and `archive failed`: one learner's broken lab logs those, and "Labs do not start" counts them by learner. |
 | Out of memory | the kernel killed a process for memory in the last 60 minutes | `source:journal transport:kernel "Killed process"` names it. A pod over its limit restarts on its own: `kubectl get pods -A` shows which, and the limit or a leak is the cause. A kill outside a pod's limit means the node is short of memory. |
 | Logs stopped arriving | the journal or the pod logs sent no line in 15 minutes, or the store has not answered for 5 minutes | [When no lines arrive](#when-no-lines-arrive). Until it is green, the six alerts above see nothing and keep their last state. One missed minute, such as a restart of the store, posts nothing. |
+
+## Terminal tap
+
+The gateway checks terminal lines and files saved in the editor against abuse rules (ADR 0026). The Secret `kubelab-tap-rules` is the switch: without it the tap is off. Switch it on only once the privacy policy on the site has the "Abuse check" paragraph. The rules stay in the private ops repo.
+
+The gateway reads the rules at start. Its restart drops open terminals for a few seconds, and the tabs reconnect.
+
+Before you switch it on or change the rules, check that they load and match nothing in the courses:
+
+```bash
+cd services/lab && TAP_RULES=$KUBELAB_OPS_DIR/tap/rules.json go test ./internal/tap -run TestContent
+```
+
+Then create or update the Secret, and restart:
+
+```bash
+kubectl create secret generic kubelab-tap-rules -n kubelab --from-file=rules.json="$KUBELAB_OPS_DIR/tap/rules.json" --dry-run=client -o yaml | CONFIRM=prod ./deploy/platform.sh ssh prod k3s kubectl apply --server-side -f -
+```
+
+```bash
+CONFIRM=prod ./deploy/platform.sh ssh prod k3s kubectl -n kubelab rollout restart deploy/kubelab-gateway
+```
+
+The gateway's log says `terminal tap on`. If it says `terminal tap off: the rules do not load`, the same line names the broken rule. Terminals work meanwhile, unchecked.
+
+To switch it off, delete the Secret and restart the gateway.
 
 ## Metrics
 

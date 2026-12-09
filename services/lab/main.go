@@ -4,7 +4,9 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -175,6 +177,26 @@ func runOrchestrator(ctx context.Context, sweepOnly bool) error {
 	return o.Run(ctx)
 }
 
+// tapRules loads the terminal tap's rules (ADR 0026). In production the file is
+// the optional Secret kubelab-tap-rules, so its presence is the switch. No file
+// or a broken one leaves the tap off: a tripwire must not keep the gateway down.
+func tapRules(path string) *tap.Rules {
+	if path == "" {
+		return nil
+	}
+	rules, err := tap.Load(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		slog.Info("terminal tap off: no rules file")
+		return nil
+	}
+	if err != nil {
+		slog.Error("terminal tap off: the rules do not load", "err", err)
+		return nil
+	}
+	slog.Info("terminal tap on")
+	return rules
+}
+
 func runGateway(ctx context.Context) error {
 	reg := metrics.Registry()
 	cfg := gateway.Config{
@@ -184,13 +206,7 @@ func runGateway(ctx context.Context) error {
 		Bucket:     env("S3_BUCKET", "kubelab-ch-archives"),
 		Metrics:    reg,
 	}
-	// The terminal tap stays off until the privacy policy says it exists (ADR 0026).
-	if p := os.Getenv("LAB_TAP_RULES"); p != "" {
-		var err error
-		if cfg.TapRules, err = tap.Load(p); err != nil {
-			return fmt.Errorf("LAB_TAP_RULES: %w", err)
-		}
-	}
+	cfg.TapRules = tapRules(os.Getenv("LAB_TAP_RULES"))
 	if ep := os.Getenv("S3_ENDPOINT"); ep != "" {
 		u, err := url.Parse(ep)
 		if err != nil {
