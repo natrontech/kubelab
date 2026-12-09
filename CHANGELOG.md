@@ -2,6 +2,12 @@
 
 What changed in KubeLab, newest first.
 
+## Unreleased
+
+### Accounts and plans
+
+- Change your email address under Settings, Account. A code to the new address confirms it, and the old address gets a notice.
+
 ## 26.12.8 (2026-12-09)
 
 ### Labs

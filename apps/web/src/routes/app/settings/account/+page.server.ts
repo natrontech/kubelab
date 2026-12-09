@@ -7,6 +7,27 @@ import { BillingError, cancelForDeletion, checkDeletion } from '#lib/server/bill
 import { db } from '#lib/server/db/index.ts';
 import { account, environment, workshop } from '#lib/server/db/schema.ts';
 import { activeEnv, onHold } from '#lib/server/lab.ts';
+import { withNext } from '#lib/next.ts';
+
+// Our hooks (auth.ts) write their messages for learners. Better Auth's get plain ones here.
+const OURS = ['SESSION_NOT_FRESH', 'DISPOSABLE_EMAIL', 'TOO_MANY_CODES'];
+function changeError(e: APIError) {
+	const code = String(e.body?.code ?? '');
+	const message = String(e.body?.message ?? '');
+	if (OURS.includes(code)) return message;
+	if (code === 'INVALID_OTP' || code === 'OTP_EXPIRED')
+		return 'That code is wrong or expired. Check the mail, or send a new code.';
+	if (code === 'TOO_MANY_ATTEMPTS') return 'Too many wrong codes. Send a new one.';
+	if (code === 'INVALID_EMAIL') return 'Enter an address like name@example.com.';
+	if (message === 'Email is the same') return 'That is your address already.';
+	if (message === 'Email already in use') return 'Another account uses this address.';
+	if (e.statusCode === 429) return 'Too many tries. Wait a minute, then try again.';
+	return 'That did not work. Try again.';
+}
+const address = (f: FormData) =>
+	String(f.get('email') ?? '')
+		.trim()
+		.toLowerCase();
 
 export const load = async ({ locals }) => {
 	const linked = await db
@@ -15,6 +36,8 @@ export const load = async ({ locals }) => {
 		.where(eq(account.userId, locals.user!.id));
 	return {
 		email: locals.user!.email,
+		// Changing the address needs a recent sign-in. auth.ts decides; this only picks what to offer.
+		fresh: Date.now() - new Date(locals.session!.createdAt).getTime() < FRESH_SIGN_IN,
 		social: socialProviders.map((p) => ({
 			id: p,
 			account: linked.find((a) => a.provider === p)?.id ?? null
@@ -23,6 +46,44 @@ export const load = async ({ locals }) => {
 };
 
 export const actions = {
+	// A stale sign-in: sign out, and the sign-in page returns here.
+	reauth: async ({ request }) => {
+		await auth.api.signOut({ headers: request.headers });
+		redirect(303, withNext('/login', '/app/settings/account'));
+	},
+
+	// Through the auth API, so a direct call to it meets the same rules (auth.ts).
+	emailCode: async ({ request }) => {
+		const email = address(await request.formData());
+		try {
+			await auth.api.requestEmailChangeEmailOTP({
+				body: { newEmail: email },
+				headers: request.headers
+			});
+		} catch (e) {
+			if (!(e instanceof APIError)) throw e;
+			const stale = e.body?.code === 'SESSION_NOT_FRESH';
+			return fail(e.statusCode, { change: { email, error: changeError(e), stale } });
+		}
+		return { change: { email, sent: true } };
+	},
+
+	changeEmail: async ({ request }) => {
+		const f = await request.formData();
+		const email = address(f);
+		const otp = String(f.get('code') ?? '').replace(/\s/g, '');
+		try {
+			await auth.api.changeEmailEmailOTP({
+				body: { newEmail: email, otp },
+				headers: request.headers
+			});
+		} catch (e) {
+			if (!(e instanceof APIError)) throw e;
+			return fail(e.statusCode, { change: { email, error: changeError(e), sent: true } });
+		}
+		return { change: { email, done: true } };
+	},
+
 	unlink: async ({ request }) => {
 		const accountId = String((await request.formData()).get('account') ?? '');
 		try {
