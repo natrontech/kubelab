@@ -18,7 +18,12 @@ export default defineConfig({
 			cookies: [
 				{
 					name: 'concepts',
-					value: 'kubernetes-basics/introduction',
+					// The selfStudy chapters in src/lib/slides/decks.ts, URL-encoded like cookies.set does.
+					value: encodeURIComponent(
+						['introduction', 'first-steps', 'deploy-and-scale', 'networking']
+							.map((m) => `kubernetes-basics/${m}`)
+							.join(' ')
+					),
 					domain: 'localhost',
 					path: '/app',
 					expires: -1,
