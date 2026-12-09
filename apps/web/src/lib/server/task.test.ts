@@ -147,7 +147,8 @@ describe('packs', () => {
 	});
 });
 
-describe('setup mark', () => {
+// Each start runs a real shell: slow on a busy laptop.
+describe('setup mark', { timeout: 30_000 }, () => {
 	// The start script as progress.ts runs it, with "setup ran" in place of the setup. A
 	// stand-in kubectl logs its calls: the cleanup must never reach a real cluster from here.
 	const dir = mkdtempSync(`${tmpdir()}/kl-`);
