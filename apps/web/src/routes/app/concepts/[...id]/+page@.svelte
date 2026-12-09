@@ -34,6 +34,11 @@
 		return () => env.dispose();
 	});
 	const exercises = $derived(`/app/learn/${data.next}`);
+	// The lab opened this tab and still waits in its own: close this one. Where the browser
+	// refuses, the link just opens the exercise.
+	const leave = () => {
+		if (data.fromLab) window.close();
+	};
 </script>
 
 <svelte:head><title>{data.module.title} · Concepts · KubeLab</title></svelte:head>
@@ -73,8 +78,10 @@
 					{labOn ? 'Lab running' : 'Lab off'}
 				</span>
 			{/if}
-			<a class="btn-ghost btn-sm" href={exercises}>
-				<span>Skip<span class="max-sm:hidden">&nbsp;to the exercises</span></span>
+			<a class="btn-ghost btn-sm" href={exercises} onclick={leave}>
+				{#if data.fromLab}Back to the exercise{:else}
+					<span>Skip<span class="max-sm:hidden">&nbsp;to the exercises</span></span>
+				{/if}
 			</a>
 		</div>
 	</header>
@@ -120,8 +127,10 @@
 		class="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-t border-line bg-surface px-6 py-3"
 	>
 		<p class="text-sm text-muted {labOn ? '' : 'max-sm:hidden'}">
-			{data.exercises}
-			{data.exercises === 1 ? 'exercise follows' : 'exercises follow'}.
+			{#if !data.fromLab}
+				{data.exercises}
+				{data.exercises === 1 ? 'exercise follows' : 'exercises follow'}.
+			{/if}
 			{#if labOn}
 				Your lab still runs and counts time.
 				<button class="font-medium text-accent-600 underline" onclick={() => env.stop()}>
@@ -134,9 +143,13 @@
 		<div class="ml-auto flex gap-2 max-sm:w-full">
 			{#if i > 0 || step > 0}<button class="btn-ghost" onclick={back}>Back</button>{/if}
 			{#if last && built}
-				<a class="btn-primary max-sm:flex-1" href={exercises}>
+				<a class="btn-primary max-sm:flex-1" href={exercises} onclick={leave}>
 					<Play class="size-4" />
-					{data.started ? 'Back to the exercises' : 'Start the first exercise'}
+					{data.fromLab
+						? 'Back to the exercise'
+						: data.started
+							? 'Back to the exercises'
+							: 'Start the first exercise'}
 				</a>
 			{:else}
 				<button class="btn-primary max-sm:flex-1" onclick={next}>

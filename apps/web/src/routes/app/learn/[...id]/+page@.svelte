@@ -5,6 +5,7 @@
 	import {
 		ArrowLeft,
 		ArrowRight,
+		BookOpen,
 		Check,
 		ChevronDown,
 		ChevronLeft,
@@ -1161,6 +1162,20 @@
 						·
 					</span>
 					<span>{ex.minutes} min</span><span aria-hidden="true">·</span><span>{ex.xp} XP</span>
+					{#if data.concepts}
+						<span aria-hidden="true">·</span>
+						<!-- A new tab, so the terminal, unsaved files and check results stay. With an opener,
+						     the cards can close that tab again. -->
+						<a
+							href="/app/concepts/{data.concepts}?from={ex.id}"
+							target="_blank"
+							rel="opener"
+							class="inline-flex items-center gap-1 underline underline-offset-4 hover:text-fg"
+						>
+							<BookOpen class="size-3.5" aria-hidden="true" />
+							Concepts<span class="sr-only"> of {data.module} (opens in a new tab)</span>
+						</a>
+					{/if}
 					{#if completed && !award}<span
 							class="ml-auto inline-flex items-center gap-1 text-success-600"
 						>
