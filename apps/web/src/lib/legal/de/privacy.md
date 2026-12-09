@@ -53,7 +53,7 @@ Wir hosten KubeLab in der EU. Unsere Anbieter verarbeiten Daten in der EU, Strip
 - Gespeicherte Lab-Archive: Wir löschen sie, wenn du dein Konto löschst oder **Neu beginnen** wählst.
 - Inaktive Konten: Wir löschen sie nach 24 Monaten ohne Anmeldung oder andere Nutzung, zusammen mit Fortschritt, Zertifikaten und gespeicherten Labs. Wir schreiben dir 30 Tage vorher eine E-Mail. Solange ein bezahlter Plan läuft, löschen wir kein Konto. Gesperrte Konten bewahren wir auf, solange wir sie brauchen, um Missbrauchsfälle zu bearbeiten.
 - Lab-VMs: Wir bauen sie aus einem sauberen Image neu auf, bevor jemand anderes sie nutzt.
-- Support- und Workshop-Anfragen mit den Antworten darauf: 12 Monate oder bis du dein Konto löschst, je nachdem, was früher eintritt.
+- Support- und Workshop-Anfragen mit den Antworten darauf: 12 Monate oder bis du dein Konto löschst, je nachdem, was früher eintritt. E-Mails an den Support, die wir als Spam aussortieren: 30 Tage.
 - Protokoll der Lab-Zuteilungen: 90 Tage, auch nachdem du dein Konto gelöscht hast.
 - Traffic-Zahlen eines Labs: bis 90 Tage, nachdem wir die Lab-VM gelöscht haben. Markierungen und ihre Belege: 90 Tage nach dem letzten auffälligen Traffic oder 30 Tage, nachdem wir die Markierung verworfen haben. Dateien einer Lab-VM unter Quarantäne: 90 Tage. Markierungen und diese Dateien bleiben auch, nachdem du dein Konto gelöscht hast.
 - Logs der Web-App, des Lab-Gateways und des Egress-Proxys: 30 Tage.
