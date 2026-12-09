@@ -31,7 +31,9 @@
 		RotateCw,
 		X
 	} from '@lucide/svelte';
-	import { request } from '#lib/net.svelte.ts';
+	import { beforeNavigate, goto } from '$app/navigation';
+	import { ask } from '#lib/confirm.svelte.ts';
+	import { net, request } from '#lib/net.svelte.ts';
 	import Splitter from '#lib/components/Splitter.svelte';
 
 	import type { Snippet } from 'svelte';
@@ -265,6 +267,31 @@
 		const f = (e: BeforeUnloadEvent) => e.preventDefault();
 		addEventListener('beforeunload', f);
 		return () => removeEventListener('beforeunload', f);
+	});
+
+	// A link inside the app unloads nothing, so beforeunload stays silent. Another exercise asks
+	// too: the editor survives that, but a new chapter redirects to its cards, and SvelteKit
+	// runs no beforeNavigate for a redirect. Offline the root layout stops the link anyway.
+	let leaving = false;
+	beforeNavigate(({ from, to, willUnload, cancel }) => {
+		const dirty = tabs.filter((t) => t.dirty);
+		if (!dirty.length || leaving || willUnload || !net.online) return;
+		if (!to || to.url.pathname === from?.url.pathname) return;
+		cancel();
+		void ask({
+			title: 'Leave without saving?',
+			body:
+				dirty.length === 1
+					? `${base(dirty[0].path)} has changes that are not saved.`
+					: `${dirty.length} files have changes that are not saved.`,
+			ok: 'Leave',
+			danger: true
+		}).then(async (yes) => {
+			if (!yes) return;
+			leaving = true;
+			await goto(to.url);
+			leaving = false;
+		});
 	});
 </script>
 
