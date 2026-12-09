@@ -17,13 +17,15 @@ A filter at the Enter key cannot be a boundary. The text at Enter is not what ru
 ### The tap
 
 - The gateway already relays every terminal byte (`term` in `gateway.go`). After each frame it offers a copy to the session's tap with a non-blocking send on a buffered channel. A full channel drops the frame and counts it. The relay never waits.
-- The tap feeds the output into a terminal emulator and, at each Enter in the input, reads the line under the cursor without the prompt. That is the line after tab completion, history recall and editing. Files saved in the web editor go through the same check, line by line.
+- The tap rebuilds the line from the output: printable text, readline's cursor moves and edits, and the rows of a line wrapped at the terminal's width. When the shell ends a line after an Enter, the tap checks it without the prompt. That is the line after tab completion, history recall and editing. Full-screen programs (the alternate screen) are skipped. Bash's new-prompt signal (`ESC[?2004h`) clears Enters that were never echoed, such as a password typed into `read -s`.
+- Files saved in the web editor should go through the same check. That part is not built yet.
 - The tap does not see what a script started from a file does, what an editor inside the terminal writes, or what a container image runs.
 
 ### Rules first
 
-- Regular expressions with a category and a severity, plus an allowlist of known installers (Helm, kustomize, k3s). The engine and test fixtures live in this repo. The production rule set ships from the private ops repo, because public rules teach evasion.
-- Every line of every exercise solution must pass without a hit. CI checks this, so new content cannot trip the tap.
+- RE2 expressions with a category, and an `unless` expression for known installers (Helm, kustomize, k3s). The engine and test fixtures live in this repo. The production rule set ships from the private ops repo, because public rules teach evasion.
+- Ported to RE2, the spike's rules catch 96 % of the abuse in the author's set and 61 % in the held-out set, and flag no legitimate line in either.
+- Every line of every exercise solution must pass without a hit (see Testing), so new content cannot trip the tap.
 
 ### Kev second, only with a GPU
 
@@ -64,18 +66,18 @@ Only the lines that fired, in the flag's learner-text column, for 90 days like e
 
 ### Privacy
 
-The privacy policy and terms must say that terminal input is checked automatically for abuse and that matching lines are kept for 90 days. That is the owner's text. Until it is published, the tap is off (`TERMINAL_TAP=off`). The learner sees nothing of the tap.
+The privacy policy and terms must say that terminal input is checked automatically for abuse and that matching lines are kept for 90 days. That is the owner's text. Until it is published, the tap is off: the gateway taps nothing unless `LAB_TAP_RULES` names a rule file. The learner sees nothing of the tap.
 
 ### Testing
 
-- CI scores the rules on both labelled sets and on every solution line, and prints recall and false positives on the pull request. A hit on a solution line fails it.
+- A Go test checks every line of every exercise solution against the rules, the public test rules in CI and the production rules when `TAP_RULES` points to them. A hit fails it. The first run found one: a NetworkPolicy exercise that writes the metadata address. The labelled sets stay in the ops repo and score each rule change there.
 - A Go test blocks the tap and checks that the relay still passes data at full rate.
-- The line rebuild is tested with tab completion, history recall, backspace, a paste of several lines and a full-screen program, and fuzzed with random terminal output.
+- The line rebuild replays a real bash session from the lab image: tab completion, history recall, backspace, a wrapped line edited at its start, Ctrl-C, a bracketed paste, vim, a heredoc and `read -s`. It is fuzzed with random terminal output.
 - Someone who has not seen the rules writes a new held-out set before a larger rule change.
 
 ## Consequences
 
 - The tap is a tripwire. It catches the careless and the obvious, not someone who knows it is there. The network stays the boundary.
 - An admin reviewing a flag reads the learner's command line.
-- The terminal emulator costs the gateway a little CPU and memory per open terminal.
+- The line rebuild costs the gateway one goroutine, a queue of 256 messages and one line of at most 4096 characters per open terminal.
 - The spike's data, scripts and results are in the ops repo.
