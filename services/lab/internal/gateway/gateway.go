@@ -29,6 +29,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/natrontech/kubelab/services/lab/internal/proto"
+	"github.com/natrontech/kubelab/services/lab/internal/tap"
 	"github.com/natrontech/kubelab/services/lab/internal/token"
 )
 
@@ -42,6 +43,7 @@ type Config struct {
 	Bucket        string
 	MaxArchive    int64
 	Metrics       prometheus.Registerer // nil: metrics are kept but never served
+	TapRules      *tap.Rules            // nil: the terminal tap is off (ADR 0026)
 }
 
 // ponytail: agents and pending streams live in memory, so the gateway runs as
@@ -54,7 +56,7 @@ type Server struct {
 	touched sync.Map // env id -> time.Time of the last activity write
 
 	connectBySource, connectByVM *limiter
-	fsByEnv, termByEnv           *limiter
+	fsByEnv, termByEnv, tapByEnv *limiter
 	fsBusy                       map[string]int // env id -> file requests in flight, under mu
 	termBusy                     map[string]int // env id -> open terminals, under mu
 	archives                     chan struct{}  // archive slots: each buffers a 16 MiB upload part
@@ -92,7 +94,9 @@ func New(cfg Config) *Server {
 		// The editor lists a directory per click and saves per Ctrl+S.
 		fsByEnv: newLimiter(120, time.Minute),
 		// A tab retries a dropped terminal every 1 to 5 s.
-		termByEnv: newLimiter(120, time.Minute)}
+		termByEnv: newLimiter(120, time.Minute),
+		// Each terminal writes its matching lines at most once a second; a lab has up to 8.
+		tapByEnv: newLimiter(30, time.Minute)}
 	s.m = newMeters(cfg.Metrics, s)
 	return s
 }
@@ -539,6 +543,7 @@ func (s *Server) term(w http.ResponseWriter, r *http.Request) {
 	s.m.terminals.Inc()
 	defer s.m.terminals.Dec()
 	s.touch(ctx, env)
+	t := s.watch(ctx, env, user, vm, int(cols))
 
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -577,7 +582,11 @@ func (s *Server) term(w http.ResponseWriter, r *http.Request) {
 		var down pacer
 		for {
 			typ, data, err := a.c.Read(ctx)
-			if err != nil || !pace(&down, len(data)) || b.Write(ctx, typ, data) != nil {
+			if err != nil {
+				return
+			}
+			t.Out(typ == websocket.MessageText, data)
+			if !pace(&down, len(data)) || b.Write(ctx, typ, data) != nil {
 				return
 			}
 		}
@@ -585,11 +594,50 @@ func (s *Server) term(w http.ResponseWriter, r *http.Request) {
 	var up pacer
 	for {
 		typ, data, err := b.Read(ctx)
-		if err != nil || !pace(&up, len(data)) || a.c.Write(ctx, typ, data) != nil {
+		if err != nil {
+			return
+		}
+		t.In(typ == websocket.MessageText, data)
+		if !pace(&up, len(data)) || a.c.Write(ctx, typ, data) != nil {
 			return
 		}
 		s.touch(ctx, env)
 	}
+}
+
+// tapEvidence warns the admin: the learner controls what their terminal shows.
+const tapEvidence = "Terminal lines matched the abuse rules. The learner controls what the terminal shows: a line can also be a program's output."
+
+// watch taps a terminal for lines that match the abuse rules (ADR 0026) and
+// raises one flag per lab for them. Only matching lines are stored, as the
+// flag's evidence. Without rules it returns nil, which taps nothing.
+func (s *Server) watch(ctx context.Context, env, user, vm string, cols int) *tap.Session {
+	if s.cfg.TapRules == nil {
+		return nil
+	}
+	return tap.Start(ctx, s.cfg.TapRules, cols, func(lines []string) {
+		s.m.tapHits.Add(float64(len(lines)))
+		if !s.tapByEnv.allow(env, time.Now()) {
+			s.m.tapDropped.Inc()
+			return
+		}
+		// The lines outlive a closed tab, never a stuck database.
+		c, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		// names keeps the first 24 lines and the last 8. A dismissed flag opens
+		// again for a line it has not stored.
+		if _, err := s.cfg.DB.Exec(c, `INSERT INTO lab_flag AS f (user_id, environment_id, vm_id, rule, severity, evidence, names, n)
+			VALUES ($1, $2::uuid, $3::uuid, 'terminal_rule', 'medium', $4, $5::text[], cardinality($5::text[]))
+			ON CONFLICT (environment_id, rule) DO UPDATE SET vm_id = excluded.vm_id, last_seen = now(), evidence = excluded.evidence,
+				names = (SELECT CASE WHEN cardinality(m) <= 32 THEN m ELSE m[1:24] || m[cardinality(m)-7:] END
+					FROM (SELECT f.names || array(SELECT unnest(excluded.names) EXCEPT SELECT unnest(f.names)) AS m) x),
+				n = f.n + excluded.n,
+				dismissed_at = CASE WHEN excluded.names <@ f.names THEN f.dismissed_at END,
+				dismissed_by = CASE WHEN excluded.names <@ f.names THEN f.dismissed_by END`,
+			user, env, vm, tapEvidence, lines); err != nil {
+			slog.Error("terminal flag", "env", env, "err", err)
+		}
+	}, s.m.tapDropped.Inc)
 }
 
 // termRate caps one terminal in each direction. Without it, `cat /dev/urandom`

@@ -3,7 +3,7 @@
 	import { ArrowLeft, CircleAlert, CircleCheck, Loader } from '@lucide/svelte';
 	import { ask } from '#lib/confirm.svelte.ts';
 	import { duration } from '#lib/format.ts';
-	import { RULES } from '#lib/fleet.ts';
+	import { RULES, namesLabel } from '#lib/fleet.ts';
 
 	let { data, form } = $props();
 	const u = $derived(data.user);
@@ -162,7 +162,7 @@
 					<span class="mt-1 block break-words text-fg-2">{f.evidence}</span>
 					{#if f.names.length}
 						<span class="mt-1 flex flex-wrap items-baseline gap-1 text-xs">
-							<span class="text-muted">Refused names</span>
+							<span class="text-muted">{namesLabel(f.rule)}</span>
 							{#each f.names as n, i (i)}
 								<code class="rounded-xs bg-subtle px-1.5 py-0.5 break-all text-fg-2">{n}</code>
 							{/each}

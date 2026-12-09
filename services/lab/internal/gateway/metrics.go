@@ -14,6 +14,8 @@ type meters struct {
 	scripts       *prometheus.CounterVec   // kind, result
 	scriptSeconds *prometheus.HistogramVec // kind
 	rejected      *prometheus.CounterVec   // reason
+	tapHits       prometheus.Counter
+	tapDropped    prometheus.Counter
 }
 
 var (
@@ -39,6 +41,12 @@ func newMeters(reg prometheus.Registerer, s *Server) *meters {
 		rejected: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Name: "kubelab_gateway_agent_rejected_total", Help: "Refused agent connects, by reason.",
 		}, []string{"reason"}),
+		tapHits: prometheus.NewCounter(prometheus.CounterOpts{
+			Name: "kubelab_gateway_tap_hits_total", Help: "Terminal lines that matched an abuse rule (ADR 0026).",
+		}),
+		tapDropped: prometheus.NewCounter(prometheus.CounterOpts{
+			Name: "kubelab_gateway_tap_dropped_total", Help: "Terminal messages, lines and flag writes the terminal tap skipped to stay within its limits.",
+		}),
 	}
 	for _, k := range scriptKinds {
 		m.scriptSeconds.WithLabelValues(k)
@@ -56,7 +64,7 @@ func newMeters(reg prometheus.Registerer, s *Server) *meters {
 		defer s.mu.Unlock()
 		return float64(len(s.agents))
 	})
-	reg.MustRegister(m.terminals, m.scripts, m.scriptSeconds, m.rejected, agents)
+	reg.MustRegister(m.terminals, m.scripts, m.scriptSeconds, m.rejected, m.tapHits, m.tapDropped, agents)
 	return m
 }
 
