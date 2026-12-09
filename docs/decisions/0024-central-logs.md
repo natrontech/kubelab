@@ -144,6 +144,7 @@ Measured in the dev rehearsal. Limits: 256 Mi for the collector, 512 Mi for the 
 
 - One more thing on the node that writes to disk. The store's own filesystem caps it at 8 GiB, and `KubeLabDiskFull` (ADR 0020) watches the rest.
 - A line can join many 16 KiB parts. After redaction a value is cut at 64 KiB, below the store's limit of 256 KiB per line, and Traefik refuses requests with more than 32 KiB of headers. Without both, one large request could become a line the store refuses or a few hundred could exhaust the collector's memory.
+- Anyone can write access lines by sending requests. An access line keeps 2 KiB of the path, so one request adds at most about 5 KiB before compression, not 64 KiB. When the store is full or stuck, the collector drops the lines meant for it and keeps reading the node and filling the archive.
 - Traefik restarts once to turn the access log and the header limit on, and k3s restarts once for the audit log. Open terminals reconnect. If k3s does not come back with the audit settings, the node script removes them, restarts k3s and stops the deploy.
 - While the node is down there is no search. The archive is complete up to the last 5 minutes.
 - The collector runs as root with no capabilities, reads the node's logs through read-only mounts and has no Kubernetes credentials. A NetworkPolicy lets it reach the store and the bucket.

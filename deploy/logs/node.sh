@@ -84,20 +84,21 @@ fi
 # fails warns: logs never stop a deploy.
 img=/var/lib/kubelab-logs-store.img m=/var/lib/kubelab-logs-store
 if [ ! -f $img ]; then
-	# 8 GiB for the file and as much again left for the rest, or no file.
-	if [ "$(df -Pk /var/lib | awk 'NR == 2 { print $4 }')" -ge 16777216 ]; then
+	# Only where the disk stays under 80 % with the file (KubeLabDiskFull, and
+	# far from the kubelet's eviction at 95 %), and keeps 8 GiB free besides.
+	if df -Pk /var/lib | awk 'NR == 2 { exit !($4 >= 16777216 && ($4 - 8388608) * 5 >= $2) }'; then
 		fallocate -l 8G $img.new && mkfs.ext4 -q -F $img.new && mv $img.new $img || rm -f $img.new
 	else
-		echo "node: WARN less than 16 GiB free in /var/lib: no filesystem for the log store" >&2
+		echo "node: WARN /var/lib has no room for the log store's 8 GiB: no filesystem for it" >&2
 	fi
 fi
 if [ -f $img ]; then
-	grep -q "^$img " /etc/fstab || echo "$img $m ext4 loop,nofail 0 2" >>/etc/fstab
-	mkdir -p $m
+	grep -q "^$img " /etc/fstab || echo "$img $m ext4 loop,nofail 0 2" >>/etc/fstab || true
+	mkdir -p $m || true
 	mountpoint -q $m || mount $m || true
 fi
 if mountpoint -q $m 2>/dev/null; then
-	install -d -o 65532 -g 65532 $m/data
+	install -d -o 65532 -g 65532 $m/data || echo "node: WARN no data directory on the log store's filesystem" >&2
 	echo "node: log store filesystem $(df -Ph $m | awk 'NR == 2 { print $2 " with " $4 " free" }')"
 else
 	echo "node: WARN the log store's filesystem is not mounted: the store does not start" >&2
@@ -116,7 +117,9 @@ if ! grep -q '^    accessLog:' "$f"; then
 	grep -q '^    accessLog:' "$f" || { echo "node: could not add the access log to $f" >&2; exit 1; }
 	roll=1
 fi
-if ! grep -q '^    additionalArguments:' "$f"; then
+if grep -q '^    additionalArguments:' "$f" && ! grep -q 'websecure.http.maxHeaderBytes=32768' "$f"; then
+	echo "node: WARN $f has other additionalArguments: add the header limit there by hand" >&2
+elif ! grep -q '^    additionalArguments:' "$f"; then
 	sed -i '/^  valuesContent: |-$/a\    additionalArguments:\n      - --entryPoints.web.http.maxHeaderBytes=32768\n      - --entryPoints.websecure.http.maxHeaderBytes=32768' "$f"
 	grep -q '^    additionalArguments:' "$f" || { echo "node: could not add the header limit to $f" >&2; exit 1; }
 	roll=1
