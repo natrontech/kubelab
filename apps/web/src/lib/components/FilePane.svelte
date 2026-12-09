@@ -14,6 +14,7 @@
 	};
 
 	const join = (dir: string, name: string) => (dir === '/' ? '' : dir) + '/' + name;
+	const parent = (p: string) => p.slice(0, p.lastIndexOf('/')) || '/';
 	export const base = (p: string) => p.split('/').pop() || p;
 </script>
 
@@ -42,6 +43,7 @@
 	let tabs = $state<Tab[]>([]);
 	let active = $state('');
 	let treeOpen = $state(true);
+	let treeEl = $state<HTMLElement>();
 	let treeW = $state(224);
 	let paneW = $state(0);
 	let announce = $state('');
@@ -86,19 +88,50 @@
 		else d.open = !d.open;
 	}
 
-	/** Opens a file in a tab, or focuses its tab. `~/x` and absolute paths work. */
-	export async function open(path: string) {
-		if (!ready) return;
+	/** Whether the listing of the folder above `path` says it is a folder. */
+	const isDir = (path: string) =>
+		dirs[parent(path)]?.entries?.some((e) => e.dir && e.name === base(path));
+	/** Home is what the tree shows. There a missing file opens to be created on save. */
+	const inHome = (path: string) =>
+		path.startsWith('~') || (!!home && (path === home || path.startsWith(home + '/')));
+
+	/** Shows a folder in home in the tree: it and the folders above it open, its row gets the focus. */
+	async function reveal(path: string, show = () => {}) {
+		if (!inHome(path)) return false;
+		show();
+		const dir = await list(path);
+		if (!dir) return true;
+		treeOpen = true;
+		for (let p = parent(dir); home && p.startsWith(home + '/'); p = parent(p))
+			if (dirs[p]?.entries) dirs[p].open = true;
+			else await list(p);
+		await tick();
+		treeEl?.querySelector<HTMLElement>(`[title="${CSS.escape(dir)}"]`)?.focus();
+		return true;
+	}
+
+	/**
+	 * Opens a file in a tab or focuses its tab, a folder in home in the tree. `~/x` and absolute
+	 * paths work. `show` runs before the pane shows something. Resolves false when nothing
+	 * opened: outside home only a file opens. The tree does not reach there, and a missing
+	 * path there often lives in a container.
+	 */
+	export async function open(path: string, show = () => {}) {
+		if (!ready) return (show(), true);
 		if (path.startsWith('~') && home) path = home + path.slice(1);
-		if (path.endsWith('/')) {
-			const real = await list(path.replace(/\/+$/, '') || '/');
-			if (real) treeOpen = true;
-			return;
-		}
+		// A trailing slash, or a folder the tree has listed: no read needed.
+		if (path.endsWith('/') || isDir(path)) return reveal(path.replace(/\/+$/, '') || '/', show);
+		// Outside home the read comes first, so only a file gets a tab.
+		const r =
+			inHome(path) || tabs.some((t) => t.path === path)
+				? undefined
+				: await request(api({ op: 'read', path }));
+		if (r?.status === 400 || r?.status === 404) return false;
+		show();
 		// Phones: the editor needs the whole width.
 		if (matchMedia('(max-width: 639px)').matches) treeOpen = false;
-		const have = tabs.find((t) => t.path === path);
-		if (have) return focusTab(path);
+		if (tabs.some((t) => t.path === path)) return (focusTab(path), true);
+		const before = active;
 		tabs.push({
 			path,
 			version: '',
@@ -109,15 +142,22 @@
 			loading: true
 		});
 		active = path;
-		await load(path);
+		// A folder in home: its tab is gone, and the tab active before stays active.
+		if ((await load(path, r)) && tabs.some((t) => t.path === before)) active = before;
+		return true;
 	}
 
-	async function load(path: string) {
+	/** Reads a file into its tab; `r` is a read already made. Resolves true for a folder. */
+	async function load(path: string, r?: Awaited<ReturnType<typeof request>>) {
 		const t = tabs.find((t) => t.path === path);
 		if (!t) return;
 		t.loading = true;
 		t.error = '';
-		const r = await request(api({ op: 'read', path }));
+		r ??= await request(api({ op: 'read', path }));
+		// The read refuses a folder with a 400, and a pipe or a device too. The listing above
+		// the path tells them apart without opening it. A folder gets no tab: the tree shows it.
+		const up = r.status === 400 && (await list(parent(path)));
+		if (up && isDir(join(up, base(path)))) return (close(path), reveal(path), true);
 		const cur = tabs.find((x) => x.path === path);
 		if (!cur) return;
 		cur.loading = false;
@@ -166,9 +206,8 @@
 			// Typing during the save keeps the tab dirty.
 			t.dirty = t.ed.text() !== text;
 			announce = `Saved ${base(path)}`;
-			const parent = path.slice(0, path.lastIndexOf('/')) || '/';
-			if (dirs[parent]?.entries && !dirs[parent].entries.some((e) => e.name === base(path)))
-				list(parent);
+			const dir = parent(path);
+			if (dirs[dir]?.entries && !dirs[dir].entries.some((e) => e.name === base(path))) list(dir);
 		} else if (r.status === 409 && r.data.version !== undefined) {
 			t.conflict = true;
 		} else {
@@ -251,7 +290,7 @@
 			{@const sub = dirs[p]}
 			<li>
 				<button
-					class="flex w-full items-center gap-1.5 truncate rounded-sm py-1 pr-2 text-left text-sm hover:bg-subtle {active ===
+					class="flex w-full items-center gap-1.5 truncate rounded-sm py-1 pr-2 text-left text-sm hover:bg-subtle focus:bg-subtle {active ===
 					p
 						? 'bg-accent-50 text-accent-700'
 						: 'text-fg-2'}"
@@ -310,7 +349,7 @@
 					<PanelLeftClose class="size-3.5" />
 				</button>
 			</div>
-			<ul class="min-h-0 flex-1 overflow-auto py-1">
+			<ul class="min-h-0 flex-1 overflow-auto py-1" bind:this={treeEl}>
 				{#if !ready}
 					<li class="px-3 py-2 text-xs text-muted">Start your lab to see its files.</li>
 				{:else if rootError}

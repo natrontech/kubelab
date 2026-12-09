@@ -368,6 +368,25 @@ test('with the act scopes ticked, Claude acts, and each call is audited', async 
 			);
 		});
 
+		await test.step('support: spam stays where an admin put it', async () => {
+			await sql`UPDATE support_message SET status = 'spam' WHERE id = ${msg.id}`;
+			// Out of Spam: refused by the action. Into Spam: not a status the tool knows.
+			for (const status of ['new', 'spam'])
+				expect(
+					await call('support_set_status', { id: msg.id, status }).then(
+						(r) => r.isError,
+						() => true
+					),
+					status
+				).toBe(true);
+			const list = json(await call('support_list', { status: 'all' })) as {
+				messages: { id: string }[];
+			};
+			expect(list.messages.map((m) => m.id)).not.toContain(msg.id);
+			const [m] = await sql`SELECT status FROM support_message WHERE id = ${msg.id}`;
+			expect(m.status).toBe('spam');
+		});
+
 		await test.step('account fixes refuse what the page refuses', async () => {
 			await call('user_add_hours', { id: learner, hours: 2 });
 			const [h] =

@@ -12,7 +12,7 @@
 		bad: { icon: OctagonX, cls: 'text-danger-700', sr: 'Problem' },
 		off: { icon: CircleMinus, cls: 'text-faint', sr: 'Not checked' }
 	};
-	const order: Record<Level, number> = { bad: 0, warn: 1, off: 2, ok: 3 };
+	const order: Record<Level, number> = { bad: 0, warn: 1, ok: 2, off: 3 };
 	const sorted = $derived([...data.checks].sort((a, b) => order[a.level] - order[b.level]));
 	const bad = $derived(data.checks.filter((c) => c.level === 'bad'));
 	const warn = $derived(data.checks.filter((c) => c.level === 'warn'));
@@ -85,8 +85,7 @@
 				{#if c.detail}
 					<p class="mt-1 text-sm text-muted">{c.detail}</p>
 				{/if}
-				<!-- An OK row that explains itself keeps its links. -->
-				{#if c.level !== 'ok' || c.detail}
+				{#if c.level === 'bad' || c.level === 'warn'}
 					<p class="mt-2 flex flex-wrap gap-x-4 text-sm">
 						<a
 							class="font-medium text-accent-600 hover:underline"

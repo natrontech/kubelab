@@ -46,14 +46,36 @@ test('the system page says what is wrong and where the runbook is', async ({ pag
 					has: page.getByRole('heading', { name: new RegExp(`^${name}\\s*\\(`) })
 				});
 
+		await test.step('only rows that can change show: OK rows say their state, off rows come last', async () => {
+			await seeded(status('0 seconds', { orphans: 0 }), async () => {
+				await expect(check('Orchestrator')).toHaveText(
+					/^\s*Orchestrator \(OK\)\s*Running\s*$/,
+					{
+						timeout: 1000
+					}
+				);
+				await expect(check('Servers and rows')).toHaveText(
+					/^\s*Servers and rows \(OK\)\s*3, all matched\s*$/
+				);
+			});
+			await expect(check('Web app')).toHaveCount(0);
+			await expect(check('Base backup')).toHaveCount(0);
+			// Local and CI databases do not archive WAL: that row is off, with no runbook and no text.
+			const last = page.getByRole('list', { name: 'Checks' }).getByRole('listitem').last();
+			await expect(last).toHaveText(
+				/^\s*WAL archiving \(Not checked\)\s*Off in this environment\s*$/
+			);
+			await expect(last.getByRole('link')).toHaveCount(0);
+		});
+
 		await test.step('an orphan the sweeper could not delete is red, with its runbook', async () => {
 			await seeded(status('0 seconds'), async () => {
 				const row = check('Servers and rows');
 				await expect(row.getByRole('heading')).toHaveText('Servers and rows (Problem)', {
 					timeout: 1000
 				});
-				await expect(row).toContainText('1 orphan server not deleted.');
-				await expect(row).toContainText('Servers without a VM row cost money');
+				await expect(row).toContainText('1 orphan not deleted');
+				await expect(row).toContainText('Look for delete errors in the orchestrator log.');
 				await expect(
 					row.getByRole('link', { name: 'Runbook: Servers and rows' })
 				).toHaveAttribute('href', /docs\/runbooks\/platform\.md#servers-and-rows$/);
@@ -72,8 +94,8 @@ test('the system page says what is wrong and where the runbook is', async ({ pag
 		await test.step('servers the sweeper refused to delete say so, not "delete errors"', async () => {
 			await seeded(status('0 seconds', { orphans: 3, deleted: 1, refused: 2 }), async () => {
 				const row = check('Servers and rows');
-				await expect(row).toContainText('2 orphan servers not deleted.', { timeout: 1000 });
-				await expect(row).toContainText('The sweeper left 2 of them on purpose');
+				await expect(row).toContainText('2 orphans not deleted', { timeout: 1000 });
+				await expect(row).toContainText('The sweeper left 2 on purpose');
 				await expect(row).not.toContainText('delete errors');
 			});
 		});
@@ -87,7 +109,7 @@ test('the system page says what is wrong and where the runbook is', async ({ pag
 						timeout: 1000
 					}
 				);
-				await expect(row).toContainText('The last sweep stopped early.');
+				await expect(row).toContainText('Last sweep stopped early');
 			});
 		});
 
@@ -162,7 +184,7 @@ test('the system page says what is wrong and where the runbook is', async ({ pag
 			await page.reload();
 			const row = check('Lab VM boots');
 			await expect(row.getByRole('heading')).toHaveText('Lab VM boots (Problem)');
-			await expect(row).toContainText('2 VMs reaped as never ready in 30 minutes');
+			await expect(row).toContainText('2 VMs never ready in 30 min');
 			await expect(row.getByRole('link', { name: 'Runbook: Lab VM boots' })).toHaveAttribute(
 				'href',
 				/#lab-alerts$/

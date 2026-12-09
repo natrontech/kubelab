@@ -20,13 +20,15 @@ import { db } from '#lib/server/db/index.ts';
 import { codeBlock, layout, mailError, send } from '#lib/server/email.ts';
 import { track } from '#lib/server/events.ts';
 import { welcome } from '#lib/server/mail-jobs.ts';
+import { emailChanged } from '#lib/server/email-change.ts';
+import { isDisposable } from '#lib/server/disposable.ts';
 import { recordReferral, REF_COOKIE } from '#lib/server/referral.ts';
 import { refusedSession } from '#lib/mfa.ts';
 import { and, eq, inArray, isNull, ne } from 'drizzle-orm';
 import { supportMessage, workshop, workshopMember } from '#lib/server/db/schema.ts';
 import { account, passkey as passkeys, session, user } from '#lib/server/db/auth.schema.ts';
 import { ipAddress } from '#lib/server/client-ip.ts';
-import { client, forgive, inbox, over, wait } from '#lib/server/limit.ts';
+import { DAY, client, forgive, inbox, over, wait } from '#lib/server/limit.ts';
 import { MCP_RESOURCE, REGISTER, claudeCallback, mcpOAuth } from '#lib/server/mcp/oauth.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type { Locale } from '#lib/paraglide/runtime.js';
@@ -58,12 +60,15 @@ if (GOOGLE_CLIENT_ID && GOOGLE_CLIENT_SECRET)
 	social.google = { clientId: GOOGLE_CLIENT_ID, clientSecret: GOOGLE_CLIENT_SECRET };
 export const socialProviders = Object.keys(social);
 
+// Wrong guesses one email code takes.
+const TRIES = 3;
+
 export const auth = betterAuth({
 	baseURL: ORIGIN,
 	secret: BETTER_AUTH_SECRET,
 	database: drizzleAdapter(db, { provider: 'pg' }),
 	// Sign-up goes through our form action (ALTCHA, disposable-mail block). Nobody has a
-	// password (ADR 0011), so its endpoints stay off. Email codes are for sign-in only.
+	// password (ADR 0011), so its endpoints stay off. Email codes sign in and change the address.
 	disabledPaths: [
 		'/sign-up/email',
 		'/sign-in/email',
@@ -78,8 +83,6 @@ export const auth = betterAuth({
 		'/email-otp/request-password-reset',
 		'/forget-password/email-otp',
 		'/email-otp/reset-password',
-		'/email-otp/request-email-change',
-		'/email-otp/change-email',
 		// The JWT plugin signs MCP access tokens only (ADR 0022), never session tokens.
 		'/token'
 	],
@@ -89,8 +92,18 @@ export const auth = betterAuth({
 		// A day: the default hour is short for a sign-up that waits until the evening.
 		expiresIn: 86_400,
 		autoSignInAfterVerification: true,
-		beforeEmailVerification: (u) => claim(u.id),
+		// An address change: the account proved a mailbox before, so nothing is claimed and no
+		// welcome goes out. emailChanged takes the steps of a change.
+		beforeEmailVerification: async (u) => {
+			if (!changes.has(getRequestEvent())) await claim(u.id);
+		},
 		afterEmailVerification: async (u) => {
+			const change = changes.get(getRequestEvent());
+			if (change) {
+				changes.delete(getRequestEvent());
+				forgive(guesses(u.email));
+				return emailChanged(u, change.from, change.session);
+			}
 			await track('email_verified', u.id, { method: 'email' });
 			welcome(u);
 		},
@@ -292,6 +305,75 @@ export const auth = betterAuth({
 					code: 'TOO_MANY_CODES',
 					message: 'Too many wrong codes for this address. Try again in an hour.'
 				});
+			// The mailbox is the root of the account (ADR 0011): moving it needs what adding a
+			// passkey needs, a recent sign-in, and the caps every sign-in mail has.
+			if (ctx.path === '/email-otp/request-email-change') {
+				const s = await sessionOrThrow(ctx);
+				const to = String(ctx.body?.newEmail ?? '').toLowerCase();
+				// ADMIN_EMAILS grants the role by address at sign-up: an admin's address moves only
+				// through another admin. An unproven address is not the account's to give up.
+				if (
+					(s.user as { role?: string }).role === 'admin' ||
+					(s.session as { impersonatedBy?: string | null }).impersonatedBy ||
+					!s.user.emailVerified
+				)
+					throw new APIError('FORBIDDEN', {
+						code: 'EMAIL_CHANGE_REFUSED',
+						message:
+							'This account cannot change its address here. Write to support@kubelab.ch.'
+					});
+				if (Date.now() - new Date(s.session.createdAt).getTime() > FRESH_SIGN_IN)
+					throw new APIError('FORBIDDEN', {
+						code: 'SESSION_NOT_FRESH',
+						message:
+							'Sign out and sign in again, then change your email within 10 minutes.'
+					});
+				if (isDisposable(to))
+					throw new APIError('BAD_REQUEST', {
+						code: 'DISPOSABLE_EMAIL',
+						message:
+							'Use an address you keep. Throwaway inboxes cannot sign in to KubeLab.'
+					});
+				// These codes go to addresses without an account. Per account and per network, so
+				// one session cannot mail random addresses and spend the sender's reputation. In
+				// process, auth.api calls skip Better Auth's own limits.
+				const net = client(getRequestEvent());
+				if (
+					wait(`email-change:${s.user.id}`, 5) ||
+					wait(`email-change-day:${s.user.id}`, 10, DAY) ||
+					wait(`email-change-net:${net}`, 10) ||
+					!mailable(to)
+				)
+					throw new APIError('TOO_MANY_REQUESTS', {
+						code: 'TOO_MANY_CODES',
+						message: 'Too many codes. Try again later.'
+					});
+			}
+			// A new code resets its 3 tries, as on sign-in. The old address and this session
+			// are kept for the steps after the change.
+			if (ctx.path === '/email-otp/change-email') {
+				const s = await sessionOrThrow(ctx);
+				const to = String(ctx.body?.newEmail ?? '').toLowerCase();
+				if (wait(guesses(to), 10))
+					throw new APIError('TOO_MANY_REQUESTS', {
+						code: 'TOO_MANY_CODES',
+						message: 'Too many wrong codes for this address. Try again in an hour.'
+					});
+				// A taken address gets no code, so every guess at it answers INVALID_OTP. A free one
+				// would end in OTP_EXPIRED or TOO_MANY_ATTEMPTS (403) and tell the two apart: without
+				// a usable code, the answer is the same. Better Auth's identifier (email-otp utils):
+				// if it ever changes, every change fails here, and the e2e with it.
+				const v = await ctx.context.internalAdapter.findVerificationValue(
+					`change-email-otp-${s.user.id}:${to}`
+				);
+				// APIError.from as Better Auth throws it: the body's key order matches too.
+				if (!v || v.expiresAt < new Date() || Number(v.value.split(':').pop()) >= TRIES)
+					throw APIError.from('BAD_REQUEST', {
+						code: 'INVALID_OTP',
+						message: 'Invalid OTP'
+					});
+				changes.set(getRequestEvent(), { from: s.user.email, session: s.session.id });
+			}
 			// A passkey signs in on its own, so a stolen session alone must not add one: it
 			// needs a recent sign-in, as account delete does. Checked before the options: once
 			// the browser has created the credential, a refusal leaves a passkey in the
@@ -363,13 +445,32 @@ export const auth = betterAuth({
 			disableSignUp: true,
 			otpLength: 6,
 			expiresIn: 300,
-			allowedAttempts: 3,
+			allowedAttempts: TRIES,
 			storeOTP: 'hashed',
+			// A code to the new address only. One to the old address too would lock out the
+			// learner whose old mailbox is gone; the notice to it covers a stolen session.
+			changeEmail: { enabled: true },
 			// Per IP: a class behind one NAT signs in at once. Guessing is bounded per address:
 			// a code allows 3 tries, and an address gets at most 30 codes an hour (hooks.before).
 			rateLimit: { window: 60, max: 30 },
 			// Not awaited: a known address must answer as fast as an unknown one.
-			sendVerificationOTP: async ({ email, otp, type }) => {
+			sendVerificationOTP: async ({ email, otp, type }, ctx) => {
+				// The new address has no account yet: the mail speaks the learner's language.
+				if (type === 'change-email') {
+					const locale = lang(ctx?.context.session?.user);
+					void send({
+						to: email,
+						subject: m.mail_change_subject({ otp }, { locale }),
+						text: m.mail_change_text({ otp }, { locale }),
+						html: layout(
+							m.mail_change_title({}, { locale }),
+							m.mail_change_body({}, { locale }),
+							undefined,
+							{ locale, html: codeBlock(otp) }
+						)
+					}).catch((e) => console.error('email change code mail failed', mailError(e)));
+					return;
+				}
 				if (type !== 'sign-in') return;
 				void (async () => {
 					const { internalAdapter } = await auth.$context;
@@ -438,7 +539,7 @@ export function leaveTeamWorkshops(userId: string, orgId: string) {
 	);
 }
 
-/** How recent a sign-in must be to add a passkey or delete the account. */
+/** How recent a sign-in must be to add a passkey, change the address or delete the account. */
 export const FRESH_SIGN_IN = 10 * 60_000;
 
 /** The hooks' session check fails closed: no session, no check skipped. */
@@ -460,6 +561,9 @@ async function refused(path: string, userId: string) {
 	const [u] = await db.select({ role: user.role }).from(user).where(eq(user.id, userId));
 	return !!u && !!refusedSession(path, { role: u.role, passkey: await hasPasskey(userId) });
 }
+
+// An address change under way in this request: the old address and the session that asked.
+const changes = new WeakMap<object, { from: string; session: string }>();
 
 // Sign-in paths that confirm an unconfirmed address (databaseHooks.user.update).
 const CONFIRMS = ['/sign-in/email-otp', '/magic-link/verify'];

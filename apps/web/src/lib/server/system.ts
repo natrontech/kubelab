@@ -1,11 +1,10 @@
 // /admin/system: is everything OK right now? States and counts only, no learner data.
 // Sources: Postgres, the orchestrator's status row (it serves no API) and the
-// gateway's internal API. Base backups live in Kubernetes, which the web app cannot read.
+// gateway's internal API. Only a red or yellow row explains itself.
 import { sql } from 'drizzle-orm';
 import { LAB_GATEWAY_API, LAB_INTERNAL_TOKEN } from '$app/env/private';
 import { db } from '#lib/server/db/index.ts';
 import { FAILED_24H, labCap } from '#lib/server/admin.ts';
-import { ago } from '#lib/workshop.ts';
 
 export type Level = 'ok' | 'warn' | 'bad' | 'off';
 export type Check = {
@@ -85,7 +84,7 @@ type DbRow = {
 	startFailed: number;
 	stopping: number;
 };
-type VmRow = { size: string; warm: number; inUse: number; starting: number; total: number };
+type VmRow = { size: string; warm: number; starting: number; total: number };
 
 export async function systemChecks(): Promise<Check[]> {
 	const [dbr, vmr, readyr, healthr, agentsr] = await Promise.allSettled([
@@ -106,7 +105,6 @@ export async function systemChecks(): Promise<Check[]> {
 			from ${FAILED_24H} f`),
 		db.execute<VmRow>(sql`select size,
 			count(*) filter (where state = 'ready' and env_id is null)::int as warm,
-			count(*) filter (where env_id is not null)::int as "inUse",
 			count(*) filter (where state in ('creating', 'booting', 'rebuilding') and env_id is null)::int as starting,
 			count(*)::int as total
 			from vm where state <> 'deleted' group by size order by size`),
@@ -118,13 +116,6 @@ export async function systemChecks(): Promise<Check[]> {
 	]);
 	const checks: Check[] = [];
 
-	checks.push({
-		name: 'Web app',
-		level: 'ok',
-		value: `Serving this page, up ${mins(process.uptime())}`,
-		runbook: 'web-app'
-	});
-
 	// Gateway and the agents of ready VMs. They need no database row, so they show when Postgres fails too.
 	const gatewayChecks = () => {
 		if (healthr.status === 'rejected') {
@@ -132,7 +123,7 @@ export async function systemChecks(): Promise<Check[]> {
 				name: 'Gateway',
 				level: 'bad',
 				value: 'Not reachable',
-				detail: 'Terminals, checks, saving and restoring labs all go through the gateway. Look at its pod and logs.',
+				detail: 'Terminals and checks fail: look at its pod and logs.',
 				runbook: 'gateway'
 			});
 		} else {
@@ -145,10 +136,12 @@ export async function systemChecks(): Promise<Check[]> {
 			checks.push({
 				name: 'Agent connections',
 				level: off === 0 ? 'ok' : off === ready.length ? 'bad' : 'warn',
-				value: `${ready.length - off} of ${ready.length} ready VMs connected`,
-				detail: off
-					? 'Learners on an unconnected VM get no terminal and no checks. None connected: VMs cannot reach the gateway (DNS, firewall, certificate). Some: those VMs hang, and the reaper replaces warm ones.'
-					: undefined,
+				value: `${ready.length - off} of ${ready.length} connected`,
+				detail: !off
+					? undefined
+					: off === ready.length
+						? 'VMs cannot reach the gateway: check its DNS, certificate and the learner firewall.'
+						: 'Learners on those VMs get no terminal, and the reaper replaces warm ones.',
 				runbook: 'agent-connections'
 			});
 		}
@@ -159,7 +152,7 @@ export async function systemChecks(): Promise<Check[]> {
 			name: 'Postgres',
 			level: 'bad',
 			value: 'Query failed',
-			detail: 'The web app reached Postgres for your session but not for this check. Look at the database pod and its logs.',
+			detail: 'Look at the database pod and its logs.',
 			runbook: 'postgres'
 		});
 		gatewayChecks();
@@ -185,8 +178,8 @@ export async function systemChecks(): Promise<Check[]> {
 		checks.push({
 			name: 'WAL archiving',
 			level: 'bad',
-			value: 'The last attempt failed',
-			detail: 'WAL does not reach the backup bucket. A restore would lose every change since the last archived segment. A wrong or rotated storage key is the usual cause.',
+			value: 'Last attempt failed',
+			detail: 'A wrong or rotated storage key is the usual cause.',
 			runbook: 'wal-archiving'
 		});
 	} else if (d.archivedAge === null || d.archivedAge > 1800) {
@@ -196,25 +189,18 @@ export async function systemChecks(): Promise<Check[]> {
 			value:
 				d.archivedAge === null
 					? 'Nothing archived yet'
-					: `Last segment ${mins(d.archivedAge)} ago`,
-			detail: 'Postgres archives a segment at least every 5 minutes while anything writes. A longer gap means archiving stalls.',
+					: `Archived ${mins(d.archivedAge)} ago`,
+			detail: 'Postgres archives at least every 5 minutes while anything writes.',
 			runbook: 'wal-archiving'
 		});
 	} else {
 		checks.push({
 			name: 'WAL archiving',
 			level: 'ok',
-			value: `Last segment ${mins(d.archivedAge)} ago`,
+			value: `Archived ${mins(d.archivedAge)} ago`,
 			runbook: 'wal-archiving'
 		});
 	}
-	checks.push({
-		name: 'Base backup',
-		level: 'off',
-		value: 'Not visible to the web app',
-		detail: 'Backups are Kubernetes objects. Check the last one with kubectl, as the runbook shows.',
-		runbook: 'base-backup'
-	});
 
 	// Orchestrator heartbeat and what it reports.
 	const o = parseStatus(d.orch);
@@ -223,7 +209,7 @@ export async function systemChecks(): Promise<Check[]> {
 			name: 'Orchestrator',
 			level: 'bad',
 			value: 'No status',
-			detail: 'The orchestrator writes its status every minute. It never ran against this database, or runs a version older than this page.',
+			detail: 'It never ran against this database, or runs an older version.',
 			runbook: 'orchestrator'
 		});
 	} else if (d.orchAge > STALE_S) {
@@ -231,14 +217,14 @@ export async function systemChecks(): Promise<Check[]> {
 			name: 'Orchestrator',
 			level: 'bad',
 			value: `Last seen ${mins(d.orchAge)} ago`,
-			detail: 'The orchestrator is down or stuck. Labs do not start, stop or get billed correctly, and the pool does not fill. Look at its pod and logs.',
+			detail: 'It is down or stuck: look at its pod and logs.',
 			runbook: 'orchestrator'
 		});
 	} else {
 		checks.push({
 			name: 'Orchestrator',
 			level: 'ok',
-			value: `Last seen ${mins(d.orchAge)} ago`,
+			value: 'Running',
 			runbook: 'orchestrator'
 		});
 	}
@@ -255,7 +241,7 @@ export async function systemChecks(): Promise<Check[]> {
 						name: 'Learner firewall',
 						level: 'bad',
 						value: 'Not confirmed',
-						detail: 'The orchestrator could not write the learner firewall rules, so it creates and rebuilds no VM. Running labs go on. Check the provider token and the orchestrator log.',
+						detail: 'No VM starts until the orchestrator can write the rules: check the provider token.',
 						runbook: 'learner-firewall'
 					},
 			o.paused
@@ -263,7 +249,7 @@ export async function systemChecks(): Promise<Check[]> {
 						name: 'New labs',
 						level: 'warn',
 						value: 'Paused',
-						detail: 'The kill switch is on: learners cannot start labs. Resume on the Overview page, or remove the kill file on the node.',
+						detail: 'Learners cannot start labs until you resume on Overview.',
 						runbook: 'new-labs',
 						more: { href: '/admin', label: 'Open Overview' }
 					}
@@ -276,35 +262,38 @@ export async function systemChecks(): Promise<Check[]> {
 	// Learner VMs against the cap and the pool target.
 	if (vmr.status === 'fulfilled') {
 		const rows = vmr.value;
-		const sum = (k: keyof VmRow) => rows.reduce((n, r) => n + (r[k] as number), 0);
-		const total = sum('total');
+		const total = rows.reduce((n, r) => n + r.total, 0);
 		const cap = labCap();
 		const notes = [
 			total >= cap &&
-				'The fleet is at its cap: no new VM starts until one is deleted, so learners wait when no warm VM is left. Raise LAB_MAX_VMS if this happens often.',
+				'Learners wait when no warm VM is left: raise LAB_MAX_VMS if this happens often.',
 			d.stuck > 0 &&
-				`${d.stuck} VM${d.stuck === 1 ? ' has' : 's have'} been deleting for over 10 minutes. The server keeps costing money until the delete goes through.`
+				'A stuck delete keeps costing money: look for delete errors in the orchestrator log.'
 		].filter(Boolean);
 		checks.push({
 			name: 'Learner VMs',
 			level: notes.length ? 'warn' : 'ok',
-			value: `${total} VMs, ${total > cap ? `${total - cap} over the cap of ${cap}` : `cap ${cap}`}: ${sum('inUse')} in use, ${sum('warm')} warm, ${sum('starting')} starting`,
+			value: `${total} VMs, ${total > cap ? `${total - cap} over the cap of ${cap}` : `cap ${cap}`}${d.stuck ? `, ${d.stuck} stuck deleting` : ''}`,
 			detail: notes.join(' ') || undefined,
 			runbook: 'learner-vms',
 			more: fleet
 		});
 		if (o) {
-			const short = Object.entries(o.targets)
+			const pools = Object.entries(o.targets)
 				.filter(([, t]) => t > 0)
-				.map(([size, t]) => ({ size, t, n: rows.find((r) => r.size === size)?.warm ?? 0 }));
+				.map(([size, t]) => ({ size, t, r: rows.find((r) => r.size === size) }));
+			// The orchestrator starts a VM within seconds of a claim. Below target with nothing
+			// starting, its fill stopped: the VM cap, provider errors or a full location.
+			const stopped =
+				!o.paused && pools.some(({ t, r }) => (r?.warm ?? 0) + (r?.starting ?? 0) < t);
 			checks.push({
 				name: 'Warm pool',
-				level: short.some((s) => s.n < s.t) && !o.paused ? 'warn' : 'ok',
-				value: short.length
-					? short.map((s) => `${s.size} ${s.n} of ${s.t}`).join(', ')
+				level: stopped ? 'warn' : 'ok',
+				value: pools.length
+					? pools.map(({ size, t, r }) => `${size} ${r?.warm ?? 0} of ${t}`).join(', ')
 					: 'No target',
-				detail: short.some((s) => s.n < s.t)
-					? 'Fewer warm VMs than the target: the next learners wait for a cold boot. Normal for a few minutes after claims. If it stays for 15 minutes: the VM cap, provider errors or a full location.'
+				detail: stopped
+					? 'Nothing starts to refill it: Pool decisions below name the cause.'
 					: undefined,
 				runbook: 'warm-pool',
 				more: fleet
@@ -319,63 +308,52 @@ export async function systemChecks(): Promise<Check[]> {
 			? {
 					name: 'Lab VM boots',
 					level: 'bad',
-					value: `${d.bootFailed} VMs reaped as never ready in 30 minutes`,
-					detail: 'New lab VMs do not boot, usually because of the snapshot. Pause new labs on Overview: each failed boot costs a paid hour.',
+					value: `${d.bootFailed} VMs never ready in 30 min`,
+					detail: 'Pause new labs on Overview: each failed boot costs a paid hour.',
 					runbook: 'lab-alerts',
 					more: fleet
 				}
 			: {
 					name: 'Lab VM boots',
 					level: d.bootFailed ? 'warn' : 'ok',
-					value: `${d.bootFailed || 'No'} VM${d.bootFailed === 1 ? '' : 's'} reaped as never ready in 30 minutes`,
+					value: d.bootFailed ? '1 VM never ready in 30 min' : 'None stuck',
 					runbook: 'lab-alerts'
 				},
 		d.stopping >= 1
 			? {
 					name: 'Stopping labs',
 					level: 'bad',
-					value: `${d.stopping} in stopping for more than 30 minutes`,
-					detail: 'Release cannot finish. Look for archive failed, recycle failed or stop not recorded in the orchestrator log.',
+					value: `${d.stopping} stuck over 30 min`,
+					detail: 'Look for archive or recycle errors in the orchestrator log.',
 					runbook: 'lab-alerts',
 					more: fleet
 				}
-			: {
-					name: 'Stopping labs',
-					level: 'ok',
-					value: 'None in stopping for more than 30 minutes',
-					runbook: 'lab-alerts'
-				}
+			: { name: 'Stopping labs', level: 'ok', value: 'None stuck', runbook: 'lab-alerts' }
 	);
+	// Yellow only while current (FAILED_24H): the count alone nagged for a day after a fix.
 	checks.push(
 		d.startFailed >= 3
 			? {
 					name: 'Failed lab starts',
 					level: 'bad',
-					value: `${d.startFailed} learners in the last 30 minutes`,
-					detail: 'Labs do not start for several learners. If lab VMs do not boot either, start there. Otherwise check Gateway and Agent connections.',
+					value: `${d.startFailed} learners in 30 min`,
+					detail: 'Check Lab VM boots first, then Gateway and Agent connections.',
 					runbook: 'lab-alerts',
 					more: fleet
 				}
-			: d.failed > 0
+			: d.failedCurrent
 				? {
 						name: 'Failed lab starts',
-						// Yellow only while current (FAILED_24H): the count alone nagged for a day after a fix.
-						level: d.failedCurrent ? 'warn' : 'ok',
-						value: `${d.failed} in the last 24 hours, the last one ${ago((d.failedAge ?? 0) * 1000)} ago`,
-						detail: `${
-							!d.failedCurrent
-								? 'Labs have started since.'
-								: (d.failedAge ?? 0) < 3600
-									? 'These learners got no lab.'
-									: 'These learners got no lab, and no lab has started since.'
-						} Fleet lists the errors.`,
+						level: 'warn',
+						value: `${d.failed} in 24 hours, the last ${mins(d.failedAge ?? 0)} ago`,
+						detail: `${(d.failedAge ?? 0) < 3600 ? 'These learners got no lab' : 'No lab has started since'}: Fleet lists the errors.`,
 						runbook: 'failed-lab-starts',
 						more: fleet
 					}
 				: {
 						name: 'Failed lab starts',
 						level: 'ok',
-						value: 'None in the last 24 hours',
+						value: d.failed ? `None for ${mins(d.failedAge ?? 0)}` : 'None in 24 hours',
 						runbook: 'failed-lab-starts'
 					}
 	);
@@ -383,7 +361,6 @@ export async function systemChecks(): Promise<Check[]> {
 	// Provider servers against VM rows, from the orchestrator's last sweep (every 5 minutes).
 	const s = o?.sweep;
 	if (o) {
-		const at = s ? ` Checked ${mins((Date.now() - Date.parse(s.at)) / 1000)} ago.` : '';
 		const c: Check = !s
 			? {
 					name: 'Servers and rows',
@@ -395,44 +372,40 @@ export async function systemChecks(): Promise<Check[]> {
 				? {
 						name: 'Servers and rows',
 						level: 'bad',
-						value: 'The provider list failed.' + at,
-						detail: 'The sweeper cannot see the servers, so it deletes no orphans. Check the provider token and the provider status page.',
+						value: 'Provider list failed',
+						detail: 'Check the provider token and the provider status page.',
 						runbook: 'servers-and-rows'
 					}
 				: s.orphans > s.deleted
 					? {
 							name: 'Servers and rows',
 							level: 'bad',
-							value:
-								`${s.orphans - s.deleted} orphan server${s.orphans - s.deleted === 1 ? '' : 's'} not deleted.` +
-								at,
+							value: `${s.orphans - s.deleted} orphan${s.orphans - s.deleted === 1 ? '' : 's'} not deleted`,
 							detail: s.refused
-								? `The sweeper left ${s.refused} of them on purpose: this database never had a VM row for them, which is what a wrong or empty database looks like. If the database is the right one, delete them at the provider. Look for "sweep refused" in the orchestrator log.`
-								: 'Servers without a VM row cost money and nothing uses them. The sweeper tries again every 5 minutes. Look for delete errors in the orchestrator log.',
+								? `The sweeper left ${s.refused} on purpose: this database never had a row for them.`
+								: 'Look for delete errors in the orchestrator log.',
 							runbook: 'servers-and-rows'
 						}
 					: s.partial
 						? {
 								name: 'Servers and rows',
 								level: 'warn',
-								value: 'The last sweep stopped early.' + at,
-								detail: 'A database lookup failed during the sweep, so these counts are incomplete and orphans may be left. Look for "sweep stopped" in the orchestrator log.',
+								value: 'Last sweep stopped early',
+								detail: 'Look for "sweep stopped" in the orchestrator log.',
 								runbook: 'servers-and-rows'
 							}
 						: s.deleted > 0 || s.missing > 0
 							? {
 									name: 'Servers and rows',
 									level: 'warn',
-									value:
-										`${s.servers} servers, ${s.deleted} orphan${s.deleted === 1 ? '' : 's'} deleted, ${s.missing} row${s.missing === 1 ? '' : 's'} without a server.` +
-										at,
-									detail: 'An orphan is a server without a VM row: a row was deleted or lost too early. A row without a server means someone deleted it outside KubeLab. Find out why.',
+									value: `${s.deleted} orphan${s.deleted === 1 ? '' : 's'} deleted, ${s.missing} row${s.missing === 1 ? '' : 's'} without a server`,
+									detail: 'Find out which row was lost, or who deleted a server outside KubeLab.',
 									runbook: 'servers-and-rows'
 								}
 							: {
 									name: 'Servers and rows',
 									level: 'ok',
-									value: `${s.servers} servers, each with a VM row.` + at,
+									value: `${s.servers}, all matched`,
 									runbook: 'servers-and-rows'
 								};
 		checks.push(c);
