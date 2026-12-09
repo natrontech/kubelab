@@ -49,7 +49,7 @@ Better Auth ships everything a passwordless setup needs: `@better-auth/passkey`,
 
 - Settings, Account: the learner enters a new address and types the code sent there. No code goes to the old address: a learner whose old mailbox is gone could never move.
 - Sending the code needs a sign-in from the last 10 minutes, like adding a passkey. A throwaway domain is refused. Codes are capped at 5 an hour and 10 a day per account and 10 an hour per network, on top of the per-inbox caps of sign-in mail. Admins, unconfirmed accounts and impersonation sessions cannot change the address.
-- An address another account has gets the same answer and no mail. Every failed code answers the same way, so a taken address looks like a free one.
+- An address another account has gets the same answer and no mail. Every failed code gets the same status and body, so a taken address looks like a free one. The timing differs by a few database queries; the caps above limit such probes to 10 a day per account.
 - After the change, every other session ends, the old address gets a notice with the account ID and replies going to support, and the Stripe customer gets the new address. Passkeys and provider accounts stay. A change runs neither the claim of a confirmation nor the welcome mail.
 
 ## Consequences

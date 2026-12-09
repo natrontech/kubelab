@@ -60,6 +60,9 @@ if (GOOGLE_CLIENT_ID && GOOGLE_CLIENT_SECRET)
 	social.google = { clientId: GOOGLE_CLIENT_ID, clientSecret: GOOGLE_CLIENT_SECRET };
 export const socialProviders = Object.keys(social);
 
+// Wrong guesses one email code takes.
+const TRIES = 3;
+
 export const auth = betterAuth({
 	baseURL: ORIGIN,
 	secret: BETTER_AUTH_SECRET,
@@ -363,8 +366,9 @@ export const auth = betterAuth({
 				const v = await ctx.context.internalAdapter.findVerificationValue(
 					`change-email-otp-${s.user.id}:${to}`
 				);
-				if (!v || v.expiresAt < new Date() || Number(v.value.split(':').pop()) >= 3)
-					throw new APIError('BAD_REQUEST', {
+				// APIError.from as Better Auth throws it: the body's key order matches too.
+				if (!v || v.expiresAt < new Date() || Number(v.value.split(':').pop()) >= TRIES)
+					throw APIError.from('BAD_REQUEST', {
 						code: 'INVALID_OTP',
 						message: 'Invalid OTP'
 					});
@@ -441,7 +445,7 @@ export const auth = betterAuth({
 			disableSignUp: true,
 			otpLength: 6,
 			expiresIn: 300,
-			allowedAttempts: 3,
+			allowedAttempts: TRIES,
 			storeOTP: 'hashed',
 			// A code to the new address only. One to the old address too would lock out the
 			// learner whose old mailbox is gone; the notice to it covers a stolen session.

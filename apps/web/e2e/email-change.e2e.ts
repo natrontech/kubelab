@@ -99,12 +99,17 @@ test('a taken, throwaway, repeated or stale change does not happen and tells not
 	const [u] = await sql`SELECT email FROM "user" WHERE id = ${id}`;
 	expect(u.email).toBe(me);
 
-	// A free address has a code: its fourth wrong guess must answer like any guess at a taken one.
+	// A free address has a code: every wrong guess at it, the fourth too, answers byte for byte
+	// like a guess at a taken one.
+	const probe = await api('change-email', { newEmail: taken, otp: '000000' });
+	const answer = [probe.status(), await probe.text()];
+	expect(answer[0]).toBe(400);
+	expect(JSON.parse(answer[1] as string).code).toBe('INVALID_OTP');
 	const free = `e2e-free-${Date.now()}@example.test`;
 	expect((await api('request-email-change', { newEmail: free })).status()).toBe(200);
 	for (let i = 0; i < 4; i++) {
 		const wrong = await api('change-email', { newEmail: free, otp: '000000' });
-		expect([wrong.status(), (await wrong.json()).code]).toEqual([400, 'INVALID_OTP']);
+		expect([wrong.status(), await wrong.text()]).toEqual(answer);
 	}
 
 	// Five codes an hour per account: one session cannot mail random addresses.
