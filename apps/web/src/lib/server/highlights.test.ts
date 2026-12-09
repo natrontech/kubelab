@@ -15,6 +15,7 @@ test('every highlight links to a page that exists', () => {
 		'/app',
 		'/app/exams',
 		'/app/settings',
+		'/app/settings/account',
 		'/app/settings/notifications'
 	]);
 	expect(highlights.length).toBeGreaterThan(0);

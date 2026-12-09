@@ -66,8 +66,11 @@ test('a highlight in the panel opens its page and the panel fits a phone', async
 	const box = (await panel.boundingBox())!;
 	expect(box.x).toBeGreaterThanOrEqual(0);
 	expect(box.x + box.width).toBeLessThanOrEqual(375);
-	await panel.getByRole('link', { name: /A practice exam for the CKA$/ }).click();
-	await expect(page).toHaveURL(/\/app\/exams\/cluster-administration$/);
+	// Whichever comes first: each release pushes older highlights off the list.
+	const first = panel.getByRole('link').first();
+	const href = (await first.getAttribute('href'))!;
+	await first.click();
+	await expect(page).toHaveURL(href);
 	await expect(panel).toBeHidden();
 });
 
@@ -75,9 +78,8 @@ test('the changelog shows the highlights above the release notes', async ({ page
 	await open(page, '/changelog');
 	const highlights = page.getByRole('region', { name: 'Highlights' });
 	await expect(
-		highlights.getByRole('link', { name: 'Course: Cluster administration' })
+		highlights.getByRole('link', { name: /^(Course|Exam|Feature): / }).first()
 	).toBeVisible();
-	await expect(highlights.getByText('Pro plan', { exact: true }).first()).toBeVisible();
 	// The notes follow the highlights, not the other way round.
 	const top = async (l: ReturnType<typeof page.locator>) => (await l.boundingBox())!.y;
 	const firstRelease = page.getByRole('heading', { level: 2, name: /^\d+\.\d+\.\d+/ }).first();

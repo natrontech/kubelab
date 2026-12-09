@@ -10,6 +10,36 @@
 # href: the page to try it on, a path on kubelab.ch
 # plan: optional, the smallest plan that opens it: free, pro or team
 
+- date: 2026-12-09
+  kind: feature
+  title: Concept cards before every chapter
+  body: A few short cards with a diagram explain the idea before you start the exercises. Reading them uses no lab time.
+  href: /app
+
+- date: 2026-12-09
+  kind: feature
+  title: A plan for your goal
+  body: Pick the CKAD, the CKA, the CKS or the basics. The dashboard orders the courses for it and shows which exam topics you practiced.
+  href: /app
+
+- date: 2026-12-09
+  kind: feature
+  title: See what your lab is doing
+  body: Every page of the app shows whether your lab is booting, running or saving, and how much time it has left. You can stop it from there too.
+  href: /app
+
+- date: 2026-12-09
+  kind: feature
+  title: Why it worked
+  body: Once all checks pass, the task explains the solution.
+  href: /app
+
+- date: 2026-12-09
+  kind: feature
+  title: Change your email address
+  body: Move your account to a new address. A code confirms it, and your progress stays.
+  href: /app/settings/account
+
 - date: 2026-12-08
   kind: feature
   title: Your next step on the dashboard
