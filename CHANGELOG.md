@@ -2,6 +2,13 @@
 
 What changed in KubeLab, newest first.
 
+## 26.12.8 (2026-12-09)
+
+### Labs
+
+- A folder path in a task opens that folder in the file tree instead of an error tab.
+- A path outside your home folder that is not a file is copied when you click it, instead of opening an empty tab.
+
 ## 26.12.7 (2026-12-08)
 
 ### Learning
