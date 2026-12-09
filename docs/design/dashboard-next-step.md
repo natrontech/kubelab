@@ -118,7 +118,7 @@ Limit: the map shows where you are but not why a course matters for your goal. I
 
 ## Direction C: plan for a goal
 
-As built: [the CKA plan at 1440 px](dashboard-next-step/shots/c-built-plan-desktop.png) and [the goal question at 375 px](dashboard-next-step/shots/c-built-question-phone.png). The mockups below came first.
+As built: [the CKA plan at 1440 px](dashboard-next-step/shots/c-built-plan-desktop.png), [the goal question at 375 px](dashboard-next-step/shots/c-built-question-phone.png) and [the CKA topics](dashboard-next-step/shots/c-built-topics-desktop.png). The mockups below came first.
 
 ![Direction C, returning learner with the CKA goal, 1440 px](dashboard-next-step/shots/c-goal-desktop.png)
 
