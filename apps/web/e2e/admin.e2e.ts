@@ -175,11 +175,18 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 			await expect(mail.getByText(`Open ${t}`, { exact: true })).toBeVisible();
 			await expect(mail.getByText(`Done ${t}`, { exact: true })).toHaveCount(0);
 			const row = mail.getByRole('listitem').filter({ hasText: `Open ${t}` });
-			await row.getByLabel('Status').click();
-			await page.getByRole('option', { name: 'Closed' }).click();
-			await row.getByRole('button', { name: `Save status of Open ${t}` }).click();
-			await expect(page.getByText('Status saved.')).toBeVisible();
-			await expect(mail.getByText(`Open ${t}`, { exact: true })).toHaveCount(0);
+			// The status saves once picked, and the confirmation offers Undo.
+			const pick = async () => {
+				await row.getByRole('combobox', { name: `Status of Open ${t}` }).click();
+				await page.getByRole('option', { name: 'Closed' }).click();
+				await expect(page.getByText(`Marked Closed: “Open ${t}”`)).toBeVisible();
+				await expect(mail.getByText(`Open ${t}`, { exact: true })).toHaveCount(0);
+			};
+			await pick();
+			await page.getByRole('button', { name: 'Undo' }).click();
+			await expect(page.getByText(`Marked New: “Open ${t}”`)).toBeVisible();
+			await expect(mail.getByText(`Open ${t}`, { exact: true })).toBeVisible();
+			await pick();
 			await page.getByRole('link', { name: 'All' }).click();
 			await expect(mail.getByText(`Open ${t}`, { exact: true })).toBeVisible();
 			await expect(mail.getByText(`Done ${t}`, { exact: true })).toBeVisible();

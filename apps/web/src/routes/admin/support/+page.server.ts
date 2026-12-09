@@ -34,7 +34,7 @@ export const load = async ({ locals, url }) => {
 		feedback()
 	]);
 	const pages = Math.max(1, Math.ceil(inbox.total / PAGE));
-	return { ...inbox, view, page, pages, notes, statuses: SUPPORT_STATUSES };
+	return { ...inbox, view, page, pages, notes, statuses: SUPPORT_STATUSES, at: Date.now() };
 };
 
 export const actions = {

@@ -1,9 +1,11 @@
 <script lang="ts">
 	import Select from '#lib/components/Select.svelte';
-	import { enhance } from '$app/forms';
-	import { CircleAlert, Inbox } from '@lucide/svelte';
+	import { tick } from 'svelte';
+	import { enhance, type SubmitFunction } from '$app/forms';
+	import { CircleAlert, Inbox, X } from '@lucide/svelte';
 	import PageHeader from '#lib/components/admin/PageHeader.svelte';
 	import Pagination from '#lib/components/admin/Pagination.svelte';
+	import StatCard from '#lib/components/admin/StatCard.svelte';
 	import Tag from '#lib/components/admin/Tag.svelte';
 
 	let { data, form } = $props();
@@ -15,6 +17,33 @@
 	);
 	const when = (ms: number) =>
 		new Date(ms).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+	/** "5 min", "3 h", "12 days": how long a mail has waited. */
+	const age = (ms: number) => {
+		const m = Math.max(0, Math.floor(ms / 6e4));
+		return m < 60
+			? `${m} min`
+			: m < 2880
+				? `${Math.floor(m / 60)} h`
+				: `${Math.floor(m / 1440)} days`;
+	};
+	const label = (s: string) => s[0].toUpperCase() + s.slice(1);
+	const DAY = 86_400_000;
+	const forms: Record<string, HTMLFormElement> = $state({});
+
+	/** The last change, with the status to go back to. */
+	let toast = $state<{ id: string; subject: string; to: string; back: string } | null>(null);
+	const save =
+		(id: string, subject: string, back: string): SubmitFunction =>
+		({ formData }) => {
+			busy = id;
+			const spam = formData.get('spam');
+			const to = spam === '1' ? 'spam' : spam === '0' ? 'new' : String(formData.get('status'));
+			return async ({ result, update }) => {
+				await update({ reset: false });
+				busy = '';
+				toast = result.type === 'success' ? { id, subject, to, back } : null;
+			};
+		};
 </script>
 
 <svelte:head><title>Support · Admin · KubeLab</title></svelte:head>
@@ -24,8 +53,61 @@
 	description="Messages from the Help panel in the app, inbound mail, and notes from the demo feedback button."
 />
 
+<ul class="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-3">
+	<li class="min-w-0">
+		<StatCard label="To do" value={data.todo} note="New and escalated" />
+	</li>
+	<li class="min-w-0">
+		<StatCard
+			label="Escalated"
+			value={data.escalated}
+			note={data.escalated ? 'Listed first' : 'None'}
+			alarm={data.escalated > 0}
+		/>
+	</li>
+	<li class="min-w-0 max-lg:col-span-2">
+		<StatCard
+			label="Oldest to do"
+			value={data.oldest ? age(data.at - data.oldest) : 'None'}
+			note={!data.oldest
+				? 'Nothing waits'
+				: data.at - data.oldest > 2 * DAY
+					? `Over 2 days, since ${when(data.oldest)}`
+					: `Since ${when(data.oldest)}`}
+			alarm={!!data.oldest && data.at - data.oldest > 2 * DAY}
+		/>
+	</li>
+</ul>
+
+<!-- Stays in the corner, so the confirmation shows wherever the row was. -->
 <div aria-live="polite">
-	{#if form?.done}<p class="mt-4 text-sm text-success-600">{form.done}</p>{/if}
+	{#if toast}
+		<div
+			class="fixed inset-x-4 bottom-4 z-30 flex items-center gap-3 rounded-lg bg-fg py-2 pr-2 pl-4 text-sm text-surface shadow-lg sm:left-auto sm:w-md"
+		>
+			<p class="min-w-0 flex-1 break-words">
+				{toast.to === 'spam'
+					? 'Moved to Spam'
+					: toast.back === 'spam'
+						? 'Moved to To do'
+						: `Marked ${label(toast.to)}`}: “{toast.subject}”
+			</p>
+			<form
+				method="POST"
+				action="?/status{here}"
+				use:enhance={save(toast.id, toast.subject, toast.to)}
+			>
+				<input type="hidden" name="id" value={toast.id} />
+				<input type="hidden" name="status" value={toast.back} />
+				<button class="rounded-md px-2 py-1 font-semibold underline" disabled={busy === toast.id}>
+					Undo
+				</button>
+			</form>
+			<button class="rounded-md p-1" aria-label="Dismiss" onclick={() => (toast = null)}>
+				<X class="size-4" aria-hidden="true" />
+			</button>
+		</div>
+	{/if}
 </div>
 {#if form?.error}
 	<p
@@ -75,7 +157,10 @@
 									? '(sender not verified)'
 									: m.verified
 										? '(signed in)'
-										: '(signed in, address not confirmed)'} · {when(m.createdAt)}
+										: '(signed in, address not confirmed)'} ·
+								<time datetime={new Date(m.createdAt).toISOString()} title={when(m.createdAt)}>
+									{age(data.at - m.createdAt)} ago
+								</time>
 								{#if m.draft}· Claude drafted a reply{/if}
 							</p>
 							<!-- An app message's subject is its first line: show the text only when it adds to it. -->
@@ -83,17 +168,13 @@
 								<p class="mt-1 line-clamp-2 text-sm break-words text-fg-2">{m.text}</p>
 							{/if}
 						</div>
+						<!-- The status saves once picked: no second click. -->
 						<form
+							bind:this={forms[m.id]}
 							method="POST"
 							action="?/status{here}"
 							class="flex items-center gap-2"
-							use:enhance={() => {
-								busy = m.id;
-								return async ({ update }) => {
-									await update({ reset: false });
-									busy = '';
-								};
-							}}
+							use:enhance={save(m.id, m.subject || '(no subject)', m.status)}
 						>
 							<input type="hidden" name="id" value={m.id} />
 							{#if m.status === 'spam'}
@@ -101,20 +182,15 @@
 									Not spam<span class="sr-only">: {m.subject || 'this message'}</span>
 								</button>
 							{:else}
-								<label class="sr-only" for="status-{m.id}">Status</label>
 								<Select
 									id="status-{m.id}"
 									name="status"
 									class="w-auto"
 									value={m.status}
-									items={data.statuses.map((s) => ({
-										value: s,
-										label: s[0].toUpperCase() + s.slice(1)
-									}))}
+									items={data.statuses.map((s) => ({ value: s, label: label(s) }))}
+									aria-label="Status of {m.subject || 'this message'}"
+									onValueChange={() => tick().then(() => forms[m.id]?.requestSubmit())}
 								/>
-								<button class="btn-secondary btn-sm" disabled={busy === m.id}>
-									Save<span class="sr-only"> status of {m.subject || 'this message'}</span>
-								</button>
 								<!-- New mail only: where an admin decides what a mail is. -->
 								{#if m.source !== 'app' && m.status === 'new'}
 									<button class="btn-ghost btn-sm" name="spam" value="1" disabled={busy === m.id}>

@@ -95,7 +95,7 @@ test('mail that looks like spam waits under Spam, and an admin moves it both way
 
 		await tab(/^Spam \(\d+\)$/).click();
 		await row.getByRole('button', { name: /^Not spam/ }).click();
-		await expect(page.getByText('Moved to To do.')).toBeVisible();
+		await expect(page.getByText(`Moved to To do: “${subject}”`)).toBeVisible();
 		// The admin stays under Spam for the next mail.
 		await expect(tab(/^Spam/)).toHaveAttribute('aria-current', 'page');
 		await expect(row).toHaveCount(0);
@@ -103,7 +103,7 @@ test('mail that looks like spam waits under Spam, and an admin moves it both way
 
 		await tab(/^To do/).click();
 		await row.getByRole('button', { name: /^Spam/ }).click();
-		await expect(page.getByText('Moved to Spam.')).toBeVisible();
+		await expect(page.getByText(`Moved to Spam: “${subject}”`)).toBeVisible();
 		await expect(row).toHaveCount(0);
 		expect(await status()).toBe('spam');
 
