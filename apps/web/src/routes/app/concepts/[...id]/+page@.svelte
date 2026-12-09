@@ -3,6 +3,7 @@
 	import { ArrowLeft, ArrowRight, Play } from '@lucide/svelte';
 	import CourseMark from '#lib/components/CourseMark.svelte';
 	import { Env } from '#lib/env.svelte.ts';
+	import LabControl from '#lib/components/LabControl.svelte';
 	import { decks } from '#lib/slides/decks.ts';
 	import Point from '#lib/slides/Point.svelte';
 	import '#lib/slides/diagram.css';
@@ -30,8 +31,8 @@
 	const env = new Env();
 	const labOn = $derived(env.status !== null && env.state !== 'none');
 	onMount(() => {
-		env.refresh();
-		return () => env.dispose();
+		env.poll();
+		return env.watch();
 	});
 	const exercises = $derived(`/app/learn/${data.next}`);
 	// The lab opened this tab and still waits in its own: close this one. Where the browser
@@ -67,17 +68,7 @@
 			<span class="truncate font-medium">{data.module.title}</span>
 		</nav>
 		<div class="ml-auto flex items-center gap-2 text-sm">
-			{#if env.status}
-				<span
-					class="inline-flex h-7 items-center gap-2 rounded-full border border-line bg-canvas px-2.5 font-mono text-xs whitespace-nowrap text-fg-2 max-sm:hidden"
-				>
-					<span
-						class="size-2 rounded-full {labOn ? 'bg-success-600' : 'bg-faint'}"
-						aria-hidden="true"
-					></span>
-					{labOn ? 'Lab running' : 'Lab off'}
-				</span>
-			{/if}
+			{#if labOn}<LabControl {env} />{/if}
 			<a class="btn-ghost btn-sm" href={exercises} onclick={leave}>
 				{#if data.fromLab}Back to the exercise{:else}
 					<span>Skip<span class="max-sm:hidden">&nbsp;to the exercises</span></span>
@@ -131,7 +122,9 @@
 				{data.exercises}
 				{data.exercises === 1 ? 'exercise follows' : 'exercises follow'}.
 			{/if}
-			{#if labOn}
+			{#if env.state === 'stopping'}
+				Lab time stopped counting.
+			{:else if labOn}
 				Your lab still runs and counts time.
 				<button class="font-medium text-accent-600 underline" onclick={() => env.stop()}>
 					Stop it

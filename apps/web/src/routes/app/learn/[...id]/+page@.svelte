@@ -25,7 +25,6 @@
 		Loader,
 		RotateCcw,
 		Search,
-		Square,
 		Play,
 		FileCode,
 		GripVertical,
@@ -40,7 +39,8 @@
 	import FilePane from '#lib/components/FilePane.svelte';
 	import Splitter from '#lib/components/Splitter.svelte';
 	import { Popover } from 'bits-ui';
-	import { Env } from '#lib/env.svelte.ts';
+	import { Env, fmtMin, type Pill } from '#lib/env.svelte.ts';
+	import LabControl from '#lib/components/LabControl.svelte';
 	import { labNotice, stopNotice, stopTitle, type LabSnap } from '#lib/lab-notices.ts';
 	import { notify } from '#lib/notify.ts';
 	import NotifyToggle from '#lib/components/NotifyToggle.svelte';
@@ -224,7 +224,6 @@
 	let tabMoves = $state(false);
 	let palette = $state<SearchPalette>();
 	let announce = $state('');
-	let now = $state(Date.now());
 	let nextBtn = $state<HTMLAnchorElement>();
 	let taskPane = $state<HTMLElement>();
 	let outlineOpen = $state(false);
@@ -253,27 +252,9 @@
 	const starting = $derived(
 		env.state === 'requested' || env.state === 'provisioning' || (env.state === 'ready' && !ready)
 	);
-	const elapsed = $derived(
-		env.status?.env && starting
-			? Math.max(0, Math.round((now - new Date(env.status.env.requestedAt).getTime()) / 1000))
-			: 0
-	);
-	const sessionLeft = $derived(
-		env.status?.env
-			? Math.max(0, Math.round((new Date(env.status.env.expiresAt).getTime() - now) / 60000))
-			: 0
-	);
-	// Seconds to the idle stop, from the last activity the server saw (terminal input, Keep running).
-	const idleLeft = $derived(
-		env.state === 'ready' && env.status?.env
-			? Math.round(
-					(new Date(env.status.env.lastActivityAt).getTime() +
-						env.status.env.idleMinutes * 60_000 -
-						now) /
-						1000
-				)
-			: Infinity
-	);
+	const elapsed = $derived(starting ? env.bootSeconds : 0);
+	const sessionLeft = $derived(env.sessionLeft);
+	const idleLeft = $derived(env.idleLeft);
 	const idleMin = $derived(Math.max(1, Math.ceil(idleLeft / 60)));
 	const warning = $derived(
 		env.state !== 'ready' ? '' : idleLeft <= 180 ? 'idle' : sessionLeft <= 10 ? 'session' : ''
@@ -304,39 +285,7 @@
 		announce = `${n.title}. ${n.body}`;
 		notify(n.title, n.body, 'lab');
 	});
-	const fmtMin = (m: number) => (m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`);
 	const hoursLeft = $derived(`${fmtMin(env.minutesLeft)} left`);
-	// The session control: this lab's time and the plan's hours, each as a share of its whole.
-	let sessionOpen = $state(false);
-	const sessionTotal = $derived(
-		env.status?.env?.readyAt
-			? Math.max(
-					1,
-					Math.round(
-						(new Date(env.status.env.expiresAt).getTime() -
-							new Date(env.status.env.readyAt).getTime()) /
-							60000
-					)
-				)
-			: 0
-	);
-	const stopsAt = $derived(
-		env.status?.env
-			? new Date(env.status.env.expiresAt).toLocaleTimeString([], {
-					hour: '2-digit',
-					minute: '2-digit'
-				})
-			: ''
-	);
-	// Under an hour of plan time the bar shows it too, in warning colours.
-	const hoursLow = $derived(!!env.status && env.minutesLeft < 60);
-	// Seconds since Stop: the stopping screen counts up so the wait has a size.
-	let stopAt = $state(0);
-	$effect(() => {
-		if (env.state === 'stopping' && !stopAt) stopAt = now;
-		if (env.state !== 'stopping') stopAt = 0;
-	});
-	const stopElapsed = $derived(stopAt ? Math.max(0, Math.round((now - stopAt) / 1000)) : 0);
 	const passing = $derived(
 		results ? results.filter((r) => r.passed).length : completed ? ex.checks.length : 0
 	);
@@ -570,9 +519,10 @@
 	});
 
 	onMount(() => {
+		let gone = false;
 		env.poll().then(() => {
-			if (env.state === 'none' && !env.status?.lastError && env.minutesLeft > 0 && data.verified)
-				startLab();
+			if (gone || env.state !== 'none' || env.status?.lastError) return;
+			if (env.minutesLeft > 0 && data.verified) startLab();
 		});
 		// Capture phase: xterm swallows keys once the terminal has focus.
 		const onKey = (e: KeyboardEvent) => {
@@ -600,46 +550,24 @@
 			}
 		};
 		addEventListener('keydown', onKey, true);
-		// Back online or back in the tab: ask for the lab state now instead of after the backoff.
-		const wake = () => document.visibilityState === 'visible' && env.poll();
-		addEventListener('online', wake);
 		addEventListener('storage', displaced);
-		document.addEventListener('visibilitychange', wake);
-		const clock = setInterval(() => (now = Date.now() + env.skew), 1000);
+		const unwatch = env.watch();
 		return () => {
 			removeEventListener('keydown', onKey, true);
-			removeEventListener('online', wake);
 			removeEventListener('storage', displaced);
-			document.removeEventListener('visibilitychange', wake);
-			clearInterval(clock);
-			env.dispose();
+			unwatch();
+			gone = true;
 		};
 	});
 
-	const pill = $derived.by(() => {
-		if (env.lost || !net.online)
-			return { dot: 'bg-warning-500 animate-pulse', text: 'Connection lost', detail: 'retrying' };
-		if (env.status?.lastError && env.state === 'none')
-			return { dot: 'bg-danger-600', text: 'Lab failed' };
-		// detail hides on phones, where the bar has no room for it
-		// quiet: nothing to look at, so the Terminal tab shows the dot without the text
-		if (ready)
-			return {
-				dot: 'bg-success-600',
-				text: 'Running',
-				detail: `${fmtMin(sessionLeft)} left`,
-				quiet: true
-			};
-		// The lab runs, this exercise is not in it: the bar on the terminal says why.
-		if (env.state === 'ready' && prepError) return { dot: 'bg-warning-500', text: 'Not set up' };
-		if (env.state === 'ready' && !ready)
-			return { dot: 'bg-warning-500 animate-pulse', text: 'Setting up' };
-		if (starting)
-			return { dot: 'bg-warning-500 animate-pulse', text: 'Booting', detail: `${elapsed} s` };
-		if (env.state === 'stopping')
-			return { dot: 'bg-warning-500 animate-pulse', text: unsaved ? 'Stopping' : 'Saving' };
-		return { dot: 'bg-faint', text: 'Stopped' };
-	});
+	// The lab runs but this exercise is not set up in it yet: the bar on the terminal says more.
+	const pill = $derived(
+		env.state !== 'ready' || ready || env.lost || !net.online
+			? env.pill
+			: prepError
+				? { dot: 'bg-warning-500', text: 'Not set up' }
+				: { dot: 'bg-warning-500 animate-pulse', text: 'Setting up' }
+	) as Pill;
 	const steps = $derived([
 		{
 			label: env.status?.env?.queue
@@ -880,128 +808,8 @@
 				</button>
 			{/if}
 			<Support />
-			<!-- One control for the lab: its state and time here, the session and the plan's hours inside. -->
 			<span class="sr-only" role="status">{pill.text}</span>
-			<div class="flex items-center">
-				<Popover.Root bind:open={sessionOpen}>
-					<Popover.Trigger
-						class="inline-flex h-7 items-center gap-2 border border-line bg-canvas px-2.5 font-mono text-xs whitespace-nowrap text-fg-2 tabular-nums hover:bg-subtle data-[state=open]:bg-subtle {env.state ===
-						'ready'
-							? 'rounded-l-full'
-							: 'rounded-full'}"
-						aria-label="Lab: {pill.text}{pill.detail
-							? `, ${pill.detail}`
-							: ''}. Show session and lab hours"
-					>
-						<!-- Under 380 px the dot says it: the text would push Stop off the screen. -->
-						<span class="size-2 rounded-full {pill.dot}" aria-hidden="true"></span>
-						<span class="max-[380px]:hidden" aria-hidden="true">{pill.text}</span>
-						{#if pill.detail}<span class="max-sm:hidden" aria-hidden="true">
-								·&nbsp;{pill.detail}
-							</span>{/if}
-						{#if hoursLow}<span
-								class="inline-flex items-center gap-1 text-warning-700 max-sm:hidden"
-								aria-hidden="true"
-							>
-								·&nbsp;<Clock class="size-3" />{fmtMin(env.minutesLeft)}
-							</span>{/if}
-						<ChevronDown class="size-3 text-muted max-sm:hidden" aria-hidden="true" />
-					</Popover.Trigger>
-					<Popover.Portal>
-						<Popover.Content
-							sideOffset={6}
-							align="end"
-							collisionPadding={8}
-							aria-labelledby="session-title"
-							class="z-50 w-80 max-w-[calc(100vw-1rem)] animate-fade-up rounded-xl border border-line bg-surface p-4 text-sm shadow-md"
-						>
-							<h2 id="session-title" class="flex items-center gap-2 font-semibold">
-								<span class="size-2 rounded-full {pill.dot}" aria-hidden="true"></span>
-								{ready ? 'Lab running' : pill.text}
-							</h2>
-							{#if ready}
-								<div class="mt-4">
-									<div class="flex items-baseline justify-between gap-3">
-										<span class="text-muted">This session</span>
-										<span class="font-mono text-xs tabular-nums">{fmtMin(sessionLeft)} left</span>
-									</div>
-									<div class="mt-1.5 h-1.5 rounded-full bg-subtle" aria-hidden="true">
-										<div
-											class="h-full rounded-full bg-success-600"
-											style="width: {Math.min(100, (sessionLeft / sessionTotal) * 100)}%"
-										></div>
-									</div>
-									<p class="mt-1.5 text-xs text-muted">
-										Stops at {stopsAt}{env.status?.env?.idleMinutes
-											? `, or after ${env.status.env.idleMinutes} min without activity`
-											: ''}.
-									</p>
-								</div>
-							{/if}
-							{#if env.status}
-								<div class="mt-4">
-									<div class="flex items-baseline justify-between gap-3">
-										<span class="text-muted">
-											Lab hours{env.status.plan.once ? '' : ' this month'}
-										</span>
-										<span
-											class="font-mono text-xs tabular-nums {hoursLow ? 'text-warning-700' : ''}"
-										>
-											{hoursLeft}
-										</span>
-									</div>
-									<div class="mt-1.5 h-1.5 rounded-full bg-subtle" aria-hidden="true">
-										<div
-											class="h-full rounded-full {hoursLow ? 'bg-warning-500' : 'bg-accent-600'}"
-											style="width: {env.status.plan.minutesTotal
-												? Math.min(100, (env.minutesLeft / env.status.plan.minutesTotal) * 100)
-												: 0}%"
-										></div>
-									</div>
-									<p class="mt-1.5 text-xs text-muted">
-										Lab hours count only while a lab runs, not while it is stopped.
-									</p>
-								</div>
-							{/if}
-							{#if env.state === 'ready' || hourPack.plans.includes(env.status?.plan.id ?? '')}
-								<div class="mt-4 flex items-center gap-3">
-									{#if env.state === 'ready'}
-										<button
-											class="btn-secondary btn-sm"
-											onclick={() => {
-												sessionOpen = false;
-												stopLab();
-											}}
-											disabled={env.busy}
-										>
-											<Square class="size-3.5" />
-											{unsaved ? 'Stop lab' : 'Stop and save'}
-										</button>
-									{/if}
-									{#if hourPack.plans.includes(env.status?.plan.id ?? '')}
-										<a
-											class="ml-auto text-sm underline underline-offset-4 hover:text-fg"
-											href="/app/settings/billing#hours-h"
-										>
-											Add hours
-										</a>
-									{/if}
-								</div>
-							{/if}
-						</Popover.Content>
-					</Popover.Portal>
-				</Popover.Root>
-				{#if env.state === 'ready'}
-					<button
-						class="inline-flex h-7 items-center gap-1.5 rounded-r-full border border-l-0 border-line bg-canvas px-2.5 text-xs font-medium text-fg-2 hover:bg-subtle hover:text-fg disabled:opacity-50"
-						onclick={stopLab}
-						disabled={env.busy}
-						title={unsaved ? 'Stop the lab' : 'Stop the lab and save your work'}
-					>
-						<Square class="size-3" aria-hidden="true" /> <span class="max-sm:sr-only">Stop</span>
-					</button>
-				{/if}
-			</div>
+			<LabControl {env} {pill} {ready} onstop={stopLab} />
 		</div>
 	</header>
 	<div
@@ -1819,25 +1627,30 @@
 									{/if}
 								{:else if env.state === 'stopping'}
 									<p class="text-lg font-semibold text-term-fg">
-										{unsaved ? 'Stopping your lab' : 'Saving your lab'}
-										<span class="font-normal text-term-muted tabular-nums">{stopElapsed} s</span>
+										{env.saves ? 'Saving your lab' : 'Stopping your lab'}
+										<span class="font-normal text-term-muted tabular-nums">
+											{env.stopSeconds} s
+										</span>
 									</p>
 									<ol class="mt-5 space-y-2.5 font-mono text-sm">
 										<li class="flex items-center gap-3 text-term-fg">
-											<Check class="size-4 text-term-success" /> Lab time stopped counting
+											<Check class="size-4 text-term-success" />
+											{env.status?.env?.readyAt ? 'Lab time stopped counting' : 'No lab time used'}
 										</li>
 										<li class="flex items-center gap-3 text-term-fg">
 											<Loader class="size-4 animate-spin text-term-accent" />
-											{unsaved
-												? 'Shutting down the VM (this lab is not saved)'
-												: 'Saving your cluster and files'}
+											{env.saves
+												? 'Saving your cluster and files'
+												: unsaved
+													? 'Shutting down the VM (this lab is not saved)'
+													: 'Shutting down the VM'}
 										</li>
 										<li class="flex items-center gap-3">
 											<Circle class="size-4" /> Ready to start again
 										</li>
 									</ol>
 									<p class="mt-5 text-sm">
-										{unsaved ? '' : 'Your next start restores everything you built. '}Start comes
+										{env.saves ? 'Your next start restores everything you built. ' : ''}Start comes
 										back on this screen as soon as this is done.
 									</p>
 								{:else}

@@ -3,14 +3,44 @@
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { BookOpen, Flame, LogOut, Search, Settings, Shield, Users } from '@lucide/svelte';
+	import { onMount, untrack } from 'svelte';
+	import LabControl from '#lib/components/LabControl.svelte';
 	import Logo from '#lib/components/Logo.svelte';
 	import SearchPalette from '#lib/components/SearchPalette.svelte';
 	import Support from '#lib/components/Support.svelte';
 	import WhatsNew from '#lib/components/WhatsNew.svelte';
 	import { authClient } from '#lib/auth-client.ts';
+	import { Env, setAppLab } from '#lib/env.svelte.ts';
+	import { net } from '#lib/net.svelte.ts';
 	import { xpForLevel } from '#lib/plans.ts';
 
 	let { data, children } = $props();
+	const env = setAppLab(new Env(untrack(() => data.lab)));
+	onMount(() => {
+		if (env.state !== 'none') env.poll();
+		return env.watch();
+	});
+	// Reloaded page data brings the lab along: hours just bought, say.
+	$effect(() => {
+		const s = data.lab;
+		untrack(() => env.sync(s));
+	});
+	const labOn = $derived(env.state !== 'none');
+	// After a stop the control says so for a moment, then goes.
+	let justStopped = $state(false);
+	let wasOn = false;
+	$effect(() => {
+		if (wasOn && !labOn) justStopped = true;
+		wasOn = labOn;
+		if (!justStopped) return;
+		const t = setTimeout(() => (justStopped = false), 8000);
+		return () => clearTimeout(t);
+	});
+	// The dashboard shows the lab in full, so the control only appears elsewhere.
+	const showLab = $derived((labOn || justStopped) && page.url.pathname !== '/app');
+	const labHref = $derived(
+		labOn && data.labExercise ? `/app/learn/${data.labExercise}` : undefined
+	);
 	let menu = $state(false);
 	let trigger = $state<HTMLButtonElement>();
 	let palette = $state<SearchPalette>();
@@ -76,14 +106,18 @@
 		</nav>
 		<div class="ml-auto flex items-center gap-2 text-sm">
 			<button
-				class="flex h-8 items-center gap-2 rounded-md border border-line px-2 text-muted hover:border-line-strong hover:text-fg md:w-56"
+				class="flex h-8 items-center gap-2 rounded-md border border-line px-2 text-muted hover:border-line-strong hover:text-fg {showLab
+					? ''
+					: 'md:w-56'}"
 				onclick={() => palette?.open()}
 				aria-label="Search courses and exercises"
 				aria-keyshortcuts="Control+K Meta+K /"
 			>
 				<Search class="size-4" aria-hidden="true" />
-				<span class="hidden md:inline">Search</span>
-				<kbd class="ml-auto hidden kbd md:inline">/</kbd>
+				{#if !showLab}
+					<span class="hidden md:inline">Search</span>
+					<kbd class="ml-auto hidden kbd md:inline">/</kbd>
+				{/if}
 			</button>
 			<!-- The dashboard shows the same in full, so the chip only appears elsewhere. -->
 			{#if page.url.pathname !== '/app'}
@@ -108,6 +142,7 @@
 					</span>
 				</a>
 			{/if}
+			{#if showLab}<div class="max-xl:hidden"><LabControl {env} href={labHref} /></div>{/if}
 			<Support
 				class="flex h-8 items-center gap-1.5 rounded-md border border-line px-2 text-muted hover:border-line-strong hover:text-fg"
 			/>
@@ -198,12 +233,29 @@
 		{/each}
 	</nav>
 </header>
+<!-- Below xl the header has no room for it. -->
+{#if showLab}
+	<div class="flex justify-center border-b border-line bg-surface px-5 py-2 xl:hidden">
+		<LabControl {env} href={labHref} wide />
+	</div>
+{/if}
+<!-- In the page from the start, so a screen reader announces each change. -->
+<p class="sr-only" role="status">{labOn || justStopped ? `Lab: ${env.pill.text}` : ''}</p>
 
 {#if !data.me.verified}
 	<div
 		class="border-b border-warning-200 bg-warning-50 px-5 py-2 text-center text-sm text-warning-700"
 	>
 		Confirm your email to start a lab. Check your inbox for the link.
+	</div>
+{/if}
+<!-- Offline, the root layout says so. -->
+{#if env.error && labOn && net.online}
+	<div
+		class="border-b border-danger-200 bg-danger-50 px-5 py-2 text-center text-sm text-danger-700"
+		role="alert"
+	>
+		{env.error}
 	</div>
 {/if}
 {#if data.paymentFailed}
