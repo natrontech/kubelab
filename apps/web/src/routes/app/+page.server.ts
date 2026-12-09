@@ -7,6 +7,8 @@ import { db } from '#lib/server/db/index.ts';
 import { userPref } from '#lib/server/db/schema.ts';
 import { GOALS, isGoal, pickNext, plan, type Goal, type Why } from '#lib/next-step.ts';
 import { exams } from '#lib/exams.ts';
+import { coverage } from '#lib/server/curriculum.ts';
+import { practiced } from '#lib/curriculum.ts';
 import { steps } from '#lib/path.ts';
 import { FRESH_SIGN_IN, hasPasskey } from '#lib/server/auth.ts';
 
@@ -91,6 +93,11 @@ export const load = async ({ locals }) => {
 							}))[0] ?? null
 				}
 			: null,
+		// The exam's topics by domain: where work is missing, in the exam's own terms.
+		topics:
+			goal && GOALS[goal].exam
+				? topicsFor(goal, (id) => !!s.progress.get(id)?.completedAt)
+				: null,
 		// The course the Continue card points into: its card is marked on the grid.
 		current: pick?.course.id ?? null,
 		next:
@@ -146,6 +153,10 @@ export const load = async ({ locals }) => {
 		done: [...s.progress.values()].filter((p) => p.completedAt).length
 	};
 };
+
+function topicsFor(exam: Goal, solved: (id: string) => boolean) {
+	return practiced(coverage(exam).domains, solved);
+}
 
 export const actions = {
 	goal: async ({ request, locals }) => {

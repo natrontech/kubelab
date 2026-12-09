@@ -658,6 +658,71 @@
 					</li>
 				{/if}
 			</ol>
+			{#if data.topics}
+				{@const done = data.topics.reduce((n, d) => n + d.done, 0)}
+				{@const total = data.topics.reduce((n, d) => n + d.total, 0)}
+				{@const exam = GOALS[data.goal].exam}
+				{@const gaps = data.topics.filter((d) => d.uncovered)}
+				<!-- Where work is missing, in the exam's terms. Never "ready": checks can be faked. -->
+				<section class="mt-8 card p-5 lg:p-6" aria-labelledby="topics-h">
+					<div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+						<h3 id="topics-h" class="font-semibold">{exam} topics you practiced</h3>
+						<p class="font-mono text-sm tabular-nums">
+							{done} of {total}<span class="sr-only">{' topics practiced'}</span>
+						</p>
+					</div>
+					<p class="mt-1 text-sm text-muted">
+						A topic counts once you solve one exercise on it. Heaviest exam domain first. Open a
+						domain for a topic you have not practiced.
+					</p>
+					<ul class="mt-5 grid gap-4 sm:gap-3">
+						{#each data.topics as d (d.name)}
+							<li
+								class="grid grid-cols-[1fr_auto] items-start gap-x-4 gap-y-1.5 sm:grid-cols-[minmax(0,24rem)_3rem_1fr_6rem] sm:items-center"
+							>
+								<span class="text-sm">
+									{#if d.next}<a
+											href="/app/learn/{d.next}"
+											class="underline decoration-fg/30 underline-offset-4 hover:decoration-fg"
+											aria-label="{d.name}: practice a missing topic"
+										>
+											{d.name}
+										</a>{:else}{d.name}{/if}
+									<span class="text-muted sm:hidden">{d.weight}%</span>
+								</span>
+								<!-- The weight gets its own column on wider screens, so the numbers line up. -->
+								<span class="text-right text-sm text-muted tabular-nums max-sm:hidden">
+									{d.weight}%
+								</span>
+								<span
+									class="col-span-2 row-start-2 meter h-1.5 sm:col-span-1 sm:col-start-3 sm:row-start-1"
+									aria-hidden="true"
+								>
+									{#if d.done}<span
+											class="block bg-accent-500"
+											style:width="{(d.done / d.total) * 100}%"
+										></span>{/if}
+								</span>
+								<span
+									class={[
+										'col-start-2 row-start-1 text-right font-mono text-xs tabular-nums sm:col-start-4',
+										d.done ? 'text-muted' : 'text-fg'
+									]}
+								>
+									{d.done} of {d.total}<span class="sr-only">{' topics practiced'}</span>
+								</span>
+							</li>
+						{/each}
+					</ul>
+					{#if gaps.length}<p class="mt-5 text-xs text-muted">
+							No KubeLab exercise yet, so not counted: {new Intl.ListFormat('en-US').format(
+								gaps.map(
+									(d) => `${d.uncovered} ${d.uncovered === 1 ? 'topic' : 'topics'} in ${d.name}`
+								)
+							)}.
+						</p>{/if}
+				</section>
+			{/if}
 		{:else}
 			<div class="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
 				<h2 id="courses" class="scroll-mt-20 text-lg font-semibold">Courses</h2>
