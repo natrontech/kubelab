@@ -78,6 +78,8 @@ export const load = async ({ params, locals, cookies }) => {
 		exercise: publicExercise(ex, locals.user!.id),
 		course: { id: course.id, title: course.title, icon: course.icon, color: course.color },
 		module: mod?.title ?? '',
+		// The chapter whose concept cards the task links back to.
+		concepts: mod && selfStudy.has(mod.id) ? mod.id : null,
 		// Every module of the course: the breadcrumb's dropdown shows where this exercise sits.
 		outline: course.modules.map((m) => ({
 			id: m.id,

@@ -77,3 +77,22 @@ test('the session control shows session time and lab hours, and stops the lab', 
 	await expect(panel).toBeHidden();
 	await expect.poll(() => stopped).toBe(true);
 });
+
+test('the Concepts link opens the cards in a new tab, which leads back to the exercise', async ({
+	page
+}) => {
+	await fakeLab(page);
+	await login(page, 'learner@example.test', EX);
+	const popup = page.waitForEvent('popup');
+	await page.getByRole('link', { name: /^Concepts/ }).click();
+	const cards = await popup;
+	await expect(cards).toHaveURL(/\/app\/concepts\/kubernetes-basics\/first-steps\?/);
+	await expect(cards.getByText(/^Concept 1 of \d/)).toBeVisible();
+	const back = cards.getByRole('banner').getByRole('link', { name: 'Back to the exercise' });
+	await expect(back).toHaveAttribute('href', EX);
+	await cards.waitForLoadState('networkidle');
+	const closed = cards.waitForEvent('close');
+	await back.click();
+	await closed;
+	await expect(page).toHaveURL(EX);
+});

@@ -6,6 +6,7 @@ What changed in KubeLab, newest first.
 
 ### Learning
 
+- Every chapter opens with concept cards: the idea behind the exercises in a few short cards with a diagram each, read with the lab off. The Concepts link in a task opens them again in a new tab.
 - The dashboard asks what you are working toward: the CKAD, the CKA, the CKS, or Linux and containers first. Your answer turns the courses into a plan that ends with the track's practice exam, and the Continue card says which step of it you are on. "Change goal" switches it any time.
 - With an exam goal, the plan shows the exam's topics you practiced, by domain and heaviest first. Each domain links to an exercise on a topic you have not practiced yet.
 

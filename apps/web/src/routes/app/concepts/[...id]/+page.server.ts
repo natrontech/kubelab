@@ -6,7 +6,7 @@ import { courseById, mayOpen } from '#lib/server/catalog.ts';
 import { selfStudy } from '#lib/slides/decks.ts';
 
 // The concept cards of one chapter. Reading them needs no lab.
-export const load = async ({ params, locals, cookies }) => {
+export const load = async ({ params, locals, cookies, url }) => {
 	const course = courseById(params.id.split('/')[0]);
 	const mod = course?.modules.find((m) => m.id === params.id);
 	if (!course || !mod || !selfStudy.has(mod.id) || !(await mayOpen(locals.user!.id, course.id)))
@@ -34,12 +34,15 @@ export const load = async ({ params, locals, cookies }) => {
 		sameSite: 'lax',
 		maxAge: 365 * 24 * 3600
 	});
+	// Opened from inside the lab: the cards lead back to that exercise.
+	const from = mod.exercises.find((e) => e.id === url.searchParams.get('from'))?.id;
 	return {
 		course: { id: course.id, title: course.title, icon: course.icon, color: course.color },
 		module: { id: mod.id, title: mod.title },
 		exercises: mod.exercises.length,
+		fromLab: Boolean(from),
 		// Back to where the learner left off: the first exercise not solved yet.
-		next: (mod.exercises.find((e) => !solved.has(e.id)) ?? mod.exercises[0]).id,
+		next: from ?? (mod.exercises.find((e) => !solved.has(e.id)) ?? mod.exercises[0]).id,
 		started: solved.size > 0
 	};
 };
