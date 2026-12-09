@@ -78,6 +78,16 @@ func TestRules(t *testing.T) {
 			t.Errorf("%s loaded", bad)
 		}
 	}
+	// The rules are private: an error in the log must not print a pattern.
+	for _, bad := range []string{"topsecret(", "topsecret)", "(?!topsecret)", "topsecret{9999}", "[topsecret"} {
+		for _, f := range []string{`[{"name":"x","match":%q}]`, `[{"name":"x","match":"a","unless":%q}]`} {
+			p := filepath.Join(t.TempDir(), "r.json")
+			os.WriteFile(p, fmt.Appendf(nil, f, bad), 0o600)
+			if _, err := Load(p); err == nil || strings.Contains(err.Error(), "secret") {
+				t.Errorf("%q: %v", bad, err)
+			}
+		}
+	}
 }
 
 // The relay must never wait for the tap, even when the hit handler hangs.

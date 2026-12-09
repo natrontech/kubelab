@@ -205,14 +205,14 @@ The next seven count lines in the log store ([Logs](#logs), ADR 0024). They need
 
 ## Terminal tap
 
-The gateway checks terminal lines and files saved in the editor against abuse rules (ADR 0026). The Secret `kubelab-tap-rules` is the switch: without it the tap is off. Switch it on only once the privacy policy on the site has the "Abuse check" paragraph. The rules stay in the private ops repo.
+The gateway checks terminal lines and files saved in the editor against abuse rules (ADR 0026). The Secret `kubelab-tap-rules` is the switch: without it the tap is off. Switching it on needs the owner's go, and the privacy policy on the site must have the "Abuse check" paragraph first. The rules stay in the private ops repo.
 
-The gateway reads the rules at start. Its restart drops open terminals for a few seconds, and the tabs reconnect.
+The gateway reads the rules at start, so a changed or deleted Secret counts only after a restart. The restart drops open terminals for a few seconds, and the tabs reconnect.
 
 Before you switch it on or change the rules, check that they load and match nothing in the courses:
 
 ```bash
-cd services/lab && TAP_RULES=$KUBELAB_OPS_DIR/tap/rules.json go test ./internal/tap -run TestContent
+TAP_RULES="$KUBELAB_OPS_DIR/tap/rules.json" go test -C services/lab -count=1 -run TestContent ./internal/tap
 ```
 
 Then create or update the Secret, and restart:
@@ -225,9 +225,13 @@ kubectl create secret generic kubelab-tap-rules -n kubelab --from-file=rules.jso
 CONFIRM=prod ./deploy/platform.sh ssh prod k3s kubectl -n kubelab rollout restart deploy/kubelab-gateway
 ```
 
-The gateway's log says `terminal tap on`. If it says `terminal tap off: the rules do not load`, the same line names the broken rule. Terminals work meanwhile, unchecked.
+The gateway's log says `terminal tap on`, and the metric `kubelab_gateway_tap_on` is 1. If the log says `terminal tap off: the rules do not load`, the same line names the broken rule. Terminals work meanwhile, unchecked. After a rebuild of the node, create the Secret again: it is not among the sops files.
 
-To switch it off, delete the Secret and restart the gateway.
+To switch it off, delete the Secret, then restart the gateway with the command above:
+
+```bash
+CONFIRM=prod ./deploy/platform.sh ssh prod k3s kubectl -n kubelab delete secret kubelab-tap-rules
+```
 
 ## Metrics
 
@@ -254,6 +258,8 @@ The owner's Prometheus scrapes them (ADR 0020, [Alerts](#alerts)). The web app h
 | `kubelab_sweeper_deleted_total`, `kubelab_vms_reaped_total` | | Orphan servers deleted; VMs that never came up |
 | `kubelab_learner_firewall_ok`, `kubelab_labs_paused` | | 0 or 1. Either one stops new VMs |
 | `kubelab_gateway_agents`, `kubelab_gateway_terminals` | | Open agent connections and browser terminals |
+| `kubelab_gateway_tap_on` | | 1 while the terminal tap has rules, else 0 ([Terminal tap](#terminal-tap)) |
+| `kubelab_gateway_tap_hits_total`, `kubelab_gateway_tap_dropped_total` | | Lines that matched a rule; what the tap skipped to stay within its limits |
 | `kubelab_gateway_scripts_total` | kind, result | kind: `check`, `setup`, `wait`, `archive`, `restore`, `other`. result: `ok`, `failed` (non-zero exit, e.g. a check that did not pass), `offline`, `error` |
 | `kubelab_gateway_script_duration_seconds` | kind | Histogram: internal API request to the script's end |
 | `kubelab_gateway_agent_rejected_total` | reason | `rate_source`, `rate_vm`, `bad_request`, `unknown_vm`, `address`, `bad_key`, `claim` |

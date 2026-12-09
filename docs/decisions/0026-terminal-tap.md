@@ -1,6 +1,6 @@
 # 0026: Terminal tap for abuse detection
 
-Status: accepted (2026-12-09). The rules are built and switched off. The model stage is open. Production waits on the owner's change to the privacy policy and terms.
+Status: accepted (2026-12-09). The rules are built and switched off. The model stage is open. Production waits for the privacy policy to be live and for the owner's go.
 
 Builds on: 0004 (lab security), 0021 (abuse detection). Changes: 0021's rule that nothing a learner types is stored or shown. Only lines that match are stored.
 
@@ -68,7 +68,7 @@ The tap is bounded per terminal: 256 KiB of output waiting, 2 million characters
 
 ### Privacy
 
-The privacy policy and terms must say that the command lines shown in the terminal and the files saved in the editor are checked automatically for abuse, and that matching lines, with the file's name, are kept for 90 days. That is the owner's text. Until it is published, the tap is off: the gateway taps nothing unless `LAB_TAP_RULES` names a rule file that loads. In production that file is the optional Secret `kubelab-tap-rules`, so creating it is the switch. Rules that do not load leave the tap off and log an error; the gateway runs on. The learner sees nothing of the tap.
+The privacy policy says that the lines entered in the terminal and the files saved in the editor are checked automatically for abuse, and that matching lines, with the file's name, are kept for 90 days. The owner signed that text off. The terms stay as they are: "Acceptable use" already names the abuse and what follows. Until the owner switches it on, the tap is off: the gateway taps nothing unless `LAB_TAP_RULES` names a rule file that loads. In production that file is the optional Secret `kubelab-tap-rules`, so creating it is the switch. Rules that do not load leave the tap off and log an error; the gateway runs on. The learner sees nothing of the tap.
 
 ### Testing
 
