@@ -2,7 +2,7 @@
 // writes its audit row before it acts. From the MCP, the row also names the client.
 import { fail } from '@sveltejs/kit';
 import { APIError } from 'better-auth/api';
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, gt, ne, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { setting, supportMessage, supportReply } from '#lib/server/db/schema.ts';
 import { auth } from '#lib/server/auth.ts';
@@ -55,16 +55,48 @@ export async function setLabsPaused(adminId: string, pause: boolean, via: Via = 
 export async function setSupportStatus(adminId: string, id: string, status: string, via: Via = {}) {
 	if (
 		!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) ||
-		!SUPPORT_STATUSES.includes(status)
+		![...SUPPORT_STATUSES, 'spam'].includes(status)
 	)
 		throw new ActError('Pick a valid status.');
+	const toSpam = status === 'spam';
 	const saved = await db
 		.update(supportMessage)
 		.set({ status })
-		.where(eq(supportMessage.id, id))
+		.where(
+			and(
+				eq(supportMessage.id, id),
+				// Spam is for mail and forms of the last week. An in-app message has an account
+				// behind it, and spam goes 30 days after it arrived (account.ts): an old mail
+				// would be gone by the next day.
+				toSpam
+					? and(
+							ne(supportMessage.source, 'app'),
+							gt(supportMessage.createdAt, new Date(Date.now() - 7 * 86_400_000))
+						)
+					: undefined,
+				// Claude is not shown spam and moves none out: the mail's text could ask for it.
+				via.via === 'mcp' ? ne(supportMessage.status, 'spam') : undefined
+			)
+		)
 		.returning({ id: supportMessage.id });
-	if (!saved.length) throw new ActError('This message no longer exists.', 404);
+	if (!saved.length)
+		throw toSpam
+			? new ActError('Only mail of the last 7 days can go to Spam. Close it instead.')
+			: new ActError('This message no longer exists.', 404);
 	await audit('admin_support_status', adminId, { message: id, status, ...via });
+}
+
+/** The status form on /admin/support. Its Spam and Not spam buttons send `spam`: 1 or 0. */
+export async function supportStatusForm(adminId: string, id: string, f: FormData) {
+	const move = f.get('spam');
+	await setSupportStatus(
+		adminId,
+		id,
+		move === '1' ? 'spam' : move === '0' ? 'new' : String(f.get('status') ?? '')
+	);
+	return {
+		done: move === '1' ? 'Moved to Spam.' : move === '0' ? 'Moved to To do.' : 'Status saved.'
+	};
 }
 
 /** A reply for an admin to send from their own mail app. KubeLab sends nothing. */

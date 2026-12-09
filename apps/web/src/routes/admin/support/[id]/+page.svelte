@@ -44,7 +44,7 @@
 
 <PageHeader
 	title={m.subject || '(no subject)'}
-	description="{app ? 'In app' : 'Mail'} · {when(m.createdAt)}"
+	description="{app ? 'In app' : m.status === 'spam' ? 'Spam' : 'Mail'} · {when(m.createdAt)}"
 	back={{ href: '/admin/support', label: 'Support' }}
 />
 
@@ -172,15 +172,29 @@
 				class="mt-3 flex items-center gap-2"
 				use:enhance={submit('status', false)}
 			>
-				<label class="sr-only" for="status">Status</label>
-				<Select
-					id="status"
-					name="status"
-					class="flex-1"
-					value={m.status}
-					items={data.statuses.map((s) => ({ value: s, label: s[0].toUpperCase() + s.slice(1) }))}
-				/>
-				<button class="btn-secondary btn-sm" disabled={busy === 'status'}>Save</button>
+				{#if m.status === 'spam'}
+					<button class="btn-secondary btn-sm" name="spam" value="0" disabled={busy === 'status'}>
+						Not spam
+					</button>
+				{:else}
+					<label class="sr-only" for="status">Status</label>
+					<Select
+						id="status"
+						name="status"
+						class="flex-1"
+						value={m.status}
+						items={data.statuses.map((s) => ({
+							value: s,
+							label: s[0].toUpperCase() + s.slice(1)
+						}))}
+					/>
+					<button class="btn-secondary btn-sm" disabled={busy === 'status'}>Save</button>
+					{#if !app && m.status === 'new'}
+						<button class="btn-ghost btn-sm" name="spam" value="1" disabled={busy === 'status'}>
+							Spam
+						</button>
+					{/if}
+				{/if}
 			</form>
 			{#if m.status === 'escalated'}<p class="mt-2"><Tag tone="danger">Escalated</Tag></p>{/if}
 		</Section>

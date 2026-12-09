@@ -11,6 +11,8 @@ export async function audit(
 	props: Record<string, unknown> = {}
 ) {
 	await db.insert(event).values({ name, userId: adminId, props });
+	// One line for the central log (ADR 0024). The row above holds the details.
+	console.info(JSON.stringify({ audit: name, admin: adminId }));
 }
 
 /** Product analytics without a third party. Never put personal data in props. */

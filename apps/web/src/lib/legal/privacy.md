@@ -53,7 +53,7 @@ We host KubeLab in the EU. Our providers process data in the EU, and Stripe, Res
 - Saved lab archives: deleted when you delete your account or choose **Start fresh**.
 - Inactive accounts: deleted after 24 months without a sign-in or other use, together with progress, certificates and saved labs. We email you 30 days before. We never delete an account while a paid plan runs. Suspended accounts are kept as long as we need them to handle abuse.
 - Lab VMs: rebuilt from a clean image before anyone else uses them.
-- Support and workshop requests, with the answers to them: 12 months, or until you delete your account if that comes first.
+- Support and workshop requests, with the answers to them: 12 months, or until you delete your account if that comes first. Email to support that we sort out as spam: 30 days.
 - Lab assignment log: 90 days, also after you delete your account.
 - Lab traffic counts: up to 90 days after the lab VM is deleted. Lab flags and their evidence: 90 days after the last unusual traffic, or 30 days after we dismiss the flag. Files of a quarantined lab VM: 90 days. Flags and these files stay also after you delete your account.
 - Server logs: 30 days. That covers the logs of the web app, the lab gateway, the egress proxy and the server itself. The archive copy we keep of them: 90 days.

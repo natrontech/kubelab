@@ -145,6 +145,8 @@ CFG
 # Traefik serves the Gateway API from the first boot. Turning it on later
 # upgrades the chart and restarts Traefik, which took minutes in CI. Lab
 # archives leave server/manifests out, so a restored lab keeps this file.
+# Traefik skips its version check and usage report: the lab cannot reach them,
+# and each refused lookup counts toward an abuse flag (ADR 0021).
 install -d -m 0700 /var/lib/rancher/k3s/server
 mkdir -p /var/lib/rancher/k3s/server/manifests
 cat > /var/lib/rancher/k3s/server/manifests/traefik-config.yaml <<'YAML'
@@ -155,10 +157,18 @@ metadata:
   namespace: kube-system
 spec:
   valuesContent: |-
+    global:
+      checkNewVersion: false
+      sendAnonymousUsage: false
     providers:
       kubernetesGateway:
         enabled: true
 YAML
+# No NTP client: the Hetzner Firewall drops NTP, so the base image's
+# timesyncd only kept looking up its server, a refused lookup each time
+# (ADR 0021). The clock runs on kvm-clock, set from the host at boot. A
+# symlink, not systemctl: the container image has no systemd.
+ln -sf /dev/null /etc/systemd/system/systemd-timesyncd.service
 
 cat >> /root/.bashrc <<'RC'
 export KUBECONFIG=/etc/rancher/k3s/k3s.yaml

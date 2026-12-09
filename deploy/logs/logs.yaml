@@ -1,0 +1,187 @@
+# Central logs (ADR 0024): one collector and one store on the platform node.
+# The collector reads the node's pod logs, journal and Kubernetes audit log,
+# redacts them (vector.yaml) and writes to the store and, where the Secret
+# kubelab-logs-s3 exists, to the archive bucket (archive.yaml).
+# Search: `./deploy/platform.sh logs ENV`. Runbook: docs/runbooks/platform.md#logs.
+# hostPath needs a namespace of its own: kubelab enforces the restricted level.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kubelab-logs
+  labels:
+    pod-security.kubernetes.io/enforce: privileged
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: victorialogs
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests: { storage: 5Gi } # local-path does not enforce it: the store's own limit below does
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: victorialogs
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app.kubernetes.io/name: victorialogs }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: victorialogs }
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: victorialogs
+          image: victoriametrics/victoria-logs:v1.55.0@sha256:7bec543b83cbff641e4b568c6f28d8e9cd779e4eab3add9f8806c32af23ea1e1
+          args:
+            - -storageDataPath=/data
+            # The pod's IPv4 only: k3s enforces no NetworkPolicy for IPv6.
+            - -httpListenAddr=$(POD_IP):9428
+            # Whole days are dropped, so 29 keeps every line under 30 days
+            # (privacy policy). At 5 GiB the oldest day goes early.
+            - -retentionPeriod=29d
+            - -retention.maxDiskSpaceUsageBytes=5GiB
+            # Detaching a day's data deletes it from search, and the profiler
+            # shows the command line. No client needs either, so each key is
+            # read from a file that answers with a new random value each time:
+            # nobody can know it. /delete/ is off by default.
+            - -partitionManageAuthKey=file:///proc/sys/kernel/random/uuid
+            - -forceMergeAuthKey=file:///proc/sys/kernel/random/uuid
+            - -forceFlushAuthKey=file:///proc/sys/kernel/random/uuid
+            - -pprofAuthKey=file:///proc/sys/kernel/random/uuid
+            # The UI is same-origin. Without this, any page in the browser of
+            # whoever holds the tunnel open could read the store.
+            - -http.disableCORS
+          env:
+            - { name: POD_IP, valueFrom: { fieldRef: { fieldPath: status.podIP } } }
+          ports:
+            - { name: http, containerPort: 9428 }
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          resources:
+            requests: { cpu: 20m, memory: 64Mi }
+            limits: { memory: 512Mi }
+          volumeMounts:
+            - { name: data, mountPath: /data }
+      volumes:
+        - name: data
+          persistentVolumeClaim: { claimName: victorialogs }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: victorialogs
+spec:
+  selector: { app.kubernetes.io/name: victorialogs }
+  ports:
+    - { name: http, port: 9428, targetPort: http }
+---
+# The collector writes, and the orchestrator reads counts for its alerts
+# (services/lab/internal/orchestrator/alert.go). The store has no login, so
+# the policy is all that tells the two apart: the orchestrator could also read
+# lines or insert some. It already holds the provider token, so that adds
+# little. The node reaches every pod, which is how `platform.sh logs` tunnels
+# to the UI.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: victorialogs
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/name: victorialogs } }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: { matchLabels: { app.kubernetes.io/name: vector } }
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kubelab } }
+          podSelector: { matchLabels: { app.kubernetes.io/name: kubelab-orchestrator } }
+      ports: [{ port: http }]
+---
+# Root, because the node's logs belong to root, but without a capability, a
+# writable root filesystem or a Kubernetes token. Every mount of the node's
+# logs is read-only.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: vector
+spec:
+  selector:
+    matchLabels: { app.kubernetes.io/name: vector }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: vector }
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsUser: 0
+        runAsGroup: 0
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: vector
+          image: timberio/vector:0.63.0-debian@sha256:66a72f7c2ba5e0a8a188cf8d5ea50eb7f9802b24150190fed33e577eb60bba54
+          # The archive sink loads only where its key exists (dev has none).
+          command: [sh, -c]
+          args: ['exec vector -c /etc/vector/vector.yaml -c /etc/vector/journal.yaml ${AWS_ACCESS_KEY_ID:+-c /etc/vector/archive.yaml}']
+          envFrom:
+            - secretRef: { name: kubelab-logs-s3, optional: true } # AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          resources:
+            requests: { cpu: 20m, memory: 64Mi }
+            limits: { memory: 256Mi }
+          volumeMounts:
+            - { name: config, mountPath: /etc/vector, readOnly: true }
+            - { name: pods, mountPath: /var/log/pods, readOnly: true, recursiveReadOnly: Enabled }
+            - { name: journal, mountPath: /var/log/journal, readOnly: true, recursiveReadOnly: Enabled }
+            - { name: audit, mountPath: /var/lib/rancher/k3s/server/logs, readOnly: true, recursiveReadOnly: Enabled }
+            - { name: data, mountPath: /var/lib/vector } # how far each file and the journal were read
+      volumes:
+        - name: config
+          configMap: { name: vector }
+        - { name: pods, hostPath: { path: /var/log/pods } }
+        - { name: journal, hostPath: { path: /var/log/journal } }
+        - { name: audit, hostPath: { path: /var/lib/rancher/k3s/server/logs, type: DirectoryOrCreate } }
+        - { name: data, hostPath: { path: /var/lib/kubelab-logs, type: DirectoryOrCreate } }
+---
+# The collector reads every line before redaction. Over IPv4 it reaches only
+# the store, the cluster's DNS and public HTTPS (the archive bucket), and
+# nothing connects to it. k3s enforces no NetworkPolicy for IPv6, so IPv6
+# egress stays open: the image is pinned by digest and holds no shell access
+# for anyone.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: vector
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/name: vector } }
+  policyTypes: [Ingress, Egress]
+  egress:
+    - to:
+        - podSelector: { matchLabels: { app.kubernetes.io/name: victorialogs } }
+      ports: [{ port: 9428 }]
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+          podSelector: { matchLabels: { k8s-app: kube-dns } }
+      ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, '@IPV4@/32']
+      ports: [{ port: 443 }]

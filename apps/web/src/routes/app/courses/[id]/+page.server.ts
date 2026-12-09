@@ -8,6 +8,7 @@ import { issueMissingCertificates, stats } from '#lib/server/progress.ts';
 import { planFor } from '#lib/server/lab.ts';
 import { certShort } from '#lib/badge.ts';
 import { track } from '#lib/server/events.ts';
+import { decks, selfStudy } from '#lib/slides/decks.ts';
 
 export const load = async ({ params, locals }) => {
 	const c = courseById(params.id);
@@ -43,6 +44,8 @@ export const load = async ({ params, locals }) => {
 			id: m.id,
 			title: m.title,
 			intro: m.intro ? md(m.intro) : '',
+			// Concept cards before the exercises, for chapters written for self-study.
+			concepts: selfStudy.has(m.id) ? decks[m.id].length : 0,
 			exercises: m.exercises.map((e) => {
 				const p = s.progress.get(e.id);
 				return {

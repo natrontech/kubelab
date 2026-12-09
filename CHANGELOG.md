@@ -2,6 +2,24 @@
 
 What changed in KubeLab, newest first.
 
+## Unreleased
+
+### Learning
+
+- The dashboard asks what you are working toward: the CKAD, the CKA, the CKS, or Linux and containers first. Your answer turns the courses into a plan that ends with the track's practice exam, and the Continue card says which step of it you are on. "Change goal" switches it any time.
+- With an exam goal, the plan shows the exam's topics you practiced, by domain and heaviest first. Each domain links to an exercise on a topic you have not practiced yet.
+
+### Accounts and plans
+
+- Change your email address under Settings, Account. A code to the new address confirms it, and the old address gets a notice.
+
+## 26.12.8 (2026-12-09)
+
+### Labs
+
+- A folder path in a task opens that folder in the file tree instead of an error tab.
+- A path outside your home folder that is not a file is copied when you click it, instead of opening an empty tab.
+
 ## 26.12.7 (2026-12-08)
 
 ### Learning

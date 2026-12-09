@@ -1,4 +1,5 @@
 import { defineConfig } from '@playwright/test';
+import { selfStudy } from './src/lib/slides/self-study.ts';
 
 // E2E_PORT lets a second checkout test its own server; ORIGIN must match it.
 const port = process.env.E2E_PORT ?? '5173';
@@ -12,6 +13,24 @@ export default defineConfig({
 	use: {
 		baseURL: `http://localhost:${port}`,
 		trace: 'retain-on-failure',
+		// Specs open exercises directly: the concept cards a new chapter starts with count as
+		// read. e2e/concepts.e2e.ts clears this to test them.
+		storageState: {
+			cookies: [
+				{
+					name: 'concepts',
+					// URL-encoded like cookies.set does.
+					value: encodeURIComponent([...selfStudy].join(' ')),
+					domain: 'localhost',
+					path: '/app',
+					expires: -1,
+					httpOnly: true,
+					secure: false,
+					sameSite: 'Lax'
+				}
+			],
+			origins: []
+		},
 		// Better Auth limits sign-ins per client address, and every worker connects from
 		// 127.0.0.1. The app takes the address from loopback's X-Forwarded-For
 		// (client-ip.ts), so each worker gets its own.

@@ -34,6 +34,11 @@ test('a peek into a later course does not take over the continue card', async ({
 	await page.reload();
 	// The hide button acts only once the page has hydrated.
 	await page.waitForLoadState('networkidle');
+	// Before the first solve the card asks for a goal; the CKA one names the started exercise.
+	await expect(
+		page.getByRole('button', { name: 'Prepare for the CKA', exact: true })
+	).toHaveAccessibleDescription(/Includes “Back up and restore etcd”, which you started\./);
+	await page.getByRole('button', { name: 'Skip for now' }).click();
 	const card = hero(page);
 	await expect(card.getByText('Kubernetes basics · Introduction', { exact: true })).toBeVisible();
 	await expect(card).toContainText(
@@ -52,6 +57,10 @@ test('a peek into a later course does not take over the continue card', async ({
 
 test('a new learner sees one next step and no wall of zeros', async ({ page }) => {
 	await signUp(page, `e2e-progress-${Date.now()}@example.test`);
+	await page.getByRole('button', { name: 'Skip for now' }).click();
+	await expect(page.getByRole('status').first()).toHaveText(
+		'No goal for now. Kubernetes basics comes first.'
+	);
 	const card = hero(page);
 	await expect(card.getByRole('link', { name: /^Start my first lab: / })).toBeVisible();
 	await expect(card.getByRole('link', { name: 'Start with Linux basics' })).toHaveAttribute(
@@ -71,6 +80,55 @@ test('a new learner sees one next step and no wall of zeros', async ({ page }) =
 	await expect(page.getByText('Opens with Pro')).toHaveCount(3);
 	await page.setViewportSize({ width: 375, height: 800 });
 	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+});
+
+test('a goal orders the dashboard and can change', async ({ page }) => {
+	await signUp(page, `e2e-goal-${Date.now()}@example.test`);
+	await page.waitForLoadState('networkidle');
+	const question = page.getByRole('group', { name: 'What are you working toward?' });
+	const cka = question.getByRole('button', { name: 'Prepare for the CKA', exact: true });
+	// Free: the courses after Kubernetes basics need Pro, and the answer says so up front.
+	await expect(cka).toHaveAccessibleDescription(
+		/^Run and repair the cluster itself 3 courses · \d+ exercises · 2 courses need Pro$/
+	);
+	await cka.click();
+	await expect(page.getByRole('status').first()).toHaveText(
+		/^Plan set for the CKA: 3 courses, \d+ exercises\.$/
+	);
+	// The pressed card is gone: focus lands on the Continue link that replaced it.
+	await expect(hero(page).getByRole('link', { name: /^Start my first lab: / })).toBeFocused();
+	await expect(hero(page)).toContainText(
+		'Why this one: Kubernetes basics is step 1 of your plan for the CKA.'
+	);
+	await expect(hero(page)).toContainText(/CKA plan · step 1 of 3/);
+	await expect(page.getByRole('heading', { name: 'Your plan for the CKA' })).toBeVisible();
+	await expect(
+		page.getByRole('heading', { name: 'Cluster administration practice exam' })
+	).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Other courses' })).toBeVisible();
+	await expect(page.getByText('Steps 2 and 3 open with Pro.')).toBeVisible();
+	// The exam's topics, heaviest domain first, none practiced yet.
+	const topics = page.getByRole('region', { name: 'CKA topics you practiced' });
+	await expect(topics.getByRole('listitem').first()).toContainText(/^\s*Troubleshooting 30%/);
+	await expect(topics.getByRole('listitem').first()).toContainText(/0 of \d+ topics practiced$/);
+	await expect(
+		topics.getByRole('link', { name: 'Troubleshooting: practice a missing topic' })
+	).toHaveAttribute('href', /^\/app\/learn\/[\w-]+\/[\w-]+\/[\w-]+$/);
+	// Change it: the panel marks the goal, Clear goal goes back to the default.
+	await page.getByRole('button', { name: 'Change goal' }).click();
+	await expect(
+		page.getByRole('button', { name: 'Prepare for the CKA', exact: true })
+	).toHaveAttribute('aria-current', 'true');
+	await page.getByRole('button', { name: 'Clear goal' }).click();
+	await expect(page.getByRole('heading', { name: 'Courses', exact: true })).toBeVisible();
+	// The note shows by the courses, and focus returns to the button that opened the panel.
+	await expect(page.getByRole('status').last()).toHaveText(/^Goal cleared\./);
+	await expect(
+		page.getByRole('button', { name: 'Working toward an exam? Set a goal' })
+	).toBeFocused();
+	await page.reload();
+	await expect(page.getByRole('group', { name: 'What are you working toward?' })).toBeHidden();
+	await expect(hero(page)).toBeVisible();
 });
 
 test('the next badge counts down from the solved exercises', async ({ page }) => {

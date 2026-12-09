@@ -61,6 +61,9 @@ kubelab-k3s wait
 # The agent ran all this time without a restart.
 systemctl is-active --quiet kubelab-agent.service
 [ "$(systemctl show -p NRestarts --value kubelab-agent.service)" = 0 ]
+# No NTP client looks up a server the lab cannot reach (ADR 0021). Masked:
+# nothing, cloud-init included, can start it.
+[ "$(systemctl is-enabled systemd-timesyncd.service 2>/dev/null)" = masked ]
 # Forced: nothing here is worth a clean shutdown, and a slow one would read as a failure.
 poweroff -f
 GUEST

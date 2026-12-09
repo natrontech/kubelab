@@ -1,0 +1,17 @@
+# Central logs (ADR 0024). The collector's pipeline is three files: vector.yaml
+# (pod and audit logs, redaction, the store), journal.yaml (the node's journal)
+# and archive.yaml (the bucket). Test: sh deploy/logs/test.sh.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: kubelab-logs
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: kubelab
+resources:
+  - logs.yaml
+configMapGenerator:
+  - name: vector
+    files:
+      - vector.yaml
+      - journal.yaml
+      - archive.yaml

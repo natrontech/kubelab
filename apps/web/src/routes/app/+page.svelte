@@ -1,19 +1,20 @@
 <script lang="ts">
-	import { ArrowRight, Award, Flame, KeyRound, Square, X } from '@lucide/svelte';
+	import { ArrowRight, Award, Flag, Flame, KeyRound, Lock, Square, X } from '@lucide/svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { request } from '#lib/net.svelte.ts';
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import CourseCard from '#lib/components/CourseCard.svelte';
 	import CourseGlyph from '#lib/components/CourseGlyph.svelte';
 	import WhatsNewCard from '#lib/components/WhatsNewCard.svelte';
 	import SegmentBar, { modulesLabel } from '#lib/components/SegmentBar.svelte';
-	import { onDay } from '#lib/next-step.ts';
+	import { GOALS, goalName, onDay } from '#lib/next-step.ts';
+	import GoalPicker, { savedNote } from '#lib/components/GoalPicker.svelte';
 	import { hue } from '#lib/course-look.ts';
 	import { authClient } from '#lib/auth-client.ts';
 	import { codeOf } from '#lib/mfa.ts';
 	import { badgeLabel, hourPack, milestones, xpForLevel } from '#lib/plans.ts';
 
-	let { data } = $props();
+	let { data, form } = $props();
 	const first = $derived(data.me.name?.split(' ')[0] || 'there');
 	const lvlTo = $derived(xpForLevel(data.level + 1));
 	const labLeft = $derived(Math.max(0, data.lab.total - data.lab.used));
@@ -51,13 +52,46 @@
 	const reason = $derived.by(() => {
 		const w = next?.why;
 		if (!next || !w) return '';
+		if (w.kind === 'goal' && data.goal && planAt)
+			return `${next.course} is step ${planAt} of your plan for ${goalName(data.goal)}.`;
+		return [why(next, w), inPlan].filter(Boolean).join(' ');
+	});
+	const why = (n: NonNullable<typeof next>, w: NonNullable<typeof next>['why']) => {
 		if (w.kind === 'running') return 'Your lab is running with it.';
 		if (w.kind === 'started') return `You started it ${onDay(w.at)}.`;
-		if (w.kind === 'course') return `Next in ${next.course}, the course you are working in.`;
-		if (w.kind === 'path') return `${next.course} is next on your path. You finished ${w.after}.`;
-		if (w.kind === 'start') return `${next.course} is where the Kubernetes path starts.`;
-		return `The first exercise of ${next.course}.`;
-	});
+		if (w.kind === 'course') return `Next in ${n.course}, the course you are working in.`;
+		if (w.kind === 'path') return `${n.course} is next on your path. You finished ${w.after}.`;
+		if (w.kind === 'start') return `${n.course} is where the Kubernetes path starts.`;
+		return `The first exercise of ${n.course}.`;
+	};
+	// The goal's courses in order; the Continue card's foot shows them instead of modules.
+	const planned = $derived(
+		(data.plan?.courses ?? []).map((id) => data.courses.find((c) => c.id === id)!).filter(Boolean)
+	);
+	const planAt = $derived(planned.findIndex((c) => c.id === data.current) + 1);
+	// With a goal, every reason also says where the course sits in the plan.
+	const inPlan = $derived(
+		data.goal && planAt ? `Step ${planAt} of your plan for ${goalName(data.goal)}.` : ''
+	);
+	const others = $derived(
+		data.plan ? data.courses.filter((c) => !data.plan!.courses.includes(c.id)) : data.courses
+	);
+	// From the action's result, so it also shows after a plain form post without JS.
+	const goalNote = $derived(
+		form?.goalError ??
+			(form && 'goalSaved' in form ? savedNote(data.goals, form.goalSaved, form.skipped) : '')
+	);
+	let picking = $state(false);
+	// A save from the panel shows its note by the courses, not at the top of the page.
+	let fromPanel = $state(false);
+	// The pressed option goes away on save: focus moves to what replaced it (WCAG 2.4.3).
+	async function saved(panel: boolean) {
+		fromPanel = panel;
+		picking = false;
+		await tick();
+		document.querySelector<HTMLElement>(panel ? '#goal-toggle' : 'a.stretch')?.focus();
+	}
+	const lockedSteps = $derived(planned.flatMap((c, i) => (c.locked ? [i + 1] : [])));
 	const where = $derived(next && `Exercise ${next.n} of ${next.of} · ${next.minutes} min`);
 	const modsDone = $derived(next ? next.mods.filter((m) => m.done >= m.total).length : 0);
 	// Nothing solved yet: the path's first course, in case Kubernetes is too far a jump.
@@ -196,15 +230,63 @@
 	</section>
 {/if}
 <!-- In the page from the start, so a screen reader announces the change. -->
-<p class={['text-sm', added && 'mt-6']} role="status">
-	{added ? 'Passkey added. Next time, choose "Sign in with a passkey".' : ''}
+<p class={['text-sm', (added || (goalNote && !fromPanel)) && 'mt-6']} role="status">
+	{added ? 'Passkey added. Next time, choose "Sign in with a passkey".' : fromPanel ? '' : goalNote}
 </p>
+
+{#snippet picker()}
+	<!-- Hidden rather than removed, so the toggle's aria-controls always points at it. -->
+	<div id="goal-panel" class="mb-6 card p-4" hidden={!picking}>
+		<p id="goal-h" class="mb-3 text-sm font-semibold">What are you working toward?</p>
+		<GoalPicker
+			goals={data.goals}
+			current={data.goal}
+			labelledby="goal-h"
+			onsaved={() => saved(true)}
+		/>
+	</div>
+{/snippet}
 
 <!-- The Continue card and "Also open" on the left, progress on the right, courses under both.
      On a phone the courses come before the progress card: the next step first. -->
 <div class="mt-6 grid gap-4 lg:grid-cols-3 lg:items-start">
 	<div class="flex min-w-0 flex-col gap-4 lg:col-span-2">
-		{#if next}
+		{#if data.ask}
+			<!-- Before the first solve: one question, never in the way. Skipping keeps the default. -->
+			<section
+				class="on-dark rounded-2xl bg-hero p-5 text-white lg:p-7 [&_:focus-visible]:outline-white"
+				aria-labelledby="goal-q"
+			>
+				<p class="text-sm font-semibold text-white/85">Your plan</p>
+				<h2
+					id="goal-q"
+					class="mt-2 font-display text-2xl font-extrabold tracking-tight text-balance sm:mt-3 sm:text-3xl lg:text-4xl"
+				>
+					What are you working toward?
+				</h2>
+				<!-- Skip sits up here, not under the options: on a phone it stays above the fold. -->
+				<p class="mt-2 text-sm text-white/85">
+					Pick one and we order the courses for it. Not sure yet?
+					<button
+						form="goal-form"
+						name="goal"
+						value="skip"
+						class="font-semibold text-white underline underline-offset-2"
+					>
+						Skip for now
+					</button>
+				</p>
+				<div class="mt-5 sm:mt-6">
+					<GoalPicker
+						id="goal-form"
+						goals={data.goals}
+						tone="hero"
+						labelledby="goal-q"
+						onsaved={() => saved(false)}
+					/>
+				</div>
+			</section>
+		{:else if next}
 			<!-- One link stretched over the card, so "Start with Linux basics" can be a link too. -->
 			<section
 				class="group on-dark relative flex flex-col overflow-hidden rounded-2xl bg-hero p-5 text-white transition-[background-color,scale] duration-(--duration-fast) has-[.stretch:active]:scale-[0.995] has-[.stretch:hover]:bg-hero-hover lg:p-7 [&_:focus-visible]:outline-white"
@@ -244,22 +326,46 @@
 					{#if next.then}<span class="text-sm text-white/85">Then: {next.then}</span>{/if}
 				</div>
 				<div class="mt-8">
-					<div class="flex justify-between gap-3 font-mono text-xs text-white/85 tabular-nums">
-						{#if next.done}
-							<span>{modsDone} of {next.module.of} modules done</span>
-							<span>{next.done} of {next.total} solved</span>
-						{:else}
-							<span>{next.module.of} modules</span>
-							<span>{next.total} exercises</span>
-						{/if}
-					</div>
-					{#if next.done}<SegmentBar
+					{#if data.goal && planAt}
+						<!-- With a goal, the foot is the plan: one segment per course, sized by it. -->
+						<div class="flex justify-between gap-3 font-mono text-xs text-white/85 tabular-nums">
+							<span>
+								{GOALS[data.goal].exam ?? 'Basics'} plan · step {planAt} of {planned.length}
+							</span>
+							<span class="whitespace-nowrap">
+								{planned.reduce((n, c) => n + c.completed, 0)} of {planned.reduce(
+									(n, c) => n + c.total,
+									0
+								)} solved
+							</span>
+						</div>
+						<SegmentBar
 							class="mt-2"
-							parts={next.mods}
+							parts={planned.map((c) => ({ done: c.completed, total: c.total }))}
 							grow
 							tone="on-dark"
-							label={modulesLabel(next.mods)}
-						/>{/if}
+							label="Plan: {planned
+								.map((c) => `${c.title} ${c.completed} of ${c.total}`)
+								.join(', ')}"
+						/>
+					{:else}
+						<div class="flex justify-between gap-3 font-mono text-xs text-white/85 tabular-nums">
+							{#if next.done}
+								<span>{modsDone} of {next.module.of} modules done</span>
+								<span>{next.done} of {next.total} solved</span>
+							{:else}
+								<span>{next.module.of} modules</span>
+								<span>{next.total} exercises</span>
+							{/if}
+						</div>
+						{#if next.done}<SegmentBar
+								class="mt-2"
+								parts={next.mods}
+								grow
+								tone="on-dark"
+								label={modulesLabel(next.mods)}
+							/>{/if}
+					{/if}
 				</div>
 			</section>
 		{:else}
@@ -489,19 +595,165 @@
 		</div>
 	{/if}
 	<div class="mt-8 lg:col-span-3">
-		<h2 id="courses" class="mb-4 scroll-mt-20 text-lg font-semibold">Courses</h2>
-		<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-			{#each data.courses as c (c.id)}
-				<CourseCard
-					course={c}
-					href="/app/courses/{c.id}"
-					locked={c.locked}
-					current={c.id === data.current}
-					after={afterOf(c)}
-					optional={optional(c)}
-					either={sharedStep(c)}
-				/>
-			{/each}
-		</div>
+		<p class={['text-sm', goalNote && fromPanel && 'mb-3']} role="status">
+			{fromPanel ? goalNote : ''}
+		</p>
+		{#if data.plan && data.goal}
+			<div class="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+				<h2 id="courses" class="scroll-mt-20 text-lg font-semibold">
+					Your plan for {goalName(data.goal)}
+				</h2>
+				<button
+					id="goal-toggle"
+					class="text-sm font-medium text-accent-600 underline-offset-2 hover:text-accent-700 hover:underline"
+					aria-expanded={picking}
+					aria-controls="goal-panel"
+					onclick={() => (picking = !picking)}
+				>
+					Change goal
+				</button>
+			</div>
+			{#if lockedSteps.length}<p class="mb-4 flex items-center gap-1.5 text-sm text-fg-2">
+					<Lock class="size-3.5 flex-none" aria-hidden="true" />
+					{lockedSteps.length === 1 ? 'Step' : 'Steps'}
+					{lockedSteps.join(lockedSteps.length === 2 ? ' and ' : ', ')} open with Pro.
+					<a href="/pricing" class="font-medium text-accent-600 hover:underline">See Pro</a>
+				</p>{/if}
+			{@render picker()}
+			<ol class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+				{#each planned as c, i (c.id)}
+					<!-- Steps count the plan here, not the whole path. -->
+					<li class="grid">
+						<CourseCard
+							course={{ ...c, step: i + 1, track: null }}
+							href="/app/courses/{c.id}"
+							locked={c.locked}
+							current={c.id === data.current}
+							after={afterOf(c)}
+						/>
+					</li>
+				{/each}
+				{#if data.plan.exam}
+					<!-- The plan ends with the practice exam of its track. -->
+					<li class="grid sm:col-span-full">
+						<a
+							href="/app/exams/{data.plan.exam.id}"
+							class="flex flex-wrap items-center gap-x-4 gap-y-2 card border-2 border-dashed border-line p-5 transition-colors duration-(--duration-fast) hover:bg-accent-100/50"
+						>
+							<span class="grid size-10 flex-none place-items-center rounded-xl bg-surface">
+								<Flag class="size-5 text-fg-2" aria-hidden="true" />
+							</span>
+							<div class="min-w-0 flex-1">
+								<p class="font-mono text-2xs text-muted">Last step</p>
+								<h3 class="mt-0.5 font-semibold">{data.plan.exam.title}</h3>
+								<p class="mt-1 text-sm text-muted">
+									{data.plan.exam.tasks} tasks against the clock, on your own cluster. Take it when
+									{planned.length === 1 ? 'step 1 is' : `steps 1 to ${planned.length} are`} done.
+								</p>
+							</div>
+							<span class="font-mono text-xs text-muted tabular-nums">
+								{data.plan.exam.minutes} min
+							</span>
+						</a>
+					</li>
+				{/if}
+			</ol>
+			{#if data.topics}
+				{@const done = data.topics.reduce((n, d) => n + d.done, 0)}
+				{@const total = data.topics.reduce((n, d) => n + d.total, 0)}
+				{@const exam = GOALS[data.goal].exam}
+				{@const gaps = data.topics.filter((d) => d.uncovered)}
+				<!-- Where work is missing, in the exam's terms. Never "ready": checks can be faked. -->
+				<section class="mt-8 card p-5 lg:p-6" aria-labelledby="topics-h">
+					<div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+						<h3 id="topics-h" class="font-semibold">{exam} topics you practiced</h3>
+						<p class="font-mono text-sm tabular-nums">
+							{done} of {total}<span class="sr-only">{' topics practiced'}</span>
+						</p>
+					</div>
+					<p class="mt-1 text-sm text-muted">
+						A topic counts once you solve one exercise on it. Heaviest exam domain first. Open a
+						domain for a topic you have not practiced.
+					</p>
+					<ul class="mt-5 grid gap-4 sm:gap-3">
+						{#each data.topics as d (d.name)}
+							<li
+								class="grid grid-cols-[1fr_auto] items-start gap-x-4 gap-y-1.5 sm:grid-cols-[minmax(0,24rem)_3rem_1fr_6rem] sm:items-center"
+							>
+								<span class="text-sm">
+									{#if d.next}<a
+											href="/app/learn/{d.next}"
+											class="underline decoration-fg/30 underline-offset-4 hover:decoration-fg"
+											aria-label="{d.name}: practice a missing topic"
+										>
+											{d.name}
+										</a>{:else}{d.name}{/if}
+									<span class="text-muted sm:hidden">{d.weight}%</span>
+								</span>
+								<!-- The weight gets its own column on wider screens, so the numbers line up. -->
+								<span class="text-right text-sm text-muted tabular-nums max-sm:hidden">
+									{d.weight}%
+								</span>
+								<span
+									class="col-span-2 row-start-2 meter h-1.5 sm:col-span-1 sm:col-start-3 sm:row-start-1"
+									aria-hidden="true"
+								>
+									{#if d.done}<span
+											class="block bg-accent-500"
+											style:width="{(d.done / d.total) * 100}%"
+										></span>{/if}
+								</span>
+								<span
+									class={[
+										'col-start-2 row-start-1 text-right font-mono text-xs tabular-nums sm:col-start-4',
+										d.done ? 'text-muted' : 'text-fg'
+									]}
+								>
+									{d.done} of {d.total}<span class="sr-only">{' topics practiced'}</span>
+								</span>
+							</li>
+						{/each}
+					</ul>
+					{#if gaps.length}<p class="mt-5 text-xs text-muted">
+							No KubeLab exercise yet, so not counted: {new Intl.ListFormat('en-US').format(
+								gaps.map(
+									(d) => `${d.uncovered} ${d.uncovered === 1 ? 'topic' : 'topics'} in ${d.name}`
+								)
+							)}.
+						</p>{/if}
+				</section>
+			{/if}
+		{:else}
+			<div class="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+				<h2 id="courses" class="scroll-mt-20 text-lg font-semibold">Courses</h2>
+				{#if !data.ask}<button
+						id="goal-toggle"
+						class="text-sm font-medium text-accent-600 underline-offset-2 hover:text-accent-700 hover:underline"
+						aria-expanded={picking}
+						aria-controls="goal-panel"
+						onclick={() => (picking = !picking)}
+					>
+						Working toward an exam? Set a goal
+					</button>{/if}
+			</div>
+			{@render picker()}
+		{/if}
+		{#if others.length}
+			{#if data.plan}<h2 class="mt-10 mb-1 text-lg font-semibold">Other courses</h2>
+				<p class="mb-4 text-sm text-muted">Not in your plan. Open any time.</p>{/if}
+			<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+				{#each others as c (c.id)}
+					<CourseCard
+						course={data.plan ? { ...c, step: null } : c}
+						href="/app/courses/{c.id}"
+						locked={c.locked}
+						current={c.id === data.current}
+						after={afterOf(c)}
+						optional={optional(c)}
+						either={sharedStep(c)}
+					/>
+				{/each}
+			</div>
+		{/if}
 	</div>
 </div>

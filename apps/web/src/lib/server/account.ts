@@ -1,7 +1,7 @@
 // Account deletion, by the learner in Settings or by the retention job after 24
 // months without activity (privacy policy, "How long").
 import { ORIGIN } from '$app/env/private';
-import { eq, lt, sql } from 'drizzle-orm';
+import { and, eq, lt, or, sql } from 'drizzle-orm';
 import { auth } from '#lib/server/auth.ts';
 import { BillingError, cancelForDeletion } from '#lib/server/billing.ts';
 import { alone, db } from '#lib/server/db/index.ts';
@@ -202,9 +202,22 @@ export async function unconfirmedAccounts(now = new Date()) {
 	return deleted;
 }
 
-/** Support and workshop requests are kept 12 months (privacy policy, "How long"). */
+/**
+ * Support and workshop requests are kept 12 months (privacy policy, "How long"), mail filed
+ * as spam 30 days from when it arrived.
+ */
 export const oldSupportMessages = (now = Date.now()) =>
-	db.delete(supportMessage).where(lt(supportMessage.createdAt, new Date(now - 365 * DAY)));
+	db
+		.delete(supportMessage)
+		.where(
+			or(
+				lt(supportMessage.createdAt, new Date(now - 365 * DAY)),
+				and(
+					eq(supportMessage.status, 'spam'),
+					lt(supportMessage.createdAt, new Date(now - 30 * DAY))
+				)
+			)
+		);
 
 let timer: ReturnType<typeof setInterval> | undefined;
 /** Once a minute after start, then daily. Repeating a run warns and deletes nothing twice. */
