@@ -1,6 +1,6 @@
 # 0025: Least privilege in the lab VM
 
-Status: proposed (draft, 2026-12-09). Open decisions for the owner at the end.
+Status: proposed (draft, 2026-12-09). The owner decided the root question (see "Decided"); two decisions are open at the end.
 
 Changes: 0004 ("learners keep full root"), 0015 (the file editor reaches any path), 0016 (`config.yaml` belongs to the learner). Builds on: 0001, 0005, 0023.
 
@@ -23,21 +23,21 @@ What root gives a learner, and what least privilege changes:
 
 Evidence: every exercise's solution ran as an unprivileged user in the local env image, first with a kubeconfig scoped to the exercise's namespaces, then with cluster-admin, then as root. 80 of 133 passed in the first stage, 18 needed cluster rights and 28 root. 7 failed on the runner in every stage or need a VM. Read with the errors, the catalog needs:
 
-| Course | user | cluster | root |
-|---|---|---|---|
-| Linux basics | 11 | 0 | 0 |
-| Containers | 8 | 0 | 0 |
-| Kubernetes basics | 61 | 3 | 0 |
-| Kubernetes advanced | 9 | 7 | 0 |
-| Cluster administration | 1 | 1 | 6 |
-| Kubernetes security | 10 | 3 | 13 |
-| **Total** | **100** | **14** | **19** |
+| Course | user | cluster | node | root |
+|---|---|---|---|---|
+| Linux basics | 11 | 0 | 0 | 0 |
+| Containers | 8 | 0 | 0 | 0 |
+| Kubernetes basics | 61 | 3 | 0 | 0 |
+| Kubernetes advanced | 9 | 7 | 0 | 0 |
+| Cluster administration | 1 | 1 | 3 | 3 |
+| Kubernetes security | 12 | 4 | 8 | 2 |
+| **Total** | **102** | **15** | **11** | **5** |
 
 Most of the gap between the raw run and this table is setup that starts files and processes as root which the learner then changes (4 Linux tasks), rootless Podman, which the image cannot run yet (10 tasks), and roles `admin` lacks (3 tasks). The per-exercise results are in the ops repo. A `security-reviewer` pass on the first draft found the holes the sections below close.
 
 ## Decision
 
-### Three levels
+### Four levels
 
 An exercise declares one level. The default is `user`.
 
@@ -45,19 +45,35 @@ An exercise declares one level. The default is `user`.
 |---|---|---|
 | `user` | `learner` (uid 1000), no sudo | `kubelab-learner` in the exercise's namespaces, read on a fixed list of cluster objects, Pod Security `baseline` |
 | `cluster` | as `user` | plus cluster-scoped rules from an allowlist, still `baseline` |
+| `node` | as `cluster`, plus named node grants from a reviewed catalog | as `cluster` |
 | `root` | `learner` with `sudo`, as in the CKA and CKS exams | cluster-admin |
 
 - `kubelab-learner` is the built-in `admin` role plus write on `limitranges`, `pods/resize`, and Gateway API `gateways` and `httproutes`. The evidence run shows `admin` alone misses these, and three tasks need them.
 - Cluster read covers `nodes`, `namespaces`, `persistentvolumes`, `storageclasses`, `ingressclasses`, `runtimeclasses`, `priorityclasses`, `customresourcedefinitions`, `gatewayclasses`, `csidrivers` and `apiservices`: `get`, `list` and `watch`, no subresources. `nodes/proxy` is kubelet exec.
 
-There is no level between `cluster` and `root`. A sudo rule for `systemctl`, `journalctl`, `tee`, `cp`, `sed`, `sqlite3`, `mount`, `sysctl`, `ip`, `ctr`, `podman` or `kubectl` is root (GTFOBins). Writing `config.yaml`, a static pod manifest, the kubelet config or an AppArmor profile is root too. A narrow-looking rule that hands out root is worse than honest root, because it hides the grant. sudo's `NOEXEC` does not help: the allowed command itself writes files as root.
+A free sudo rule is never a grant. A sudo rule for `systemctl`, `journalctl`, `tee`, `cp`, `sed`, `sqlite3`, `mount`, `sysctl`, `ip`, `ctr`, `podman` or `kubectl` is root (GTFOBins). Writing `config.yaml`, a static pod manifest, the kubelet config or an AppArmor profile is root too. A narrow-looking rule that hands out root is worse than honest root, because it hides the grant. sudo's `NOEXEC` does not help: the allowed command itself writes files as root.
+
+So `node` grants come only from a catalog in the harness, each entry reviewed like agent code:
+
+| Kind | Entries | For |
+|---|---|---|
+| Read ACL on a path | containerd `config.toml`, the CNI conflist | cni-config |
+| Directory writable by `learner` | `/var/lib/kubelet/seccomp/profiles`, `/etc/kubernetes/enc`, `/etc/kubernetes/audit`, `/etc/falco/rules.d` | seccomp, secrets-encryption, falco |
+| Tool with one capability, executable by one group | `nft` with `cap_net_admin` (no DAC override, so no file reads) | host-firewall |
+| Checked helper `kubelab-node <verb>` (root, one job, input validated) | `crictl` reads and `stop` in the task's namespaces; `static-pod` (server dry run under `baseline`, then copy: the kubelet runs static pods whatever admission says); `apparmor load` (only `/etc/apparmor.d/k8s-*`, no includes outside `tunables` and `abstractions`); `k3s-config` (k3s reads a root-owned copy; the restart checks the learner's `config.yaml` against a flag allowlist without `authorization-mode`, `disable-admission-plugins` or kubelet paths); `falco restart`; `unit <name>` (polkit rule for one unit) | crictl, static-pod, apparmor, cis-benchmark, restrict-api-access, secrets-encryption, falco, host-footprint |
+
+Each helper gets its own `security-reviewer` run and a fuzz test of its input.
+
+`root` stays for five tasks where the skill itself is the privilege: approving a client certificate request (it can sign `system:masters`, and nothing native checks a request's subject), copying the k3s datastore (the copy holds every Secret), restoring etcd through a static pod that mounts host paths, removing a user's sudo rights, and writing an audit policy whose log can capture tokens.
 
 ### Content format
 
 ```yaml
-access: user            # user | cluster | root, default user
-kubernetes:             # cluster only
-  allow: [clusterroles, clusterrolebindings, storageclasses]
+access: node            # user | cluster | node | root, default user
+kubernetes:             # cluster and node
+  allow: [clusterrolebindings]
+node:                   # node only, names from the catalog
+  - k3s-config
 ```
 
 - `allow` names entries of a reviewed allowlist in the harness, not free RBAC rules. Each entry expands to explicit group, resource and verbs, never `*`, and may name single objects (`coredns-custom` in `kube-system`, which setup creates empty: other ConfigMaps there, such as the local-path provisioner's, are node root). `clusterroles` and `clusterrolebindings` never include `bind` or `escalate`, so Kubernetes' own escalation check holds: a learner binds only rights they already have.
@@ -108,12 +124,13 @@ Two holes exist only once the learner is not root, and this closes them. `linux-
 
 - Opening an exercise: setup runs, then the agent applies the grant (RoleBindings, the ClusterRole, the sudoers drop-in, namespace labels) and restarts the learner's shell if the grant changed. The terminal shows one line: "Shell restarted: this exercise gives you …".
 - Leaving `cluster`: the agent deletes the ServiceAccount and every cluster-scoped RBAC, storage and admission object without the platform's label. RBAC matches subjects by name, so the new name per grant also orphans bindings the learner made for the old one.
+- Leaving `node`: the agent removes the ACLs and the group, empties the catalog's directories, puts back the image's k3s config and restarts k3s if it changed. The helpers checked every input, so nothing the learner applied outlives the grant.
 - `root` is not revocable inside the VM. Root can leave a setuid file, a cron job, a sudoers file, a patched agent, or a client certificate signed with the k3s CA key, which every save keeps. The control plane marks a VM tainted when it grants `root` or restores a tainted cluster; the VM never reports its own taint. Opening a lower-level exercise from a tainted VM moves the learner to a fresh VM from the warm pool, restores their home, and recycles the tainted VM. The cluster starts fresh with a new CA. Other exercises' namespaces are deleted on every switch already (`cleanupOthers`), so the move loses little.
 - Every save from before this ADR came from a root learner and counts as tainted. A tainted save restores its cluster only into a lab that opens a `root` exercise. Any other exercise gets the home and a fresh cluster.
 
 ### Exams
 
-The CKA and CKS give candidates `sudo -i` on every node (Linux Foundation, "Important instructions"). Our CKA practice exam draws from Kubernetes advanced and Cluster administration (6 `root` tasks), the CKS exam from Security (13). Both run at `root` for their whole length, in a lab that is not reused. The CKAD exam draws from Kubernetes basics, which has no `root` task, and runs at `cluster`.
+The CKA and CKS give candidates `sudo -i` on every node (Linux Foundation, "Important instructions"). Our CKA practice exam draws from Kubernetes advanced and Cluster administration (3 `root` tasks), the CKS exam from Security (2). An exam runs at the union of the grants of the tasks it drew, in a lab that is not reused; if it drew a `root` task, it runs at `root`. The CKAD exam draws from Kubernetes basics and never needs more than `cluster`.
 
 ### Learner-facing
 
@@ -131,30 +148,32 @@ The CKA and CKS give candidates `sudo -i` on every node (Linux Foundation, "Impo
 
 ### CI
 
-- Lint: `access` is valid, `allow` appears only with `cluster` and names allowlist entries.
+- Lint: `access` is valid, `allow` appears only with `cluster` or `node`, `node` only with `node`, and both name catalog entries.
 - The content test runs every solution as `learner` with exactly the declared grant, and the checks must pass. It runs the solution once more at the next lower level, and the checks must fail. The first proves no exercise needs more than it says, the second that it asks for no more than it needs.
 - After setup, it asserts that no ServiceAccount in the exercise's namespaces holds more than the grant (`kubectl auth can-i --as`). The namespace admin can mint tokens for and impersonate those ServiceAccounts.
 
 ### Rollout
 
 1. Image and agent: the learner user, the helper, the scoped kubeconfig, admission guards, the nftables rule, home saves. An absent `access` field means `root` (today's behaviour, as `learner` with sudo), so nothing breaks while the catalog moves. Every lab stays tainted until step 3.
-2. The content field, lint and the CI check, then the catalog course by course: Linux basics and Containers (19, all `user`), Kubernetes basics and advanced (80), Cluster administration and Security (34, most of the `root` tasks). Each course PR sets `access` on every task and fixes setups that start learner-owned files and processes as root.
+2. The content field, lint and the CI check, then the catalog course by course: Linux basics and Containers (19, all `user`), Kubernetes basics and advanced (80), Cluster administration and Security (34, every `node` and `root` task, plus the helpers). Each course PR sets `access` on every task and fixes setups that start learner-owned files and processes as root.
 3. Once every task declares `access`, the default flips to `user`.
 
 A learner in the middle of a course when step 1 ships: their saved lab holds `/root`. The first restore copies `/root/exercise` and `/root/.bashrc.d` into `/home/learner` through the helper (regular files and directories only, no links). A terminal open at the switch restarts once. Exercise text that names `/root/...` changes with its course PR.
 
 ## Consequences
 
-- Most exercises lose nothing. Node-level CKA and CKS exercises keep sudo as in the exam.
+- Most exercises lose nothing. Five CKA and CKS tasks keep sudo as in the exam; eleven others get node grants and differ a little from the exam's `sudo -i` workflow (for example, `sudo kubelab-k3s restart` applies a checked `config.yaml`).
 - Checks stay fakeable inside the learner's own namespaces and home. Certificates keep saying "completed".
 - Leaving a `root` exercise for a lower one costs a VM move, about the time of a warm start.
 - Rootless Podman behaves differently from root Podman: ports below 1024 need `net.ipv4.ip_unprivileged_port_start`, and containers run in the learner's user namespace.
 - Unprivileged user namespaces stay on for rootless Podman. A kernel bug reachable from them (nf_tables is the usual one) is still a path to root and the agent key. The hypervisor, the firewall and the gateway's distrust of the VM stay the boundary.
 - Content CI runs each solution up to twice more.
 
+## Decided
+
+- 2026-12-09, owner: of the 19 tasks that need node access, 14 get the narrowest grant (6 native, 8 through checked helpers). Only the 5 above keep sudo, and leaving one moves the learner to a fresh VM.
+
 ## Open decisions for the owner
 
-1. Do node-level exercises keep full root (sudo, as in the exam), or do they go?
-2. Leaving a `root` exercise: move to a fresh VM (proposed), or keep root until the lab stops.
-3. Free practice labs without an exercise: `user` only, or more?
-4. Practice exams at `root` for their whole length (proposed), or per task.
+1. Free practice labs without an exercise: `user` only, or more?
+2. Practice exams at the union of their tasks' grants (proposed), or always at `root` like the real exam.
