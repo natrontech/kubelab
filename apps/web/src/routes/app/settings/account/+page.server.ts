@@ -10,14 +10,14 @@ import { activeEnv, onHold } from '#lib/server/lab.ts';
 import { withNext } from '#lib/next.ts';
 
 // Our hooks (auth.ts) write their messages for learners. Better Auth's get plain ones here.
-const OURS = ['SESSION_NOT_FRESH', 'DISPOSABLE_EMAIL', 'TOO_MANY_CODES'];
+const OURS = ['SESSION_NOT_FRESH', 'DISPOSABLE_EMAIL', 'TOO_MANY_CODES', 'EMAIL_CHANGE_REFUSED'];
 function changeError(e: APIError) {
 	const code = String(e.body?.code ?? '');
 	const message = String(e.body?.message ?? '');
 	if (OURS.includes(code)) return message;
-	if (code === 'INVALID_OTP' || code === 'OTP_EXPIRED')
+	// auth.ts answers every failed code this way, so a taken address looks like a free one.
+	if (code === 'INVALID_OTP')
 		return 'That code is wrong or expired. Check your email, or send a new code.';
-	if (code === 'TOO_MANY_ATTEMPTS') return 'Too many wrong codes. Send a new one.';
 	if (code === 'INVALID_EMAIL') return 'Enter an address like name@example.com.';
 	if (message === 'Email is the same') return 'That is your address already.';
 	if (message === 'Email already in use') return 'Another account uses this address.';

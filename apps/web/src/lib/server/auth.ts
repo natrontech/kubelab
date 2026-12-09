@@ -28,7 +28,7 @@ import { and, eq, inArray, isNull, ne } from 'drizzle-orm';
 import { supportMessage, workshop, workshopMember } from '#lib/server/db/schema.ts';
 import { account, passkey as passkeys, session, user } from '#lib/server/db/auth.schema.ts';
 import { ipAddress } from '#lib/server/client-ip.ts';
-import { client, forgive, inbox, over, wait } from '#lib/server/limit.ts';
+import { DAY, client, forgive, inbox, over, wait } from '#lib/server/limit.ts';
 import { MCP_RESOURCE, REGISTER, claudeCallback, mcpOAuth } from '#lib/server/mcp/oauth.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type { Locale } from '#lib/paraglide/runtime.js';
@@ -97,6 +97,7 @@ export const auth = betterAuth({
 		afterEmailVerification: async (u) => {
 			const change = changes.get(getRequestEvent());
 			if (change) {
+				changes.delete(getRequestEvent());
 				forgive(guesses(u.email));
 				return emailChanged(u, change.from, change.session);
 			}
@@ -306,6 +307,18 @@ export const auth = betterAuth({
 			if (ctx.path === '/email-otp/request-email-change') {
 				const s = await sessionOrThrow(ctx);
 				const to = String(ctx.body?.newEmail ?? '').toLowerCase();
+				// ADMIN_EMAILS grants the role by address at sign-up: an admin's address moves only
+				// through another admin. An unproven address is not the account's to give up.
+				if (
+					(s.user as { role?: string }).role === 'admin' ||
+					(s.session as { impersonatedBy?: string | null }).impersonatedBy ||
+					!s.user.emailVerified
+				)
+					throw new APIError('FORBIDDEN', {
+						code: 'EMAIL_CHANGE_REFUSED',
+						message:
+							'This account cannot change its address here. Write to support@kubelab.ch.'
+					});
 				if (Date.now() - new Date(s.session.createdAt).getTime() > FRESH_SIGN_IN)
 					throw new APIError('FORBIDDEN', {
 						code: 'SESSION_NOT_FRESH',
@@ -318,20 +331,42 @@ export const auth = betterAuth({
 						message:
 							'Use an address you keep. Throwaway inboxes cannot sign in to KubeLab.'
 					});
-				if (!mailable(to))
+				// These codes go to addresses without an account. Per account and per network, so
+				// one session cannot mail random addresses and spend the sender's reputation. In
+				// process, auth.api calls skip Better Auth's own limits.
+				const net = client(getRequestEvent());
+				if (
+					wait(`email-change:${s.user.id}`, 5) ||
+					wait(`email-change-day:${s.user.id}`, 10, DAY) ||
+					wait(`email-change-net:${net}`, 10) ||
+					!mailable(to)
+				)
 					throw new APIError('TOO_MANY_REQUESTS', {
 						code: 'TOO_MANY_CODES',
-						message: 'Too many codes for this address. Try again in an hour.'
+						message: 'Too many codes. Try again later.'
 					});
 			}
 			// A new code resets its 3 tries, as on sign-in. The old address and this session
 			// are kept for the steps after the change.
 			if (ctx.path === '/email-otp/change-email') {
 				const s = await sessionOrThrow(ctx);
-				if (wait(guesses(String(ctx.body?.newEmail ?? '').toLowerCase()), 10))
+				const to = String(ctx.body?.newEmail ?? '').toLowerCase();
+				if (wait(guesses(to), 10))
 					throw new APIError('TOO_MANY_REQUESTS', {
 						code: 'TOO_MANY_CODES',
 						message: 'Too many wrong codes for this address. Try again in an hour.'
+					});
+				// A taken address gets no code, so every guess at it answers INVALID_OTP. A free one
+				// would end in OTP_EXPIRED or TOO_MANY_ATTEMPTS (403) and tell the two apart: without
+				// a usable code, the answer is the same. Better Auth's identifier (email-otp utils):
+				// if it ever changes, every change fails here, and the e2e with it.
+				const v = await ctx.context.internalAdapter.findVerificationValue(
+					`change-email-otp-${s.user.id}:${to}`
+				);
+				if (!v || v.expiresAt < new Date() || Number(v.value.split(':').pop()) >= 3)
+					throw new APIError('BAD_REQUEST', {
+						code: 'INVALID_OTP',
+						message: 'Invalid OTP'
 					});
 				changes.set(getRequestEvent(), { from: s.user.email, session: s.session.id });
 			}

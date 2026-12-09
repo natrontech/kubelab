@@ -421,7 +421,7 @@
 	"mail_change_body": "Type this code in KubeLab under Settings, Account to make this your new address. It expires in 5 minutes. If you did not ask for it, ignore this mail.",
 	"mail_email_changed_subject": "Your KubeLab account has a new email address",
 	"mail_email_changed_title": "New email address",
-	"mail_email_changed_body": "Your KubeLab account now uses {to}. Sign-in codes and receipts go there. We signed you out in every other browser.\n\nIf you did not change it, reply to this mail and we will help. Account ID: {id}",
+	"mail_email_changed_body": "Your KubeLab account now uses a different email address. Sign-in codes and receipts go there. We signed you out in every other browser.\n\nIf you did not change it, reply to this mail and we will help. Account ID: {id}",
 	"auth_err_banned": "This account is suspended. Write to support@kubelab.ch if you think this is a mistake.",
 	"auth_link_expired": "This link has expired or was already used.",
 	"login_err_link_send": "We could not send the link. Check the address and try again.",

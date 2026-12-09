@@ -6,9 +6,6 @@ import { layout, mailError, send } from '#lib/server/email.ts';
 import { track } from '#lib/server/events.ts';
 import { m } from '#lib/paraglide/messages.js';
 
-/** j***@example.com: the old inbox may belong to someone else by now, such as a former employer. */
-export const masked = (email: string) => `${email[0]}***${email.slice(email.lastIndexOf('@'))}`;
-
 type Changed = { id: string; email: string; locale?: unknown };
 
 /**
@@ -17,23 +14,28 @@ type Changed = { id: string; email: string; locale?: unknown };
  * mail is all a learner whose session was stolen gets. Stripe mails the new address from now on.
  */
 export async function emailChanged(u: Changed, from: string, keep: string) {
-	await db.delete(session).where(and(eq(session.userId, u.id), ne(session.id, keep)));
+	// First: a failure below must not keep the owner from learning of it. The old inbox may
+	// belong to someone else by now, a former employer say: it learns nothing of the new one.
 	const locale = u.locale === 'de' ? 'de' : 'en';
-	const body = m.mail_email_changed_body({ to: masked(u.email), id: u.id }, { locale });
-	const subject = m.mail_email_changed_subject({}, { locale });
+	const body = m.mail_email_changed_body({ id: u.id }, { locale });
 	await send({
 		to: from,
-		subject,
+		subject: m.mail_email_changed_subject({}, { locale }),
 		text: body,
 		html: layout(m.mail_email_changed_title({}, { locale }), body, undefined, { locale }),
 		replyTo: SUPPORT_ADDRESS
 	}).catch((e) => console.error('email change notice failed', mailError(e)));
+	await db.delete(session).where(and(eq(session.userId, u.id), ne(session.id, keep)));
 	await track('email_changed', u.id);
 	// The address is changed by now: a Stripe failure is logged, never thrown.
 	try {
 		// billing.ts imports auth.ts, which calls this.
 		const { customerOf, stripe } = await import('#lib/server/billing.ts');
-		const customer = await customerOf(u.id);
+		// An abandoned checkout leaves a customer that only its metadata finds (customerFor).
+		const customer =
+			(await customerOf(u.id)) ??
+			(await stripe().customers.search({ query: `metadata['user_id']:'${u.id}'` })).data[0]
+				?.id;
 		if (customer) await stripe().customers.update(customer, { email: u.email });
 	} catch (e) {
 		console.error('stripe email update failed', (e as { code?: string }).code ?? 'unknown');

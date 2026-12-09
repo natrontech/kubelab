@@ -53,8 +53,10 @@ test('a learner changes their email, signs in with the new one, and the old one 
 	expect(
 		await sql`SELECT 1 FROM event WHERE user_id = ${u.id} AND name = 'email_changed'`
 	).toHaveLength(1);
-	// The old address learns of it, without the new address in full. No second welcome.
-	expect(await fromMail(old, /now uses (\S+)\./, since)).toBe('e***@example.test');
+	// The old address learns of it, with the account ID for support and nothing of the new
+	// address. No second welcome.
+	expect(await fromMail(old, /Account ID: (\S+)/, since)).toBe(u.id);
+	expect(await mailsTo(old, /e2e-moved/, since)).toHaveLength(0);
 	expect(await mailsTo(next, /Welcome/i, since)).toHaveLength(0);
 
 	await page.context().clearCookies();
@@ -70,9 +72,12 @@ test('a learner changes their email, signs in with the new one, and the old one 
 	expect(await mailsTo(old, /sign-in code/, before)).toHaveLength(0);
 });
 
-test('a taken, throwaway or stale change does not happen and tells nothing about other accounts', async ({
+test('a taken, throwaway, repeated or stale change does not happen and tells nothing about other accounts', async ({
 	page
 }) => {
+	const { baseURL } = test.info().project.use;
+	const api = (path: string, data: object) =>
+		page.request.post(`/api/auth/email-otp/${path}`, { data, headers: { origin: baseURL! } });
 	const me = `e2e-stay-${Date.now()}@example.test`;
 	const taken = `e2e-taken-${Date.now()}@example.test`;
 	const id = randomUUID();
@@ -94,16 +99,32 @@ test('a taken, throwaway or stale change does not happen and tells nothing about
 	const [u] = await sql`SELECT email FROM "user" WHERE id = ${id}`;
 	expect(u.email).toBe(me);
 
+	// A free address has a code: its fourth wrong guess must answer like any guess at a taken one.
+	const free = `e2e-free-${Date.now()}@example.test`;
+	expect((await api('request-email-change', { newEmail: free })).status()).toBe(200);
+	for (let i = 0; i < 4; i++) {
+		const wrong = await api('change-email', { newEmail: free, otp: '000000' });
+		expect([wrong.status(), (await wrong.json()).code]).toEqual([400, 'INVALID_OTP']);
+	}
+
+	// Five codes an hour per account: one session cannot mail random addresses.
+	const sends = [];
+	for (let i = 0; i < 4; i++)
+		sends.push(
+			(
+				await api('request-email-change', {
+					newEmail: `e2e-many-${i}-${Date.now()}@example.test`
+				})
+			).status()
+		);
+	expect(sends).toEqual([200, 200, 200, 429]);
+
 	// A session older than 10 minutes gets "Sign in again", in the page and in the API.
 	await sql`UPDATE session SET created_at = now() - interval '11 minutes' WHERE user_id = ${id}`;
 	await open(page, '/app/settings/account');
 	await expect(page.getByRole('button', { name: 'Sign in again to change it' })).toBeVisible();
 	await expect(page.getByLabel('New email')).toHaveCount(0);
-	const { baseURL } = test.info().project.use;
-	const r = await page.request.post('/api/auth/email-otp/request-email-change', {
-		data: { newEmail: `e2e-api-${Date.now()}@example.test` },
-		headers: { origin: baseURL! }
-	});
+	const r = await api('request-email-change', { newEmail: `e2e-api-${Date.now()}@example.test` });
 	expect(r.status()).toBe(403);
 	expect((await r.json()).code).toBe('SESSION_NOT_FRESH');
 });
