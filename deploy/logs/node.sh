@@ -84,14 +84,23 @@ fi
 # fails warns: logs never stop a deploy.
 img=/var/lib/kubelab-logs-store.img m=/var/lib/kubelab-logs-store
 if [ ! -f $img ]; then
-	fallocate -l 8G $img.new && mkfs.ext4 -q -F $img.new && mv $img.new $img
+	# 8 GiB for the file and as much again left for the rest, or no file.
+	if [ "$(df -Pk /var/lib | awk 'NR == 2 { print $4 }')" -ge 16777216 ]; then
+		fallocate -l 8G $img.new && mkfs.ext4 -q -F $img.new && mv $img.new $img || rm -f $img.new
+	else
+		echo "node: WARN less than 16 GiB free in /var/lib: no filesystem for the log store" >&2
+	fi
 fi
-grep -q "^$img " /etc/fstab || echo "$img $m ext4 loop,nofail 0 2" >>/etc/fstab
-mkdir -p $m
-if mountpoint -q $m || mount $m; then
+if [ -f $img ]; then
+	grep -q "^$img " /etc/fstab || echo "$img $m ext4 loop,nofail 0 2" >>/etc/fstab
+	mkdir -p $m
+	mountpoint -q $m || mount $m || true
+fi
+if mountpoint -q $m 2>/dev/null; then
 	install -d -o 65532 -g 65532 $m/data
+	echo "node: log store filesystem $(df -Ph $m | awk 'NR == 2 { print $2 " with " $4 " free" }')"
 else
-	echo "node: WARN the log store's filesystem did not mount: the store does not start" >&2
+	echo "node: WARN the log store's filesystem is not mounted: the store does not start" >&2
 fi
 
 # Traefik's access log as JSON on stdout, without headers and query strings:
