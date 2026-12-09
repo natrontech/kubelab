@@ -16,7 +16,8 @@ KubeLab is run by Natron Tech AG, Weissenbühlweg 40a, 3007 Bern, Switzerland ("
 - **Newsletter:** if you subscribe, your email address, when you asked and when you confirmed, and which issues we sent you and when. We do not track opens or clicks.
 - **Analytics:** page views without cookies through Plausible, and product events (for example "check passed") in our own database.
 - **Server logs:** for each request the time, your IP address, the page without its query parameters and the status of the answer. Our services and the server itself also write logs about their work. Before we store a log line, we remove sign-in codes, tokens and email addresses from it. We use the logs to find faults and attacks. Our egress proxy logs which allowed internet hosts a lab VM connects to.
-- **Lab traffic:** how much data each lab sends and receives through our egress proxy, and how many connections and DNS lookups our filter refuses. We never read terminal content, commands or full URLs. If the counts cross a threshold, we flag the lab and keep up to 32 names of refused hosts as evidence. If we have to quarantine a lab VM, we archive its files as evidence.
+- **Lab traffic:** how much data each lab sends and receives through our egress proxy, and how many connections and DNS lookups our filter refuses. From this traffic we never read full URLs. If the counts cross a threshold, we flag the lab and keep up to 32 names of refused hosts as evidence. If we have to quarantine a lab VM, we archive its files as evidence.
+- **Abuse check:** our software automatically checks the lines you enter in the lab terminal, such as commands, and the files you save in the web editor. It looks for signs of abuse, for example attacks on other systems or crypto mining. It reads a line as the terminal shows it. If a line matches, we flag the lab and store that line as evidence, with the file name if it comes from a file. We keep at most 32 shortened lines per lab. Where we recognize passwords or tokens in them, we mask them. A stored line can also be the output of a program you ran. Only our admins can read these lines, and an admin decides what happens. The check stores no other lines.
 - **Bot protection:** some forms use ALTCHA, a proof-of-work check that runs in your browser and on our server. It sets no cookie and uses no third party.
 
 We use cookies only for sign-in, security and the invite code above. We use no cookies for analytics or ads.
@@ -26,7 +27,7 @@ Without a name and an email address we cannot create an account. Everything else
 ## Why
 
 - **To provide KubeLab** (contract, GDPR Art. 6(1)(b)): your account, labs, progress, certificates, payments and the emails you need to use your account. You can turn off streak reminders and workshop messages in Settings, Notifications.
-- **To keep KubeLab secure and prevent abuse** (legitimate interest, Art. 6(1)(f)): sessions, server logs, the lab assignment log, lab traffic counts, bot protection and plan limits. We need them to protect accounts and to answer abuse reports about traffic from our lab VMs.
+- **To keep KubeLab secure and prevent abuse** (legitimate interest, Art. 6(1)(f)): sessions, server logs, the lab assignment log, lab traffic counts, the abuse check, bot protection and plan limits. We need them to protect accounts, to answer abuse reports about traffic from our lab VMs, and to notice early when someone uses a lab to harm others.
 - **To answer support and workshop requests and carry out cancellations** (contract, legal obligation or legitimate interest). An AI assistant (Claude by Anthropic) drafts answers to support messages. It reads only the message, the answers so far and the account data needed to answer it. A person checks every draft and sends it. If you do not open an answer in the app within 10 minutes, we email it to you if your address is confirmed.
 - **To improve KubeLab** (legitimate interest): page views through Plausible and product events, to learn which pages and exercises work.
 - **To keep accounting records** (legal obligation, Art. 6(1)(c)): Swiss law requires us to keep invoices and payment records.
@@ -55,7 +56,7 @@ We host KubeLab in the EU. Our providers process data in the EU, and Stripe, Res
 - Lab VMs: rebuilt from a clean image before anyone else uses them.
 - Support and workshop requests, with the answers to them: 12 months, or until you delete your account if that comes first. Email to support that we sort out as spam: 30 days.
 - Lab assignment log: 90 days, also after you delete your account.
-- Lab traffic counts: up to 90 days after the lab VM is deleted. Lab flags and their evidence: 90 days after the last unusual traffic, or 30 days after we dismiss the flag. Files of a quarantined lab VM: 90 days. Flags and these files stay also after you delete your account.
+- Lab traffic counts: up to 90 days after the lab VM is deleted. Lab flags and their evidence: 90 days after the last unusual traffic or matching line, or 30 days after we dismiss the flag. Files of a quarantined lab VM: 90 days. Flags and these files stay also after you delete your account.
 - Server logs: 30 days. That covers the logs of the web app, the lab gateway, the egress proxy and the server itself. The archive copy we keep of them: 90 days.
 - Product events: when you delete your account, they lose the link to you and only count towards statistics.
 - Database backups: 30 days. Data you delete disappears from them when they expire.
