@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Point from '#lib/slides/Point.svelte';
 	import { ArrowLeft, Expand, Printer, Timer } from '@lucide/svelte';
 	import Flask from '#lib/components/Flask.svelte';
 	import { decks, type Concept } from '#lib/slides/decks.ts';
@@ -193,7 +194,7 @@
 						<div>
 							<h2>{s.c.title}</h2>
 							<ul class="points">
-								{#each s.c.points as p (p)}<li>{p}</li>{/each}
+								{#each s.c.points as p (p)}<li><Point text={p} /></li>{/each}
 							</ul>
 						</div>
 						<figure role="img" aria-label={s.c.alt}><Diagram step={stepOf(i)} /></figure>
