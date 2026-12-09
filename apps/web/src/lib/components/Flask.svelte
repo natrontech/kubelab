@@ -33,6 +33,8 @@
 	const rise = $derived(liquid ? Math.max(2, lvl * 30 - 3) : 47);
 	// Shallow liquid gets smaller bubbles, so they don't fill its depth.
 	const grow = $derived(Math.min(1, 0.35 + rise / 16));
+	// Every moving part is drawn around 0,0 and placed by its parent: it scales around its own
+	// middle in every browser. Firefox gets `transform-box: fill-box` wrong inside a mask.
 	// Size, period, phase and wobble differ per bubble, so the pattern never repeats as a
 	// loop. The phase is also the still frame for reduced motion: big bubbles high, small
 	// ones low, none popping.
@@ -56,16 +58,18 @@
 				<g class="fizz" style="--flask-rise:{rise}px;--flask-grow:{grow}">
 					<g clip-path={liquid ? `url(#${id}-l)` : undefined}>
 						{#each fizz as b, i (i)}
-							<g class="b" style="--t:{b.t}s;--o:-{b.o}s">
-								<rect
-									class="w"
-									style="--w:{b.w}s"
-									x={b.x - b.s / 2}
-									y={52.5 - b.s / 2}
-									width={b.s}
-									height={b.s}
-									rx={b.s * 0.2}
-								/>
+							<g transform="translate({b.x} 52.5)">
+								<g class="b" style="--t:{b.t}s;--o:-{b.o}s">
+									<rect
+										class="w"
+										style="--w:{b.w}s"
+										x={-b.s / 2}
+										y={-b.s / 2}
+										width={b.s}
+										height={b.s}
+										rx={b.s * 0.2}
+									/>
+								</g>
 							</g>
 						{/each}
 					</g>
@@ -73,11 +77,11 @@
 						<!-- The pops ride on the surface: a flat ripple and two uneven drops. -->
 						<g class="lvl" style="transform:translateY({lift}px)">
 							{#each fizz as b, i (i)}
-								<g style="--t:{b.t}s;--o:-{b.o}s">
+								<g transform="translate({b.x} 40)" style="--t:{b.t}s;--o:-{b.o}s">
 									<rect
 										class="ring"
-										x={b.x - b.s * 0.55}
-										y={40.2 - b.s * 0.2}
+										x={-b.s * 0.55}
+										y={-b.s * 0.2}
 										width={b.s * 1.1}
 										height={b.s * 0.4}
 										rx=".8"
@@ -88,16 +92,16 @@
 									<rect
 										class="drop"
 										style="--sx:{-b.s * 0.9}px;--sy:{-b.s * 1.6}px"
-										x={b.x - 0.7}
-										y="39.3"
+										x="-.7"
+										y="-.7"
 										width="1.4"
 										height="1.4"
 									/>
 									<rect
 										class="drop"
 										style="--sx:{b.s * 0.6}px;--sy:{-b.s * 1.2}px"
-										x={b.x - 0.5}
-										y="39.5"
+										x="-.5"
+										y="-.5"
 										width="1"
 										height="1"
 									/>
@@ -146,10 +150,6 @@
 	}
 	.flask {
 		overflow: visible;
-	}
-	.flask * {
-		transform-box: fill-box;
-		transform-origin: center;
 	}
 	.liq,
 	.lvl {
