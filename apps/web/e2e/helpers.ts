@@ -109,9 +109,9 @@ export async function signUpForm(page: Page, email: string) {
 	await page.waitForURL(/\/check-email(\?|$)/);
 }
 
-/** Signs in with a code from the email (proves the mailbox). */
-export async function emailCode(page: Page, email: string) {
-	await open(page, '/login');
+/** Signs in with a code from the email (proves the mailbox). `path`: the sign-in page with its ?next. */
+export async function emailCode(page: Page, email: string, path = '/login') {
+	await open(page, path);
 	await page.getByLabel('Email').fill(email);
 	const send = page.getByRole('button', { name: 'Email me a code' });
 	const sent = page.getByLabel('Code from the email');

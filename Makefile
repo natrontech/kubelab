@@ -63,7 +63,7 @@ env-image: ## Build the learner environment image (docker driver)
 	docker build -f images/env/Dockerfile -t kubelab-env:dev .
 
 .PHONY: snapshot
-snapshot: ## Build the Hetzner snapshot (needs HCLOUD_TOKEN of the kubelab project; VERSION=x)
+snapshot: ## Build the Hetzner snapshot and boot it once (needs HCLOUD_TOKEN of the kubelab project; VERSION=x)
 	@# A release snapshot carries the agent of that release: the tag, nothing uncommitted.
 	@# Other names, like dev-1, build from the working tree.
 	@if echo "$(VERSION)" | grep -Eq '^[0-9]{2}\.([1-9]|1[0-2])\.[0-9]+$$'; then \
@@ -77,6 +77,8 @@ snapshot: ## Build the Hetzner snapshot (needs HCLOUD_TOKEN of the kubelab proje
 	cd images/env && shasum -a 256 install.sh kubelab-k3s >>../../$(LAB)/bin/SHA256SUMS
 	cd images/env/systemd && shasum -a 256 k3s.service kubelab-agent.service >>../../../$(LAB)/bin/SHA256SUMS
 	cd images/env && packer init env.pkr.hcl && packer build -var version=$(or $(VERSION),dev) -var "sha256sums=$$(cat ../../$(LAB)/bin/SHA256SUMS)" env.pkr.hcl
+	@# The hashes prove the uploads, not the image: one server boots from the new snapshot before anyone deploys it.
+	images/env/boot-check.sh "$$(hcloud image list -t snapshot -l kubelab/version=$(or $(VERSION),dev) -s created:desc -o noheader -o columns=id | head -1)"
 
 .PHONY: build
 build: ## Build the lab binary and the web app
@@ -114,6 +116,10 @@ PROMTOOL = docker run --rm --network none -v "$(CURDIR)/deploy:/w:ro" -w /w --en
 alerts-test: ## Check and unit-test the alert rules for the owner's Prometheus (deploy/alerts.yaml)
 	$(PROMTOOL) check rules alerts.yaml
 	$(PROMTOOL) test rules alerts.test.yaml
+
+.PHONY: logs-test
+logs-test: ## Central logs in Docker: planted secrets must not reach the store or the archive, and the archive restores (ADR 0024)
+	sh deploy/logs/test.sh
 
 .PHONY: og
 og: ## Render the link preview images (apps/web/static/og) and the GitHub preview (assets/social-preview.png)
@@ -176,6 +182,8 @@ platform-down: ## Delete the dev platform node, its learner VMs and firewalls
 
 release: ## Tag the next CalVer version (yy.m.index, or VERSION=26.12.1) and push it: CI builds the images and writes the release notes
 	@git diff --quiet HEAD || { echo "commit first" >&2; exit 1; }
+	@# A release is main as CI tested it, not a branch or a commit that was never pushed.
+	@git fetch -q origin main; [ "$$(git rev-parse HEAD)" = "$$(git rev-parse origin/main)" ] || { echo "release tags origin/main: git switch --detach origin/main" >&2; exit 1; }
 	@git fetch -q --tags origin; v=$(VERSION); m=$$(date +%y.%-m); \
 	[ -n "$$v" ] || v=$$m.$$(( $$(git tag -l "$$m.*" | sed "s/^$$m\.//" | sort -n | tail -1) + 1 )); \
 	echo "$$v" | grep -Eq '^[0-9]{2}\.([1-9]|1[0-2])\.[0-9]+$$' || { echo "VERSION must be yy.m.index, like 26.12.1" >&2; exit 2; }; \

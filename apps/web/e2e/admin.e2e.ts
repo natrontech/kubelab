@@ -8,12 +8,6 @@ const ADMIN = 'admin@example.test';
 test('an admin opens the new pages and helps a learner', async ({ page, browser }) => {
 	await login(page, ADMIN, '/admin');
 
-	await test.step('overview shows billed machine hours', async () => {
-		await expect(
-			page.getByRole('heading', { name: 'Lab machine hours, last 30 days' })
-		).toBeVisible();
-	});
-
 	await test.step('the charts cover the last 30 UTC days', async () => {
 		const chart = page.getByRole('group', { name: /^Sign-ups\./ });
 		await expect(chart.getByRole('img')).toHaveAccessibleName(/^Sign-ups per day, /);

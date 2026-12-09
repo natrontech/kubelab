@@ -74,6 +74,20 @@ test('a course on a track links to its exam page', async ({ page }) => {
 	await expect(page).toHaveURL(/\/ckad$/);
 });
 
+test('the footer links to the exam pages, in both languages', async ({ page }) => {
+	const footer = page.getByRole('contentinfo');
+	await open(page, '/pricing');
+	for (const exam of ['ckad', 'cka', 'cks'])
+		await expect(
+			footer.getByRole('link', { name: `${exam.toUpperCase()} practice`, exact: true })
+		).toHaveAttribute('href', `/${exam}`);
+	// The exam pages are English only: the German footer links to the same pages.
+	await open(page, '/de/pricing');
+	await expect(
+		footer.getByRole('link', { name: 'CKA-Vorbereitung', exact: true })
+	).toHaveAttribute('href', '/cka');
+});
+
 test('a signed-in learner starts an exam page course in the app, not at sign-up', async ({
 	page
 }) => {
@@ -86,6 +100,42 @@ test('a signed-in learner starts an exam page course in the app, not at sign-up'
 		'href',
 		/^\/app\/courses\/[\w-]+$/
 	);
+});
+
+for (const [path, course] of [
+	['/cka', 'kubernetes-advanced'],
+	['/cks', 'kubernetes-security']
+] as const) {
+	test(`${path} starts a new account in a free first exercise, not in a locked course`, async ({
+		page
+	}) => {
+		await open(page, path);
+		const start = page.getByRole('main').getByRole('link', { name: 'Start free' });
+		const next = new URL((await start.getAttribute('href'))!, 'http://x').searchParams.get(
+			'next'
+		);
+		expect(next).toMatch(new RegExp(`^/app/learn/${course}/[\\w-]+/[\\w-]+$`));
+		// The first exercise of the course: the one the Free plan opens (plans.ts opens()).
+		await open(page, `/courses/${course}`);
+		await expect(page.locator(`a[href^="/courses/${course}/"]`).first()).toHaveAttribute(
+			'href',
+			next!.replace('/app/learn/', '/courses/')
+		);
+	});
+}
+
+test('an exam page sells the Exam Pass: sign-up keeps the plan, a learner goes to checkout', async ({
+	page
+}) => {
+	await open(page, '/cka');
+	// Without a price the pass is not on sale yet: the page links to pricing instead.
+	const offer = page.locator('section', { hasText: 'Exam date coming up?' });
+	test.skip(!(await offer.getByText('paid once:').count()), 'no PRICING in this environment');
+	const buy = offer.getByRole('link', { name: 'Buy Exam Pass' });
+	await expect(buy).toHaveAttribute('href', '/signup?plan=pass');
+	await login(page, 'learner@example.test');
+	await open(page, '/cka');
+	await expect(buy).toHaveAttribute('href', '/app/checkout?plan=pass');
 });
 
 test('/cka draws each domain at its exam weight, filled by its coverage', async ({ page }) => {

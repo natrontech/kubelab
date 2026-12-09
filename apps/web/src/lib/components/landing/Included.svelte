@@ -104,7 +104,7 @@
 				<Award class="size-6 text-accent-600" />
 				<p class="mt-2 text-xs font-semibold tracking-wide text-muted uppercase">Certificate</p>
 				<p class="font-semibold">Kubernetes basics</p>
-				<p class="mt-1 text-xs text-success-600">Completed · 63 of 63 exercises</p>
+				<p class="mt-1 text-xs text-success-600">Completed · 64 of 64 exercises</p>
 			</div>
 		{:else}
 			<ul class="w-full max-w-60 space-y-2 text-sm">

@@ -1,0 +1,9 @@
+# The node's journal (ADR 0024): sshd, sudo, k3s, unattended-upgrades and the
+# kernel. A file of its own, so test.sh can put a stand-in in its place.
+# Vector runs journalctl, which the debian image has. With systemd 250 to 257
+# it reads the current boot only: lines of the last seconds before a reboot
+# can be missing.
+sources:
+  journal:
+    type: journald
+    journal_directory: /var/log/journal

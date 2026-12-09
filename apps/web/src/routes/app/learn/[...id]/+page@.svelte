@@ -65,7 +65,9 @@
 
 	const env = new Env();
 	let prepared = $state<string | null>(null); // "<env>:<exercise>" set up last
-	let moved = $state(false); // another tab set up a different exercise
+	let moved = $state(false); // the lab holds a different exercise
+	// The one it holds, when the learner has not solved it: setting up here deletes its work.
+	let held = $state<{ id: string; title: string } | null>(null);
 	let preparing = $state(false);
 	let prepError = $state('');
 	let checking = $state(false);
@@ -88,6 +90,8 @@
 	let solutionEl = $state<HTMLDivElement>();
 	let checkBtn = $state<HTMLButtonElement | null>(null);
 	let completed = $state(false);
+	// Free ends at the taster of a course above beginner: no link leads into the redirect.
+	const nextOpen = $derived(Boolean(data.nav.next) && !data.nextLocked);
 	let termState = $state<'connecting' | 'open' | 'closed' | 'failing'>('connecting');
 	let tab = $state<'task' | 'terminal' | 'files'>('task');
 	let filesOpen = $state(false); // wide screens: the editor above the terminal
@@ -180,28 +184,37 @@
 		run();
 		const mo = new MutationObserver(run);
 		mo.observe(node, { childList: true, subtree: true });
+		const copied = (b: HTMLElement) => {
+			b.dataset.copied = '';
+			if (b.matches('.copy-block')) b.textContent = 'Copied';
+			announce = 'Copied';
+			setTimeout(() => {
+				delete b.dataset.copied;
+				if (b.matches('.copy-block')) b.textContent = 'Copy';
+			}, 1500);
+		};
 		const click = (e: MouseEvent) => {
 			const copy = (e.target as HTMLElement).closest<HTMLElement>(
 				'button.copy-code, button.copy-block'
 			);
 			if (copy) {
 				const text = (copy.closest('pre')?.querySelector('code') ?? copy).textContent?.trim() ?? '';
-				void navigator.clipboard.writeText(text).then(() => {
-					copy.dataset.copied = '';
-					if (copy.matches('.copy-block')) copy.textContent = 'Copied';
-					announce = 'Copied';
-					setTimeout(() => {
-						delete copy.dataset.copied;
-						if (copy.matches('.copy-block')) copy.textContent = 'Copy';
-					}, 1500);
-				});
+				void navigator.clipboard.writeText(text).then(() => copied(copy));
 				return;
 			}
 			const b = (e.target as HTMLElement).closest<HTMLElement>('button.file-link');
-			if (!b?.dataset.path) return;
-			filesOpen = true;
-			tab = 'files';
-			files?.open(b.dataset.path);
+			const p = b?.dataset.path;
+			if (!b || !p || !files) return;
+			// A path the editor cannot open, like a folder in a container, copies instead.
+			// Safari copies only inside the click, so the clipboard waits for the answer.
+			const text = files
+				.open(p, () => ((filesOpen = true), (tab = 'files')))
+				.then((opened) => (opened ? Promise.reject() : new Blob([p], { type: 'text/plain' })));
+			text.catch(() => {});
+			navigator.clipboard.write([new ClipboardItem({ 'text/plain': text })]).then(
+				() => copied(b),
+				() => {}
+			);
 		};
 		node.addEventListener('click', click);
 		return { destroy: () => (mo.disconnect(), node.removeEventListener('click', click)) };
@@ -360,8 +373,10 @@
 
 	// The lab holds one exercise at a time: each setup deletes the other exercises'
 	// namespaces. The server skips the setup when the lab holds this exercise already; it
-	// knows best, since an exam or another device may have changed the lab. The key tells
-	// other tabs which exercise this lab holds.
+	// knows best, since an exam or another device may have changed the lab. It also skips
+	// it when the lab holds another exercise the learner has not solved: opening a page
+	// must not delete that work, so the learner decides. The key tells other tabs which
+	// exercise this lab holds.
 	const setupKey = (envId: string) => `kubelab:setup:${envId}`;
 
 	async function prepare(force = false, reset = false) {
@@ -382,12 +397,24 @@
 		preparing = true;
 		prepError = '';
 		moved = false;
+		held = null;
 		// Reset and Try again set up anew; otherwise a restored lab keeps its work.
 		const r = await post('start', force ? { fresh: true, reset } : {});
 		preparing = false;
 		if (!r.ok) {
 			prepFor = k;
 			return (prepError = r.message);
+		}
+		if (r.held) {
+			// The server read the lab: back on that exercise, the page is ready at once.
+			prepared = `${envId}:${r.held.id}`;
+			prepFor = k;
+			moved = true;
+			held = r.held;
+			prepError =
+				`Your lab still has your work on “${r.held.title}”, which is not solved. ` +
+				'Setting up this exercise deletes it.';
+			return;
 		}
 		localStorage.setItem(setupKey(envId), id);
 		prepared = k;
@@ -398,9 +425,9 @@
 	// namespaces. Say so instead of setting up again, or two tabs would undo each other.
 	function displaced(e: StorageEvent) {
 		const envId = env.status?.env?.id;
-		if (!envId || !prepared || e.key !== setupKey(envId)) return;
+		if (!envId || prepared !== want || e.key !== setupKey(envId)) return;
 		if (!e.newValue || e.newValue === ex.id) return;
-		prepared = null;
+		prepared = held = null;
 		prepFor = want ?? '';
 		moved = true;
 		prepError =
@@ -518,6 +545,12 @@
 			startLab(true);
 	};
 
+	// A lab that ran is saved when it stops, in an earlier visit or in this one.
+	let ran = $state(false);
+	$effect(() => {
+		if (env.state === 'ready') ran = true;
+	});
+
 	// Stop and Cancel vanish with the click: focus goes to Start once the stopped screen shows.
 	let startBtn = $state<HTMLButtonElement>();
 	let refocus = $state(false);
@@ -585,8 +618,16 @@
 		if (env.status?.lastError && env.state === 'none')
 			return { dot: 'bg-danger-600', text: 'Lab failed' };
 		// detail hides on phones, where the bar has no room for it
+		// quiet: nothing to look at, so the Terminal tab shows the dot without the text
 		if (ready)
-			return { dot: 'bg-success-600', text: 'Running', detail: `${fmtMin(sessionLeft)} left` };
+			return {
+				dot: 'bg-success-600',
+				text: 'Running',
+				detail: `${fmtMin(sessionLeft)} left`,
+				quiet: true
+			};
+		// The lab runs, this exercise is not in it: the bar on the terminal says why.
+		if (env.state === 'ready' && prepError) return { dot: 'bg-warning-500', text: 'Not set up' };
 		if (env.state === 'ready' && !ready)
 			return { dot: 'bg-warning-500 animate-pulse', text: 'Setting up' };
 		if (starting)
@@ -808,9 +849,9 @@
 				<ChevronLeft class="size-4" />
 			</a>
 			<a
-				href={data.nav.next ? `/app/learn/${data.nav.next}` : undefined}
+				href={nextOpen ? `/app/learn/${data.nav.next}` : undefined}
 				class="rounded-md p-1.5 text-fg-2 hover:bg-subtle aria-disabled:pointer-events-none aria-disabled:opacity-40"
-				aria-disabled={!data.nav.next}
+				aria-disabled={!nextOpen}
 				aria-label="Next exercise"
 			>
 				<ChevronRight class="size-4" />
@@ -1051,12 +1092,21 @@
 		{#each [['task', 'Task'], ['terminal', 'Terminal'], ['files', 'Files']] as [id, label] (id)}
 			<button
 				aria-pressed={tab === id}
-				class="flex-1 rounded-md py-1.5 text-sm font-medium {tab === id
-					? 'bg-subtle text-fg'
-					: 'text-muted'}"
+				class="flex min-w-0 items-center justify-center gap-1.5 rounded-md py-1.5 text-sm font-medium {id ===
+				'terminal'
+					? 'flex-2'
+					: 'flex-1'} {tab === id ? 'bg-subtle text-fg' : 'text-muted'}"
 				onclick={() => (tab = id as typeof tab)}
 			>
 				{label}
+				<!-- The lab's screens sit behind this tab: its label carries the pill's dot, and
+				     the text whenever the lab is not simply running. -->
+				{#if id === 'terminal'}
+					<span class="ml-1 size-2 shrink-0 rounded-full {pill.dot}" aria-hidden="true"></span>
+					{#if !pill.quiet}<span class="truncate font-mono text-xs font-normal">
+							{pill.text}
+						</span>{/if}
+				{/if}
 			</button>
 		{/each}
 	</div>
@@ -1119,7 +1169,8 @@
 					</p>{/if}
 				{#if data.firstLab && !completed}
 					<p class="mt-4 rounded-lg bg-accent-50 px-4 py-3 text-sm text-accent-700">
-						This is your own cluster. Type commands in the terminal, then press Check.
+						This is your own cluster. Type commands in the terminal, then press Check. Press Stop
+						when you leave: the lab keeps using your hours after you close the tab.
 					</p>
 				{/if}
 				<!-- Trusted repo content, rendered on the server. -->
@@ -1375,7 +1426,25 @@
 								></span><span class="sr-only">{award.xp}</span> XP
 							</span>{/if}
 					</p>
-					{#if data.nav.next}<a
+					{#if data.nextLocked}
+						<!-- Plausible tagged events, as on the plan cards: the classes carry plan and place. -->
+						<a
+							bind:this={nextBtn}
+							class="plausible-event-name=Choose+plan plausible-event-plan=pro plausible-event-position=exercise-wall ml-auto btn-primary"
+							href="/app/checkout?plan=pro"
+						>
+							Get {plans.pro.name}
+						</a>
+						<p class="basis-full animate-fade-up text-sm text-fg-2 [animation-delay:var(--settle)]">
+							This was the free exercise of this course. The rest needs {plans.pro.name} or an
+							<a
+								class="plausible-event-name=Choose+plan plausible-event-plan=pass plausible-event-position=exercise-wall font-medium text-fg underline"
+								href="/app/checkout?plan=pass"
+							>
+								{plans.pass.name}
+							</a>.
+						</p>
+					{:else if data.nav.next}<a
 							bind:this={nextBtn}
 							class="ml-auto btn-primary"
 							href="/app/learn/{data.nav.next}"
@@ -1444,7 +1513,7 @@
 						{#if data.nav.prev}<a class="btn-ghost btn-sm" href="/app/learn/{data.nav.prev}">
 								<ArrowLeft class="size-4" /> Prev
 							</a>{/if}
-						{#if data.nav.next}<a class="btn-ghost btn-sm" href="/app/learn/{data.nav.next}">
+						{#if nextOpen}<a class="btn-ghost btn-sm" href="/app/learn/{data.nav.next}">
 								Next <ArrowRight class="size-4" />
 							</a>{/if}
 					</div>
@@ -1621,15 +1690,24 @@
 						<Terminal connect={env.terminal} onstate={(s) => (termState = s)} {tabMoves} />
 						{#if preparing || prepError}
 							<div
-								class="absolute inset-x-0 top-0 flex items-center gap-2 border-b border-term-line bg-term-chrome/95 px-4 py-2.5 font-mono text-sm text-term-muted"
+								class="absolute inset-x-0 top-0 flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-term-line bg-term-chrome/95 px-4 py-2.5 text-sm text-term-muted"
 								role="status"
 							>
-								{#if preparing}<Loader class="size-4 animate-spin text-term-accent" /> Running exercise
-									setup
-								{:else}<CircleX class="size-4 text-term-danger" />
-									{prepError}
-									<button class="ml-auto text-term-fg underline" onclick={() => prepare(true)}>
-										{moved ? 'Set up again' : 'Try again'}
+								{#if preparing}<Loader class="size-4 animate-spin text-term-accent" />
+									<span class="font-mono">Running exercise setup</span>
+								{:else}
+									<span class="flex min-w-0 flex-1 basis-80 items-start gap-2">
+										{#if moved}<TriangleAlert
+												class="mt-0.5 size-4 shrink-0 text-term-fg"
+												aria-hidden="true"
+											/>{:else}<CircleX class="mt-0.5 size-4 shrink-0 text-term-danger" />{/if}
+										{prepError}
+									</span>
+									{#if held}<a class="ml-2 text-term-fg underline" href="/app/learn/{held.id}">
+											Back to that exercise
+										</a>{/if}
+									<button class="ml-2 text-term-fg underline" onclick={() => prepare(true)}>
+										{held ? 'Set up this exercise' : moved ? 'Set up again' : 'Try again'}
 									</button>{/if}
 							</div>
 						{:else if termState === 'failing'}
@@ -1738,14 +1816,14 @@
 									{:else if env.status?.lastError}
 										<p class="text-lg font-semibold text-term-fg">Your lab did not start</p>
 										<p class="mt-2 text-sm">
-											This is on our side. Try again; if it fails twice, use the feedback button.
+											This is on our side. Try again. If it fails twice, write to us under Help.
 										</p>
 										<p class="mt-2 font-mono text-xs">{env.status.lastError}</p>
 									{:else if env.minutesLeft <= 0}
 										<p class="text-lg font-semibold text-term-fg">You used all your lab hours</p>
 										<p class="mt-2 text-sm">
 											{env.status?.plan.once
-												? `Your progress stays. Pro includes ${plans.pro.hours} hours a month and every course. Or add ${hourPack.hours} hours and keep going on the basics.`
+												? `Your progress stays. ${plans.pro.name} includes ${plans.pro.hours} hours a month and every course. ${plans.pass.name} is the same for ${plans.pass.passDays} days, paid once. Or add ${hourPack.hours} hours and keep going on the basics.`
 												: hourPack.plans.includes(env.status?.plan.id ?? 'free')
 													? `Your progress stays. Add ${hourPack.hours} hours, or wait for the 1st.`
 													: 'Your progress stays. Hours reset on the 1st.'}
@@ -1772,22 +1850,38 @@
 											<Play class="size-4" />
 											{env.status?.lastError ? 'Try again' : 'Start lab'}
 										</button>
-										<button
-											class="mt-3 flex items-center gap-1.5 text-sm underline underline-offset-4 hover:text-term-fg"
-											onclick={startFresh}
-											disabled={env.busy}
-										>
-											<RotateCcw class="size-3.5" /> Start fresh
-										</button>
+										{#if data.savedLab || ran}
+											<button
+												class="mt-3 flex items-center gap-1.5 text-sm underline underline-offset-4 hover:text-term-fg"
+												onclick={startFresh}
+												disabled={env.busy}
+											>
+												<RotateCcw class="size-3.5" /> Start fresh
+											</button>
+										{/if}
 									{:else if env.status?.plan.once}
-										<!-- Pro first, the pack as the small step. -->
-										<a class="mt-6 btn-primary" href="/pricing">See Pro</a>
-										<a
-											class="mt-3 text-sm underline underline-offset-4 hover:text-term-fg"
-											href="/app/settings/billing#hours-h"
-										>
-											Add {hourPack.hours} hours
-										</a>
+										<!-- Pro first, the pack as the small step. Plausible tagged events, as on the
+										     plan cards: the classes carry plan and place. -->
+										<div class="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3 text-sm">
+											<a
+												class="plausible-event-name=Choose+plan plausible-event-plan=pro plausible-event-position=hours-wall btn-primary"
+												href="/app/checkout?plan=pro"
+											>
+												Get {plans.pro.name}
+											</a>
+											<a
+												class="plausible-event-name=Choose+plan plausible-event-plan=pass plausible-event-position=hours-wall underline underline-offset-4 hover:text-term-fg"
+												href="/app/checkout?plan=pass"
+											>
+												Buy {plans.pass.name}
+											</a>
+											<a
+												class="underline underline-offset-4 hover:text-term-fg"
+												href="/app/settings/billing#hours-h"
+											>
+												Add {hourPack.hours} hours
+											</a>
+										</div>
 									{:else if hourPack.plans.includes(env.status?.plan.id ?? 'free')}
 										<a class="mt-6 btn-primary" href="/app/settings/billing#hours-h">Add hours</a>
 									{:else}

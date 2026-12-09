@@ -130,9 +130,97 @@ test('a free learner who opens an advanced exercise lands on its course page', a
 	await expect(page.getByText('Free to try', { exact: true })).toBeVisible();
 	const title = page.getByText('Autoscale a Deployment with an HPA', { exact: true });
 	expect((await title.boundingBox())!.height).toBeLessThanOrEqual(42);
+	// The wall names Pro and leads straight to its review page.
+	await expect(page.getByRole('link', { name: 'Unlock with Pro' }).first()).toHaveAttribute(
+		'href',
+		'/app/checkout?plan=pro'
+	);
 	// The first exercise of a locked course is free to try.
 	await page.getByRole('link', { name: 'Try the first exercise free' }).last().click();
 	await page.waitForURL('**/app/learn/kubernetes-advanced/autoscaling/create-hpa');
+});
+
+// Free ends at two walls in the workspace. Both name the plans and lead to their review pages.
+test('in the workspace a free learner sees which plans lift a wall', async ({ page }) => {
+	// The lab is faked: CI has no lab plane.
+	const lab = { left: 60 };
+	await page.route('**/api/env', (r) => {
+		const now = new Date().toISOString();
+		return r.fulfill({
+			json: {
+				env: lab.left > 0 && {
+					id: 'e2e-env',
+					state: 'ready',
+					size: 'small',
+					expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+					requestedAt: now,
+					readyAt: now,
+					idleMinutes: 0,
+					queue: 0
+				},
+				lastError: null,
+				terminal: lab.left > 0 ? { url: 'ws://localhost/e2e-term', token: 't' } : null,
+				plan: {
+					id: 'free',
+					name: 'Free',
+					once: true,
+					minutesTotal: 120,
+					minutesUsed: 120 - lab.left,
+					sizes: ['small']
+				}
+			}
+		});
+	});
+	await page.route('**/api/exercise/**', (r) =>
+		r.fulfill({
+			json: r.request().url().endsWith('/check')
+				? { results: [{ title: 'ok', passed: true }], total: 1, passed: 1 }
+				: {}
+		})
+	);
+	await page.routeWebSocket(/e2e-term/, (ws) => ws.send('kubelab:~# '));
+	const tagged = (plan: string, position: string) =>
+		new RegExp(
+			`plausible-event-name=Choose\\+plan plausible-event-plan=${plan} plausible-event-position=${position}`
+		);
+
+	// The free first exercise of a Pro course: the second one is locked.
+	await login(page, 'new@example.test', '/app/learn/kubernetes-advanced/autoscaling/create-hpa');
+	const footer = page.locator('#task footer');
+	// No link leads into the redirect to the course page.
+	await expect(footer.getByRole('link', { name: 'Next' })).toHaveCount(0);
+	await expect(page.getByLabel('Next exercise')).not.toHaveAttribute('href');
+	await footer.getByRole('button', { name: /^Check/ }).click();
+	await expect(footer.getByRole('paragraph').last()).toHaveText(
+		'This was the free exercise of this course. The rest needs Pro or an Exam Pass.'
+	);
+	const pro = footer.getByRole('link', { name: 'Get Pro' });
+	await expect(pro).toHaveAttribute('href', '/app/checkout?plan=pro');
+	await expect(pro).toHaveClass(tagged('pro', 'exercise-wall'));
+	const pass = footer.getByRole('link', { name: 'Exam Pass' });
+	await expect(pass).toHaveAttribute('href', '/app/checkout?plan=pass');
+	await expect(pass).toHaveClass(tagged('pass', 'exercise-wall'));
+
+	// Every free hour used.
+	lab.left = 0;
+	await page.reload();
+	await expect(page.getByText('You used all your lab hours')).toBeVisible();
+	await expect(page.getByText(/Exam Pass is the same for 90 days, paid once\./)).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Get Pro' })).toHaveAttribute(
+		'href',
+		'/app/checkout?plan=pro'
+	);
+	await expect(page.getByRole('link', { name: 'Get Pro' })).toHaveClass(
+		tagged('pro', 'hours-wall')
+	);
+	await expect(page.getByRole('link', { name: 'Add 20 hours' })).toHaveAttribute(
+		'href',
+		'/app/settings/billing#hours-h'
+	);
+	const buy = page.getByRole('link', { name: 'Buy Exam Pass' });
+	await expect(buy).toHaveClass(tagged('pass', 'hours-wall'));
+	await buy.click();
+	await expect(page).toHaveURL(/\/app\/checkout\?plan=pass$/);
 });
 
 test('an admin without a passkey is sent to add one', async ({ page }) => {

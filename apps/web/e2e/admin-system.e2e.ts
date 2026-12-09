@@ -46,14 +46,36 @@ test('the system page says what is wrong and where the runbook is', async ({ pag
 					has: page.getByRole('heading', { name: new RegExp(`^${name}\\s*\\(`) })
 				});
 
+		await test.step('only rows that can change show: OK rows say their state, off rows come last', async () => {
+			await seeded(status('0 seconds', { orphans: 0 }), async () => {
+				await expect(check('Orchestrator')).toHaveText(
+					/^\s*Orchestrator \(OK\)\s*Running\s*$/,
+					{
+						timeout: 1000
+					}
+				);
+				await expect(check('Servers and rows')).toHaveText(
+					/^\s*Servers and rows \(OK\)\s*3, all matched\s*$/
+				);
+			});
+			await expect(check('Web app')).toHaveCount(0);
+			await expect(check('Base backup')).toHaveCount(0);
+			// Local and CI databases do not archive WAL: that row is off, with no runbook and no text.
+			const last = page.getByRole('list', { name: 'Checks' }).getByRole('listitem').last();
+			await expect(last).toHaveText(
+				/^\s*WAL archiving \(Not checked\)\s*Off in this environment\s*$/
+			);
+			await expect(last.getByRole('link')).toHaveCount(0);
+		});
+
 		await test.step('an orphan the sweeper could not delete is red, with its runbook', async () => {
 			await seeded(status('0 seconds'), async () => {
 				const row = check('Servers and rows');
 				await expect(row.getByRole('heading')).toHaveText('Servers and rows (Problem)', {
 					timeout: 1000
 				});
-				await expect(row).toContainText('1 orphan server not deleted.');
-				await expect(row).toContainText('Servers without a VM row cost money');
+				await expect(row).toContainText('1 orphan not deleted');
+				await expect(row).toContainText('Look for delete errors in the orchestrator log.');
 				await expect(
 					row.getByRole('link', { name: 'Runbook: Servers and rows' })
 				).toHaveAttribute('href', /docs\/runbooks\/platform\.md#servers-and-rows$/);
@@ -69,6 +91,15 @@ test('the system page says what is wrong and where the runbook is', async ({ pag
 			});
 		});
 
+		await test.step('servers the sweeper refused to delete say so, not "delete errors"', async () => {
+			await seeded(status('0 seconds', { orphans: 3, deleted: 1, refused: 2 }), async () => {
+				const row = check('Servers and rows');
+				await expect(row).toContainText('2 orphans not deleted', { timeout: 1000 });
+				await expect(row).toContainText('The sweeper left 2 on purpose');
+				await expect(row).not.toContainText('delete errors');
+			});
+		});
+
 		await test.step('a sweep the database stopped does not count as clean', async () => {
 			await seeded(status('0 seconds', { orphans: 0, partial: true }), async () => {
 				const row = check('Servers and rows');
@@ -78,7 +109,7 @@ test('the system page says what is wrong and where the runbook is', async ({ pag
 						timeout: 1000
 					}
 				);
-				await expect(row).toContainText('The last sweep stopped early.');
+				await expect(row).toContainText('Last sweep stopped early');
 			});
 		});
 
@@ -115,35 +146,33 @@ test('the system page says what is wrong and where the runbook is', async ({ pag
 			expect(anon.status()).toBe(303);
 		});
 
-		await test.step('the warm pool says why it scaled', async () => {
+		await test.step('the pool decisions are one closed list, with no chart above them', async () => {
 			await sql`INSERT INTO pool_log (at, size, action, reason, idle, busy, target, lambda, reserved, min_pool) VALUES
 				(now() - interval '3 hours', 'e2e-pool', 'sample', '', 1, 0, 1, 0, 0, 1),
 				(now() - interval '2 hours', 'e2e-pool', 'create', 'below_target', 2, 1, 3, 4.1, 0, 1),
 				(now() - interval '1 hour', 'e2e-pool', 'delete', 'paid_hour_ending', 4, 0, 3, 4.1, 0, 1)`;
 			await page.reload();
-			const pool = page
-				.getByRole('region', { name: 'Warm pool scaling' })
-				.locator('.card')
-				.filter({ has: page.getByRole('heading', { name: 'e2e-pool' }) });
-			await expect(pool).toContainText('0 idle, 0 in use, target 3');
-			await expect(pool.getByRole('img')).toHaveAccessibleName(
-				'Last 24 hours of the e2e-pool pool: up to 4 idle, up to 1 in use, target up to 3.'
-			);
-			const decisions = pool.getByRole('list', { name: 'Decisions for e2e-pool' });
-			await expect(decisions.getByRole('listitem')).toHaveText([
+			await expect(page.getByText('Warm pool scaling')).toHaveCount(0);
+			await expect(page.getByText('How the pool scales')).toHaveCount(0);
+			await expect(page.getByRole('img', { name: /^Last 24 hours of the / })).toHaveCount(0);
+			const decisions = page.getByRole('list', { name: 'Pool decisions' });
+			await expect(decisions).toBeHidden();
+			await page.getByText(/^Pool decisions, last 24 hours \(\d+\)$/).click();
+			// A dev orchestrator logs its own sizes into the same list.
+			await expect(
+				decisions.getByRole('listitem').filter({ hasText: 'e2e-pool' })
+			).toHaveText([
 				/Deleted 1 idle e2e-pool: its paid hour ends and the pool is above target \(4 idle, target 3\)\.$/,
 				/Created 1 e2e-pool: 2 idle, target 3 \(expected 4\.1 lab starts per hour at this hour of the week\)\.$/
 			]);
 			const body = await (
 				await page.request.get('/admin/system', { headers: { accept: 'application/json' } })
 			).json();
-			expect(body.scaling).toContainEqual(
+			expect(body.decisions).toContainEqual(
 				expect.objectContaining({
 					size: 'e2e-pool',
-					target: 3,
-					decisions: expect.arrayContaining([
-						expect.objectContaining({ action: 'create', reason: 'below_target' })
-					])
+					action: 'create',
+					reason: 'below_target'
 				})
 			);
 		});
@@ -155,7 +184,7 @@ test('the system page says what is wrong and where the runbook is', async ({ pag
 			await page.reload();
 			const row = check('Lab VM boots');
 			await expect(row.getByRole('heading')).toHaveText('Lab VM boots (Problem)');
-			await expect(row).toContainText('2 VMs reaped as never ready in 30 minutes');
+			await expect(row).toContainText('2 VMs never ready in 30 min');
 			await expect(row.getByRole('link', { name: 'Runbook: Lab VM boots' })).toHaveAttribute(
 				'href',
 				/#lab-alerts$/

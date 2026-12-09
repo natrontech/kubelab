@@ -117,6 +117,19 @@ test.describe('public pages on a phone', () => {
 		expect(cta!.y).toBeLessThan(next!.y);
 	});
 
+	test('a course page offers the start button before its exercise list', async ({ page }) => {
+		await page.goto('/courses/kubernetes-basics');
+		const main = page.getByRole('main');
+		const start = main.getByRole('link', { name: 'Start free' });
+		const list = main.getByRole('list').first();
+		expect((await start.boundingBox())!.y).toBeLessThan((await list.boundingBox())!.y);
+		// On a desktop the card stays beside the list.
+		await page.setViewportSize({ width: 1280, height: 800 });
+		const [card, rows] = [(await start.boundingBox())!, (await list.boundingBox())!];
+		expect(card.x).toBeGreaterThan(rows.x + rows.width);
+		expect(card.y).toBeLessThan(rows.y + rows.height);
+	});
+
 	test('an exercise page sets its section headings in one size', async ({ page }) => {
 		await page.goto('/courses/kubernetes-basics/first-steps/run-pod');
 		const sizes = await page
@@ -198,15 +211,15 @@ for (const [path, compute] of [
 	});
 }
 
-test('the landing names both practice exams, with one German word for them', async ({ page }) => {
+test('the landing names all practice exams, with one German word for them', async ({ page }) => {
 	await open(page, '/');
 	await expect(
-		page.getByText('Timed practice exams for the CKAD and CKS', { exact: true })
+		page.getByText('Timed practice exams for the CKAD, CKA and CKS', { exact: true })
 	).toBeVisible();
 	expect(await page.content()).not.toContain('10 tasks in 60 minutes');
 	await open(page, '/de');
 	await expect(
-		page.getByText('Übungsprüfungen mit Zeitlimit für CKAD und CKS', { exact: true })
+		page.getByText('Übungsprüfungen mit Zeitlimit für CKAD, CKA und CKS', { exact: true })
 	).toBeVisible();
 	expect(await page.content()).not.toContain('Probeprüfung');
 });

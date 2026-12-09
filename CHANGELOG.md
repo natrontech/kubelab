@@ -2,6 +2,43 @@
 
 What changed in KubeLab, newest first.
 
+## 26.12.8 (2026-12-09)
+
+### Labs
+
+- A folder path in a task opens that folder in the file tree instead of an error tab.
+- A path outside your home folder that is not a file is copied when you click it, instead of opening an empty tab.
+
+## 26.12.7 (2026-12-08)
+
+### Learning
+
+- The dashboard says what to do next and why.
+- Opening another exercise no longer deletes unsolved work. The lab asks first: go back to that exercise, or set up the new one.
+- The CKAD, CKA and CKS pages have a "Buy Exam Pass" button, and "Start free" on them opens a free first exercise.
+- Public pages of paid courses say which exercise is free and lead there. On a phone, "Start free" sits above the exercise list.
+- Plan cards, the pricing table and the FAQ name the CKA practice exam.
+
+### Labs
+
+- A lab that fails to start points to Help. "Start fresh" shows only when you have a saved lab.
+- "Stop lab" in a practice exam asks first and says that the exam clock keeps running.
+- On a phone or tablet, the Terminal tab shows the lab state: booting, stopped, failed, not set up or connection lost.
+- A lab that hangs while saving is ended after a few minutes, so other labs save without waiting behind it.
+
+### Accounts and plans
+
+- A locked course or exam, and the lab when your free hours run out, name the plan that opens them and lead to its review page. An exam short of lab time offers "Add 20 hours".
+- The review page says why its pay button is disabled: "Tick the box above to continue."
+- Sign-in: the switch to an email link is called "Use a link instead". After sign-up, the page asks for the 6-digit code.
+- Settings, Security: with an older sign-in, "Sign in again to add a passkey" brings you back to the page.
+- Deleting your account removes your saved lab right away.
+
+### Support
+
+- You can add a screenshot to a Help message. Only you and our support team can open it.
+- The privacy policy covers screenshots in Help: location and other metadata are removed before sending.
+
 ## 26.12.6 (2026-12-08)
 
 ### Labs

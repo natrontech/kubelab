@@ -4,13 +4,17 @@
 #   up     ENV        server, firewalls, SSH key; cloud-init installs k3s
 #   deploy ENV        dev: build images on the node from this tree. Apply,
 #                     wait, smoke test, roll back the apps on failure.
-#   test   ENV [EX]   one exercise in a real learner VM (costs a VM hour)
+#   smoke  ENV        the smoke checks of a deploy alone: read-only, changes nothing
+#   test   ENV [EX]   one exercise in a real learner VM, then a lab that is
+#                     saved and restored (costs VM hours; dev skips the save,
+#                     it has no object storage)
 #   upgrade ENV       OS packages, k3s to the version in cloud-init.yaml, a
 #                     reboot if the kernel asks for one, smoke test
 #   down   ENV        delete the node, its learner VMs and firewalls (dev only)
 #   ssh    ENV [cmd]  a shell or one command on the node
 #   mail   ENV        Mailpit on http://localhost:8025 until Ctrl-C (dev)
 #   metrics ENV [app] Prometheus metrics of orchestrator (default) or gateway, once
+#   logs   ENV        the log search on http://localhost:9428/select/vmui/ until Ctrl-C (ADR 0024)
 # ENV dev: everything in the hcloud context "kubelab", names on sslip.io.
 # The dev node runs unreviewed builds, so dev and prod never share a project.
 # ENV prod: node in "kubelab-platform", learner VMs in "kubelab-labs", a
@@ -38,22 +42,32 @@ prod)
 		[ "$c" != "${HCLOUD_DEV_CONTEXT:-kubelab}" ] || { echo "prod must not use the dev project ($c)" >&2; exit 2; }
 	done
 	;;
-*) echo "usage: $0 up|deploy|test|upgrade|down|ssh|mail|metrics dev|prod" >&2; exit 2 ;;
+*) echo "usage: $0 up|deploy|test|upgrade|down|ssh|mail|metrics|logs dev|prod" >&2; exit 2 ;;
 esac
 name=kubelab-$env owner=kubelab-$env
 key=$HOME/.ssh/$name
 hc() { hcloud --context "$ctx" "$@"; }
 lab() { hcloud --context "$lab_ctx" "$@"; }
 quiet() { "$@" >/dev/null 2>&1; }
-ip4() { hc server ip "$name"; }
-sshopts=(-i "$key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="$key.known_hosts" -o ConnectTimeout=10 -o ServerAliveInterval=30)
+# addresses() sets node once: a deploy asks the provider for the address once, not per command.
+ip4() { echo "${node:-$(hc server ip "$name")}"; }
+# One connection for the run (a deploy sends some 80 commands): a check fails
+# on the app, not on a handshake. Tunnels opt out with ControlPath=none BEFORE
+# these options (ssh keeps the first value): a forward on the shared connection
+# would outlive the command by ControlPersist.
+sshopts=(-i "$key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="$key.known_hosts" -o ConnectTimeout=10 -o ServerAliveInterval=30
+	-o ControlMaster=auto -o ControlPath="$HOME/.ssh/kl-%C" -o ControlPersist=60)
 r() { ssh "${sshopts[@]}" root@"$(ip4)" "$@"; }
 k() { r k3s kubectl "$@"; }
+# refused for the codes Traefik answers a guarded route with, else the code. A
+# function: bash 3.2 (macOS) ends $( ) at the first ")" of a case pattern.
+refused() { case $1 in 401 | 403 | 404) echo refused ;; *) echo "$1" ;; esac; }
 # open or blocked: can the web pod fetch $1? Single quotes for the node's shell.
 reach() { k -n kubelab exec deploy/kubelab-web -c web -- node -e "'fetch(\"$1\", { signal: AbortSignal.timeout(3000) }).then(() => console.log(\"open\"), () => console.log(\"blocked\"))'"; }
 
 # The node's addresses, from cloud-init: IPV4, GATEWAY6, EGRESS6.
 addresses() {
+	node=$(hc server ip "$name")
 	eval "$(r cat /root/kubelab-addresses | grep -E '^(IPV4|GATEWAY6|EGRESS6)=[0-9a-f.:]+$')"
 	: "${IPV4:?} ${GATEWAY6:?} ${EGRESS6:?}"
 	case $env in
@@ -136,6 +150,13 @@ deploy() {
 		# it from the release that last changed it, its modules or its image,
 		# not from each release.
 		git rev-parse -q --verify "refs/tags/$VERSION" >/dev/null || { echo "no tag $VERSION here: git fetch --tags" >&2; exit 1; }
+		# The manifests come from this checkout, the images from the tag: one release, not two.
+		# ALLOW_TREE=1 is for a fix of deploy/ on top of the tag, with the owner's OK.
+		# The tag as origin has it (the peeled commit is the last line): the images were built from that one.
+		if [ "$(git ls-remote origin "refs/tags/$VERSION" "refs/tags/$VERSION^{}" | tail -1 | cut -f1)" != "$(git rev-parse HEAD)" ] || [ -n "$(git status --porcelain -- deploy)" ]; then
+			[ "${ALLOW_TREE:-}" = 1 ] || { echo "this checkout is not the release $VERSION: git switch --detach $VERSION" >&2; exit 1; }
+			echo "ALLOW_TREE: manifests from $(git rev-parse --short HEAD)$([ -z "$(git status --porcelain -- deploy)" ] || echo ' plus uncommitted changes in deploy/'), images from $VERSION"
+		fi
 		meter=$(git tag --contains "$(git log -1 --format=%H "refs/tags/$VERSION" -- services/lab/internal/meter services/lab/go.mod services/lab/go.sum services/lab/Dockerfile ':!*_test.go')" --sort=version:refname |
 			grep -xE '[0-9]{2}\.([1-9]|1[0-2])\.[0-9]+' | head -1 || true)
 		[ -n "$meter" ] || { echo "no release holds the meter of $VERSION" >&2; exit 1; }
@@ -164,7 +185,7 @@ deploy() {
 	max=${MAX_VMS:-2}
 	[[ $max =~ ^[1-8]$ ]] || { echo "MAX_VMS must be 1 to 8" >&2; exit 2; }
 	out=$(mktemp)
-	trap 'rm -f "$out" "$out.log"' EXIT
+	trap 'rm -f "$out" "$out.log" "$out.cm"' EXIT
 	kustomize build "deploy/$( [ "$env" = dev ] && echo dev || echo platform )" |
 		sed -e "s/@HOST@/$host/g" -e "s/@IPV4@/$IPV4/g" -e "s/@GATEWAY6@/$GATEWAY6/g" -e "s/@EGRESS6@/$EGRESS6/g" \
 			-e "s/@HCLOUD_IMAGE@/$image/g" -e "s/@HCLOUD_FIREWALL@/$fw/g" -e "s/TAG-PLACEHOLDER/$tag/g" -e "s/METER-TAG/$meter/g" -e "s/@MIN_POOL@/$pool/g" -e "s/@MAX_VMS@/$max/g" -e "s/@PLAUSIBLE@/$plausible/g" >"$out"
@@ -173,8 +194,12 @@ deploy() {
 	if [ "$env" = dev ]; then
 		echo "== build $tag on the node"
 		# Tracked and new files only, never .env files or keys: nothing else leaves this machine.
+		# Into a fresh directory, hard-linked to the last one: rsync into the old one only
+		# adds and updates, and a file deleted here stayed in the node's build and broke it.
+		r 'rm -rf /root/kubelab.new'
 		git ls-files -co --exclude-standard | grep -vE '^\.claude/|(^|/)\.env|\.(pem|key)$' | while read -r f; do [ -e "$f" ] && echo "$f"; done |
-			rsync -az --files-from=- -e "ssh ${sshopts[*]}" ./ root@"$(ip4)":/root/kubelab/
+			rsync -az --files-from=- --link-dest=/root/kubelab -e "ssh ${sshopts[*]}" ./ root@"$(ip4)":/root/kubelab.new/
+		r 'rm -rf /root/kubelab && mv /root/kubelab.new /root/kubelab'
 		r "set -e
 			if ! command -v docker >/dev/null; then
 				apt-get update -q >/dev/null && DEBIAN_FRONTEND=noninteractive apt-get install -yq docker.io docker-buildx >/dev/null
@@ -188,16 +213,56 @@ deploy() {
 			docker save kubelab-web:$tag kubelab-lab:$tag | k3s ctr images import - >/dev/null"
 	fi
 
+	# ADR 0024, on dev until the owner's yes for production: the Kubernetes audit
+	# log and Traefik's access log. Before the apply, so a k3s that does not come
+	# back stops the deploy with nothing applied.
+	if [ "$env" = dev ]; then
+		echo "== node settings"
+		r sh -s <deploy/logs/node.sh
+	fi
 	[ "$env" = dev ] && restore_certs
 	# Prod checks its Secrets before the first apply: the ScheduledBackup fires its
 	# immediate backup once, and without credentials that backup fails for good.
 	[ "$env" = dev ] || quiet k -n kubelab get secret kubelab-web kubelab-gateway kubelab-orchestrator kubelab-backup-s3 ||
 		{ echo "Secrets missing: create namespace kubelab and apply them from sops first (docs/runbooks/platform.md, Secrets)" >&2; exit 1; }
+	# What a rollback puts back: the settings (the snapshot id among them) and the
+	# apps this apply changes. Empty on the first deploy.
+	# A read that fails stops the deploy here: without it a rollback could not tell
+	# what to put back. A list and --ignore-not-found answer "nothing yet" with success.
+	local before d
+	revs() { k -n kubelab get deploy -o "jsonpath='{range .items[*]}{.metadata.name}={.metadata.annotations.deployment\.kubernetes\.io/revision} {end}'"; }
+	before=$(revs) || { echo "cannot read the apps' revisions: nothing applied" >&2; exit 1; }
+	k -n kubelab get configmap kubelab-config -o json --ignore-not-found |
+		jq 'del(.metadata.resourceVersion, .metadata.uid, .metadata.creationTimestamp, .metadata.managedFields)' >"$out.cm" ||
+		{ echo "cannot read kubelab-config: nothing applied" >&2; exit 1; }
+	rollback() {
+		echo "== failed: rolling back the apps"
+		k -n kubelab get pods || true
+		# The egress pod waits for the mirror certificate; say which step stalls.
+		k -n kubelab-egress get pods,certificates,challenges -o wide 2>/dev/null || true
+		k -n kubelab-egress get events --sort-by=.lastTimestamp 2>/dev/null | tail -15 || true
+		k -n kubelab logs deploy/kubelab-orchestrator --tail=30 || true
+		# Settings first: the orchestrator reads the snapshot id at start. Then only the
+		# apps whose revision moved: undo on an unchanged one would take it back a release.
+		local now settings='none saved (first deploy)'
+		[ ! -s "$out.cm" ] || { r k3s kubectl replace -f - <"$out.cm" >/dev/null && settings=restored || settings='NOT RESTORED, kubelab-config keeps the new values'; }
+		# No answer from the node: try all three, as a rollback did before, rather than none.
+		now=$(revs 2>/dev/null) && [ -n "$now" ] || now='kubelab-web=? kubelab-gateway=? kubelab-orchestrator=?'
+		for d in $now; do
+			case ${d%%=*} in kubelab-web | kubelab-gateway | kubelab-orchestrator) ;; *) continue ;; esac
+			case " $before " in
+			*" $d "*) echo "kept     ${d%%=*}: this deploy did not change it" ;;
+			*) k -n kubelab rollout undo "deploy/${d%%=*}" >/dev/null 2>&1 && echo "undone   ${d%%=*}" || echo "NOT UNDONE ${d%%=*}: look at it by hand" ;;
+			esac
+		done
+		echo "rollback: settings $settings. Migrations, policies, routes and the egress pod stay as applied (docs/runbooks/platform.md)"
+		exit 1
+	}
 	echo "== apply (CRD-backed objects retry until their add-ons are installed)"
 	local i
 	for i in $(seq 30); do
 		r k3s kubectl apply -f - <"$out" >"$out.log" 2>&1 && break
-		[ "$i" = 30 ] && { tail -20 "$out.log"; exit 1; }
+		[ "$i" = 30 ] && { tail -20 "$out.log"; rollback; }
 		sleep 10
 	done
 
@@ -253,17 +318,17 @@ EOF
 		k -n "${d%/*}" rollout status "deploy/${d#*/}" --timeout=300s >/dev/null || { echo "not ready: $d"; ok=0; }
 	done
 	k -n kubelab-node rollout status ds/node-exporter --timeout=120s >/dev/null || { echo "not ready: kubelab-node/node-exporter"; ok=0; }
-	[ $ok = 1 ] && smoke || {
-		echo "== failed: rolling back the apps"
-		k -n kubelab get pods
-		# The egress pod waits for the mirror certificate; say which step stalls.
-		k -n kubelab-egress get pods,certificates,challenges -o wide 2>/dev/null || true
-		k -n kubelab-egress get events --sort-by=.lastTimestamp 2>/dev/null | tail -15 || true
-		k -n kubelab logs deploy/kubelab-orchestrator --tail=30 || true
-		for d in kubelab-web kubelab-gateway kubelab-orchestrator; do k -n kubelab rollout undo "deploy/$d" >/dev/null 2>&1 || true; done
-		exit 1
-	}
-	echo "deploy: $tag on https://$host (gateway.$host, mirror.$host)${warned:+, $warned WARN above: look at it today}"
+	# Logs never fail a deploy: the smoke test warns when no line arrives.
+	[ "$env" != dev ] || k -n kubelab-logs rollout status deploy/victorialogs ds/vector --timeout=120s >/dev/null || echo "not ready: kubelab-logs (the release goes on without log search)"
+	local again=''
+	if [ $ok = 1 ] && ! smoke; then
+		echo "== a check failed: all of them once more in 20 s, one miss can be the network"
+		again=', a check failed in the first smoke run and passed in the second: see above'
+		sleep 20
+		smoke || ok=0
+	fi
+	[ $ok = 1 ] || rollback
+	echo "deploy: $tag on https://$host (gateway.$host, mirror.$host)${warned:+, $warned WARN above: look at it today}$again"
 }
 
 smoke() {
@@ -279,6 +344,9 @@ smoke() {
 	# Certificates can take a minute after the first deploy.
 	for _ in $(seq 18); do quiet curl -fsS "https://$host/healthz" && break; sleep 10; done
 	check "web over IPv4 with a valid certificate" 200 "$(curl -s -o /dev/null -w '%{http_code}' "https://$host/healthz")"
+	# /healthz is a constant: a release whose pages fail or that cannot reach Postgres passed it.
+	check "the landing page answers" 200 "$(curl -s -m 15 -o /dev/null -w '%{http_code}' "https://$host/")"
+	check "the web app reaches its database" 200 "$(curl -s -m 15 -o /dev/null -w '%{http_code}' "https://$host/healthz?db")"
 	check "web pages are compressed" gzip "$(curl -s -o /dev/null -D - -H 'accept-encoding: gzip' "https://$host/" | tr -d '\r' | sed -n 's/^content-encoding: //Ip')"
 	check "plain HTTP redirects to HTTPS" "https://$host/" "$(curl -s -o /dev/null -w '%{redirect_url}' "http://$host/")"
 	check "gateway health" 200 "$(curl -s -o /dev/null -w '%{http_code}' "https://gateway.$host/healthz")"
@@ -290,7 +358,7 @@ smoke() {
 	for path in orchestrator gateway postgres node; do
 		for h in "" "X-Forwarded-For: 127.0.0.1"; do
 			code=$(curl -s -o /dev/null -w '%{http_code}' ${h:+-H "$h" -H "X-Real-Ip: 127.0.0.1"} "https://gateway.$host/scrape/$path")
-			check "scrape/$path refuses without the scraper's address and password${h:+, also with a forged X-Forwarded-For}" refused "$(case $code in 401 | 403 | 404) echo refused ;; *) echo "$code" ;; esac)"
+			check "scrape/$path refuses without the scraper's address and password${h:+, also with a forged X-Forwarded-For}" refused "$(refused "$code")"
 		done
 	done
 	allow=$(k -n kubelab get middleware.traefik.io scrape-from -o json 2>/dev/null || echo '{"absent":true}')
@@ -319,6 +387,23 @@ smoke() {
 	check "proxy cannot reach a cluster pod over IPv4" blocked "$($e nc -z -w 3 "$(k -n kubelab get pod kubelab-db-1 -o jsonpath='{.status.podIP}')" 5432 >/dev/null 2>&1 && echo open || echo blocked)"
 	# k3s does not enforce the pod's IPv6 rules, so nginx must not resolve AAAA.
 	check "proxy resolves upstreams over IPv4 only" 2 "$($e grep -c 'ipv6=off' /run/egress/nginx.conf)"
+	# ADR 0024, on dev until the owner's yes for production: the log store has no
+	# login. Only the collector, the orchestrator and the node reach it. A store
+	# without an address and missing lines only warn: a broken log pipeline must
+	# not revert a good release.
+	if [ "$env" = dev ]; then
+		read -r v4 v6 _ <<<"$(k -n kubelab-logs get pod -l app.kubernetes.io/name=victorialogs -o "jsonpath='{.items[0].status.podIPs[*].ip}'" 2>/dev/null)"
+		warn "the log store has a pod address" yes "$([ -n "$v4" ] && echo yes || echo no)"
+	fi
+	if [ "$env" = dev ] && [ -n "$v4" ]; then
+		check "a pod cannot read the log store over IPv4" blocked "$(reach "http://$v4:9428/health")"
+		[ -z "$v6" ] || check "a pod cannot read the log store over IPv6" blocked "$(reach "http://[$v6]:9428/health")"
+		arrived() { r "curl -s -m 5 http://$v4:9428/select/logsql/stats_query --data-urlencode 'query=_time:5m source:$1 | stats count() n'" | jq -r '(.data.result[0].value[1] // "0" | tonumber) > 0' 2>/dev/null; }
+		for app in pod access journal audit; do
+			for _ in $(seq 6); do [ "$(arrived $app)" = true ] && break; sleep 5; done
+			warn "log lines of the last 5 minutes are searchable: $app" true "$(arrived $app)"
+		done
+	fi
 	if [ "$env" = prod ]; then
 		# A wrong or rotated storage key fails archiving while Postgres stays Ready. Backups
 		# warn only: a failed nightly backup must not revert a good release, nor a rollback
@@ -337,24 +422,40 @@ smoke() {
 		warn "Postgres archives WAL" True "$(archiving)"
 		warn "a base backup completed in the last 26 hours" true "$(backed)"
 	fi
+	# Rehearse the rollback on dev: FAIL_SMOKE=1 make deploy ENV=dev
+	[ "$env" != dev ] || [ -z "${FAIL_SMOKE:-}" ] || check "FAIL_SMOKE is unset" unset set
 	return $fail
 }
 
 # One exercise end to end in a real learner VM, through tunnels to the
-# node's Postgres and the gateway's internal API.
+# node's Postgres and the gateway's internal API. Then a lab of a test user
+# is saved, restored in a second lab and removed (scripts/save-test.ts).
 labtest() {
-	local pg gw uri internal port=$((20000 + RANDOM % 10000))
+	local pg gw s3 uri internal port=$((20000 + RANDOM % 10000))
 	pg=$(k -n kubelab get svc kubelab-db-rw -o jsonpath='{.spec.clusterIP}')
 	gw=$(k -n kubelab get svc kubelab-gateway -o jsonpath='{.spec.clusterIP}')
+	s3=$(k -n kubelab get configmap kubelab-config -o jsonpath='{.data.S3_ENDPOINT}')
 	uri=$(k -n kubelab get secret kubelab-db-app -o jsonpath='{.data.uri}' | base64 -d | sed "s#@[^/]*/#@127.0.0.1:$port/#")
 	internal=$(k -n kubelab get secret kubelab-gateway -o jsonpath='{.data.LAB_INTERNAL_TOKEN}' | base64 -d)
-	ssh "${sshopts[@]}" -o ExitOnForwardFailure=yes -N -L "$port:$pg:5432" -L "$((port + 1)):$gw:8081" root@"$(ip4)" &
+	ssh -o ControlPath=none "${sshopts[@]}" -o ExitOnForwardFailure=yes -N -L "$port:$pg:5432" -L "$((port + 1)):$gw:8081" root@"$(ip4)" &
 	tunnel=$!
 	trap 'kill $tunnel 2>/dev/null' EXIT
 	for _ in $(seq 30); do nc -z 127.0.0.1 "$port" 2>/dev/null && nc -z 127.0.0.1 "$((port + 1))" 2>/dev/null && break; sleep 1; done
-	DATABASE_URL=$uri LAB_GATEWAY_API=http://127.0.0.1:$((port + 1)) LAB_INTERNAL_TOKEN=$internal \
+	# A subshell: the secrets stay out of this script's own environment.
+	(
+		export DATABASE_URL=$uri LAB_GATEWAY_API=http://127.0.0.1:$((port + 1)) LAB_INTERNAL_TOKEN=$internal
 		pnpm --filter web exec node scripts/content-test.ts "${1:-kubernetes-basics/introduction/get-kubectl-version}"
-	echo "test: passed in a real learner VM"
+		echo "test: passed in a real learner VM"
+		# The dev overlay has no object storage (deploy/dev): nothing can be saved there.
+		if [ "$env" = dev ] && [ -z "$s3" ]; then
+			echo "test: save and restore skipped, this dev node has no object storage"
+		else
+			# node is this shell's own child: on Ctrl-C the shell waits until node has cleaned up,
+			# and only then does the EXIT trap close the tunnel that the cleanup needs.
+			(cd apps/web && exec node scripts/save-test.ts)
+			echo "test: a lab saved and restored in a real learner VM"
+		fi
+	)
 }
 
 # unattended-upgrades installs security patches daily. This adds the other
@@ -399,7 +500,7 @@ EOF
 	for _ in $(seq 60); do quiet k get --raw /readyz && break; sleep 5; done
 	addresses
 	smoke
-	echo "upgrade: $name on k3s $want${warned:+, $warned WARN above: look at it today}"
+	echo "upgrade: $name on k3s $want${warned:+, $warned WARN above: look at it today}$again"
 }
 
 down() {
@@ -435,12 +536,15 @@ metrics() {
 case $cmd in
 up) up ;;
 deploy) deploy ;;
+smoke) addresses; smoke ;; # the deploy's checks alone, read-only
 test) labtest "${3:-}" ;;
 upgrade) upgrade ;;
 down) down ;;
 ssh) shift 2; r "$@" ;;
 # The Mailpit UI has no Service: port-forward it on the node, tunnel that here.
-mail) echo "Mailpit: http://localhost:8025"; ssh "${sshopts[@]}" -o ExitOnForwardFailure=yes -L 8025:127.0.0.1:18025 root@"$(ip4)" k3s kubectl -n kubelab port-forward deploy/mailpit 18025:8025 ;;
+mail) echo "Mailpit: http://localhost:8025"; ssh -o ControlPath=none "${sshopts[@]}" -o ExitOnForwardFailure=yes -L 8025:127.0.0.1:18025 root@"$(ip4)" k3s kubectl -n kubelab port-forward deploy/mailpit 18025:8025 ;;
 metrics) metrics "${3:-}" ;;
-*) echo "usage: $0 up|deploy|test|down|ssh|mail|metrics dev|prod" >&2; exit 2 ;;
+# The log store has no route and no login (ADR 0024): tunnel to its Service on the node.
+logs) echo "Logs: http://localhost:9428/select/vmui/"; ssh -o ControlPath=none "${sshopts[@]}" -o ExitOnForwardFailure=yes -N -L "9428:$(k -n kubelab-logs get svc victorialogs -o jsonpath='{.spec.clusterIP}'):9428" root@"$(ip4)" ;;
+*) echo "usage: $0 up|deploy|smoke|test|down|ssh|mail|metrics|logs dev|prod" >&2; exit 2 ;;
 esac

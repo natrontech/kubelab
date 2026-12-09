@@ -2,10 +2,10 @@
 // support queue (/admin/support), staff answer in the thread, and the learner reads it in
 // the app, or by mail when they have not read it after a while (mailUnread).
 import { error, json, type RequestEvent } from '@sveltejs/kit';
-import { and, asc, desc, eq, gt, isNull, lt, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, isNull, lt, sql } from 'drizzle-orm';
 import { ORIGIN } from '$app/env/private';
 import { db } from '#lib/server/db/index.ts';
-import { supportMessage, supportReply, user } from '#lib/server/db/schema.ts';
+import { supportMessage, supportReply, supportScreenshot, user } from '#lib/server/db/schema.ts';
 import { exerciseById, mayOpen } from '#lib/server/catalog.ts';
 import { lastEnv, planFor } from '#lib/server/lab.ts';
 import { layout, mailError, send } from '#lib/server/email.ts';
@@ -22,6 +22,11 @@ const KIND_LABEL: Record<Kind, string> = {
 	billing: 'Billing'
 };
 export const MAX_TEXT = 4000;
+export const MAX_SHOT = 1_000_000;
+/** The panel redraws at most 1600 px: a bigger frame did not come from it. */
+const MAX_SIDE = 4096;
+/** Per account while kept (a year, account.ts): it bounds storage and the data export. */
+const MAX_SHOTS = 20;
 const HOUR = 3600_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** A staff reply the learner has not opened in the app for this long goes out by mail. */
@@ -146,34 +151,123 @@ function limit(key: string, max: number, window: number) {
 		);
 }
 
-type Author = { id: string; email: string };
+/**
+ * The optional screenshot: a JPEG the panel redrew, so anything else is refused, not
+ * converted. The bytes are only ever served as image/jpeg, with nosniff, to admins and the sender.
+ */
+export async function screenshot(f: unknown) {
+	if (f === undefined || f === null || f === '') return null;
+	const bad = new SupportError('That screenshot could not be read. Remove it and add it again.');
+	if (!(f instanceof File) || f.size < 4) throw bad;
+	if (f.size > MAX_SHOT)
+		throw new SupportError('The screenshot is too large. Try a smaller one.');
+	const b = Buffer.from(await f.arrayBuffer());
+	if (b[0] !== 0xff || b[1] !== 0xd8 || b[2] !== 0xff) throw bad;
+	// A huge declared frame can stall the admin's browser when it decodes the image.
+	const size = jpegSize(b);
+	if (!size || !size.width || !size.height || size.width > MAX_SIDE || size.height > MAX_SIDE)
+		throw bad;
+	return b;
+}
+
+/** Width and height from a JPEG's frame header (SOFn), or null if the scan comes first. */
+export function jpegSize(b: Buffer) {
+	let i = 2;
+	while (i + 9 < b.length && b[i] === 0xff) {
+		const m = b[i + 1];
+		if (m === 0xff) {
+			i++; // fill byte
+			continue;
+		}
+		if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc)
+			return { height: b.readUInt16BE(i + 5), width: b.readUInt16BE(i + 7) };
+		// Only segments with a length may come before the frame: APPn, DHT, DAC, DQT, DRI, COM.
+		// A marker without one (TEM, RSTn) makes a decoder read a frame this loop would skip.
+		if (!(m >= 0xe0 && m <= 0xef) && ![0xc4, 0xcc, 0xdb, 0xdd, 0xfe].includes(m)) return null;
+		i += 2 + b.readUInt16BE(i + 2);
+	}
+	return null;
+}
+
+/** A stored screenshot as a response: never sniffed, never run, never cached. */
+export const jpegResponse = (jpeg: Buffer) =>
+	new Response(new Uint8Array(jpeg), {
+		headers: {
+			'content-type': 'image/jpeg',
+			'content-disposition': 'inline; filename="screenshot.jpg"',
+			'cache-control': 'private, no-store',
+			'content-security-policy': "default-src 'none'; sandbox",
+			'x-content-type-options': 'nosniff'
+		}
+	});
+
+/** The screenshot on one of the learner's own messages, or null. */
+export async function ownScreenshot(userId: string, id: string) {
+	if (!UUID.test(id)) return null;
+	const [r] = await db
+		.select({ jpeg: supportScreenshot.jpeg })
+		.from(supportScreenshot)
+		.innerJoin(supportMessage, eq(supportMessage.id, supportScreenshot.messageId))
+		.where(and(eq(supportScreenshot.messageId, id), eq(supportMessage.userId, userId)));
+	return r?.jpeg ?? null;
+}
+
+type Author = { id: string; email: string; emailVerified: boolean };
 
 /** Files a message from the Help panel into the support queue. */
 export async function create(
 	u: Author,
-	input: { kind?: unknown; text?: unknown; page?: unknown; viewport?: unknown; ua: string }
+	input: {
+		kind?: unknown;
+		text?: unknown;
+		page?: unknown;
+		viewport?: unknown;
+		screenshot?: unknown;
+		ua: string;
+	}
 ) {
 	const kind = KINDS.find((k) => k === input.kind);
 	if (!kind) throw new SupportError('Pick what it is about.');
 	const text = cleanText(input.text);
+	const jpeg = await screenshot(input.screenshot);
+	if (jpeg) {
+		// Text only until the address is confirmed: screenshots are what fills the disk.
+		if (!u.emailVerified)
+			throw new SupportError(
+				'Confirm your address to add a screenshot. Send it without one.'
+			);
+		const [{ n }] = await db
+			.select({ n: count() })
+			.from(supportScreenshot)
+			.innerJoin(supportMessage, eq(supportMessage.id, supportScreenshot.messageId))
+			.where(eq(supportMessage.userId, u.id));
+		if (n >= MAX_SHOTS)
+			throw new SupportError(
+				`We keep at most ${MAX_SHOTS} screenshots per account, and you reached that. Send it without one.`
+			);
+	}
 	limit(`support:${u.id}`, 5, HOUR);
 	limit(`support-day:${u.id}`, 20, DAY);
 	const ctx = await context(u.id, input);
 	const first = text.split('\n')[0];
-	const [row] = await db
-		.insert(supportMessage)
-		.values({
-			source: 'app',
-			kind,
-			context: ctx,
-			userId: u.id,
-			fromAddress: u.email,
-			subject: `${KIND_LABEL[kind]}: ${first.length > 80 ? `${first.slice(0, 79)}…` : first}`,
-			text,
-			seenAt: new Date()
-		})
-		.returning({ id: supportMessage.id });
-	await track('support_sent', u.id, { kind });
+	const row = await db.transaction(async (tx) => {
+		const [row] = await tx
+			.insert(supportMessage)
+			.values({
+				source: 'app',
+				kind,
+				context: ctx,
+				userId: u.id,
+				fromAddress: u.email,
+				subject: `${KIND_LABEL[kind]}: ${first.length > 80 ? `${first.slice(0, 79)}…` : first}`,
+				text,
+				seenAt: new Date()
+			})
+			.returning({ id: supportMessage.id });
+		if (jpeg) await tx.insert(supportScreenshot).values({ messageId: row.id, jpeg });
+		return row;
+	});
+	await track('support_sent', u.id, { kind, screenshot: !!jpeg });
 	return row.id;
 }
 
@@ -262,6 +356,10 @@ export async function thread(userId: string, id: string, markSeen = true) {
 		.from(supportReply)
 		.where(eq(supportReply.messageId, id))
 		.orderBy(asc(supportReply.createdAt), asc(supportReply.id));
+	const [shot] = await db
+		.select({ id: supportScreenshot.messageId })
+		.from(supportScreenshot)
+		.where(eq(supportScreenshot.messageId, id));
 	if (markSeen)
 		await db
 			.update(supportMessage)
@@ -274,6 +372,7 @@ export async function thread(userId: string, id: string, markSeen = true) {
 		text: msg.text,
 		context: msg.context as Context | null,
 		createdAt: msg.createdAt.getTime(),
+		screenshot: !!shot,
 		replies: replies.map((r) => ({ ...r, createdAt: r.createdAt.getTime() }))
 	};
 }

@@ -1,21 +1,32 @@
 // Account deletion, by the learner in Settings or by the retention job after 24
 // months without activity (privacy policy, "How long").
 import { ORIGIN } from '$app/env/private';
-import { eq, lt, sql } from 'drizzle-orm';
+import { and, eq, lt, or, sql } from 'drizzle-orm';
 import { auth } from '#lib/server/auth.ts';
 import { BillingError, cancelForDeletion } from '#lib/server/billing.ts';
 import { alone, db } from '#lib/server/db/index.ts';
 import { event, setting, supportMessage } from '#lib/server/db/schema.ts';
 import { layout, send } from '#lib/server/email.ts';
 import { track } from '#lib/server/events.ts';
-import { ACTIVE, bonusPrefix } from '#lib/server/lab.ts';
+import { ACTIVE, bonusPrefix, discardLab } from '#lib/server/lab.ts';
 import { oldServerErrors } from '#lib/server/errors.ts';
 import { DAY, INACTIVE_DAYS, NOTICE_DAYS, retention } from '#lib/server/retention.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { unusedClients } from '#lib/server/mcp/oauth.ts';
 
+// A gateway that hangs costs 30 s per discard, and the nightly jobs delete hundreds
+// of accounts in one transaction: after a failure, five minutes pass without a try.
+let discardAgain = 0;
+
 /** Deletes the user and their data. Billing must be settled first (cancelForDeletion). */
 export async function purgeAccount(userId: string) {
+	// The saved lab is in object storage, which only the gateway reaches. A gateway
+	// that fails must not keep the account: its hourly prune deletes what is left.
+	if (Date.now() >= discardAgain)
+		await discardLab(userId).catch((e) => {
+			discardAgain = Date.now() + 5 * 60_000;
+			console.error('account deletion: saved lab not discarded', e);
+		});
 	// Events have no foreign key: keep the counts, drop the link to the person, also
 	// where an admin action names them (props.user).
 	// ponytail: scans the event table per deletion; add an index on (props->>'user') once it is big.
@@ -191,9 +202,22 @@ export async function unconfirmedAccounts(now = new Date()) {
 	return deleted;
 }
 
-/** Support and workshop requests are kept 12 months (privacy policy, "How long"). */
+/**
+ * Support and workshop requests are kept 12 months (privacy policy, "How long"), mail filed
+ * as spam 30 days from when it arrived.
+ */
 export const oldSupportMessages = (now = Date.now()) =>
-	db.delete(supportMessage).where(lt(supportMessage.createdAt, new Date(now - 365 * DAY)));
+	db
+		.delete(supportMessage)
+		.where(
+			or(
+				lt(supportMessage.createdAt, new Date(now - 365 * DAY)),
+				and(
+					eq(supportMessage.status, 'spam'),
+					lt(supportMessage.createdAt, new Date(now - 30 * DAY))
+				)
+			)
+		);
 
 let timer: ReturnType<typeof setInterval> | undefined;
 /** Once a minute after start, then daily. Repeating a run warns and deletes nothing twice. */

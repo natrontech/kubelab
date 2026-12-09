@@ -37,7 +37,10 @@
 		focusId(`rename-btn-${id}`);
 	}
 
-	const fresh = 'Sign in again first. We ask for a recent sign-in before this change.';
+	// Adding a passkey needs a sign-in from the last 10 minutes (auth.ts). `expired`: this page
+	// stayed open past them, and the server said so.
+	let expired = $state(false);
+	const stale = $derived(!data.fresh || expired);
 
 	async function addKey(e: SubmitEvent) {
 		e.preventDefault();
@@ -47,20 +50,20 @@
 		busy = '';
 		if (error) {
 			const c = codeOf(error);
+			// The form gives way to "Sign in again", and focus goes with it.
+			if (c === 'SESSION_NOT_FRESH') return ((expired = true), focusId('reauth'));
 			keyError =
-				c === 'SESSION_NOT_FRESH'
-					? fresh
-					: error.status === 429
-						? 'Too many attempts. Wait 10 seconds, then try again.'
-						: c === 'ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED'
-							? 'This device already has a passkey for your account.'
-							: [
-										'ERROR_CEREMONY_ABORTED',
-										'AUTH_CANCELLED',
-										'ERROR_PASSTHROUGH_SEE_CAUSE_PROPERTY'
-								  ].includes(c)
-								? 'Adding the passkey was canceled.'
-								: 'We could not add the passkey. Try again.';
+				error.status === 429
+					? 'Too many attempts. Wait 10 seconds, then try again.'
+					: c === 'ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED'
+						? 'This device already has a passkey for your account.'
+						: [
+									'ERROR_CEREMONY_ABORTED',
+									'AUTH_CANCELLED',
+									'ERROR_PASSTHROUGH_SEE_CAUSE_PROPERTY'
+							  ].includes(c)
+							? 'Adding the passkey was canceled.'
+							: 'We could not add the passkey. Try again.';
 			return;
 		}
 		if (data.adminRequired) return goto('/admin', { refreshAll: true });
@@ -114,6 +117,10 @@
 		<p class="mt-0.5 text-sm text-muted">
 			A passkey signs you in with your fingerprint, face or device PIN, without a code from your
 			email.{data.admin ? ' As an admin, you sign in only with a passkey.' : ''}
+		</p>
+		<!-- After a sign-in round trip, or on a shared browser: say whose passkeys these are. -->
+		<p class="mt-2 text-sm text-muted">
+			Signed in as <span class="font-medium break-all text-fg">{data.user?.email}</span>.
 		</p>
 
 		{#if data.passkeys.length}
@@ -187,7 +194,26 @@
 			<p class="mt-4 rounded-md bg-subtle px-3 py-2 text-sm text-muted">No passkeys yet.</p>
 		{/if}
 
-		{#if supported}
+		{#if supported && stale}
+			<!-- A plain form post: the action signs out, and the sign-in page comes back here. -->
+			<form
+				method="POST"
+				action="?/reauth{data.adminRequired ? '&required=admin' : ''}"
+				class="mt-4 flex flex-wrap items-center justify-between gap-3"
+			>
+				<!-- An admin with a passkey signs in only with it (ADR 0011): without it, the button locks them out. -->
+				<p id="reauth-why" class="text-sm text-muted">
+					A new passkey needs a sign-in from the last 10 minutes. The button signs you out here and
+					asks you to sign in again. You come back to this page.
+					{#if data.admin && data.passkeys.length}
+						That sign-in needs a passkey you already have. Without one at hand, stay signed in.
+					{/if}
+				</p>
+				<button id="reauth" class="btn-primary" aria-describedby="reauth-why">
+					Sign in again to add a passkey
+				</button>
+			</form>
+		{:else if supported}
 			<form class="mt-4 flex flex-wrap items-end gap-2" onsubmit={addKey}>
 				<!-- At least 14rem: on a phone the button wraps below instead of squeezing the name. -->
 				<div class="min-w-56 flex-1">

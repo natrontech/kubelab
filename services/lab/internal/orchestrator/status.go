@@ -24,6 +24,7 @@ type sweepStat struct {
 	Servers    int       `json:"servers"` // servers with this installation's label
 	Orphans    int       `json:"orphans"` // of those, without a live row
 	Deleted    int       `json:"deleted"` // orphans the sweep deleted
+	Refused    int       `json:"refused"` // orphans it left: this database never had a row for them (Sweep's floor)
 	Missing    int       `json:"missing"` // rows that should have a server and have none
 	Partial    bool      `json:"partial"` // a database lookup failed: the counts are incomplete
 }

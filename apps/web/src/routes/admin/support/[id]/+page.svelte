@@ -44,7 +44,7 @@
 
 <PageHeader
 	title={m.subject || '(no subject)'}
-	description="{app ? 'In app' : 'Mail'} · {when(m.createdAt)}"
+	description="{app ? 'In app' : m.status === 'spam' ? 'Spam' : 'Mail'} · {when(m.createdAt)}"
 	back={{ href: '/admin/support', label: 'Support' }}
 />
 
@@ -67,6 +67,25 @@
 					<p class="mt-2 max-h-96 overflow-auto text-sm break-words whitespace-pre-wrap">
 						{m.text}
 					</p>
+					{#if m.screenshot}
+						<figure class="mt-3">
+							<img
+								src="/admin/support/{m.id}/screenshot"
+								alt="Screenshot the learner attached"
+								class="max-h-64 min-h-24 max-w-full rounded-md bg-subtle ring-1 ring-fg/15"
+							/>
+							<figcaption class="mt-1 text-xs">
+								<a
+									class="text-accent-600 hover:underline"
+									href="/admin/support/{m.id}/screenshot"
+									target="_blank"
+									rel="noopener"
+								>
+									Open the screenshot full size
+								</a>
+							</figcaption>
+						</figure>
+					{/if}
 				</li>
 				{#each m.replies as r (r.id)}
 					<li class="rounded-xl p-4 {r.staff ? 'ml-6 bg-accent-50' : 'bg-surface'}">
@@ -153,15 +172,29 @@
 				class="mt-3 flex items-center gap-2"
 				use:enhance={submit('status', false)}
 			>
-				<label class="sr-only" for="status">Status</label>
-				<Select
-					id="status"
-					name="status"
-					class="flex-1"
-					value={m.status}
-					items={data.statuses.map((s) => ({ value: s, label: s[0].toUpperCase() + s.slice(1) }))}
-				/>
-				<button class="btn-secondary btn-sm" disabled={busy === 'status'}>Save</button>
+				{#if m.status === 'spam'}
+					<button class="btn-secondary btn-sm" name="spam" value="0" disabled={busy === 'status'}>
+						Not spam
+					</button>
+				{:else}
+					<label class="sr-only" for="status">Status</label>
+					<Select
+						id="status"
+						name="status"
+						class="flex-1"
+						value={m.status}
+						items={data.statuses.map((s) => ({
+							value: s,
+							label: s[0].toUpperCase() + s.slice(1)
+						}))}
+					/>
+					<button class="btn-secondary btn-sm" disabled={busy === 'status'}>Save</button>
+					{#if !app && m.status === 'new'}
+						<button class="btn-ghost btn-sm" name="spam" value="1" disabled={busy === 'status'}>
+							Spam
+						</button>
+					{/if}
+				{/if}
 			</form>
 			{#if m.status === 'escalated'}<p class="mt-2"><Tag tone="danger">Escalated</Tag></p>{/if}
 		</Section>

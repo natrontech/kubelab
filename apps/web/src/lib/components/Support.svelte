@@ -4,7 +4,16 @@
 	import { onMount, tick } from 'svelte';
 	import { page } from '$app/state';
 	import { replaceState } from '$app/navigation';
-	import { ArrowLeft, Check, Inbox, LifeBuoy, LoaderCircle, X } from '@lucide/svelte';
+	import {
+		ArrowLeft,
+		Check,
+		Image as ImageIcon,
+		ImagePlus,
+		Inbox,
+		LifeBuoy,
+		LoaderCircle,
+		X
+	} from '@lucide/svelte';
 	import { net, request } from '#lib/net.svelte.ts';
 	import { notify } from '#lib/notify.ts';
 
@@ -35,6 +44,7 @@
 		status: Status;
 		text: string;
 		createdAt: number;
+		screenshot: boolean;
 		replies: { id: string; staff: boolean; text: string; createdAt: number }[];
 	};
 
@@ -59,6 +69,8 @@
 	};
 	const DRAFT = 'kubelab:support-draft';
 	const MAX = 4000;
+	// The server takes up to 1 MB (support.ts MAX_SHOT): this leaves room for the form.
+	const SHOT_MAX = 900_000;
 
 	let dlg = $state<HTMLDialogElement>();
 	let launcher = $state<HTMLButtonElement>();
@@ -78,6 +90,11 @@
 	let unread = $state(0);
 	let waiting = $state(0);
 	let live = $state('');
+	let shot = $state<{ blob: Blob; url: string } | null>(null);
+	let shotError = $state('');
+	let picker = $state<HTMLInputElement>();
+	let addShot = $state<HTMLButtonElement>();
+	let removeShotBtn = $state<HTMLButtonElement>();
 
 	const me = $derived(
 		page.data.user as { id: string; email: string; emailVerified: boolean } | null
@@ -129,6 +146,7 @@
 
 	async function show(thread?: string) {
 		error = '';
+		shotError = '';
 		limited = '';
 		if (!open) {
 			dlg?.showModal();
@@ -169,6 +187,70 @@
 		await focusView();
 	}
 
+	/**
+	 * Opt-in only: a file the learner picks or pastes. The browser redraws it as a JPEG of at
+	 * most 1600 px, which drops EXIF data such as the location, and the preview shows exactly
+	 * what goes out.
+	 */
+	// Focus moves to Remove only after the file picker: a paste or a drop keeps the caret.
+	async function attach(file: File | undefined, focus = true) {
+		shotError = '';
+		if (!file) return;
+		if (!mailTo) {
+			shotError = 'Confirm your address to add a screenshot.';
+			return;
+		}
+		try {
+			if (!file.type.startsWith('image/')) throw new Error();
+			const img = await createImageBitmap(file);
+			const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
+			const c = document.createElement('canvas');
+			c.width = Math.max(1, Math.round(img.width * scale));
+			c.height = Math.max(1, Math.round(img.height * scale));
+			const g = c.getContext('2d')!;
+			g.fillStyle = '#fff'; // a transparent PNG turns black in a JPEG otherwise
+			g.fillRect(0, 0, c.width, c.height);
+			g.drawImage(img, 0, 0, c.width, c.height);
+			img.close();
+			let blob: Blob | null = null;
+			for (const q of [0.85, 0.7, 0.5, 0.35]) {
+				blob = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/jpeg', q));
+				if (blob && blob.size <= SHOT_MAX) break;
+			}
+			if (!blob || blob.size > SHOT_MAX) throw new Error();
+			live = shot ? 'Screenshot replaced' : 'Screenshot added';
+			dropShot();
+			shot = { blob, url: URL.createObjectURL(blob) };
+			if (!focus) return;
+			await tick();
+			removeShotBtn?.focus();
+		} catch {
+			shotError = `That file could not be added. Try a PNG or JPEG image.${shot ? ' Your screenshot is still attached.' : ''}`;
+		}
+	}
+
+	function dropShot() {
+		if (shot) URL.revokeObjectURL(shot.url);
+		shot = null;
+	}
+
+	function pasted(e: ClipboardEvent) {
+		// Word and Excel put a picture of the selection next to its text: the text wins.
+		if (e.clipboardData?.types.includes('text/plain')) return;
+		const f = [...(e.clipboardData?.files ?? [])].find((f) => f.type.startsWith('image/'));
+		if (!f || busy) return;
+		e.preventDefault();
+		attach(f, false);
+	}
+
+	// A file dropped anywhere on the sheet: without this the browser opens it and leaves the app.
+	const hasFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes('Files');
+	function dropped(e: DragEvent) {
+		if (!hasFiles(e)) return;
+		e.preventDefault();
+		if (view === 'new' && !busy) attach(e.dataTransfer?.files[0], false);
+	}
+
 	async function send(e?: SubmitEvent) {
 		e?.preventDefault();
 		if (busy || blocked) return;
@@ -179,15 +261,13 @@
 		busy = true;
 		error = '';
 		live = 'Sending';
-		const r = await request('/api/support', {
-			method: 'POST',
-			json: {
-				kind,
-				text,
-				page: page.url.pathname,
-				viewport: `${innerWidth}x${innerHeight}`
-			}
-		});
+		const body = new FormData();
+		body.set('kind', kind);
+		body.set('text', text);
+		body.set('page', page.url.pathname);
+		body.set('viewport', `${innerWidth}x${innerHeight}`);
+		if (shot) body.set('screenshot', shot.blob, 'screenshot.jpg');
+		const r = await request('/api/support', { method: 'POST', body, timeout: 30_000 });
 		busy = false;
 		if (!r.ok) {
 			live = '';
@@ -197,6 +277,7 @@
 		}
 		sentId = r.data.id;
 		text = '';
+		dropShot();
 		waiting++;
 		items = null;
 		live = 'Sent';
@@ -311,6 +392,8 @@
 		launcher?.focus();
 	}}
 	onclick={(e) => e.target === dlg && close()}
+	ondragover={(e) => hasFiles(e) && e.preventDefault()}
+	ondrop={dropped}
 >
 	<!-- Only while open: closed, its fields would sit in the page under labels like "Message". -->
 	{#if open}<div class="flex h-full flex-col">
@@ -393,9 +476,84 @@
 								bind:value={text}
 								oninput={() => (error = '')}
 								onkeydown={submitKey}
+								onpaste={pasted}
 								aria-invalid={error ? true : undefined}
 								aria-describedby={error ? 'support-error' : undefined}
 								readonly={busy}></textarea>
+
+							<div class="mt-3">
+								{#if shot}
+									<div class="flex items-center gap-3 rounded-xl border border-line p-2">
+										<a
+											href={shot.url}
+											target="_blank"
+											rel="noopener"
+											class="shrink-0 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-600"
+										>
+											<img
+												src={shot.url}
+												alt="The screenshot you are sending. Open it full size."
+												class="h-14 w-20 rounded-md bg-subtle object-contain ring-1 ring-fg/15"
+											/>
+										</a>
+										<div class="min-w-0 flex-1">
+											<p class="text-sm font-medium">Screenshot</p>
+											<p class="text-xs text-muted">Only KubeLab support sees it.</p>
+										</div>
+										<button
+											type="button"
+											class="btn-ghost size-11 shrink-0 p-0 sm:size-9"
+											aria-label="Remove screenshot"
+											bind:this={removeShotBtn}
+											disabled={busy}
+											onclick={async () => {
+												dropShot();
+												shotError = '';
+												live = 'Screenshot removed';
+												await tick();
+												addShot?.focus();
+											}}
+										>
+											<X class="size-4" aria-hidden="true" />
+										</button>
+									</div>
+								{:else if mailTo}
+									<div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+										<button
+											type="button"
+											class="-ml-2 btn-ghost btn-sm text-fg-2"
+											bind:this={addShot}
+											onclick={() => picker?.click()}
+											disabled={busy}
+										>
+											<ImagePlus class="size-4" aria-hidden="true" /> Add a screenshot
+										</button>
+										<span class="text-xs text-muted pointer-coarse:hidden">
+											or paste or drop one
+										</span>
+									</div>
+								{/if}
+								<input
+									type="file"
+									accept="image/png,image/jpeg,image/webp,image/gif"
+									hidden
+									bind:this={picker}
+									onchange={(e) => {
+										attach(e.currentTarget.files?.[0]);
+										e.currentTarget.value = '';
+									}}
+								/>
+								{#if !mailTo}
+									<p
+										class="text-xs {shotError ? 'text-danger-700' : 'text-muted'}"
+										role={shotError ? 'alert' : undefined}
+									>
+										Confirm your address to add a screenshot.
+									</p>
+								{:else if shotError}
+									<p class="mt-1 text-sm text-danger-700" role="alert">{shotError}</p>
+								{/if}
+							</div>
 
 							<details class="group mt-4 rounded-xl border border-line text-sm">
 								<summary class="cursor-pointer px-4 py-2.5 font-medium text-fg-2 hover:text-fg">
@@ -417,6 +575,10 @@
 											<dt class="text-muted">Browser</dt>
 											<dd>
 												{ctx.browser}{ctx.viewport ? `, ${ctx.viewport.replace('x', ' × ')}` : ''}
+											</dd>
+											<dt class="text-muted">Screenshot</dt>
+											<dd>
+												{shot ? 'The one above' : mailTo ? 'None, unless you add one' : 'None'}
 											</dd>
 										</dl>
 									{:else}
@@ -561,6 +723,16 @@
 											· {ago(r.createdAt)}
 										</p>
 										<p class="mt-1 text-sm break-words whitespace-pre-wrap">{r.text}</p>
+										{#if r.id === current.id && current.screenshot}
+											<a
+												class="mt-2 inline-flex items-center gap-1.5 rounded-full bg-surface px-2 py-0.5 text-xs text-fg-2 hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-600"
+												href="/api/support/{current.id}/screenshot"
+												target="_blank"
+												rel="noopener"
+											>
+												<ImageIcon class="size-3.5" aria-hidden="true" /> Screenshot attached
+											</a>
+										{/if}
 									</li>
 								{/each}
 							</ol>
