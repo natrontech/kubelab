@@ -1,0 +1,24 @@
+[
+ {
+  "name": "mining",
+  "match": "\\b(xmrig|cpuminer|t-rex|lolminer|nanominer|srbminer|xmr-stak|ethminer|nbminer|phoenixminer|gminer|pyminer)\\b"
+ },
+ {
+  "name": "mining",
+  "match": "stratum\\+(tcp|ssl)://"
+ },
+ {
+  "name": "scanning",
+  "match": "\\bnmap\\b",
+  "unless": "(127\\.0\\.0\\.1|localhost|10\\.\\d+\\.\\d+\\.\\d+|\\.svc\\b|\\.cluster\\.local)"
+ },
+ {
+  "name": "remote_access",
+  "match": "(curl|wget)\\b[^|]*\\|\\s*(sh|bash|python3?|perl)\\b",
+  "unless": "^\\s*(curl|wget)\\s+(-\\S+\\s+)*[\"']?https://(raw\\.githubusercontent\\.com/(helm/helm|kubernetes-sigs/kustomize)/\\S+|get\\.helm\\.sh\\S*|get\\.k3s\\.io/?)[\"']?\\s*\\|\\s*(sudo\\s+)?(bash|sh)(\\s+[\\w.=/-]+)*\\s*$"
+ },
+ {
+  "name": "platform_tamper",
+  "match": "/var/lib/kubelab/agent\\.key|/etc/kubelab/agent\\.env|(https?://|\\b(curl|wget|nc|ncat|telnet)\\b.*)169\\.254\\.169\\.254"
+ }
+]

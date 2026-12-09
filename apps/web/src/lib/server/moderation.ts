@@ -118,7 +118,7 @@ export async function endQuarantine(admin: Admin, vmId: string): Promise<Outcome
 	return { done: 'The machine is deleted within seconds.' };
 }
 
-/** A flag an admin looked into: it stays dismissed for this lab (ADR 0021). */
+/** A flag an admin looked into: it stays dismissed for this lab (ADR 0021), a terminal flag until a new line (ADR 0026). */
 export async function dismissFlag(admin: Admin, flagId: string): Promise<Outcome> {
 	if (!isUuid(flagId)) return { status: 400, error: 'Not a flag ID.' };
 	const open = and(eq(labFlag.id, flagId), isNull(labFlag.dismissedAt));
@@ -129,5 +129,10 @@ export async function dismissFlag(admin: Admin, flagId: string): Promise<Outcome
 	if (!f) return { status: 400, error: 'This flag is dismissed already.' };
 	await audit('admin_dismiss_flag', admin.id, { flag: flagId, user: f.user, rule: f.rule });
 	await db.update(labFlag).set({ dismissedAt: new Date(), dismissedBy: admin.id }).where(open);
-	return { done: 'Flag dismissed. It stays dismissed for this lab.' };
+	return {
+		done:
+			f.rule === 'terminal_rule'
+				? 'Flag dismissed. A terminal line it has not stored opens it again.'
+				: 'Flag dismissed. It stays dismissed for this lab.'
+	};
 }

@@ -26,6 +26,7 @@ import (
 	"github.com/natrontech/kubelab/services/lab/internal/meter"
 	"github.com/natrontech/kubelab/services/lab/internal/metrics"
 	"github.com/natrontech/kubelab/services/lab/internal/orchestrator"
+	"github.com/natrontech/kubelab/services/lab/internal/tap"
 )
 
 var version = "dev"
@@ -182,6 +183,13 @@ func runGateway(ctx context.Context) error {
 		TrustProxy: env("LAB_TRUST_PROXY", "") == "true",
 		Bucket:     env("S3_BUCKET", "kubelab-ch-archives"),
 		Metrics:    reg,
+	}
+	// The terminal tap stays off until the privacy policy says it exists (ADR 0026).
+	if p := os.Getenv("LAB_TAP_RULES"); p != "" {
+		var err error
+		if cfg.TapRules, err = tap.Load(p); err != nil {
+			return fmt.Errorf("LAB_TAP_RULES: %w", err)
+		}
 	}
 	if ep := os.Getenv("S3_ENDPOINT"); ep != "" {
 		u, err := url.Parse(ep)

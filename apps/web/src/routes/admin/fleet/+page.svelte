@@ -16,6 +16,8 @@
 	import {
 		filterLabs,
 		filterOf,
+		dismissNote,
+		namesLabel,
 		RULES,
 		type Lab,
 		type Severity,
@@ -227,7 +229,7 @@
 						<span class="block break-words text-fg-2">{f.evidence}</span>
 						{#if f.names.length}
 							<span class="mt-1 flex flex-wrap items-baseline gap-1 text-xs">
-								<span class="text-muted">Refused names</span>
+								<span class="text-muted">{namesLabel(f.rule)}</span>
 								{#each f.names as n, i (i)}
 									<code class="rounded-xs bg-subtle px-1.5 py-0.5 break-all text-fg-2">{n}</code>
 								{/each}
@@ -242,7 +244,7 @@
 						action="?/dismissFlag"
 						use:enhance={act(
 							`flag:${f.id}`,
-							`Dismiss the flag ${RULES[f.rule] ?? f.rule} of ${f.user.email ?? f.user.id}? It stays dismissed for this lab, and the rules keep watching its other signals.`,
+							`Dismiss the flag ${RULES[f.rule] ?? f.rule} of ${f.user.email ?? f.user.id}? ${dismissNote(f.rule)}`,
 							'Dismiss'
 						)}
 					>
