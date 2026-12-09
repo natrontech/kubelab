@@ -11,6 +11,20 @@
 	const otherEmail = $derived(page.url.searchParams.get('error') === 'email_does_not_match');
 
 	const names: Record<string, string> = { github: 'GitHub', google: 'Google' };
+	type Change = {
+		email: string;
+		error?: string;
+		sent?: boolean;
+		resent?: boolean;
+		done?: boolean;
+		stale?: boolean;
+	};
+	const change = $derived(form?.change as Change | undefined);
+	// The field that held focus goes away with each step: focus moves to what replaces it.
+	const focus = (n: HTMLElement, on = true) => {
+		if (on) n.focus();
+		return { update: (now: boolean) => void (now && n.focus()) };
+	};
 
 	const submit = (name: string) => () => {
 		busy = name;
@@ -39,17 +53,105 @@
 
 <div class="space-y-6">
 	<section class="card p-5" aria-labelledby="email-h">
-		<h2 id="email-h" class="font-semibold">Email</h2>
+		<h2
+			id="email-h"
+			class="font-semibold focus:outline-none"
+			tabindex="-1"
+			use:focus={!!change?.done}
+		>
+			Email
+		</h2>
 		<p class="mt-0.5 text-sm text-muted">We send sign-in codes, links and receipts here.</p>
 		<p class="mt-4 font-mono text-sm break-all">{data.email}</p>
-		<p class="mt-2 text-sm text-muted">
-			To change it, write to <a
-				class="text-accent-600 underline underline-offset-2"
-				href="mailto:support@kubelab.ch"
+		{#if change?.done}
+			<p class="mt-2 text-sm text-success-600" role="status">
+				Changed. We told your old address and signed you out in every other browser.
+			</p>
+		{/if}
+
+		{#if !data.fresh || change?.stale}
+			<!-- A plain form post: the action signs out, and the sign-in page comes back here. -->
+			<form
+				method="POST"
+				action="?/reauth"
+				class="mt-4 flex flex-wrap items-center justify-between gap-3"
 			>
-				support@kubelab.ch
-			</a>.
-		</p>
+				<p id="email-reauth-why" class="text-sm text-muted">
+					Changing your email needs a sign-in from the last 10 minutes. The button signs you out and
+					brings you back here.
+				</p>
+				<button class="btn-primary" aria-describedby="email-reauth-why" use:focus={!!change?.stale}>
+					Sign in again to change it
+				</button>
+			</form>
+		{:else if change?.sent}
+			<form method="POST" action="?/changeEmail" class="mt-4" use:enhance={submit('change')}>
+				<input type="hidden" name="email" value={change.email} />
+				<label class="label" for="email-code">Code sent to {change.email}</label>
+				<div class="flex flex-wrap items-end gap-2">
+					<input
+						class="field w-40 font-mono tracking-widest"
+						id="email-code"
+						name="code"
+						inputmode="numeric"
+						autocomplete="one-time-code"
+						maxlength="6"
+						pattern={'[0-9]{6}'}
+						required
+						use:focus
+						aria-describedby="email-code-hint{change.error ? ' change-error' : ''}"
+						aria-invalid={change.error ? 'true' : undefined}
+					/>
+					<button class="btn-primary" disabled={busy === 'change'}>Change email</button>
+				</div>
+				<p id="email-code-hint" class="mt-2 text-sm text-muted">
+					We sent a code unless another account uses this address. It expires in 5 minutes.
+					<button
+						class="text-accent-600 underline underline-offset-2"
+						formaction="?/emailCode"
+						formnovalidate
+						name="resend"
+						value="1"
+						disabled={busy === 'change'}
+					>
+						Send a new code
+					</button>
+					or
+					<a class="text-accent-600 underline underline-offset-2" href="/app/settings/account">
+						use another address
+					</a>.
+				</p>
+				{#if change.resent && !change.error}
+					<p class="mt-2 text-sm text-success-600" role="status">We sent a new code.</p>
+				{/if}
+			</form>
+		{:else}
+			<form
+				method="POST"
+				action="?/emailCode"
+				class="mt-4 flex flex-wrap items-end gap-2"
+				use:enhance={submit('code')}
+			>
+				<div class="min-w-56 flex-1">
+					<label class="label" for="new-email">New email</label>
+					<input
+						class="field"
+						id="new-email"
+						name="email"
+						type="email"
+						autocomplete="email"
+						required
+						value={change?.done ? '' : (change?.email ?? '')}
+						aria-describedby={change?.error ? 'change-error' : undefined}
+						aria-invalid={change?.error ? 'true' : undefined}
+					/>
+				</div>
+				<button class="btn-primary" disabled={busy === 'code'}>Send code</button>
+			</form>
+		{/if}
+		{#if change?.error}
+			<p id="change-error" class="mt-2 text-sm text-danger-700" role="alert">{change.error}</p>
+		{/if}
 	</section>
 
 	<section class="card p-5" aria-labelledby="social-h">
