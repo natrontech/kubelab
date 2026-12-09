@@ -2,6 +2,12 @@
 
 What changed in KubeLab, newest first.
 
+## Unreleased
+
+### Learning
+
+- The dashboard asks what you are working toward: the CKAD, the CKA, the CKS, or Linux and containers first. Your answer turns the courses into a plan that ends with the track's practice exam, and the Continue card says which step of it you are on. "Change goal" switches it any time.
+
 ## 26.12.8 (2026-12-09)
 
 ### Labs

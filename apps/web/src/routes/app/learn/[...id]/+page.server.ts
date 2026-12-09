@@ -12,7 +12,7 @@ import {
 	publicExercise
 } from '#lib/server/catalog.ts';
 import { playerWorkshop } from '#lib/server/workshop.ts';
-import { renderExercise } from '#lib/server/content.ts';
+import { explanation, renderExercise } from '#lib/server/content.ts';
 import { runningAttempt } from '#lib/server/exam.ts';
 import { planFor } from '#lib/server/lab.ts';
 import { exerciseStats } from '#lib/server/progress.ts';
@@ -101,6 +101,7 @@ export const load = async ({ params, locals }) => {
 		// Hints and the solution the learner already opened stay visible.
 		hints: rendered.hints.slice(0, progress?.hintsUsed ?? 0).map(md),
 		solution: progress?.solutionViewed ? md(rendered.solution) : '',
+		why: progress?.completedAt ? md(explanation(rendered.solution)) : '',
 		firstLab: !anyDone,
 		savedLab: Boolean(ran),
 		verified: locals.user!.emailVerified,

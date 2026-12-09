@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ALSO_DAYS, nextIn, onDay, pickNext, type Progress } from './next-step.ts';
+import { ALSO_DAYS, nextIn, onDay, pickNext, plan, type Progress } from './next-step.ts';
+import { steps } from './path.ts';
 
 const course = (id: string, after: string[], n: number) => ({
 	id,
@@ -101,4 +102,41 @@ it('onDay names today and yesterday in UTC, older days by date', () => {
 	expect(onDay('2026-12-08T00:10:00Z', now)).toBe('today');
 	expect(onDay('2026-12-07T23:50:00Z', now)).toBe('yesterday');
 	expect(onDay('2026-12-06T12:00:00Z', now)).toBe('on Dec 6');
+});
+
+describe('a goal', () => {
+	const tracked = path.map((c) => ({
+		...c,
+		track: { k8s: 'ckad', advanced: 'cka', admin: 'cka', security: 'cks' }[c.id] ?? null
+	}));
+	const step = steps(tracked);
+	const of = (g: Parameters<typeof plan>[1]) => plan(tracked, g, step).map((c) => c.id);
+
+	it('plans the track and the tracked courses before it, basics apart', () => {
+		expect(of('ckad')).toEqual(['k8s']);
+		expect(of('cka')).toEqual(['k8s', 'advanced', 'admin']);
+		expect(of('cks')).toEqual(['k8s', 'advanced', 'security']);
+		expect(of('basics')).toEqual(['linux', 'containers']);
+	});
+
+	it('goes to the first unfinished course of the plan, not the path', () => {
+		const p: Progress = new Map([...path[0].exercises.map((e) => solve(e.id))]);
+		const k8s = path[2].exercises.map((e) => solve(e.id, 2));
+		expect(ids(pickNext(path, new Map([...p, ...k8s]), { ...all, plan: of('cks') }))).toEqual([
+			'advanced/1',
+			'goal',
+			undefined
+		]);
+		// Linux basics done, the CKA plan starts with Kubernetes, not Containers.
+		expect(ids(pickNext(path, p, { ...all, plan: of('cka') }))[0]).toBe('k8s/1');
+	});
+
+	it('keeps the course in the plan the learner is working in', () => {
+		const p: Progress = new Map([solve('advanced/1', 1), solve('k8s/1', 3)]);
+		expect(ids(pickNext(path, p, { ...all, plan: of('cka') }))).toEqual([
+			'advanced/2',
+			'course',
+			undefined
+		]);
+	});
 });

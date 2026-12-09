@@ -218,6 +218,12 @@ export function renderExercise(ex: Exercise, seed: string): Rendered {
 	};
 }
 
+/** Why the solution works: the prose after its last code block. The workspace shows it once the checks pass. */
+export function explanation(solution: string): string {
+	const end = solution.lastIndexOf('```');
+	return (end < 0 ? solution : solution.slice(end + 3)).trim();
+}
+
 /** Problems that make an exercise unusable. Empty means valid. */
 export function lint(courses: Course[]): string[] {
 	const errs: string[] = [];
@@ -242,6 +248,10 @@ export function lint(courses: Course[]): string[] {
 			// As in the real exam, the docs are part of the work: each task points to one page.
 			else if (!/\]\(https:\/\//.test(e.readme))
 				errs.push(`${e.id}: README.md links no documentation page`);
+			if (explanation(e.solution).split(/\s+/).length < 15)
+				errs.push(
+					`${e.id}: solution.md needs a paragraph after its last code block that says why it works`
+				);
 			if (e.taskError) {
 				errs.push(`${e.id}: task.yaml: ${e.taskError}`);
 				continue;

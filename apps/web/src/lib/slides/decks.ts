@@ -81,14 +81,20 @@ export type Concept = {
 	alt: string;
 };
 
+/**
+ * Chapters whose cards are written for self-study: learners see them before the exercises.
+ * The other decks only feed the teacher slides until they pass the same review.
+ */
+export const selfStudy = new Set(['kubernetes-basics/introduction']);
+
 export const decks: Record<string, Concept[]> = {
 	'kubernetes-basics/introduction': [
 		{
 			title: 'A cluster is a team of machines',
 			points: [
-				'The control plane decides what runs where.',
-				'Nodes run your containers. The kubelet on each node starts them.',
-				'Everything goes through the API server. etcd stores the state.'
+				'Nodes are the machines. They run your apps in pods, small wrappers around containers.',
+				'The control plane is the brain. It picks a node for every pod.',
+				'You do not talk to the nodes. Every request goes to the API server.'
 			],
 			diagram: Cluster,
 			steps: 2,
@@ -97,9 +103,9 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'kubectl talks to the API server',
 			points: [
-				'Most kubectl commands become an HTTPS request.',
-				'The API server checks who you are and what you may do.',
-				'Your kubeconfig names the cluster and the user.'
+				'kubectl is a program on your machine. The API server runs in the cluster.',
+				'You type `kubectl get pods`. kubectl asks the API server and prints the answer as a table.',
+				'Each side has its own version. `kubectl version` shows both.'
 			],
 			diagram: Kubectl,
 			steps: 2,
@@ -108,9 +114,9 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'You declare, controllers deliver',
 			points: [
-				'You describe the state you want, not the steps.',
-				'Controllers compare it with what runs, in a loop.',
-				'Delete a pod a controller owns, and a new pod replaces it.'
+				'You write down what you want, for example three pods of your app.',
+				'A controller compares that with what runs, again and again.',
+				'If a pod disappears, the controller starts a new one. Nobody has to wake up.'
 			],
 			diagram: Reconcile,
 			steps: 2,
@@ -119,9 +125,9 @@ export const decks: Record<string, Concept[]> = {
 		{
 			title: 'Namespaces group objects',
 			points: [
-				'A namespace is a folder for objects.',
-				'Names of pods, Services and Deployments are unique per namespace, not per cluster.',
-				'Deleting a namespace deletes everything in it.'
+				'A namespace is a folder for pods and other objects. Two pods may share a name in different namespaces.',
+				'kubectl looks in the namespace default. Add `-n shop` to look in shop.',
+				'Delete a namespace, and everything in it goes too.'
 			],
 			diagram: Namespaces,
 			steps: 1,

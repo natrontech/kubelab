@@ -29,3 +29,5 @@ Remove the file when you are done, or the pod keeps running:
 ```bash
 rm /var/lib/rancher/k3s/agent/pod-manifests/{{app}}.yaml
 ```
+
+The kubelet watches that directory: a file there becomes a pod, and a removed file stops it. The API server only holds a mirror of the pod, so `kubectl delete pod` does not stop it.
