@@ -205,8 +205,9 @@
 	<section class="mt-6" aria-labelledby="flags-title">
 		<h2 id="flags-title" class="text-base font-semibold">Flags</h2>
 		<p class="mt-0.5 text-sm text-muted">
-			Threshold rules over each lab's traffic. They only flag: you decide whether to stop,
-			quarantine or suspend. Kept 90 days, a dismissed flag 30 days.
+			Rules over each lab's traffic and, once the terminal tap is on, its command lines and saved
+			files. They only flag: you decide whether to stop, quarantine or suspend. Kept 90 days, a
+			dismissed flag 30 days.
 		</p>
 		<ul class="mt-3 card-list text-sm">
 			{#each data.flags as f (f.id)}

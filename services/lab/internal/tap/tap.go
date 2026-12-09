@@ -93,7 +93,7 @@ const (
 	maxBatch    = 8         // distinct matching lines in one flag write
 	maxEvidence = 200       // runes stored of one line
 	maxWork     = 2 << 20   // runes the line rebuild may touch per second and terminal
-	maxSaved    = 32 << 10  // bytes checked of one saved file: about 40 ms of rules (BenchmarkSaved)
+	maxSaved    = 32 << 10  // bytes checked of one saved file: at most about 60 ms of rules (BenchmarkSaved)
 	maxName     = 60        // bytes kept of a saved file's name
 )
 
@@ -334,7 +334,7 @@ func (l *line) csi(final byte) {
 		if l.cur < end {
 			k := min(count, end-l.cur)
 			if last {
-				l.buf = append(l.buf, make([]rune, max(min(k, start+l.cols-end, maxLine-end), 0))...)
+				l.buf = append(l.buf, blanks[:max(min(k, start+l.cols-end, maxLine-end), 0)]...)
 			}
 			e := min(start+l.cols, len(l.buf))
 			copy(l.buf[l.cur+k:e], l.buf[l.cur:e-k])
@@ -491,7 +491,7 @@ var secrets = []struct {
 }{
 	{regexp.MustCompile(`(://[^/\s:@]+:)[^/\s@]+@`), "${1}***@"},
 	{regexp.MustCompile(`(?i)((?:authorization|cookie|private-token|x-api-key)\s*:\s*)[^'"]+`), "${1}***"},
-	{regexp.MustCompile(`(?i)((?:password|passwd|token|secret|api[_-]?key|access[_-]?key)\s*[=:]\s*)[^\s'"&]+`), "${1}***"},
+	{regexp.MustCompile(`(?i)((?:password|passwd|token|secret|api[_-]?key|access[_-]?key)["']?\s*[=:]\s*)["']?[^\s'"&]+`), "${1}***"},
 	{regexp.MustCompile(`(--password[=\s]+|\s-u\s+[^:\s]+:|(?:mysql|mariadb|mysqldump|sshpass)\b.*?\s-p\s?)\S+`), "${1}***"},
 }
 
@@ -499,6 +499,7 @@ var secrets = []struct {
 // ASCII only (no right-to-left text, lookalike or invisible letters), and cut
 // to maxEvidence runes.
 func evidence(ln string) string {
+	ln = ln[:min(len(ln), 5*maxEvidence)] // the masks are quadratic in the line's length
 	for _, x := range secrets {
 		ln = x.re.ReplaceAllString(ln, x.with)
 	}

@@ -68,7 +68,7 @@ The tap is bounded per terminal: 256 KiB of output waiting, 2 million characters
 
 ### Privacy
 
-The privacy policy and terms must say that the command lines shown in the terminal and the files saved in the editor are checked automatically for abuse, and that matching lines are kept for 90 days. That is the owner's text. Until it is published, the tap is off: the gateway taps nothing unless `LAB_TAP_RULES` names a rule file. The learner sees nothing of the tap.
+The privacy policy and terms must say that the command lines shown in the terminal and the files saved in the editor are checked automatically for abuse, and that matching lines, with the file's name, are kept for 90 days. That is the owner's text. Until it is published, the tap is off: the gateway taps nothing unless `LAB_TAP_RULES` names a rule file. The learner sees nothing of the tap.
 
 ### Testing
 
