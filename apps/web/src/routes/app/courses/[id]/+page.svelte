@@ -8,6 +8,7 @@
 		CircleDot,
 		Lock,
 		Award,
+		BookOpen,
 		Timer
 	} from '@lucide/svelte';
 	import CourseGlyph from '#lib/components/CourseGlyph.svelte';
@@ -132,6 +133,27 @@
 					</button>
 				</h2>
 				<ol id="module-{mi}" class="mt-3 card-list" hidden={!open}>
+					{#if m.concepts}
+						<li>
+							<a
+								href="/app/concepts/{m.id}"
+								class="flex flex-wrap items-center gap-x-3 gap-y-0.5 px-4 py-3 text-sm transition-colors hover:bg-accent-50"
+							>
+								<BookOpen class="size-4 shrink-0 text-accent-600" aria-hidden="true" />
+								<span class="min-w-0 flex-1 text-pretty">
+									Concepts <span class="text-muted">· {m.concepts} cards</span>
+								</span>
+								<span
+									class="font-mono text-2xs font-medium text-muted uppercase max-sm:order-last max-sm:w-full max-sm:pl-7"
+								>
+									No lab
+								</span>
+								<span class="w-14 text-right text-xs text-muted">
+									{Math.max(1, Math.round(m.concepts / 2))} min
+								</span>
+							</a>
+						</li>
+					{/if}
 					{#each m.exercises as e (e.id)}
 						{@const shut = data.locked && e.id !== data.taster}
 						{@const upNext = !data.locked && !finished && e.id === c.next}
