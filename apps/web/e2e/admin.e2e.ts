@@ -170,21 +170,39 @@ test('an admin opens the new pages and helps a learner', async ({ page, browser 
 			await sql`INSERT INTO support_message (from_address, subject, text, status) VALUES
 				('a@example.test', ${`Open ${t}`}, 'help', 'new'),
 				('b@example.test', ${`Done ${t}`}, 'thanks', 'closed')`;
+			await sql`INSERT INTO support_message (from_address, subject, text, status, created_at)
+				VALUES ('c@example.test', ${`Old ${t}`}, 'still waiting', 'new', now() - interval '3 days')`;
 			await open(page, '/admin/support');
 			const mail = page.getByRole('region', { name: 'Messages' });
 			await expect(mail.getByText(`Open ${t}`, { exact: true })).toBeVisible();
 			await expect(mail.getByText(`Done ${t}`, { exact: true })).toHaveCount(0);
+			// To do lists the mail that waited longest first.
+			const subjects = await mail.getByRole('listitem').allTextContents();
+			const old = subjects.findIndex((s) => s.includes(`Old ${t}`));
+			expect(old).toBeGreaterThan(-1);
+			expect(old).toBeLessThan(subjects.findIndex((s) => s.includes(`Open ${t}`)));
 			const row = mail.getByRole('listitem').filter({ hasText: `Open ${t}` });
-			await row.getByLabel('Status').click();
-			await page.getByRole('option', { name: 'Closed' }).click();
-			await row.getByRole('button', { name: `Save status of Open ${t}` }).click();
-			await expect(page.getByText('Status saved.')).toBeVisible();
-			await expect(mail.getByText(`Open ${t}`, { exact: true })).toHaveCount(0);
+			// The status saves once picked, and the confirmation offers Undo.
+			const pick = async () => {
+				await row.getByRole('combobox', { name: `Status of Open ${t}` }).click();
+				await page.getByRole('option', { name: 'Closed' }).click();
+				await expect(page.getByText(`Marked Closed: “Open ${t}”`)).toBeVisible();
+				await expect(mail.getByText(`Open ${t}`, { exact: true })).toHaveCount(0);
+				// Focus moves on to the next row, not back to the top of the page.
+				await expect
+					.poll(() => page.evaluate(() => document.activeElement?.tagName))
+					.not.toBe('BODY');
+			};
+			await pick();
+			await page.getByRole('button', { name: 'Undo' }).click();
+			await expect(page.getByText(`Undone. “Open ${t}” is New again.`)).toBeVisible();
+			await expect(mail.getByText(`Open ${t}`, { exact: true })).toBeVisible();
+			await pick();
 			await page.getByRole('link', { name: 'All' }).click();
 			await expect(mail.getByText(`Open ${t}`, { exact: true })).toBeVisible();
 			await expect(mail.getByText(`Done ${t}`, { exact: true })).toBeVisible();
 		} finally {
-			await sql`DELETE FROM support_message WHERE subject IN (${`Open ${t}`}, ${`Done ${t}`})`;
+			await sql`DELETE FROM support_message WHERE subject IN (${`Open ${t}`}, ${`Done ${t}`}, ${`Old ${t}`})`;
 			await sql.end();
 		}
 	});
