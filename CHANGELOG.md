@@ -15,6 +15,10 @@ What changed in KubeLab, newest first.
 
 - Change your email address under Settings, Account. A code to the new address confirms it, and the old address gets a notice.
 
+### Labs
+
+- Leaving an exercise with unsaved files in the editor asks first.
+
 ## 26.12.8 (2026-12-09)
 
 ### Labs

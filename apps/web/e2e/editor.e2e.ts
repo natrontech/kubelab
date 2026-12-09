@@ -210,3 +210,47 @@ test('a path outside home that is not a file is copied, not opened', async ({ pa
 	await expect(page.getByRole('textbox', { name: 'Edit /var/log/2.log' })).toHaveText('line 1');
 	expect(reads).toEqual(['/var/log/2.log']);
 });
+
+test('leaving the exercise with unsaved files asks first', async ({ page }) => {
+	await fakeLab(page, new Map([[FILE, { text: 'v0\n', version: '1' }]]));
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await login(page, 'learner@example.test');
+	await open(page, EX);
+	await page.getByRole('button', { name: '~/exercise/kubectl_client_version.txt' }).click();
+	const tab = page.getByRole('tab', { name: 'kubectl_client_version.txt' });
+	await page.getByRole('textbox', { name: `Edit ${FILE}` }).click();
+	await page.keyboard.type('x');
+	await expect(tab).toContainText('(unsaved)');
+
+	const dialog = page.getByRole('dialog', { name: 'Leave without saving?' });
+	const course = page.getByRole('link', { name: 'Back to Kubernetes basics' });
+	await course.click();
+	await expect(dialog).toContainText(
+		'kubectl_client_version.txt has changes that are not saved.'
+	);
+	await dialog.getByRole('button', { name: 'Cancel' }).click();
+	await expect(page).toHaveURL(EX);
+	await expect(tab).toContainText('(unsaved)');
+
+	// The next exercise asks too.
+	await page.getByRole('link', { name: 'Next exercise' }).click();
+	await dialog.getByRole('button', { name: 'Cancel' }).click();
+	await expect(page).toHaveURL(EX);
+
+	// A saved file does not ask.
+	await page.getByRole('textbox', { name: `Edit ${FILE}` }).click();
+	await page.keyboard.press('ControlOrMeta+s');
+	await expect(tab).not.toContainText('(unsaved)');
+	await page.getByRole('link', { name: 'Next exercise' }).click();
+	await expect(page).not.toHaveURL(EX);
+	await expect(dialog).toBeHidden();
+
+	// Leave leaves.
+	await page.getByRole('tab', { name: 'kubectl_client_version.txt' }).click();
+	await page.getByRole('textbox', { name: `Edit ${FILE}` }).click();
+	await page.keyboard.type('y');
+	await expect(tab).toContainText('(unsaved)');
+	await course.click();
+	await dialog.getByRole('button', { name: 'Leave' }).click();
+	await expect(page).toHaveURL('/app/courses/kubernetes-basics');
+});
