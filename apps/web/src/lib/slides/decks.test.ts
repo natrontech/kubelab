@@ -8,27 +8,11 @@ const modules = loadContent(resolve(import.meta.dirname, '../../../../../content
 	(c) => c.modules
 );
 
-// Chapters without a deck yet. The list may only shrink: a chapter that gets a deck leaves it.
-const noDeck = [
-	'kubernetes-advanced/scheduling',
-	'kubernetes-advanced/pro',
-	'cluster-administration/access',
-	'cluster-administration/node-runtime',
-	'cluster-administration/control-plane',
-	'kubernetes-security/cluster-setup',
-	'kubernetes-security/cluster-hardening',
-	'kubernetes-security/system-hardening',
-	'kubernetes-security/microservice-vulnerabilities',
-	'kubernetes-security/supply-chain',
-	'kubernetes-security/runtime-security'
-];
-
 describe('concept cards', () => {
-	it('every chapter has a deck or stands on the list without one', () => {
-		for (const m of modules) expect(Boolean(decks[m.id]), m.id).toBe(!noDeck.includes(m.id));
-		const ids = new Set(modules.map((m) => m.id));
-		for (const id of [...Object.keys(decks), ...noDeck, ...selfStudy])
-			expect(ids.has(id), `${id} is no chapter`).toBe(true);
+	it('every chapter has a deck written for self-study', () => {
+		const ids = modules.map((m) => m.id).sort();
+		expect(Object.keys(decks).sort()).toEqual(ids);
+		expect([...selfStudy].sort()).toEqual(ids);
 	});
 
 	for (const id of selfStudy) {

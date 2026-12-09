@@ -1,6 +1,5 @@
 /**
- * Chapters whose cards are written for self-study: learners see them before the exercises.
- * The other decks only feed the teacher slides until they pass the same review.
+ * Chapters whose cards learners see before the exercises: all of them. The drift test keeps it so.
  * A file of its own, so playwright.config.ts can read it without the Svelte diagrams.
  */
 export const selfStudy = new Set([
@@ -23,5 +22,16 @@ export const selfStudy = new Set([
 	'containers/build-images',
 	'kubernetes-advanced/autoscaling',
 	'kubernetes-advanced/storage-classes',
-	'kubernetes-advanced/cluster-troubleshooting'
+	'kubernetes-advanced/cluster-troubleshooting',
+	'kubernetes-advanced/scheduling',
+	'kubernetes-advanced/pro',
+	'cluster-administration/access',
+	'cluster-administration/node-runtime',
+	'cluster-administration/control-plane',
+	'kubernetes-security/cluster-setup',
+	'kubernetes-security/cluster-hardening',
+	'kubernetes-security/system-hardening',
+	'kubernetes-security/microservice-vulnerabilities',
+	'kubernetes-security/supply-chain',
+	'kubernetes-security/runtime-security'
 ]);

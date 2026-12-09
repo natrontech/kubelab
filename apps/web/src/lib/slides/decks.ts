@@ -1,25 +1,41 @@
 // Theory slides per module: a title, up to three points and a diagram that builds up in steps.
-// Keyed by module ID (`<course>/<module>`). A module without a deck, like kubernetes-advanced/pro,
-// gets its opener and hands-on slides only.
+// Keyed by module ID (`<course>/<module>`). A module without a deck gets its
+// opener and hands-on slides only.
 import type { Component } from 'svelte';
+import Accounts from './diagrams/Accounts.svelte';
 import AddonCrash from './diagrams/AddonCrash.svelte';
+import AntiAffinity from './diagrams/AntiAffinity.svelte';
 import ApiRemoved from './diagrams/ApiRemoved.svelte';
 import ApiResources from './diagrams/ApiResources.svelte';
 import ApiVersion from './diagrams/ApiVersion.svelte';
+import AppArmorRule from './diagrams/AppArmorRule.svelte';
+import AuditLog from './diagrams/AuditLog.svelte';
 import Base64 from './diagrams/Base64.svelte';
+import BelowKubectl from './diagrams/BelowKubectl.svelte';
 import BuildLayers from './diagrams/BuildLayers.svelte';
+import BuildOrder from './diagrams/BuildOrder.svelte';
 import Capabilities from './diagrams/Capabilities.svelte';
+import Checksum from './diagrams/Checksum.svelte';
 import Claim from './diagrams/Claim.svelte';
 import ClassProvision from './diagrams/ClassProvision.svelte';
 import Cluster from './diagrams/Cluster.svelte';
+import CniPlug from './diagrams/CniPlug.svelte';
 import ConfigOutside from './diagrams/ConfigOutside.svelte';
 import CrdKind from './diagrams/CrdKind.svelte';
 import CronSchedule from './diagrams/CronSchedule.svelte';
 import CrossNamespace from './diagrams/CrossNamespace.svelte';
+import CsiAdapter from './diagrams/CsiAdapter.svelte';
+import Datastore from './diagrams/Datastore.svelte';
 import DefaultClass from './diagrams/DefaultClass.svelte';
+import DefaultDeny from './diagrams/DefaultDeny.svelte';
 import Dns from './diagrams/Dns.svelte';
+import DressCode from './diagrams/DressCode.svelte';
+import EncryptAtRest from './diagrams/EncryptAtRest.svelte';
 import EnvOrFile from './diagrams/EnvOrFile.svelte';
+import EtcdRestore from './diagrams/EtcdRestore.svelte';
+import FalcoAlarm from './diagrams/FalcoAlarm.svelte';
 import FileModes from './diagrams/FileModes.svelte';
+import FixLoop from './diagrams/FixLoop.svelte';
 import GatewayRoles from './diagrams/GatewayRoles.svelte';
 import HelmHistory from './diagrams/HelmHistory.svelte';
 import HelmRelease from './diagrams/HelmRelease.svelte';
@@ -27,30 +43,40 @@ import HelmValues from './diagrams/HelmValues.svelte';
 import Hierarchy from './diagrams/Hierarchy.svelte';
 import HpaScale from './diagrams/HpaScale.svelte';
 import HpaUnknown from './diagrams/HpaUnknown.svelte';
+import ImageDoorman from './diagrams/ImageDoorman.svelte';
 import ImageToContainer from './diagrams/ImageToContainer.svelte';
 import Ingress from './diagrams/Ingress.svelte';
 import InitFail from './diagrams/InitFail.svelte';
 import InitSidecar from './diagrams/InitSidecar.svelte';
 import JobHistory from './diagrams/JobHistory.svelte';
 import JobRun from './diagrams/JobRun.svelte';
+import KubeBench from './diagrams/KubeBench.svelte';
+import KubeconfigLists from './diagrams/KubeconfigLists.svelte';
 import Kubectl from './diagrams/Kubectl.svelte';
 import KustomizeGenerator from './diagrams/KustomizeGenerator.svelte';
 import KustomizeOverlay from './diagrams/KustomizeOverlay.svelte';
 import KustomizePatch from './diagrams/KustomizePatch.svelte';
 import Labels from './diagrams/Labels.svelte';
+import LeastPrivilege from './diagrams/LeastPrivilege.svelte';
 import Limits from './diagrams/Limits.svelte';
 import LogsExec from './diagrams/LogsExec.svelte';
+import ManifestScan from './diagrams/ManifestScan.svelte';
+import MetadataBlock from './diagrams/MetadataBlock.svelte';
 import Namespaces from './diagrams/Namespaces.svelte';
 import NetPolicy from './diagrams/NetPolicy.svelte';
+import NoEndpoints from './diagrams/NoEndpoints.svelte';
+import NodeDoors from './diagrams/NodeDoors.svelte';
 import NodeRefuses from './diagrams/NodeRefuses.svelte';
 import NodeSelector from './diagrams/NodeSelector.svelte';
-import NoEndpoints from './diagrams/NoEndpoints.svelte';
 import Parallel from './diagrams/Parallel.svelte';
 import PathTree from './diagrams/PathTree.svelte';
+import PdbDrain from './diagrams/PdbDrain.svelte';
 import PodAnatomy from './diagrams/PodAnatomy.svelte';
 import PodIdentity from './diagrams/PodIdentity.svelte';
 import Ports from './diagrams/Ports.svelte';
+import Preempt from './diagrams/Preempt.svelte';
 import ProcSignals from './diagrams/ProcSignals.svelte';
+import ProcessToPod from './diagrams/ProcessToPod.svelte';
 import Readiness from './diagrams/Readiness.svelte';
 import ReclaimBinding from './diagrams/ReclaimBinding.svelte';
 import Reconcile from './diagrams/Reconcile.svelte';
@@ -58,15 +84,24 @@ import RegistryPush from './diagrams/RegistryPush.svelte';
 import RoleGrant from './diagrams/RoleGrant.svelte';
 import Rollback from './diagrams/Rollback.svelte';
 import Rolling from './diagrams/Rolling.svelte';
+import Sandbox from './diagrams/Sandbox.svelte';
+import Sbom from './diagrams/Sbom.svelte';
 import Scale from './diagrams/Scale.svelte';
+import SealedBox from './diagrams/SealedBox.svelte';
 import SecurityContext from './diagrams/SecurityContext.svelte';
 import Service from './diagrams/Service.svelte';
 import ShellPipe from './diagrams/ShellPipe.svelte';
+import SignedCard from './diagrams/SignedCard.svelte';
 import SmallImage from './diagrams/SmallImage.svelte';
 import StatefulClaims from './diagrams/StatefulClaims.svelte';
+import StaticPod from './diagrams/StaticPod.svelte';
 import Strategy from './diagrams/Strategy.svelte';
 import Stuck from './diagrams/Stuck.svelte';
+import SyscallFilter from './diagrams/SyscallFilter.svelte';
+import TlsDoor from './diagrams/TlsDoor.svelte';
+import TokenLeak from './diagrams/TokenLeak.svelte';
 import TopUsage from './diagrams/TopUsage.svelte';
+import TwoGates from './diagrams/TwoGates.svelte';
 import TwoWays from './diagrams/TwoWays.svelte';
 import VolumeNet from './diagrams/VolumeNet.svelte';
 import Volumes from './diagrams/Volumes.svelte';
@@ -870,6 +905,424 @@ export const decks: Record<string, Concept[]> = {
 			diagram: NodeRefuses,
 			steps: 2,
 			alt: 'The pod web stays Pending because the node kubelab refuses it, for one of three reasons: a cordon (Unschedulable: true), the taint dedicated=gpu:NoSchedule, or the condition DiskPressure True. kubectl describe pod and kubectl describe node show which one applies.'
+		}
+	],
+	'kubernetes-advanced/scheduling': [
+		{
+			title: 'A disruption budget slows a drain down',
+			points: [
+				'Draining a node empties it for maintenance: its pods start again on other nodes.',
+				'A PodDisruptionBudget (PDB) is a crew rule: how many pods must stay, or how many may leave.',
+				'`kubectl get pdb` shows how many may leave now. A crash does not ask.'
+			],
+			diagram: PdbDrain,
+			steps: 2,
+			alt: 'A PodDisruptionBudget asks for two of three web pods. node-1 is drained: web-1 leaves and web-4 starts on node-2, while web-2 waits. Once web-4 is ready, web-2 leaves too and node-1 is empty.'
+		},
+		{
+			title: 'Priority decides who gets a place',
+			points: [
+				'Think of an overbooked flight: passengers with the highest status keep their seats.',
+				'A PriorityClass gives a status a number. A pod names its class, or has 0.',
+				'On a full node, a pod with a higher number pushes lower ones out. That is preemption.'
+			],
+			diagram: Preempt,
+			steps: 2,
+			alt: 'A node is full with three batch pods of priority 0. The pod pay with priority 1000 waits. The scheduler evicts batch-3, pay takes its place, and batch-3 waits.'
+		},
+		{
+			title: 'Anti-affinity keeps pods apart',
+			points: [
+				'Like seating rivals at different tables: a pod avoids nodes that already run pods with a certain label.',
+				'required is a must: no free node, no start. preferred is a wish.',
+				'`topologyKey` says what counts as a table, such as a node or a zone.'
+			],
+			diagram: AntiAffinity,
+			steps: 2,
+			alt: 'With a required rule and one node, web-1 runs and web-2 and web-3 stay Pending. With a preferred rule, all three share the one node, and three nodes would get one pod each.'
+		}
+	],
+	'kubernetes-advanced/pro': [
+		{
+			title: 'Find faults like a detective',
+			points: [
+				'`kubectl get` shows what is not ready. `kubectl describe` shows why, in the events at the end.',
+				'Compare what is there with what the task asks for, one object at a time.',
+				'Fix one thing, then look again. A fix often uncovers the next fault.'
+			],
+			diagram: FixLoop,
+			steps: 2,
+			alt: 'A loop of three steps: kubectl get, kubectl describe, fix one thing, then look again. The first round repairs the deployment web and its service, the second the pending claim data.'
+		},
+		{
+			title: 'Build an app from the ground up',
+			points: [
+				'Like a house, start with the foundation: ConfigMaps, Secrets and claims. Then the database, then the web app.',
+				'Parts find each other by Service name, like db on port 5432.',
+				'Lock up last: add the NetworkPolicy once everything talks.'
+			],
+			diagram: BuildOrder,
+			steps: 3,
+			alt: 'A ConfigMap, a Secret and a claim at the bottom carry the database with a Service named db. The web app above calls db on port 5432. At the end a NetworkPolicy around the database lets only the web app connect.'
+		}
+	],
+	'cluster-administration/access': [
+		{
+			title: 'A certificate is an ID card',
+			points: [
+				'A client certificate is an ID card the cluster signs. CN is your name, O your group.',
+				'You write the request, an admin approves, the cluster signs. Your private key stays with you.',
+				'The card says who you are. RBAC says what you may do.'
+			],
+			diagram: SignedCard,
+			steps: 3,
+			alt: "On mia's laptop are a private key that stays there and a request with CN=mia. The request waits in the API until an admin approves it, the cluster CA signs it, and the certificate mia.crt comes back. A RoleBinding then lets mia read the namespace shop."
+		},
+		{
+			title: 'A kubeconfig is an address book',
+			points: [
+				'It holds three lists: clusters (where to call), users (who calls) and contexts.',
+				'A context joins a cluster, a user and a default namespace under one name.',
+				'`kubectl config` edits the file. current-context is the one kubectl uses.'
+			],
+			diagram: KubeconfigLists,
+			steps: 2,
+			alt: 'A kubeconfig lists the cluster lab with its address and the user mia with a certificate and key. The context mia-at-lab joins both with the namespace shop. As the current context it decides where kubectl get pods goes.'
+		}
+	],
+	'cluster-administration/node-runtime': [
+		{
+			title: 'What runs below kubectl',
+			points: [
+				'The API server is the front desk. Behind it, the kubelet on each node tells containerd to run containers.',
+				'`crictl` talks to containerd directly, even when the front desk is closed.',
+				'There, a pod is a sandbox: a fenced space its containers share.'
+			],
+			diagram: BelowKubectl,
+			steps: 2,
+			alt: 'kubectl calls the API server, which tells the kubelet on a node. The kubelet asks containerd to run the container web in a sandbox. crictl talks to containerd directly. When crictl stops web, the kubelet starts a new container in the same sandbox.'
+		},
+		{
+			title: 'CNI plugs a pod into the network',
+			points: [
+				'A new pod needs a network cable. A CNI plugin plugs it into a bridge, a virtual switch, and gives it an IP.',
+				'A config file on the node names the plugin for containerd.',
+				'Each node has its own pod address range, the pod CIDR.'
+			],
+			diagram: CniPlug,
+			steps: 2,
+			alt: 'On node-2 with the pod CIDR 10.42.1.0/24, the pod db is connected to a bridge and has the address 10.42.1.7. containerd reads the CNI config file, and the plugin it names connects the new pod web to the bridge with the address 10.42.1.8.'
+		},
+		{
+			title: 'A static pod comes from a file',
+			points: [
+				'Most pods are ordered at the API server. A static pod is a standing order: a file in a folder the kubelet watches.',
+				'Add the file and the pod runs. Remove it and the pod stops.',
+				'kubectl shows only a mirror of it.'
+			],
+			diagram: StaticPod,
+			steps: 2,
+			alt: 'The kubelet reads web.yaml from a folder on the node and runs the pod web. The API server shows a mirror of it. kubectl delete pod web-node-1 removes only the mirror, which returns, and web keeps running.'
+		},
+		{
+			title: 'A CSI driver brings the storage',
+			points: [
+				'Kubernetes has no disks of its own. A CSI driver is the adapter to a storage system.',
+				'A StorageClass names the driver as provisioner, and a claim names the class.',
+				'If one link of that chain is missing, the claim stays Pending.'
+			],
+			diagram: CsiAdapter,
+			steps: 2,
+			alt: 'The pod app uses the claim data, which names the class fast. The StorageClass fast names the CSI driver disks.example.com as provisioner. The driver creates the volume on the storage system and mounts it into the pod, and the claim is Bound.'
+		}
+	],
+	'cluster-administration/control-plane': [
+		{
+			title: "The datastore is the cluster's memory",
+			points: [
+				'Every object kubectl shows sits in one database: etcd on most clusters, SQLite in your k3s lab.',
+				'A plain copy of a running database is like a photo of a moving train: blurred. Use its backup command.',
+				'Then check that the copy holds your objects.'
+			],
+			diagram: Datastore,
+			steps: 2,
+			alt: 'The API server writes objects into a datastore in use, with Pod web-7 added just now. A plain copy of the file misses the newest change. The backup command copies all objects.'
+		},
+		{
+			title: 'A restore goes back in time',
+			points: [
+				'Like loading a saved game: everything since the snapshot is gone.',
+				'`etcdctl` saves a snapshot. `etcdutl` restores it into a new folder.',
+				'etcd runs as a static pod. Its file says which folder etcd reads.'
+			],
+			diagram: EtcdRestore,
+			steps: 2,
+			alt: 'The static pod file etcd.yaml reads /var/lib/etcd, where the bad release 2.0 is stored. Yesterday’s snapshot.db is restored into the new folder /var/lib/etcd-new with release 1.4, and etcd.yaml then reads that folder.'
+		}
+	],
+	'kubernetes-security/cluster-setup': [
+		{
+			title: 'Deny everything, then allow',
+			points: [
+				'A default-deny policy is a locked building: it picks every pod and lets nothing in or out.',
+				'Then hand out keys. Policies only add: no rule takes back what another allows.',
+				'A connection needs two: egress at the sender, ingress at the receiver. Remember DNS.'
+			],
+			diagram: DefaultDeny,
+			steps: 2,
+			alt: 'Without a policy, the pods web, api and db all reach each other. A default-deny policy on the namespace stops all traffic. Then egress and ingress rules allow web to api and api to db, plus egress to DNS.'
+		},
+		{
+			title: 'One address leaks credentials',
+			points: [
+				"169.254.169.254 is the help desk of a cloud VM. On many clouds, it hands out the node's cloud credentials.",
+				'Any pod can ask it.',
+				'A NetworkPolicy has no "deny this one". Allow everything except that address.'
+			],
+			diagram: MetadataBlock,
+			steps: 2,
+			alt: 'A pod on a cloud VM reaches the metadata address 169.254.169.254 and gets the cloud credentials of the node. A NetworkPolicy that allows everything except that address blocks it, while DNS, Services and the internet still work.'
+		},
+		{
+			title: 'TLS ends at the Ingress',
+			points: [
+				'HTTPS is a sealed letter. The Ingress controller opens it at the door and passes it on inside as plain HTTP.',
+				'Its certificate and key sit in a Secret of type `kubernetes.io/tls`.',
+				'The Ingress names that Secret under `tls`, per host.'
+			],
+			diagram: TlsDoor,
+			steps: 2,
+			alt: 'A browser calls an Ingress controller, which passes the request to the Service shop and its pod. A Secret of type kubernetes.io/tls with a certificate and a key is added to the Ingress, and the browser now connects with https, while the inside stays http.'
+		},
+		{
+			title: 'A checksum is a fingerprint',
+			points: [
+				'Change one byte of a file, and its fingerprint looks completely different.',
+				'`sha512sum` prints it. Compare it with the one the release published.',
+				'Take that from the official site. Whoever swaps the file can swap a fingerprint next to it.'
+			],
+			diagram: Checksum,
+			steps: 2,
+			alt: 'Two downloaded files, kubectl and kubelet, each with its fingerprint. The one of kubectl is the same as the published one, so it stays. The one of kubelet is not, so it is deleted.'
+		},
+		{
+			title: 'kube-bench inspects the cluster',
+			points: [
+				'The CIS Benchmark is a checklist of safe settings. kube-bench walks through it like a building inspector.',
+				'Each check has an id like 1.2.5 and ends in PASS, FAIL or WARN.',
+				'A FAIL comes with the fix. Change it, restart, inspect again.'
+			],
+			diagram: KubeBench,
+			steps: 2,
+			alt: 'kube-bench prints PASS for check 1.2.1, FAIL for 1.2.5 and WARN for 1.2.9. The remediation for 1.2.5 says which flag to set. After setting it and a restart, 1.2.5 is PASS.'
+		}
+	],
+	'kubernetes-security/cluster-hardening': [
+		{
+			title: 'Every request passes two gates',
+			points: [
+				'Gate one checks your ID: who are you? A wrong ID means 401 Unauthorized.',
+				'Gate two is RBAC: may you do this? No means 403 Forbidden.',
+				'A visitor without ID can still pass gate one, as system:anonymous, unless you turn that off.'
+			],
+			diagram: TwoGates,
+			steps: 2,
+			alt: 'Three requests meet two gates before the API. mia lists pods and passes both. mia reads Secrets and stops at RBAC with 403 Forbidden. A request with a wrong ID stops at the first gate with 401 Unauthorized.'
+		},
+		{
+			title: 'Least privilege: only the keys you need',
+			points: [
+				'cluster-admin is the master key. An app that opens two doors needs two keys.',
+				'RBAC only adds rights. A small role next to a big one changes nothing: remove the big binding.',
+				'`kubectl auth can-i` shows what an account may do.'
+			],
+			diagram: LeastPrivilege,
+			steps: 2,
+			alt: 'The ServiceAccount app has cluster-admin and opens every door: Pods, a ConfigMap, Secrets, Deployments and Nodes. A small Role added next to it changes nothing. Once cluster-admin is removed, only Pods and the ConfigMap stay open.'
+		},
+		{
+			title: 'An unused token is a risk',
+			points: [
+				'Kubernetes puts a ServiceAccount token into every container: a staff badge in its pocket.',
+				'A burglar who breaks in can show that badge to the API server.',
+				'An app that never calls the API should not carry one.'
+			],
+			diagram: TokenLeak,
+			steps: 2,
+			alt: 'A container that never calls the API server holds a token. A burglar inside takes it and gets into the API server. Without a token in the container, the burglar is turned away.'
+		}
+	],
+	'kubernetes-security/system-hardening': [
+		{
+			title: 'Every open port is a door',
+			points: [
+				'A program that listens on a port is a door into the node.',
+				'If nobody uses it, remove the program and the systemd service that starts it.',
+				'If only the node uses it, keep it, and let a firewall drop everyone else.'
+			],
+			diagram: NodeDoors,
+			steps: 2,
+			alt: 'A node listens on three ports. 6443 is the API server and stays open. The old remote tool on 4000 is removed. The agent on 9100 is only used by the node, so a firewall drops everyone else.'
+		},
+		{
+			title: 'Accounts get only what they need',
+			points: [
+				'sudo lets a user act as root. The group sudo and the files in `/etc/sudoers.d` say who may.',
+				'A developer who reads logs needs a login, but no sudo.',
+				'An account that only runs jobs needs no login shell and no password.'
+			],
+			diagram: Accounts,
+			steps: 2,
+			alt: 'The developer anna keeps the login and loses sudo. The job account nightly keeps running its job and loses its login shell and its password.'
+		},
+		{
+			title: 'AppArmor: house rules for a program',
+			points: [
+				'A profile lists what a program may read, write or run. Even root must obey.',
+				'A profile file does nothing until the node loads it into the kernel.',
+				'Then a pod can ask for it by name.'
+			],
+			diagram: AppArmorRule,
+			steps: 2,
+			alt: 'A profile file on the node is loaded into its kernel as the rule read-only, and the pod asks for it by name. The pod may then read a file, and writing one is denied.'
+		},
+		{
+			title: 'Seccomp: which favors the kernel grants',
+			points: [
+				'A program asks the kernel for every favor, like opening a file. Each favor is a system call.',
+				'A seccomp profile lists which calls are allowed or refused.',
+				"RuntimeDefault is the container runtime's own safe list. Without a profile, nothing is blocked."
+			],
+			diagram: SyscallFilter,
+			steps: 2,
+			alt: 'A container asks the kernel to open, write and chmod a file. A seccomp profile in between lets open and write through and refuses chmod with Operation not permitted.'
+		}
+	],
+	'kubernetes-security/microservice-vulnerabilities': [
+		{
+			title: 'Pod Security: a dress code per namespace',
+			points: [
+				'A label on the namespace sets the dress code: privileged (anything goes), baseline or restricted (strictest).',
+				'The door checks each new pod, not the Deployment behind it, and turns wrong ones away.',
+				'Pods already inside may stay, until they are replaced.'
+			],
+			diagram: DressCode,
+			steps: 2,
+			alt: 'The namespace shop gets the dress code enforce: restricted. The old pod inside stays. A new privileged pod is turned away, and a restricted one comes in.'
+		},
+		{
+			title: 'Encrypt Secrets in the datastore',
+			points: [
+				'By default, Secrets lie in the datastore like postcards: whoever holds a backup can read them.',
+				'Given an EncryptionConfiguration file, the API server seals each one in an envelope as it writes it.',
+				'Old postcards stay postcards until they are written again.'
+			],
+			diagram: EncryptAtRest,
+			steps: 2,
+			alt: 'The datastore holds old-secret in plain text. Once the API server encrypts what it writes, new-secret is stored encrypted and old-secret is still plain. Written again, old-secret is encrypted too.'
+		},
+		{
+			title: 'gVisor: a kernel of its own',
+			points: [
+				"Containers share the node's kernel, like flats that share a front door. Break it, and all are open.",
+				'gVisor gives a pod its own small kernel in front.',
+				'A RuntimeClass gives that sandbox a name, and a pod asks for it by name.'
+			],
+			diagram: Sandbox,
+			steps: 2,
+			alt: 'A usual pod talks straight to the kernel of the node, which all pods share. A pod in gVisor talks to a small kernel of its own first. It asks for the RuntimeClass gvisor.'
+		}
+	],
+	'kubernetes-security/supply-chain': [
+		{
+			title: 'A small image is a small target',
+			points: [
+				'Pack light: every package in an image is one more thing to patch and one more tool for a burglar.',
+				'Pick a small base with a fixed version. `latest` changes under you.',
+				'Run the app as a normal user, not root.'
+			],
+			diagram: SmallImage,
+			steps: 1,
+			alt: 'debian:13-slim holds libraries and a shell with apt under the app, alpine:3.22 holds busybox and apk, and scratch holds only a static app. USER 10001 runs the app without root.'
+		},
+		{
+			title: 'An SBOM lists the ingredients',
+			points: [
+				'Like a food label: a software bill of materials (SBOM) lists every package in an image, with its version.',
+				'When a package turns out bad, the label tells you which images hold it.',
+				'A scanner like Trivy checks each package against known vulnerabilities.'
+			],
+			diagram: Sbom,
+			steps: 2,
+			alt: 'The image web:1.4 has an SBOM that lists busybox, libfoo, nginx and zlib with their versions. libfoo 2.4.1 is on the list of known bugs as CRITICAL, so every image with it is at risk.'
+		},
+		{
+			title: 'Scan a manifest before it runs',
+			points: [
+				'kubesec is a spell checker for risky settings: it reads the file, nothing runs.',
+				'Risky settings, like privileged: true, are critical findings and cost points.',
+				'Hardening adds points. A high score is a guide, not proof.'
+			],
+			diagram: ManifestScan,
+			steps: 2,
+			alt: 'web.yaml sets privileged and hostNetwork to true, and kubesec scores it below 0 with two critical findings. With runAsNonRoot and readOnlyRootFilesystem instead, the score is above 0 and nothing is critical.'
+		},
+		{
+			title: 'A doorman for images',
+			points: [
+				'An admission policy is a doorman at the API server: it checks every new object before it gets in.',
+				'The ValidatingAdmissionPolicy holds the rule, written in CEL, a small language for conditions.',
+				'Its binding says where it applies, and what happens to objects that fail.'
+			],
+			diagram: ImageDoorman,
+			steps: 2,
+			alt: 'The policy in the API server allows only images from our.registry. A pod with our.registry/web gets into the namespace of team shop, a pod with somewhere.else/tool is refused. The binding says that the rule applies to team shop and refuses what fails.'
+		}
+	],
+	'kubernetes-security/runtime-security': [
+		{
+			title: 'The audit log is a visitor book',
+			points: [
+				'The API server can write down every visit: who did what, to which object, and when.',
+				'A policy sets how much: None, Metadata (who and what) or RequestResponse (the content too).',
+				"The first rule that fits wins. A Secret's content never belongs in the book."
+			],
+			diagram: AuditLog,
+			steps: 2,
+			alt: 'Three requests meet an audit policy. mia reading the Secret db is logged with Metadata, leo changing a ConfigMap with RequestResponse and its text, and a node listing pods is not logged.'
+		},
+		{
+			title: 'Falco is the alarm system',
+			points: [
+				'A scan checks an image before it runs. Falco watches what the container does afterwards.',
+				'A rule rings on what burglars do: start a shell, read the password file.',
+				'The alert names the container, the pod and the namespace.'
+			],
+			diagram: FalcoAlarm,
+			steps: 2,
+			alt: 'Falco watches the system calls of the pods cart, pay and blog on a node. blog reads the password file, and Falco prints an alert with the container, the pod and the namespace.'
+		},
+		{
+			title: 'Every process leads to a pod',
+			points: [
+				'A container is a normal process on the node, so `ps` and `top` show it.',
+				'Its name can lie. Its CPU use is harder to hide.',
+				'Follow the trail: the cgroup, a kernel group per container, names the container. That belongs to a pod.'
+			],
+			diagram: ProcessToPod,
+			steps: 2,
+			alt: 'Three processes on a node are called helper. Process 4711 uses 97 percent CPU. Its cgroup names the container 9f2c, which belongs to the pod blog-7d4.'
+		},
+		{
+			title: 'A container is a sealed box',
+			points: [
+				'You replace a container, you never change it. So seal it.',
+				'`readOnlyRootFilesystem: true` blocks writes, so a burglar cannot drop tools in. A privileged container can undo it.',
+				'Where the app must write, give it a drawer: an emptyDir volume.'
+			],
+			diagram: SealedBox,
+			steps: 2,
+			alt: "Inside a container, a burglar writes a new tool into the image's files. Once they are read-only, that is refused. The app may still write into an emptyDir at /var/cache."
 		}
 	]
 };
