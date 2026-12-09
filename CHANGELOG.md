@@ -2,24 +2,26 @@
 
 What changed in KubeLab, newest first.
 
-## Unreleased
+## 26.12.9 (2026-12-09)
 
 ### Learning
 
 - Every chapter opens with concept cards: the idea behind the exercises in a few short cards with a diagram each, read with the lab off. The Concepts link in a task opens them again in a new tab.
 - The dashboard asks what you are working toward: the CKAD, the CKA, the CKS, or Linux and containers first. Your answer turns the courses into a plan that ends with the track's practice exam, and the Continue card says which step of it you are on. "Change goal" switches it any time.
 - With an exam goal, the plan shows the exam's topics you practiced, by domain and heaviest first. Each domain links to an exercise on a topic you have not practiced yet.
-- In Firefox, the bubbles in the flask that shows while a lab boots are back, and pop at the liquid's surface.
-- A lab shows what it is doing and what it costs on every page of the app: booting, running with the time left, saving, stopped. Stop works from there too.
+- "Why it worked": once all checks pass, the task explains the solution.
+
+### Labs
+
+- Every page of the app shows what your lab is doing and what it costs: booting, running with the time left, saving, stopped. Stop works from there too.
 - Home follows your lab live: how much lab time it has used, when it stops on its own, and whether your work is saved after a stop.
+- Leaving an exercise with unsaved files in the editor asks first.
+- In Firefox, the bubbles in the flask that shows while a lab boots are back, and pop at the liquid's surface.
 
 ### Accounts and plans
 
 - Change your email address under Settings, Account. A code to the new address confirms it, and the old address gets a notice.
-
-### Labs
-
-- Leaving an exercise with unsaved files in the editor asks first.
+- The privacy policy covers the abuse check of terminal lines and saved files, and says how long we keep server logs and mail sorted out as spam.
 
 ## 26.12.8 (2026-12-09)
 
