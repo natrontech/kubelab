@@ -1,13 +1,11 @@
 # Dev: the production overlay on a throwaway Hetzner VM, with real learner
 # VMs. deploy/platform.sh fills the @PLACEHOLDERS@; names and addresses are
 # never committed. Differences from production: images built on the node,
-# Mailpit instead of SMTP, no Postgres backups, no lab archives, and central
-# logs (ADR 0024), which wait for the owner's yes before production gets them.
+# Mailpit instead of SMTP, no Postgres backups, no lab archives.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - ../platform
-  - ../logs
   - mailpit.yaml
 images:
   - { name: ghcr.io/natrontech/kubelab-web, newName: docker.io/library/kubelab-web, newTag: TAG-PLACEHOLDER }
@@ -19,7 +17,6 @@ patches:
       - { op: replace, path: /data/LAB_MAX_VMS, value: '@MAX_VMS@' }
       - { op: replace, path: /data/LAB_MIN_POOL, value: '@MIN_POOL@' }
       - { op: replace, path: /data/S3_ENDPOINT, value: '' }
-      - { op: replace, path: /data/LAB_LOGS_URL, value: 'http://victorialogs.kubelab-logs:9428' }
   - target: { kind: Cluster, name: kubelab-db }
     patch: |-
       - { op: remove, path: /spec/plugins }

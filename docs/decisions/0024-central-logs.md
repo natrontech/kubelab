@@ -1,6 +1,6 @@
 # 0024: Central logs
 
-Status: built and on the dev overlay only (2026-12-08). Production and the open points at the end wait for the owner.
+Status: accepted. The owner said yes to production on 2026-12-09 and answered the open points (end of this record); it reaches production with the next release.
 
 Builds on: 0002 (platform node), 0004 (lab security), 0020 (observability).
 
@@ -131,27 +131,29 @@ A failing certificate renewal is not here: `KubeLabCertificateExpires` (ADR 0020
 
 ### Retention and archive
 
-- **On the node: 30 days, at most 5 GB.** The store drops whole days. When the disk limit is reached it drops the oldest day early.
-- **In object storage: the same redacted lines** as gzipped JSON under `date=YYYY-MM-DD/`, written every 5 minutes. The bucket's lifecycle rule deletes them, set one day under the promise because it runs once a day. How long is an open point: 30 days needs no change to the privacy policy.
+- **On the node: 30 days, at most 5 GB.** The store drops whole days. When the disk limit is reached it drops the oldest day early. It keeps the two newest days even above the limit, so it gets a filesystem of its own: an 8 GiB file on the node, like the registry mirror's cache. A flood of lines fills that file and not the disk Postgres writes to.
+- **In object storage: the same redacted lines** as gzipped JSON under `date=YYYY-MM-DD/`, written every 5 minutes. The bucket's lifecycle rule deletes them after 89 days, one day under the 90 the privacy policy names, because it runs once a day.
 - **Restore:** download the days in question and load them into a store on a laptop. The runbook has the commands, and `test.sh` runs them.
 - The archive key lives on the node. An object storage key is valid for every bucket of its project, so the bucket and its key get a project of their own: the collector's key must not reach the backups. Someone with root on the node can delete the archive. A bucket with Object Lock would stop that. It is a later step, because a locked object cannot be deleted before its time either.
 
 ### What it costs the node
 
-Measured in the dev rehearsal. Limits: 256 Mi for the collector, 512 Mi for the store, 5 GB of disk. No new bill: the bucket fits the object storage that exists.
+Measured in the dev rehearsal. Limits: 256 Mi for the collector, 512 Mi for the store, an 8 GiB file for its data. No new bill: the bucket fits the object storage that exists.
 
 ## Consequences
 
-- One more thing on the node that can fill a disk. The store caps itself, and `KubeLabDiskFull` (ADR 0020) watches the rest.
-- Traefik restarts once to turn the access log on, and k3s restarts once for the audit log. Open terminals reconnect. If k3s does not come back with the audit settings, the node script removes them, restarts k3s and stops the deploy.
+- One more thing on the node that writes to disk. The store's own filesystem caps it at 8 GiB, and `KubeLabDiskFull` (ADR 0020) watches the rest.
+- A line can join many 16 KiB parts. After redaction a value is cut at 64 KiB, below the store's limit of 256 KiB per line, and Traefik refuses requests with more than 32 KiB of headers. Without both, one large request could become a line the store refuses or a few hundred could exhaust the collector's memory.
+- Anyone can write access lines by sending requests. An access line keeps 2 KiB of the path, so one request adds at most about 5 KiB before compression, not 64 KiB. When the store is full or stuck, the collector drops the lines meant for it and keeps reading the node and filling the archive.
+- Traefik restarts once to turn the access log and the header limit on, and k3s restarts once for the audit log. Open terminals reconnect. If k3s does not come back with the audit settings, the node script removes them, restarts k3s and stops the deploy.
 - While the node is down there is no search. The archive is complete up to the last 5 minutes.
 - The collector runs as root with no capabilities, reads the node's logs through read-only mounts and has no Kubernetes credentials. A NetworkPolicy lets it reach the store and the bucket.
 - The orchestrator can read the log store and could write lines into it. It already holds the database and the provider token.
 - ADR 0020's "Loki step" is replaced by this.
 
-## Open points for the owner
+## The owner's answers (2026-12-09)
 
-1. **Archive.** A bucket and a key for it, and how long the archive lives. 30 days matches the privacy policy as it is. 90 days matches the lab assignment log and needs a new sentence there. Until the Secret exists, the archive is off and everything else works.
-2. **Email addresses.** Masked by default. Unmasked would make "what happened to this learner" a search, and puts addresses in the store and in the archive.
-3. **The privacy policy.** It names the logs of the web app, the gateway and the egress proxy. The node's system logs and the audit log are new. A pull request with the sentence waits for sign-off.
-4. **Production.** Nothing here deploys to production without a yes. Until then the dev overlay holds the stack, and `deploy/platform.sh` runs the node settings and the checks for dev only, so a release from `main` changes nothing in production.
+1. **Archive: 90 days**, like the lab assignment log. A break-in is often noticed later than 30 days. The bucket and its key are the owner's step; until the Secret exists, the archive is off and everything else works.
+2. **Email addresses: masked.** "What happened to this learner" starts from the user page and the `event` table, not from a search for the address.
+3. **The privacy policy** names the node's system logs and the audit log, 30 days for server logs and 90 days for the archive copy.
+4. **Production: yes.** The stack moved from the dev overlay to the platform overlay.

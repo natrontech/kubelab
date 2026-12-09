@@ -78,6 +78,11 @@ split() {
 	printf '%s.000000000Z stdout P %s%s%s\n' "$t" "$1" "$(head -c $((16384 - ${#1} - ${#2})) /dev/zero | tr '\0' 'x')" "$2"
 	cri "$3"
 }
+# A line of $2 bytes that the runtime split into as many 16 KiB parts as it takes.
+long() {
+	printf '%s %s end\n' "$1" "$(head -c "$2" /dev/zero | tr '\0' '.')" | fold -b -w 16384 |
+		awk -v t="$t" '{ l[NR] = $0 } END { for (i = 1; i <= NR; i++) printf "%s.000000000Z stdout %s %s\n", t, (i < NR ? "P" : "F"), l[i] }'
+}
 {
 	cri "internal call failed: Authorization: Bearer $HEX"
 	cri "{\"level\":\"ERROR\",\"msg\":\"gateway refused\",\"LAB_INTERNAL_TOKEN\":\"$HEX\"}"
@@ -106,6 +111,12 @@ split() {
 	cri "bounce for $MAIL2"
 	cri "hmac mismatch, expected $B64BARE"
 	split "long line " "$SPLIT1" "$SPLIT2 end of the long line"
+	# Lines of 40 and 300 KiB: the first stays whole, the second is cut.
+	long long40 40960
+	long long300 307200
+	# 65,500 characters of 4 bytes each: under 64 Ki characters, over the store's 256 KiB.
+	printf 'multibyte %s end\n' "$(perl -e 'print "\xF0\x9F\x98\x80" x 65500')" | fold -b -w 16384 |
+		awk -v t="$t" '{ l[NR] = $0 } END { for (i = 1; i <= NR; i++) printf "%s.000000000Z stdout %s %s\n", t, (i < NR ? "P" : "F"), l[i] }'
 } >"$web/0.log"
 {
 	cri "{\"ClientAddr\":\"203.0.113.7:51234\",\"ClientHost\":\"198.51.100.1\",\"DownstreamStatus\":502,\"RequestMethod\":\"GET\",\"RequestHost\":\"kubelab.ch\",\"RequestPath\":\"/sign-in-link?token=$LINK\",\"RouterName\":\"kubelab-web\",\"request_Cookie\":\"better-auth.session_token=$SESSION\"}"
@@ -117,6 +128,7 @@ split() {
 	cri "{\"ClientAddr\":\"203.0.113.7:51238\",\"DownstreamStatus\":502,\"RequestMethod\":\"GET\",\"RequestHost\":\"kubelab.ch\",\"RequestPath\":\"/api/env/files\",\"RouterName\":\"kubelab-web\"}"
 	cri "{\"ClientAddr\":\"203.0.113.7:51239\",\"DownstreamStatus\":200,\"RequestMethod\":\"GET\",\"RequestHost\":\"kubelab.ch\",\"RequestPath\":\"/join/$JOIN\",\"RouterName\":\"kubelab-web\"}"
 	cri "{\"ClientAddr\":\"203.0.113.7:51241\",\"DownstreamStatus\":404,\"RequestMethod\":\"GET\",\"RequestPath\":\"/no-host\"}"
+	cri "{\"ClientAddr\":\"203.0.113.7:51242\",\"DownstreamStatus\":404,\"RequestMethod\":\"GET\",\"RequestHost\":\"kubelab.ch\",\"RequestPath\":\"/cut/$(printf 'a/%.0s' $(seq 1500))\",\"RouterName\":\"kubelab-web\"}"
 	# A visitor who makes their own access line longer than 16 KiB still counts.
 	split "{\"ClientAddr\":\"203.0.113.7:51240\",\"DownstreamStatus\":500,\"RequestMethod\":\"GET\",\"RequestHost\":\"kubelab.ch\",\"RequestPath\":\"/long/" "" "tail\",\"RouterName\":\"kubelab-web\"}"
 } >"$traefik/0.log"
@@ -136,7 +148,7 @@ printf '%s\n' "{\"kind\":\"Event\",\"level\":\"Metadata\",\"verb\":\"get\",\"req
 	printf '%s\n' "{\"message\":\"Accepted publickey for root from 203.0.113.99 port 50024 ssh2: ED25519 SHA256:AnotherFingerprintValueOfThirtyTwoCharsAndMore0\",\"_SYSTEMD_UNIT\":\"ssh.service\",\"SYSLOG_IDENTIFIER\":\"sshd\",\"PRIORITY\":\"6\",\"_TRANSPORT\":\"syslog\"}"
 	printf '%s\n' "{\"message\":\"key follows\\n-----BEGIN PRIVATE KEY-----\\nMIIE$PEM3\\n-----END PRIVATE KEY-----\",\"_SYSTEMD_UNIT\":\"cron.service\",\"SYSLOG_IDENTIFIER\":\"cron\",\"PRIORITY\":\"6\",\"_TRANSPORT\":\"stdout\"}"
 } >"$work/journal/journal.json"
-want=44 # 26 web, 9 Traefik, 3 orchestrator, 1 audit, 5 journal; not the collector's own line
+want=48 # 29 web, 10 Traefik, 3 orchestrator, 1 audit, 5 journal; not the collector's own line
 
 # The journal source's stand-in: the same fields, read from a file.
 cat >"$work/journal.yaml" <<'EOF'
@@ -158,11 +170,27 @@ EOF
 sed -e 's#^\( *endpoint:\).*#\1 http://logs-s3:9000#' -e 's#^\( *region:\).*#\1 us-east-1#' -e 's#^\( *bucket:\).*#\1 logs#' "$here/archive.yaml" >"$work/archive.yaml"
 
 docker network create $net >/dev/null
-docker run -d --name logs-store --network $net --network-alias victorialogs -p 127.0.0.1::9428 "$STORE" -storageDataPath=/tmp/logs >/dev/null
+# The store as the manifest starts it, so a flag it does not know fails here
+# and not on the node. Only the listen address differs.
+flags=$(sed -n '/image: victoriametrics\/victoria-logs/,/^ *env:/s/^ *- \(-[^ ]*\)$/\1/p' "$here/logs.yaml" | sed 's/^-httpListenAddr=.*/-httpListenAddr=:9428/')
+# A flag in another shape (quoted, with a comment) would be left out unseen.
+[ "$(echo "$flags" | wc -l)" -eq "$(sed -n '/image: victoriametrics\/victoria-logs/,/^ *env:/p' "$here/logs.yaml" | grep -c '^ *- ')" ] || fail "a store flag in logs.yaml is not of the form '- -name=value'"
+# shellcheck disable=SC2086 # one flag per word
+docker run -d --name logs-store --network $net --network-alias victorialogs -p 127.0.0.1::9428 \
+	--read-only --user 65532:65532 --tmpfs /data:mode=1777 "$STORE" $flags >/dev/null
 docker run -d --name logs-restore --network $net -p 127.0.0.1::9428 "$STORE" -storageDataPath=/tmp/logs -retentionPeriod=100y >/dev/null
 docker run -d --name logs-s3 --network $net -p 127.0.0.1::9000 chrislusf/seaweedfs:4.56@sha256:01e431db4f26c46be5c9a038e52931e7a067066b4d1fa3cbf08f720481f8466d server -s3 -s3.port=9000 >/dev/null
 port() { docker port "$1" "$2" | head -n 1 | sed 's/.*://'; }
 store=http://127.0.0.1:$(port logs-store 9428) restore=http://127.0.0.1:$(port logs-restore 9428)
+for _ in $(seq 30); do curl -fsS "$store/health" >/dev/null 2>&1 && break; sleep 1; done
+curl -fsS "$store/health" >/dev/null 2>&1 || { docker logs logs-store 2>&1 | tail -5; fail "the store does not start with the manifest's flags"; }
+for e in internal/force_merge internal/force_flush internal/partition/list debug/pprof/; do
+	c=$(curl -s -o /dev/null -w '%{http_code}' "$store/$e")
+	[ "$c" = 401 ] || fail "the store answers $c to /$e without a key, want 401"
+done
+[ "$(curl -s -o /dev/null -w '%{http_code}' "$store/select/vmui/")" = 200 ] || fail "the store's search UI does not answer"
+if curl -s -D - -o /dev/null -H 'Origin: https://example.org' "$store/select/logsql/query?query=*" | grep -qi '^access-control-allow-origin'; then fail "the store sends a CORS header"; fi
+ok "the store starts with the manifest's flags: its management endpoints want a key, and it sends no CORS header"
 export AWS_ACCESS_KEY_ID=test AWS_SECRET_ACCESS_KEY=test AWS_DEFAULT_REGION=us-east-1 AWS_EC2_METADATA_DISABLED=true
 s3() { aws --endpoint-url "http://127.0.0.1:$(port logs-s3 9000)" s3 "$@"; }
 for _ in $(seq 60); do s3 mb s3://logs >/dev/null 2>&1 && break; sleep 1; done
@@ -211,10 +239,14 @@ has '._msg | contains("sha256:9f86d081[redacted]") and contains("cloudnative-pg-
 has '._msg == "{\"audit\":\"admin_ban\",\"admin\":\"u_1\"}"' "the web app's audit line arrives as it is"
 has '.source == "pod" and (._msg | endswith("_live_[redacted] end of the long line"))' "a line the runtime split at 16 KiB arrives as one, and the key across the boundary is gone"
 has '.source == "access" and .status == "500" and (.path | startswith("/long/"))' "an access line over 16 KiB is still an access line"
+has '.source == "access" and (.path | startswith("/cut/a/a/")) and (.path | endswith("/[cut]")) and (.path | length) <= 2053 and (._msg | length) < 2100' "a visitor's long path is cut at 2 KiB, after a whole segment"
 has '.source == "access" and .path == "/join/[redacted]"' "a workshop code in a path is gone"
-has '.source == "access" and .path == "/no-host" and .status == "404"' "a request without a Host header is stored"
+has '.source == "access" and .path == "/no-host" and .status == "404" and ._msg == "GET /no-host 404"' "a request without a Host header is stored"
 has '.source == "journal" and (._msg | contains("SHA256:PlantedF[redacted]"))' "an SSH key's fingerprint keeps 8 characters"
 has '._msg == "key follows\n[private key]"' "a private key inside a longer message is gone to the end"
+has '.source == "pod" and (._msg | startswith("long40 ")) and (._msg | endswith(" end")) and (._msg | length) > 40960' "a line of 40 KiB arrives whole"
+has '.source == "pod" and (._msg | startswith("long300 ")) and (._msg | endswith(" [cut]")) and (._msg | utf8bytelength) <= 65542' "a line of 300 KiB arrives cut at 64 KiB"
+has '.source == "pod" and (._msg | startswith("multibyte ")) and (._msg | endswith(" [cut]")) and (._msg | utf8bytelength) <= 65542' "a line of 256 KiB in 4-byte characters arrives cut at 64 KiB"
 
 # The orchestrator's log alerts (alert.go), each query against the planted lines:
 # two logins ("Invalid user Accepted ..." is not one) from two addresses, one

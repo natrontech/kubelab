@@ -47,13 +47,17 @@ transforms:
         if at.namespace == "kube-system" && at.container == "traefik" {
           a = object(parse_json(text) ?? null) ?? {}
           if exists(a.DownstreamStatus) {
+            # A visitor chooses the path, and it is stored twice: 2 KiB is any real
+            # one. The cut drops the whole last segment, so no part of a token
+            # that the rules below would not recognise stays.
             path = replace(string(a.RequestPath) ?? "", r'\?.*', "")
+            if length(path) > 2048 { path = replace(truncate(path, 2048), r'[^/]*$', "") + "[cut]" }
             # A workshop code and a team invitation travel in the path.
             path = replace(path, r'^((?:/de)?/(?:join|app/team/accept)/)[^/]+', "$1[redacted]")
             # ClientAddr is the socket's peer. ClientHost can come from X-Forwarded-For.
             client = replace(string(a.ClientAddr) ?? "", r'^\[?(.*?)\]?:\d+$', "$1")
-            out = merge(out, {"source": "access", "status": to_string(a.DownstreamStatus) ?? "", "method": a.RequestMethod, "host": downcase(a.RequestHost) ?? null, "path": path, "client": client, "router": a.RouterName})
-            out._msg = join!(filter([out.method, out.host, path, out.status]) -> |_i, v| { is_string(v) }, " ")
+            out = merge(out, {"source": "access", "status": to_string(a.DownstreamStatus) ?? "", "method": a.RequestMethod, "host": truncate(downcase(a.RequestHost) ?? "", 256), "path": path, "client": client, "router": a.RouterName})
+            out._msg = join!(filter([out.method, out.host, path, out.status]) -> |_i, v| { is_string(v) && v != "" }, " ")
           }
         }
         . = out
@@ -114,6 +118,11 @@ transforms:
         s = replace(s, r'[A-Za-z0-9._%+-]+(?:@|%40)[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+', "[email]")
         # One-time sign-in codes: six digits in a line that speaks of one.
         if match(s, r'(?i)code|otp|sign.?in|verif|one.?time') { s = replace(s, r'\b\d{6}\b', "[code]") }
+        # A pod line joins as many 16 KiB parts as it has, and the store refuses
+        # one over 256 KiB. Past 64 KiB it is cut, after the rules above saw it
+        # whole. length counts bytes and truncate characters: 16 Ki characters
+        # are at most 64 KiB.
+        if length(s) > 65536 { s = truncate(s, 16384) + " [cut]" }
         s
       }
 
@@ -125,4 +134,8 @@ sinks:
     encoding: { codec: json }
     framing: { method: newline_delimited }
     compression: gzip
+    # A store that restarts gets the lines it missed from 256 MiB on the node
+    # (the smallest disk buffer). A full or stuck store loses what does not fit;
+    # it must not stop the archive and the other sources.
+    buffer: { type: disk, max_size: 268435488, when_full: drop_newest }
     healthcheck: { enabled: false }

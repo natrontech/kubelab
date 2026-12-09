@@ -9,3 +9,4 @@ resources:
   - app
   - node-exporter.yaml
   - ../egress
+  - ../logs

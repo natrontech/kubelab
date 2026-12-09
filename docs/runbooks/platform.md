@@ -190,7 +190,7 @@ This is the in-app column of ADR 0020. It does not notice a dead node or a dead 
 | Provider calls fail | more than 5 failed provider calls in 15 minutes | `./deploy/platform.sh metrics prod \| grep kubelab_provider_errors_total` names the call (`create`, `rebuild`, `delete`, `list`, `firewall`). Check the provider's status page and the token in `kubelab-orchestrator`. Failed creates are often a location without capacity: `pool fill stopped` in the orchestrator log. |
 | WAL archiving fails | the last attempt to archive a WAL segment failed | A restore would lose every change since the last archived segment. See [WAL archiving](#wal-archiving): the `ContinuousArchiving` condition names the error, and a wrong or rotated storage key is the usual cause. Green again after the next segment that goes through. |
 
-The next seven count lines in the log store ([Logs](#logs), ADR 0024). They need `LAB_LOGS_URL`, set by the overlay that deploys the log stack; the `orchestrator started` line then says `log_alerts=true`. The queries are in `services/lab/internal/orchestrator/alert.go`, and `make logs-test` runs each against planted lines. Open the search with `./deploy/platform.sh logs ENV` for the first steps. The orchestrator runs on the node it watches: who is root there can stop it before the next minute.
+The next seven count lines in the log store ([Logs](#logs), ADR 0024). They need `LAB_LOGS_URL`, which the platform overlay sets; the `orchestrator started` line then says `log_alerts=true`. The queries are in `services/lab/internal/orchestrator/alert.go`, and `make logs-test` runs each against planted lines. Open the search with `./deploy/platform.sh logs ENV` for the first steps. The orchestrator runs on the node it watches: who is root there can stop it before the next minute.
 
 | Alert | Red when | First step |
 |---|---|---|
@@ -291,7 +291,7 @@ The job names matter: the rules select on them. Load `deploy/alerts.yaml` as a r
 
 One collector (Vector) reads every pod's log, Traefik's access log, the node's journal and the Kubernetes audit log. It redacts each line and writes it to one store (VictoriaLogs) on the node and to an archive bucket (ADR 0024). Nothing from inside a learner VM is collected, and no terminal input or output.
 
-It runs on the dev node. Production gets it with the owner's yes: `../logs` and `LAB_LOGS_URL` move from `deploy/dev/kustomization.yaml` to the platform overlay, and the three `[ "$env" = dev ]` conditions marked ADR 0024 in `deploy/platform.sh` go. The first deploy after that restarts k3s once (audit log) and rolls Traefik once (access log), so open terminals reconnect.
+The first deploy with it restarts k3s once (audit log) and rolls Traefik once (access log, header limit), so open terminals reconnect. It also writes an 8 GiB file for the store. Later deploys change nothing on the node.
 
 ### Search
 
@@ -318,15 +318,15 @@ The audit log holds what people did with the admin kubeconfig, and every shell o
 
 ### What is redacted
 
-Tokens, keys, cookies, query strings, passwords in URLs, webhook URLs, sign-in codes, email addresses and a workshop code in a path become `[redacted]`, `[jwt]`, `[code]` or `[email]` before a line is stored or archived. Long hex strings and SSH key fingerprints keep their first 8 characters, so a container ID, an image digest or a key still matches across lines. A line the container runtime split at 16 KiB is joined first, so a secret across the cut is redacted whole. The list is in `deploy/logs/vector.yaml`. `make logs-test` plants one fake secret of each shape and fails if any reaches the store or the archive. A new secret shape gets a rule and a planted example there.
+Tokens, keys, cookies, query strings, passwords in URLs, webhook URLs, sign-in codes, email addresses and a workshop code in a path become `[redacted]`, `[jwt]`, `[code]` or `[email]` before a line is stored or archived. Long hex strings and SSH key fingerprints keep their first 8 characters, so a container ID, an image digest or a key still matches across lines. A line the container runtime split at 16 KiB is joined first, so a secret across the cut is redacted whole. After redaction a value longer than 64 KiB is cut and ends in `[cut]`. An access line keeps 2 KiB of the path and 256 characters of the host, and Traefik refuses a request with more than 32 KiB of headers (431). The list is in `deploy/logs/vector.yaml`. `make logs-test` plants one fake secret of each shape and fails if any reaches the store or the archive. A new secret shape gets a rule and a planted example there.
 
 ### Retention, archive and restore
 
-The store keeps 30 days and at most 5 GiB; at the limit it drops the oldest day early. The archive is the same redacted lines as gzipped JSON under `date=YYYY-MM-DD/` in the bucket `kubelab-ch-logs`, written every 5 minutes. It is on once the Secret `kubelab-logs-s3` exists. Bucket and key live in a project of their own (see [Secrets](#secrets)). The bucket's lifecycle rule deletes old objects. Set it once, one day under what the privacy policy names, because the rule runs once a day:
+The store keeps 30 days and at most 5 GiB; at the limit it drops the oldest day early. The archive is the same redacted lines as gzipped JSON under `date=YYYY-MM-DD/` in the bucket `kubelab-ch-logs`, written every 5 minutes. It is on once the Secret `kubelab-logs-s3` exists. Bucket and key live in a project of their own (see [Secrets](#secrets)). The bucket's lifecycle rule deletes old objects. The privacy policy names 90 days for the archive copy. Set the rule once, one day under that, because it runs once a day:
 
 ```sh
 aws --endpoint-url https://fsn1.your-objectstorage.com s3api put-bucket-lifecycle-configuration --bucket kubelab-ch-logs \
-  --lifecycle-configuration '{"Rules":[{"ID":"expire","Status":"Enabled","Filter":{"Prefix":""},"Expiration":{"Days":29}}]}'
+  --lifecycle-configuration '{"Rules":[{"ID":"expire","Status":"Enabled","Filter":{"Prefix":""},"Expiration":{"Days":89}}]}'
 ```
 
 To search days the node no longer has, or after the node is lost, load them into a store on your machine:
@@ -352,7 +352,9 @@ The smoke test warns (`log lines of the last 5 minutes are searchable`). `k` her
 
 ### When the disk fills
 
-The store cannot grow past 5 GiB plus the last two days. `du -sh /var/lib/rancher/k3s/storage/*victorialogs*` on the node shows its size. If a flood of lines fills two days, find the source (`_time:1d | stats by (source, namespace, container, unit) count() n | sort by (n desc)`), fix it, then drop the store: `k scale deploy/victorialogs --replicas=0`, `k delete pvc victorialogs`, and deploy again. The archive keeps what the store drops. The collector's own state is a few kilobytes in `/var/lib/kubelab-logs`.
+The store lives on its own 8 GiB filesystem, a file on the node mounted at `/var/lib/kubelab-logs-store` (`deploy/logs/node.sh`), so it cannot fill the disk Postgres writes to. It drops old days at 5 GiB and keeps the two newest above that. `df -h /var/lib/kubelab-logs-store` on the node shows how full it is. When the filesystem is full, the store takes no new lines. The collector keeps up to 256 MiB of lines for the store on the node (in `/var/lib/kubelab-logs`), then drops new ones and keeps reading and archiving; "Logs stopped arriving" fires after 5 minutes. If a flood of lines fills two days, find the source (`_time:1d | stats by (source, namespace, container, unit) count() n | sort by (n desc)`) and fix it. Then empty the store: `k -n kubelab-logs scale deploy/victorialogs --replicas=0`, on the node `rm -rf /var/lib/kubelab-logs-store/data/*`, and deploy again.
+
+Without the mount, the store does not start: its volume is a directory inside the mounted file, and the deploy warns "the log store's filesystem is not mounted". `mount /var/lib/kubelab-logs-store` on the node mounts it from `/etc/fstab`. The archive keeps what the store drops. The collector's own state in `/var/lib/kubelab-logs` is a few kilobytes plus at most 256 MiB of lines the store has not taken yet.
 
 ## Load test
 
