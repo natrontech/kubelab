@@ -1,10 +1,11 @@
 // Package tap watches a terminal for lines that match abuse rules (ADR 0026).
 // It rebuilds the line a learner ran from the shell's output and checks it
 // when the shell ends it after an Enter. It never blocks the relay: frames go
-// through a buffered channel and are dropped when the channel is full.
+// through a buffered channel and are dropped when the channel is full. Files
+// saved in the web editor go through the same rules.
 //
 // The tap is a tripwire, not a boundary. It sees the line as the terminal
-// shows it, not what a script, an editor or a container image runs.
+// shows it, not what a script, vim or a container image runs.
 package tap
 
 import (
@@ -15,6 +16,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"path"
 	"regexp"
 	"slices"
 	"strconv"
@@ -91,7 +93,42 @@ const (
 	maxBatch    = 8         // distinct matching lines in one flag write
 	maxEvidence = 200       // runes stored of one line
 	maxWork     = 2 << 20   // runes the line rebuild may touch per second and terminal
+	maxSaved    = 32 << 10  // bytes checked of one saved file: about 40 ms of rules (BenchmarkSaved)
+	maxName     = 60        // bytes kept of a saved file's name
 )
+
+// Saved checks a file saved in the web editor. It returns the distinct
+// matching lines, each as "rules: in name: line", cut and with secrets masked.
+// whole is false when it skipped a part: past maxSaved bytes or maxBatch lines.
+func (r *Rules) Saved(file string, b []byte) (lines []string, whole bool) {
+	whole = len(b) <= maxSaved
+	name := path.Base(file)
+	from := "in " + evidence(name[:min(len(name), maxName)]) + ": "
+	for ln := range strings.Lines(string(b[:min(len(b), maxSaved)])) {
+		var ok bool
+		if lines, ok = r.add(lines, from, strings.TrimSpace(ln)); !ok {
+			return lines, false
+		}
+	}
+	return lines, whole
+}
+
+// add appends a line that matches to lines, once, as "rules: line". It
+// reports false for a line the batch has no room for.
+func (r *Rules) add(lines []string, from, ln string) ([]string, bool) {
+	m := r.Check(ln)
+	if m == nil {
+		return lines, true
+	}
+	e := strings.Join(m, ", ") + ": " + from + evidence(ln)
+	if slices.Contains(lines, e) {
+		return lines, true
+	}
+	if len(lines) == maxBatch {
+		return lines, false
+	}
+	return append(lines, e), true
+}
 
 var blanks = [maxLine]rune{} // filled with spaces in init
 
@@ -361,15 +398,8 @@ func Start(ctx context.Context, r *Rules, cols int, hit func(lines []string), dr
 				dropped()
 				return
 			}
-			m := r.Check(ln)
-			if m == nil {
-				return
-			}
-			switch e := strings.Join(m, ", ") + ": " + evidence(ln); {
-			case slices.Contains(lines, e):
-			case len(lines) < maxBatch:
-				lines = append(lines, e)
-			default:
+			var ok bool
+			if lines, ok = r.add(lines, "", ln); !ok {
 				dropped()
 			}
 		}

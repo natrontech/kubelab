@@ -117,6 +117,9 @@ func (s *Server) fs(w http.ResponseWriter, r *http.Request) {
 	if code == http.StatusOK {
 		code = shapeFS(q.Op, buf, &res)
 	}
+	if q.Op == "write" && code == http.StatusOK {
+		s.tapSaved(q.Env, q.User, vm, q.Path, *q.Content)
+	}
 	writeFS(w, code, res)
 }
 

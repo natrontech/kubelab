@@ -107,7 +107,7 @@ export const RULES: Record<string, string> = {
 	dns_refused: 'Blocked lookups',
 	bytes_out: 'Large upload',
 	destinations: 'Many destinations',
-	terminal_rule: 'Terminal line'
+	terminal_rule: 'Terminal or file line'
 };
 
 /** The label of a flag's evidence list. */
@@ -116,5 +116,5 @@ export const namesLabel = (rule: string) => (rule === 'terminal_rule' ? 'Lines' 
 /** What dismissing a flag means, for the confirm dialog (ADR 0021, 0026). */
 export const dismissNote = (rule: string) =>
 	rule === 'terminal_rule'
-		? 'A terminal line it has not stored opens it again.'
+		? 'A line it has not stored opens it again.'
 		: 'It stays dismissed for this lab, and the rules keep watching its other signals.';

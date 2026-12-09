@@ -1,6 +1,6 @@
 # 0026: Terminal tap for abuse detection
 
-Status: proposed (2026-12-09). Spike done, nothing built. Production waits on the owner's change to the privacy policy and terms.
+Status: accepted (2026-12-09). The rules are built and switched off. The model stage is open. Production waits on the owner's change to the privacy policy and terms.
 
 Builds on: 0004 (lab security), 0021 (abuse detection). Changes: 0021's rule that nothing a learner types is stored or shown. Only lines that match are stored.
 
@@ -18,14 +18,14 @@ A filter at the Enter key cannot be a boundary. The text at Enter is not what ru
 
 - The gateway already relays every terminal byte (`term` in `gateway.go`). After each frame it offers a copy to the session's tap with a non-blocking send on a buffered channel. A full channel drops the frame and counts it. The relay never waits.
 - The tap rebuilds the line from the output: printable text, readline's cursor moves and edits, and the rows of a line wrapped at the terminal's width. When the shell ends a line after an Enter, the tap checks it without the prompt. That is the line after tab completion, history recall and editing. Full-screen programs (the alternate screen) are skipped. Bash's new-prompt signal (`ESC[?2004h`) clears Enters that were never echoed, such as a password typed into `read -s`.
-- Files saved in the web editor should go through the same check. That part is not built yet.
-- The tap does not see what a script started from a file does, what an editor inside the terminal writes, or what a container image runs.
+- A file saved in the web editor goes through the same rules, line by line, once the VM has confirmed the save. The check runs in the background, so the save never waits. It reads the first 32 KiB. Two files are checked at once across all labs; a file saved while both run is skipped and counted.
+- The tap does not see what a script started from a file does, what an editor inside the terminal (vim, nano) writes, or what a container image runs.
 
 ### Rules first
 
 - RE2 expressions with a category, and an `unless` expression for known installers (Helm, kustomize, k3s). The engine and test fixtures live in this repo. The production rule set ships from the private ops repo, because public rules teach evasion.
 - Ported to RE2, the spike's rules catch 96 % of the abuse in the author's set and 61 % in the held-out set, and flag no legitimate line in either.
-- Every line of every exercise solution must pass without a hit (see Testing), so new content cannot trip the tap.
+- Every line the courses ask a learner to type or save must pass without a hit (see Testing), so new content cannot trip the tap.
 
 ### Kev second, only with a GPU
 
@@ -62,17 +62,17 @@ A learner types hundreds of lines an hour. At Kev-4B's 0.4 to 1.1 % per line, on
 
 ### What is stored
 
-Only the lines that fired, in the flag's `names` column, for 90 days like every flag: the first 24 and the last 8, each as `rules: line` and cut to 200 characters. A stored line is what the terminal showed after an Enter. Usually that is the command, but the learner controls the output, so it can be a program's output. The flag says so. Passwords, tokens and `user:password@` in a line are masked, and anything but printable ASCII becomes `?`. Every other line stays in the tap's memory and is gone when the next one is read. Keystrokes are read only to count Enter, then dropped.
+Only the lines that fired, in the flag's `names` column, for 90 days like every flag: the first 24 and the last 8, each as `rules: line` and cut to 200 characters. A line from a saved file also names the file: `rules: in scan.sh: line`. A line from the terminal is what it showed after an Enter. Usually that is the command, but the learner controls the output, so it can be a program's output. The flag says so. Passwords, tokens and `user:password@` in a line are masked, and anything but printable ASCII becomes `?`. Every other line stays in the tap's memory and is gone when the next one is read. Keystrokes are read only to count Enter, then dropped.
 
 The tap is bounded per terminal: 256 KiB of output waiting, 2 million characters of line rebuild a second, 8192 characters checked a second (about 9 ms of rules), one flag write a second, and 30 a minute per lab. Past a bound it skips and counts in `kubelab_gateway_tap_dropped_total`. A panic stops the tap of that terminal, never the gateway.
 
 ### Privacy
 
-The privacy policy and terms must say that the command lines shown in the terminal are checked automatically for abuse and that matching lines are kept for 90 days. That is the owner's text. Until it is published, the tap is off: the gateway taps nothing unless `LAB_TAP_RULES` names a rule file. The learner sees nothing of the tap.
+The privacy policy and terms must say that the command lines shown in the terminal and the files saved in the editor are checked automatically for abuse, and that matching lines are kept for 90 days. That is the owner's text. Until it is published, the tap is off: the gateway taps nothing unless `LAB_TAP_RULES` names a rule file. The learner sees nothing of the tap.
 
 ### Testing
 
-- A Go test checks every line of every exercise solution against the rules, the public test rules in CI and the production rules when `TAP_RULES` points to them. A hit fails it. The first run found one: a NetworkPolicy exercise that writes the metadata address. The labelled sets stay in the ops repo and score each rule change there.
+- A Go test checks every line of every `task.yaml` and every code block in the courses against the rules, the public test rules in CI and the production rules when `TAP_RULES` points to them. A hit fails it. The first run found one: a NetworkPolicy exercise that writes the metadata address. The labelled sets stay in the ops repo and score each rule change there.
 - A Go test blocks the tap and checks that the relay still passes data at full rate.
 - The line rebuild replays a real bash session from the lab image: tab completion, history recall, backspace, a wrapped line edited at its start, Ctrl-C, a bracketed paste, vim, a heredoc and `read -s`. It is fuzzed with random terminal output.
 - Someone who has not seen the rules writes a new held-out set before a larger rule change.

@@ -42,10 +42,10 @@ func newMeters(reg prometheus.Registerer, s *Server) *meters {
 			Name: "kubelab_gateway_agent_rejected_total", Help: "Refused agent connects, by reason.",
 		}, []string{"reason"}),
 		tapHits: prometheus.NewCounter(prometheus.CounterOpts{
-			Name: "kubelab_gateway_tap_hits_total", Help: "Terminal lines that matched an abuse rule (ADR 0026).",
+			Name: "kubelab_gateway_tap_hits_total", Help: "Terminal and saved-file lines that matched an abuse rule (ADR 0026).",
 		}),
 		tapDropped: prometheus.NewCounter(prometheus.CounterOpts{
-			Name: "kubelab_gateway_tap_dropped_total", Help: "Terminal messages, lines and flag writes the terminal tap skipped to stay within its limits.",
+			Name: "kubelab_gateway_tap_dropped_total", Help: "Terminal messages, lines, saved files and flag writes the terminal tap skipped to stay within its limits.",
 		}),
 	}
 	for _, k := range scriptKinds {

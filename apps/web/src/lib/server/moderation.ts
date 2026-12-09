@@ -132,7 +132,7 @@ export async function dismissFlag(admin: Admin, flagId: string): Promise<Outcome
 	return {
 		done:
 			f.rule === 'terminal_rule'
-				? 'Flag dismissed. A terminal line it has not stored opens it again.'
+				? 'Flag dismissed. A line it has not stored opens it again.'
 				: 'Flag dismissed. It stays dismissed for this lab.'
 	};
 }
