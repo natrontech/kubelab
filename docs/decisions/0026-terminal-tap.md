@@ -62,9 +62,9 @@ A learner types hundreds of lines an hour. At Kev-4B's 0.4 to 1.1 % per line, on
 
 ### What is stored
 
-Only the lines that fired, in the flag's `names` column, for 90 days like every flag: the first 24 and the last 8, each cut to 200 characters. Passwords, tokens and `user:password@` in a line are masked, and anything but printable ASCII becomes `?`. Every other line stays in the tap's memory and is gone when the next one is read. Keystrokes are read only to count Enter, then dropped.
+Only the lines that fired, in the flag's `names` column, for 90 days like every flag: the first 24 and the last 8, each as `rules: line` and cut to 200 characters. A stored line is what the terminal showed after an Enter. Usually that is the command, but the learner controls the output, so it can be a program's output. The flag says so. Passwords, tokens and `user:password@` in a line are masked, and anything but printable ASCII becomes `?`. Every other line stays in the tap's memory and is gone when the next one is read. Keystrokes are read only to count Enter, then dropped.
 
-The tap is bounded per terminal: 256 KiB of output waiting, 8192 characters checked a second (about 9 ms of rules), one flag write a second, and 30 a minute per lab. Past a bound it skips and counts in `kubelab_gateway_tap_dropped_total`. A panic stops the tap of that terminal, never the gateway.
+The tap is bounded per terminal: 256 KiB of output waiting, 2 million characters of line rebuild a second, 8192 characters checked a second (about 9 ms of rules), one flag write a second, and 30 a minute per lab. Past a bound it skips and counts in `kubelab_gateway_tap_dropped_total`. A panic stops the tap of that terminal, never the gateway.
 
 ### Privacy
 
