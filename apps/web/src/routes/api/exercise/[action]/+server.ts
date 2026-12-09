@@ -18,8 +18,10 @@ export const POST = (event) =>
 			throw new LabError('Your exam is running. Finish it first.');
 		switch (event.params.action) {
 			case 'start':
-				await startExercise(u.id, id, fresh === true, reset === true);
-				return { ok: true };
+				return {
+					ok: true,
+					held: await startExercise(u.id, id, fresh === true, reset === true)
+				};
 			case 'check':
 				return runChecks(u.id, id);
 			case 'hint':

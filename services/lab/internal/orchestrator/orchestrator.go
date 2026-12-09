@@ -39,6 +39,7 @@ type Config struct {
 	MeterToken    string                // its bearer token; empty: no traffic counts
 	Metrics       prometheus.Registerer // nil: metrics are kept but never served
 	AlertWebhook  string                // Slack incoming webhook; empty: no alerts
+	LogsURL       string                // the log store (ADR 0024); empty: no log alerts
 }
 
 type O struct {
@@ -46,6 +47,7 @@ type O struct {
 	inflight   sync.Map // env id -> struct{}
 	activating sync.Map // env id -> context.CancelFunc, so a stop interrupts activation
 	archiveErr sync.Map // env id -> time.Time of its first failed archive
+	slotUsed   sync.Map // env id -> time.Duration of archive slot time its stop has used
 	http       *http.Client
 	fwOK       atomic.Bool          // learner firewall rules confirmed (driver.Guard)
 	fwTried    time.Time            // last guard attempt; Run's goroutine only
@@ -59,6 +61,7 @@ type O struct {
 	targets    map[string]poolNow   // size -> pool when its target last changed; Run's goroutine only
 	refused    map[string]string    // size -> last logged refusal; Run's goroutine only
 	firing     []bool               // alerts index -> red when last posted; Run's goroutine only
+	logsDown   int                  // minutes in a row the log store did not answer; Run's goroutine only
 	errSamples []errSample          // provider error totals of the last 15 minutes; Run's goroutine only
 	m          *meters
 }
@@ -115,7 +118,8 @@ func (o *O) Run(ctx context.Context) error {
 				o.guard(ctx)
 			}
 			if o.sweepAsked(ctx) {
-				slog.Info("sweep asked by an admin", "swept", o.Sweep(ctx))
+				n, _ := o.Sweep(ctx) // Sweep logs its own errors
+				slog.Info("sweep asked by an admin", "swept", n)
 			}
 			o.Tick(ctx)
 		}
@@ -585,11 +589,15 @@ func (o *O) activate(ctx context.Context) error {
 // release keeps retrying a failed archive for archiveRetry after the first
 // failure. A busy gateway (429, all archive slots taken) is no failure: it
 // waits its turn, up to archiveGiveUp after the stop, so a stuck archive
-// cannot keep a VM running for ever.
+// cannot keep a VM running for ever. All attempts of one stop share
+// archiveBudget of slot time: the learner is root in the VM and decides how
+// each attempt ends, so attempts that each fail just inside these rules must
+// not add up. The last attempt may run the gateway's minute of grace over it.
 var (
 	archiveRetry      = 3 * time.Minute
 	archiveGiveUp     = 20 * time.Minute
 	archiveBusyGiveUp = time.Hour
+	archiveBudget     = 300 * time.Second
 )
 
 // release archives state and recycles or deletes the VM (sched.OnRelease).
@@ -617,25 +625,38 @@ func (o *O) release(ctx context.Context) error {
 				key, save = evidenceKey(e.vm), e.vmState == "ready"
 			}
 			if save {
-				if code, err := o.gateway(ctx, "/internal/archive", map[string]any{"vm_id": e.vm, "key": key, "script": archiveScript, "timeout": 300}); err != nil {
+				v, _ := o.slotUsed.Load(e.env)
+				used, _ := v.(time.Duration)
+				began := time.Now()
+				if code, err := o.gateway(ctx, "/internal/archive", map[string]any{"vm_id": e.vm, "key": key, "script": archiveScript,
+					"timeout": max(1, int((archiveBudget-used)/time.Second))}); err != nil {
 					// A gateway rollout or an agent reconnect passes: try again next tick.
 					first, giveUp := time.Now(), archiveGiveUp
 					if code == http.StatusTooManyRequests {
 						// Waiting for a slot is no failure of this lab: agents that hold
 						// every slot must not cost other learners their work.
-						// ponytail: VMs wait up to an hour; a per-archive throughput floor if slots stay taken.
+						// ponytail: VMs wait up to an hour. One stop holds a slot for archiveBudget and
+						// a minute at most; a budget per account and hour if slots stay taken.
 						giveUp = archiveBusyGiveUp
 					} else {
 						v, _ := o.archiveErr.LoadOrStore(e.env, first)
 						first = v.(time.Time)
+						// No answer is the gateway going away (a rollout), not the VM: that
+						// attempt is not the stop's.
+						if code != 0 {
+							used += time.Since(began)
+							o.slotUsed.Store(e.env, used)
+						}
 					}
 					// Too large stays too large: retrying only streams the 2 GiB again.
+					// A stream the gateway cut as stalled, or one that used its whole
+					// timeout (504), would hold an archive slot that long again.
 					// Without object storage (dev), nothing can be saved at all.
 					// A VM the provider reported powered off has no agent to answer:
 					// retrying only keeps the lab in stopping.
-					if code != http.StatusRequestEntityTooLarge && code != http.StatusNotImplemented &&
-						!(code == http.StatusServiceUnavailable && e.off) &&
-						time.Since(first) < archiveRetry && time.Since(e.stopped) < giveUp {
+					if code != http.StatusRequestEntityTooLarge && code != http.StatusGatewayTimeout &&
+						code != http.StatusNotImplemented && !(code == http.StatusServiceUnavailable && e.off) &&
+						used < archiveBudget && time.Since(first) < archiveRetry && time.Since(e.stopped) < giveUp {
 						slog.Warn("archive failed, retrying", "env", e.env, "err", err)
 						return
 					}
@@ -661,6 +682,7 @@ func (o *O) release(ctx context.Context) error {
 				return
 			}
 			o.archiveErr.Delete(e.env)
+			o.slotUsed.Delete(e.env)
 			o.cfg.DB.Exec(ctx, `UPDATE vm_assignment SET ended_at = now() WHERE environment_id = $1::uuid AND ended_at IS NULL`, e.env)
 			slog.Info("environment stopped", "env", e.env)
 		})
@@ -1052,8 +1074,9 @@ func (o *O) sweepAsked(ctx context.Context) bool {
 }
 
 // Sweep deletes provider servers without a live VM row. They cost money and
-// nobody would ever notice them otherwise.
-func (o *O) Sweep(ctx context.Context) int {
+// nobody would ever notice them otherwise. It returns how many it deleted, and
+// an error when it could not look or refused some (see the floor below).
+func (o *O) Sweep(ctx context.Context) (int, error) {
 	// Assignments: close rows a crash left open, keep 90 days (ADR 0004).
 	// now(), not stopped_at: the learner's pods run on the IP until the archive and recycle end.
 	o.cfg.DB.Exec(ctx, `UPDATE vm_assignment a SET ended_at = now() FROM environment e
@@ -1072,23 +1095,47 @@ func (o *O) Sweep(ctx context.Context) int {
 		o.m.providerErrors.WithLabelValues("list").Inc()
 		slog.Error("sweep list failed", "err", err)
 		st.ListFailed = true
-		return 0
+		return 0, fmt.Errorf("sweep list failed: %w", err)
 	}
 	st.Servers = len(servers)
 	ids := make([]string, 0, len(servers))
+	var orphans, unknown []driver.Server // unknown: orphans this database never had a row for
 	for _, s := range servers {
 		ids = append(ids, s.ID)
-		var live bool
+		var live, known bool
 		// A failed lookup is never "orphan": with the database down, every server would go.
-		if err := o.cfg.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM vm WHERE provider_id = $1 AND state NOT IN ('deleted'))`, s.ID).Scan(&live); err != nil {
+		// A server's row outlives it by 90 days, under its provider id or the id in its label.
+		if err := o.cfg.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM vm WHERE provider_id = $1 AND state NOT IN ('deleted')),
+			EXISTS (SELECT 1 FROM vm WHERE provider_id = $1 OR id::text = $2)`, s.ID, s.VMID).Scan(&live, &known); err != nil {
 			slog.Error("sweep stopped: vm lookup failed", "server", s.ID, "err", err)
 			st.Partial = true
-			return st.Deleted
+			return 0, fmt.Errorf("sweep stopped: vm lookup failed: %w", err)
 		}
 		if live || time.Since(s.Created) < 2*time.Minute {
 			continue
 		}
-		st.Orphans++
+		if known {
+			orphans = append(orphans, s)
+		} else {
+			unknown = append(unknown, s)
+		}
+	}
+	st.Orphans = len(orphans) + len(unknown)
+	// The floor: an orphan of this database still has its deleted row. Two servers
+	// without any row mean the wrong database (a laptop with the dev DATABASE_URL)
+	// or an empty one (a new node before its restore), where every learner VM looks
+	// like an orphan. Those stay; the orphans this database knows still go. Counting
+	// live rows instead would not hold: on an empty database the pool creates a VM
+	// of its own within seconds.
+	var refused error
+	if len(unknown) >= 2 {
+		st.Refused = len(unknown)
+		refused = fmt.Errorf("sweep refused %d servers: this database never had a VM row for them. Is it the right database?", len(unknown))
+		slog.Error(refused.Error(), "servers", len(servers), "orphans", st.Orphans, "refused", st.Refused)
+	} else {
+		orphans = append(orphans, unknown...)
+	}
+	for _, s := range orphans {
 		if err := o.cfg.Driver.Delete(ctx, s.ID); err != nil {
 			o.m.providerErrors.WithLabelValues("delete").Inc()
 			slog.Error("sweep delete failed", "server", s.ID, "err", err)
@@ -1105,7 +1152,7 @@ func (o *O) Sweep(ctx context.Context) int {
 		slog.Error("sweep: missing servers lookup failed", "err", err)
 		st.Partial = true
 	}
-	return st.Deleted
+	return st.Deleted, refused
 }
 
 func (o *O) gateway(ctx context.Context, path string, body any) (int, error) {

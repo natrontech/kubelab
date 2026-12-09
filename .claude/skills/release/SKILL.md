@@ -48,7 +48,9 @@ git checkout <version>
 make snapshot VERSION=<version>
 ```
 
-Packer runs one build server in the labs project and prints the snapshot id. Note it. `make snapshot` refuses a release version when HEAD is not that tag. Build one for every release, also when `images/env` did not change: the snapshot carries that release's agent, and the deploy refuses a snapshot built for another version.
+Packer runs one build server in the labs project and prints the snapshot id. Note it. The target then boots one throwaway server from that snapshot and deletes it again (`images/env/boot-check.sh`). The server powers off only if `lab` runs, the agent unit starts and k3s has a Ready node. `snapshot <id> does not boot` ends the release here: fix the image and build again. The red snapshot stays, relabelled `kubelab/version=does-not-boot` and `kubelab/image=env-does-not-boot`, so the deploy refuses its id and the rebuild is the newest for the version. If the red was wrong, `hcloud image add-label --overwrite <id> kubelab/version=<version> kubelab/image=env` puts the labels back, then run `images/env/boot-check.sh <id>` again. The version is still in the snapshot's description, `kubelab-env-<version>`. `snapshot <id> is not proven to boot` means the check itself could not run (quota, capacity, token): fix that and run `images/env/boot-check.sh <id>` again. Give the command 10 minutes: a red check waits 5 of them.
+
+`make snapshot` refuses a release version when HEAD is not that tag. Build one for every release, also when `images/env` did not change: the snapshot carries that release's agent, and the deploy refuses a snapshot built for another version.
 
 ## 5. Deploy, only with the owner's yes
 
@@ -58,7 +60,7 @@ Ask: "Deploy <version> with snapshot <id> to production?" and wait for a plain y
 CONFIRM=prod VERSION=<version> HCLOUD_IMAGE=<snapshot id> make deploy ENV=prod
 ```
 
-It applies, waits, runs the smoke checks and rolls back on a failure. A `WARN` on archives or backups does not roll back: report it the same day. Report the smoke result line by line.
+Run it from the checkout of the tag: the deploy refuses any other tree. It applies, waits and runs the smoke checks, a second time if one fails. If one fails again it puts back the apps it changed and `kubelab-config`. Migrations, policies, routes and the egress pod stay as applied: name them in the report (platform.md, "Deploys and rollback"). A `WARN` on archives or backups does not roll back: report it the same day. Report the smoke result line by line.
 
 Then point the daily maintenance run at the new snapshot. It checks that the live snapshot still exists:
 
@@ -66,14 +68,16 @@ Then point the daily maintenance run at the new snapshot. It checks that the liv
 gh variable set HCLOUD_IMAGE --body <snapshot id>
 ```
 
-Then prove the snapshot in a lab. Warm VMs from the old snapshot keep running after the deploy, and a test on one proves nothing: on 2026-12-08 a test passed on an old VM while every new VM failed to boot. Wait until a VM on the new snapshot is warm, then run the lab test:
+Then prove the snapshot in a lab. The boot check in step 4 had no gateway: it proved that the image boots, not that a lab VM connects, pulls through the mirror and runs an exercise. Warm VMs from the old snapshot keep running after the deploy, and a test on one proves nothing: on 2026-12-08 a test passed on an old VM while every new VM failed to boot. Wait until a VM on the new snapshot is warm, then run the lab test:
 
 ```bash
-hcloud --context kubelab-labs server list -o json | jq -r '.[] | [.name, .image.id, .status] | @tsv'
+hcloud --context kubelab-labs server list -l kubelab/managed-by=kubelab-prod -o json | jq -r '.[] | [.name, .image.id, .status] | @tsv'
 CONFIRM=prod make platform-test ENV=prod
 ```
 
 The test claims a warm VM. Run it only when every lab VM in the list shows the new snapshot id. Waiting alone may never get there: the pool keeps an idle warm VM for another paid hour as long as it needs one, so an old VM stays until someone claims it. Claim it with the test instead. The claim takes the old VM first (it is ready and its paid hour ends first), and the VM is rebuilt from the new snapshot or deleted when the test ends. Repeat while the list still shows the old id, then run the test once more: that last run is the proof.
+
+After the exercise, the test saves a lab of a test user, restores it in a second lab and removes it again. The run must end with both lines: `test: passed in a real learner VM` and `test: a lab saved and restored in a real learner VM`. Report the phase times it prints.
 
 ## 6. Changelog and newsletter
 

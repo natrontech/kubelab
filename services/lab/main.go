@@ -31,6 +31,7 @@ import (
 var version = "dev"
 
 func main() {
+	// The alert "Orchestrator errors" matches the start of this handler's lines (alert.go).
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, nil)))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -160,15 +161,16 @@ func runOrchestrator(ctx context.Context, sweepOnly bool) error {
 		GatewayPublic: must("LAB_GATEWAY_PUBLIC"), GatewayAPI: must("LAB_GATEWAY_API"),
 		InternalToken: must("LAB_INTERNAL_TOKEN"), MinPool: minPool, MaxVMs: maxVMs, Boot: boot,
 		Paused: paused, Metrics: reg, MeterURL: os.Getenv("LAB_METER_URL"), MeterToken: os.Getenv("LAB_METER_TOKEN"),
-		AlertWebhook: hook,
+		AlertWebhook: hook, LogsURL: strings.TrimRight(os.Getenv("LAB_LOGS_URL"), "/"),
 	})
 	if sweepOnly {
-		fmt.Println("swept", o.Sweep(ctx))
-		return nil
+		n, err := o.Sweep(ctx)
+		fmt.Println("swept", n)
+		return err // a refused sweep exits 1 with the reason
 	}
 	// Loopback by default: no Service, no Ingress, port-forward only.
 	go metrics.Serve(ctx, env("LAB_METRICS_ADDR", "127.0.0.1:9090"), reg)
-	slog.Info("orchestrator started", "driver", drv.Name(), "version", version, "alerts", hook != "")
+	slog.Info("orchestrator started", "driver", drv.Name(), "version", version, "alerts", hook != "", "log_alerts", hook != "" && os.Getenv("LAB_LOGS_URL") != "")
 	return o.Run(ctx)
 }
 
@@ -204,8 +206,10 @@ func runGateway(ctx context.Context) error {
 	go metrics.Serve(ctx, env("LAB_METRICS_ADDR", "127.0.0.1:9091"), reg)
 	go func() {
 		for t := time.NewTicker(time.Hour); ; {
-			if n, err := gw.PruneArchives(ctx); err != nil || n > 0 {
-				slog.Info("pruned saved labs of deleted accounts and old evidence", "count", n, "err", err)
+			if n, err := gw.PruneArchives(ctx); err != nil {
+				slog.Error("prune of saved labs and evidence stopped", "count", n, "err", err)
+			} else if n > 0 {
+				slog.Info("pruned saved labs of deleted accounts and old evidence", "count", n)
 			}
 			select {
 			case <-ctx.Done():

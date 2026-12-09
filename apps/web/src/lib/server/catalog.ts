@@ -148,4 +148,3 @@ export function summarize(c: Course, done: Done) {
 		}))
 	};
 }
-export type CourseSummary = ReturnType<typeof summarize>;

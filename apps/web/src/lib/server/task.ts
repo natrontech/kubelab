@@ -122,7 +122,6 @@ export const taskSchema = z
 	.strict();
 
 export type Task = z.infer<typeof taskSchema>;
-export type TaskCheck = Task['checks'][number];
 export type Params = Record<string, string | number>;
 
 /** Same seed, id and version give the same values, every time. */
@@ -207,17 +206,24 @@ export function setupScript(
  */
 export const SETUP_MARK = '/root/.cache/kubelab/exercise';
 // Ids go into single quotes below. Packs from other repositories name their own directories.
+const safeId = /^[a-z0-9][a-z0-9/-]*$/;
 const shellSafe = (id: string) => {
-	if (!/^[a-z0-9][a-z0-9/-]*$/.test(id))
-		throw new Error(`Exercise id ${JSON.stringify(id)} is not shell-safe.`);
+	if (!safeId.test(id)) throw new Error(`Exercise id ${JSON.stringify(id)} is not shell-safe.`);
 	return id;
 };
 /** Ends the script when the lab already holds this exercise. */
-export const keepIfSetUp = (id: string) =>
+const keepIfSetUp = (id: string) =>
 	`[ "$(cat ${SETUP_MARK} 2>/dev/null)" = '${shellSafe(id)}' ] && exit 0\n`;
+/** Ends the script when the lab holds one of these exercises, and prints which. */
+const keepIfHolds = (ids: string[]) => {
+	const held = ids.filter((id) => safeId.test(id)).map((id) => `'${id}'`);
+	return held.length
+		? `case "$(cat ${SETUP_MARK} 2>/dev/null)" in ${held.join('|')}) cat ${SETUP_MARK}; exit 0 ;; esac\n`
+		: '';
+};
 /** Any setup changes the cluster: the mark goes first and comes back on success. */
 export const forgetSetUp = `rm -f ${SETUP_MARK}\n`;
-export const markSetUp = (id: string) =>
+const markSetUp = (id: string) =>
 	`mkdir -p "$(dirname ${SETUP_MARK})" && printf '%s' '${shellSafe(id)}' > ${SETUP_MARK}\n`;
 
 /**
@@ -227,6 +233,19 @@ export const markSetUp = (id: string) =>
  */
 export const cleanupOthers = (id: string) =>
 	`kubectl delete namespace -l 'kubelab.ch/task,kubelab.ch/task!=${label(id)}' --wait=false >/dev/null 2>&1 || true\n`;
+
+/**
+ * The script that opens an exercise in the lab: `setup` between the cleanup and the mark.
+ * Without `fresh` the lab stays as it is when it holds this exercise already, or one of
+ * `unsolved`: the cleanup would delete that exercise's work, so the script prints its id
+ * and the learner decides.
+ */
+export const startScript = (id: string, setup: string, fresh = false, unsolved: string[] = []) =>
+	(fresh ? '' : keepIfSetUp(id) + keepIfHolds(unsolved)) +
+	forgetSetUp +
+	cleanupOthers(id) +
+	setup +
+	markSetUp(id);
 
 /** The JSON spec `lab check` reads. CEL gets params as variables, never by substitution. */
 export function checkSpec(task: Task, params: Params, wait = false) {

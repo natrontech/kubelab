@@ -2,7 +2,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { FEEDBACK_DIR } from '$app/env/private';
 import { requireAdmin } from '#lib/server/admin.ts';
-import { refused, setSupportStatus } from '#lib/server/admin-act.ts';
+import { refused, supportStatusForm } from '#lib/server/admin-act.ts';
 import { SUPPORT_STATUSES, supportMessages } from '#lib/server/admin-read.ts';
 
 /** Notes from the feedback button (files in FEEDBACK_DIR), newest first. */
@@ -26,27 +26,25 @@ const PAGE = 25;
 
 export const load = async ({ locals, url }) => {
 	requireAdmin(locals);
-	const all = url.searchParams.get('show') === 'all';
+	const show = url.searchParams.get('show');
+	const view = show === 'all' || show === 'spam' ? show : 'todo';
 	const page = Math.max(1, Math.floor(Number(url.searchParams.get('page')) || 1));
 	const [inbox, notes] = await Promise.all([
-		supportMessages(all, PAGE, (page - 1) * PAGE),
+		supportMessages(view, PAGE, (page - 1) * PAGE),
 		feedback()
 	]);
 	const pages = Math.max(1, Math.ceil(inbox.total / PAGE));
-	return { ...inbox, all, page, pages, notes, statuses: SUPPORT_STATUSES };
+	return { ...inbox, view, page, pages, notes, statuses: SUPPORT_STATUSES };
 };
 
 export const actions = {
 	status: async ({ locals, request }) => {
 		const admin = requireAdmin(locals);
 		const f = await request.formData();
-		const id = String(f.get('id') ?? '');
-		const status = String(f.get('status') ?? '');
 		try {
-			await setSupportStatus(admin.id, id, status);
+			return await supportStatusForm(admin.id, String(f.get('id') ?? ''), f);
 		} catch (e) {
 			return refused(e);
 		}
-		return { done: 'Status saved.' };
 	}
 };

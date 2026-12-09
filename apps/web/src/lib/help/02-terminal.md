@@ -37,7 +37,7 @@ The shell ends when your lab stops. The next start opens a new shell.
 
 When your lab stops, we save your cluster and your home directory (`/root`). The next start restores both. Changes outside them, such as installed packages, start fresh.
 
-Opening an exercise removes the namespaces of other exercises, so old workloads do not slow your lab down. An exercise sets itself up again when you come back to it. Namespaces you create yourself stay.
+Opening an exercise removes the namespaces of other exercises, so old workloads do not slow your lab down. An exercise sets itself up again when you come back to it. While the exercise in your lab is not solved, the next one asks first: it sets up only when you choose **Set up this exercise**. Namespaces you create yourself stay.
 
 ## Start with a fresh cluster
 

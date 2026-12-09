@@ -367,11 +367,30 @@ var (
 	errNotYours = errors.New("not your environment")
 	errLookup   = errors.New("environment lookup failed, try again") // the database, not the environment
 	errTooLarge = errors.New("archive too large")
+	errStalled  = errors.New("archive stream stalled")
 )
 
 const (
 	maxTerminals = 8 // per environment: tabs and reconnects, not a flood from one token
 	maxArchives  = 8 // at once, across all VMs
+)
+
+// An archive stream gets archiveFirst for its first byte, then archiveWindow of
+// waiting for every archiveFloor bytes. The learner is root in the VM and can
+// make the stream never end, and it holds one of maxArchives slots until it does.
+// An honest stream is silent only while k3s stops, before tar starts: seconds,
+// and at most the 90 s systemd gives the unit plus the 60 s the stop script waits
+// for the process (images/env/kubelab-k3s). After that tar and gzip write all the
+// time. Their slowest output is a file of zeros, 1 MiB for each GiB read
+// (gzip -6). So the floor asks the VM to read and compress 9 MB a second, far
+// below its disk and one core.
+// This cuts a stream that sends nothing. One that stays above the floor holds
+// its slot until the timeout plus a minute: the orchestrator bounds that per
+// stop (archiveBudget).
+var (
+	archiveFirst  = 3 * time.Minute // vars so tests can shorten them
+	archiveWindow = 2 * time.Minute
+	archiveFloor  = 1 << 20
 )
 
 var (
@@ -759,14 +778,39 @@ func (s *Server) archive(w http.ResponseWriter, r *http.Request) {
 		pr.CloseWithError(err)
 		put <- err
 	}()
+	// See archiveFirst. Only waiting for the agent counts, for the cut and for
+	// the 504 below: while an S3 part uploads, pw.Write blocks and the gateway
+	// reads nothing.
+	sctx, stall := context.WithCancelCause(ctx)
+	defer stall(nil)
+	left, due, asked := archiveFirst, archiveFloor, time.Now()
+	timer := time.AfterFunc(left, func() { stall(errStalled) })
+	defer timer.Stop()
 	var n int64
-	end, err := collect(ctx, sc.c, func(b []byte) error {
+	var waited time.Duration // for the agent
+	started, storage := false, false
+	end, err := collect(sctx, sc.c, func(b []byte) error {
+		timer.Stop()
 		if n += int64(len(b)); n > s.cfg.MaxArchive {
 			return errTooLarge
 		}
-		_, err := pw.Write(b)
-		return err
+		d := time.Since(asked)
+		waited, left = waited+d, left-d
+		if due -= len(b); due <= 0 || !started {
+			left, due, started = archiveWindow, archiveFloor, true
+		}
+		if _, err := pw.Write(b); err != nil {
+			storage = true
+			return err
+		}
+		asked = time.Now()
+		timer.Reset(left)
+		return nil
 	})
+	waited += time.Since(asked)
+	if err != nil && context.Cause(sctx) == errStalled {
+		err = errStalled
+	}
 	if result = outcome(end.Code, err); result == "failed" {
 		err = fmt.Errorf("archive script exited %d: %s", end.Code, end.Stderr)
 	}
@@ -775,8 +819,15 @@ func (s *Server) archive(w http.ResponseWriter, r *http.Request) {
 		<-put
 		s.cfg.S3.RemoveObject(context.Background(), s.cfg.Bucket, tmp, minio.RemoveObjectOptions{})
 		code := http.StatusBadGateway
-		if errors.Is(err, errTooLarge) {
+		switch {
+		case errors.Is(err, errTooLarge):
 			code = http.StatusRequestEntityTooLarge // the orchestrator gives up at once
+		case storage:
+			// Object storage failed, not the stream: another try may pass.
+		case errors.Is(err, errStalled), waited >= time.Duration(q.Timeout)*time.Second:
+			// And here: a stream that stalled, or made the gateway wait its whole
+			// timeout, would do so again and hold the slot again.
+			code = http.StatusGatewayTimeout
 		}
 		http.Error(w, err.Error(), code)
 		return
@@ -956,6 +1007,8 @@ func (s *Server) PruneArchives(ctx context.Context) (int, error) {
 		}
 		n++
 	}
+	var gone []string
+	kept := 0
 	for obj := range s.cfg.S3.ListObjects(ctx, s.cfg.Bucket, minio.ListObjectsOptions{Prefix: "state/"}) {
 		if obj.Err != nil {
 			return n, obj.Err
@@ -965,12 +1018,24 @@ func (s *Server) PruneArchives(ctx context.Context) (int, error) {
 		if err := s.cfg.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM "user" WHERE id = $1)`, user).Scan(&exists); err != nil {
 			return n, err
 		}
-		if !exists {
-			if err := s.cfg.S3.RemoveObject(ctx, s.cfg.Bucket, obj.Key, minio.RemoveObjectOptions{}); err != nil {
-				return n, err
-			}
-			n++
+		if exists {
+			kept++
+		} else {
+			gone = append(gone, obj.Key)
 		}
+	}
+	// The floor: accounts go one at a time. When most saved labs have no account,
+	// this is the wrong database or an empty one (a new node before its restore),
+	// and a deleted saved lab does not come back. Most, not all: one lab saved
+	// against the wrong database must not open the door for the rest.
+	if len(gone) >= 2 && len(gone) > kept {
+		return n, fmt.Errorf("refused: %d of %d saved labs have no account in this database, none deleted", len(gone), len(gone)+kept)
+	}
+	for _, key := range gone {
+		if err := s.cfg.S3.RemoveObject(ctx, s.cfg.Bucket, key, minio.RemoveObjectOptions{}); err != nil {
+			return n, err
+		}
+		n++
 	}
 	return n, nil
 }

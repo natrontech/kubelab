@@ -15,6 +15,9 @@ jobs:
       contents: read
       packages: write
     strategy:
+      # One image that fails on a download timeout must not cancel the other three:
+      # `gh run rerun <id> --failed` then builds only that one.
+      fail-fast: false
       matrix:
         include:
           - { name: web, file: apps/web/Dockerfile }

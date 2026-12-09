@@ -11,7 +11,7 @@ KubeLab is run by Natron Tech AG, Weissenbühlweg 40a, 3007 Bern, Switzerland ("
 - **Lab assignment log:** which lab VM and which IP address you used, from when to when. We need it to answer abuse reports about traffic from our lab VMs.
 - **Lab contents:** files and cluster state in your lab. When you stop a lab, we save an archive so you can continue later.
 - **Payments:** handled by Stripe. Link, LLC, a Stripe company, sells our plans to you as reseller. We store your Stripe customer ID, your plan, seats and hour packs, never your card number. For a Team plan, Stripe also collects the billing address and VAT number.
-- **Support and workshop requests:** messages you send with Help in the app and the answers to them, emails you send to support, and what you enter in the workshop request form or on the cancel page. With a message from Help we store the page you were on, the exercise, your plan, the state, size and start time of your last lab, your browser and window size. We never attach what is in your terminal or your files. Help shows you all of it before you send.
+- **Support and workshop requests:** messages you send with Help in the app and the answers to them, emails you send to support, and what you enter in the workshop request form or on the cancel page. With a message from Help we store the page you were on, the exercise, your plan, the state, size and start time of your last lab, your browser and window size. We never attach what is in your terminal or your files. Help shows you all of it before you send. If you add a screenshot, Help removes its location and other metadata before sending. Only you and our support team can open it, never the AI assistant.
 - **Invites:** your invite code, and which account invited you. A cookie (`kl_ref`) keeps the code from an invite link for 30 days, until you sign up.
 - **Newsletter:** if you subscribe, your email address, when you asked and when you confirmed, and which issues we sent you and when. We do not track opens or clicks.
 - **Analytics:** page views without cookies through Plausible, and product events (for example "check passed") in our own database.
@@ -53,7 +53,7 @@ We host KubeLab in the EU. Our providers process data in the EU, and Stripe, Res
 - Saved lab archives: deleted when you delete your account or choose **Start fresh**.
 - Inactive accounts: deleted after 24 months without a sign-in or other use, together with progress, certificates and saved labs. We email you 30 days before. We never delete an account while a paid plan runs. Suspended accounts are kept as long as we need them to handle abuse.
 - Lab VMs: rebuilt from a clean image before anyone else uses them.
-- Support and workshop requests, with the answers to them: 12 months, or until you delete your account if that comes first.
+- Support and workshop requests, with the answers to them: 12 months, or until you delete your account if that comes first. Email to support that we sort out as spam: 30 days.
 - Lab assignment log: 90 days, also after you delete your account.
 - Lab traffic counts: up to 90 days after the lab VM is deleted. Lab flags and their evidence: 90 days after the last unusual traffic, or 30 days after we dismiss the flag. Files of a quarantined lab VM: 90 days. Flags and these files stay also after you delete your account.
 - Logs of the web app, the lab gateway and the egress proxy: 30 days.

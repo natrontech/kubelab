@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { describe, expect, it } from 'vitest';
 import {
@@ -7,13 +7,11 @@ import {
 	checkScript,
 	checkSpec,
 	cleanupOthers,
-	forgetSetUp,
-	keepIfSetUp,
-	markSetUp,
 	parseCheckOutput,
 	SETUP_MARK,
 	renderParams,
 	setupScript,
+	startScript,
 	taskSchema
 } from '#lib/server/task.ts';
 
@@ -150,28 +148,47 @@ describe('packs', () => {
 });
 
 describe('setup mark', () => {
-	// The start script as progress.ts builds it, with "setup ran" in place of the setup.
-	const start = (id: string, mark: string, fresh = false) =>
+	// The start script as progress.ts runs it, with "setup ran" in place of the setup. A
+	// stand-in kubectl logs its calls: the cleanup must never reach a real cluster from here.
+	const dir = mkdtempSync(`${tmpdir()}/kl-`);
+	const calls = `${dir}/kubectl.log`;
+	writeFileSync(`${dir}/kubectl`, `#!/bin/sh\necho "$@" >> ${calls}\n`, { mode: 0o755 });
+	const lab = () => `${mkdtempSync(`${dir}/lab-`)}/kubelab/exercise`;
+	const start = (id: string, mark: string, fresh = false, unsolved: string[] = []) =>
 		execFileSync(
 			'bash',
 			[
 				'-c',
-				(
-					(fresh ? '' : keepIfSetUp(id)) +
-					forgetSetUp +
-					'echo setup ran\n' +
-					markSetUp(id)
-				).replaceAll(SETUP_MARK, mark)
+				startScript(id, 'echo setup ran\n', fresh, unsolved).replaceAll(SETUP_MARK, mark)
 			],
-			{ encoding: 'utf8' }
+			{ encoding: 'utf8', env: { PATH: `${dir}:/usr/bin:/bin` } }
 		);
 
 	it('skips the setup only when the lab holds this exercise, unless fresh', () => {
-		const mark = `${mkdtempSync(`${tmpdir()}/kl-`)}/kubelab/exercise`;
+		const mark = lab();
 		expect(start('a/b/c', mark)).toBe('setup ran\n');
 		expect(start('a/b/c', mark)).toBe('');
 		expect(start('a/b/c', mark, true)).toBe('setup ran\n');
 		expect(start('a/b/d', mark)).toBe('setup ran\n');
 		expect(start('a/b/c', mark)).toBe('setup ran\n');
+	});
+
+	it('leaves the lab alone when it holds an exercise the learner has not solved', () => {
+		const mark = lab();
+		// A new lab holds nothing.
+		expect(start('a/b/c', mark, false, ['x/y/z'])).toBe('setup ran\n');
+		writeFileSync(calls, '');
+		// Opening another exercise would delete a/b/c: nothing runs, the script names it.
+		expect(start('a/b/d', mark, false, ['x/y/z', 'a/b/c'])).toBe('a/b/c');
+		expect(readFileSync(calls, 'utf8')).toBe('');
+		expect(start('a/b/c', mark, false, ['a/b/d'])).toBe('');
+		// The learner's own choice (fresh), or a/b/c solved meanwhile: the setup runs.
+		expect(start('a/b/d', mark, true, ['a/b/c'])).toBe('setup ran\n');
+		expect(readFileSync(calls, 'utf8')).toContain('delete namespace');
+		expect(start('a/b/c', mark, false, ['x/y/z'])).toBe('setup ran\n');
+		// An id from elsewhere that is not shell-safe is no pattern, and breaks no start.
+		expect(start('a/b/d', mark, false, ["x'|*) echo injected; exit 0;; '"])).toBe(
+			'setup ran\n'
+		);
 	});
 });

@@ -32,7 +32,9 @@ export const load = ({ params }) => {
 				title: x.title,
 				summary: x.summary,
 				exercises: x.exercises.length,
-				free: x.level === 'beginner'
+				free: x.level === 'beginner',
+				// The Free plan opens the first exercise of a paid course (plans.ts opens()).
+				taster: x.exercises[0]?.id ?? null
 			})),
 		practice: exams
 			.filter((e) => e.track === params.exam)

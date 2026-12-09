@@ -12,6 +12,18 @@ import { LEARN } from '#lib/server/insights.ts';
  */
 export const FAILED_START = sql`(ready_at is null and error is not null and error <> 'account suspended')`;
 
+/**
+ * One row for a FROM clause: the failed starts of the last 24 hours (n), the seconds since
+ * the newest (age) and whether they still need an admin (current). They do while the newest
+ * is under an hour old or no lab got ready after it. After that the count is history.
+ * updated_at is when a start failed. requested_at is when the learner asked, minutes earlier.
+ */
+export const FAILED_24H = sql`(select n, extract(epoch from now() - last)::float8 as age,
+	n > 0 and (last > now() - interval '1 hour'
+		or not exists (select from environment where ready_at > last)) as current
+	from (select count(*)::int as n, max(updated_at) as last from environment
+		where ${FAILED_START} and updated_at > now() - interval '24 hours') x)`;
+
 export function requireAdmin(locals: App.Locals) {
 	const u = locals.user;
 	if (!u || u.role !== 'admin') error(403, 'This page is for admins.');
@@ -53,6 +65,8 @@ export type Pulse = {
 	liveWorkshops: number;
 	nextWorkshops: number;
 	failed24: number;
+	/** See FAILED_24H. */
+	failedCurrent: boolean;
 	paying: number;
 };
 
@@ -85,10 +99,10 @@ export async function pulse(now = new Date()) {
 			and ends_at > now())::int as "liveWorkshops",
 		(select count(*) from workshop where ended_at is null and starts_at > now()
 			and starts_at < now() + interval '7 days')::int as "nextWorkshops",
-		(select count(*) from environment where ${FAILED_START}
-			and requested_at > now() - interval '24 hours')::int as "failed24",
+		f.n as "failed24", f.current as "failedCurrent",
 		(select count(distinct coalesce(organization_id, user_id)) from subscription
-			where status in ('active', 'trialing', 'paid') and current_period_end > now())::int as paying`);
+			where status in ('active', 'trialing', 'paid') and current_period_end > now())::int as paying
+		from ${FAILED_24H} f`);
 	return { ...r };
 }
 
@@ -118,29 +132,6 @@ export async function fleet() {
 		select coalesce(v.size, f.size) as size, coalesce(warm, 0) as warm, coalesce(claimed, 0) as claimed,
 			coalesce(starting, 0) as starting, coalesce(deleting, 0) as deleting, coalesce(failed, 0) as failed
 		from v full join f on f.size = v.size order by 1`);
-}
-
-/**
- * Billed VM hours per UTC day and size, last 30 days. The provider bills every
- * started hour while a server exists: from created_at (reset when the server is
- * created) to paid_until, or to deleted_at if a delete came late. Each hour
- * counts on the day it started. Rows without provider_id never had a server.
- */
-export async function vmHours() {
-	return db.execute<{ day: string; size: string | null; hours: number }>(sql`
-		with h as (
-			select v.size, date_trunc('day', (v.created_at + n * interval '1 hour') at time zone 'UTC') as d
-			from vm v, generate_series(0, ceil(extract(epoch from (
-				greatest(v.paid_until, coalesce(v.deleted_at, now())) - v.created_at)) / 3600)::int - 1) n
-			where v.provider_id is not null
-				and greatest(v.paid_until, coalesce(v.deleted_at, now())) > now() - interval '31 days'
-		), days as (
-			select generate_series(date_trunc('day', now() at time zone 'UTC') - interval '29 days',
-				date_trunc('day', now() at time zone 'UTC'), interval '1 day') as d
-		)
-		select to_char(days.d, 'YYYY-MM-DD') as day, h.size, count(h.size)::int as hours
-		from days left join h on h.d = days.d
-		group by days.d, h.size order by days.d, h.size`);
 }
 
 export type OrgRow = {

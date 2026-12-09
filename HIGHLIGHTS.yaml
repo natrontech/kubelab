@@ -12,6 +12,18 @@
 
 - date: 2026-12-08
   kind: feature
+  title: Your next step on the dashboard
+  body: The dashboard says which exercise to do next and why, so you pick up where it makes sense.
+  href: /app
+
+- date: 2026-12-08
+  kind: feature
+  title: Switch exercises without losing work
+  body: Opening another exercise keeps your unsolved work. The lab asks first whether to go back or set up the new one.
+  href: /app
+
+- date: 2026-12-08
+  kind: feature
   title: Help without leaving the lab
   body: The Help button on every app page sends us a bug, question, idea or billing note, and our answer shows up in the same panel.
   href: /app

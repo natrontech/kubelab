@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { browser, cleanPage } from './support.ts';
+import { browser, cleanPage, jpegSize } from './support.ts';
 
 describe('support context', () => {
 	it('names common browsers and never passes a raw user agent on', () => {
@@ -29,5 +29,30 @@ describe('support context', () => {
 		expect(cleanPage('https://evil.test/app')).toBe('/app');
 		expect(cleanPage('/app/<script>')).toBe('/app');
 		expect(cleanPage(42)).toBe('/app');
+	});
+});
+
+describe('jpegSize', () => {
+	// SOI, an APP0 segment, then a baseline frame header of 200 × 100.
+	const jpeg = Buffer.from([
+		0xff, 0xd8, 0xff, 0xe0, 0x00, 0x04, 0x00, 0x00, 0xff, 0xc0, 0x00, 0x11, 0x08, 0x00, 0x64,
+		0x00, 0xc8, 0x03
+	]);
+	it('reads the frame header after other segments', () => {
+		expect(jpegSize(jpeg)).toEqual({ width: 200, height: 100 });
+	});
+	it('refuses a marker without a length before the frame, as a decoder would read it', () => {
+		// Read with a length, TEM skips 4 bytes to a 200×100 frame. A decoder finds no frame here.
+		const tem = Buffer.from([
+			0xff, 0xd8, 0xff, 0x01, 0x00, 0x04, 0x00, 0x00, 0xff, 0xc0, 0x00, 0x11, 0x08, 0x00,
+			0x64, 0x00, 0xc8, 0x03
+		]);
+		expect(jpegSize(tem)).toBeNull();
+	});
+	it('gives up on a scan before any frame, or on garbage', () => {
+		expect(
+			jpegSize(Buffer.from([0xff, 0xd8, 0xff, 0xda, 0x00, 0x08, 0, 0, 0, 0, 0, 0]))
+		).toBeNull();
+		expect(jpegSize(Buffer.from([0xff, 0xd8, 0xff, 0x00, 1, 2, 3, 4, 5, 6, 7, 8]))).toBeNull();
 	});
 });

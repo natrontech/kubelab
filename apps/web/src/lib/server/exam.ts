@@ -1,7 +1,7 @@
 // Practice exams on the server (ADR 0012). The server owns the clock: every action
 // checks the deadline, and an attempt past its grace period is settled on the next read.
 // Exams never touch exercise progress, so they give no XP, badges or certificates.
-import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { examAttempt, examTask } from '#lib/server/db/schema.ts';
 import { catalog, exerciseById } from '#lib/server/catalog.ts';

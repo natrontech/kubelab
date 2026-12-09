@@ -10,10 +10,10 @@
 	import { m } from '#lib/paraglide/messages.js';
 	let { data } = $props();
 	const c = $derived(data.course);
+	// A new account is on Free: a paid course is locked, its first exercise is not (plans.ts opens()).
+	const open = $derived(c.free || !c.first ? `/app/courses/${c.id}` : `/app/learn/${c.first}`);
 	const start = $derived(
-		data.user
-			? `/app/courses/${c.id}`
-			: href(`/signup?next=${encodeURIComponent(`/app/courses/${c.id}`)}`)
+		data.user ? `/app/courses/${c.id}` : href(`/signup?next=${encodeURIComponent(open)}`)
 	);
 	// The page's language first, then the summary. Search results cut past about 160
 	// characters, so a longer one ends at a word.
@@ -54,7 +54,9 @@
 	]}
 />
 
-<section class="mx-auto grid max-w-page gap-10 px-4 pt-12 md:px-8 lg:grid-cols-[1fr_20rem]">
+<section
+	class="mx-auto grid max-w-page gap-x-10 gap-y-8 px-4 pt-12 md:px-8 lg:grid-cols-[1fr_20rem]"
+>
 	<div>
 		<a
 			href={href('/courses')}
@@ -88,9 +90,25 @@
 				duration: duration(c.minutes)
 			})}
 		</p>
-
+	</div>
+	<!-- Phones: the start card comes before the exercise list, not after all its rows. -->
+	<aside class="lg:sticky lg:top-20 lg:row-span-2 lg:self-start">
+		<div class="card p-5">
+			<p class="font-semibold">{m.course_start_title()}</p>
+			<p class="mt-1 text-sm text-fg-2">{m.course_start_text()}</p>
+			<p class="mt-3 text-sm text-muted">{c.free ? m.course_free() : m.course_paid()}</p>
+			<a href={start} class="mt-5 btn-primary w-full">
+				{data.user ? m.course_open() : m.cta_start_free()}
+			</a>
+		</div>
+		<div class="mt-4 card p-5 text-sm text-fg-2">
+			<p class="font-semibold text-fg">{m.course_need()}</p>
+			<p class="mt-1">{m.course_need_text()}</p>
+		</div>
+	</aside>
+	<div class="lg:col-start-1">
 		{#each data.modules as mod, i (mod.id)}
-			<section class="mt-8">
+			<section class="mt-8 first:mt-0">
 				<h2 class="text-sm font-semibold">
 					<span class="text-muted">{m.course_module({ n: i + 1 })}</span>
 					<span lang="en">{mod.title}</span>
@@ -119,18 +137,4 @@
 			</section>
 		{/each}
 	</div>
-	<aside class="lg:sticky lg:top-20 lg:self-start">
-		<div class="card p-5">
-			<p class="font-semibold">{m.course_start_title()}</p>
-			<p class="mt-1 text-sm text-fg-2">{m.course_start_text()}</p>
-			<p class="mt-3 text-sm text-muted">{c.free ? m.course_free() : m.course_paid()}</p>
-			<a href={start} class="mt-5 btn-primary w-full">
-				{data.user ? m.course_open() : m.cta_start_free()}
-			</a>
-		</div>
-		<div class="mt-4 card p-5 text-sm text-fg-2">
-			<p class="font-semibold text-fg">{m.course_need()}</p>
-			<p class="mt-1">{m.course_need_text()}</p>
-		</div>
-	</aside>
 </section>

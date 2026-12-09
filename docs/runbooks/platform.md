@@ -24,7 +24,7 @@ The same overlay on a throwaway node, with real learner VMs, all in the `kubelab
 1. `make snapshot VERSION=dev-1` once (needs `HCLOUD_TOKEN` of the `kubelab` project).
 2. `make platform-up`: node, firewalls and SSH key (`~/.ssh/kubelab-dev`).
 3. `make deploy`: builds the images on the node from this tree, applies `deploy/dev`, waits and runs the smoke checks. On failure it rolls the apps back.
-4. `make platform-test`: one exercise in a real learner VM. `MIN_POOL=small=1 make deploy` keeps one warm VM, to test pooling; dev runs without a pool by default. `MAX_VMS=4 make deploy` raises the dev cap of 2 learner VMs for a parallel content run.
+4. `make platform-test`: one exercise in a real learner VM. On a node with object storage it then saves a lab of a test user, restores it in a second lab and removes it again; dev has none (`deploy/dev`), so it skips that and says so. `MIN_POOL=small=1 make deploy` keeps one warm VM, to test pooling; dev runs without a pool by default. `MAX_VMS=4 make deploy` raises the dev cap of 2 learner VMs for a parallel content run.
 5. `./deploy/platform.sh mail dev` opens Mailpit on localhost:8025. `./deploy/platform.sh ssh dev k3s kubectl get pods -A` runs kubectl on the node.
 6. `make platform-down` when done: the node costs money every started hour.
 
@@ -32,10 +32,20 @@ The same overlay on a throwaway node, with real learner VMs, all in the `kubelab
 
 `make platform-upgrade` installs package updates, moves k3s to the version pinned in `deploy/platform/cloud-init.yaml`, reboots if the kernel asks for it and runs the smoke checks. Run it on dev first, then with `CONFIRM=prod ... ENV=prod`. When and in which order: `docs/runbooks/maintenance.md`.
 
+## Deploys and rollback
+
+`make deploy ENV=prod` runs from a checkout of the release tag: the images come from the tag, the manifests from the checkout. The tag is the one on `origin`. `ALLOW_TREE=1` lifts the check for a fix of `deploy/` on top of the tag, and the deploy then prints which commit the manifests come from.
+
+When a smoke check fails, all checks run once more after 20 seconds: one miss can be the network. If a check fails again, or the apply itself fails, the deploy puts back `kubelab-config` (the snapshot id is one of its values) and undoes the apps whose revision the apply moved. It prints one line per app (`undone`, `kept`, `NOT UNDONE`) and says whether the settings were restored: read those lines, a rollback can fail too. It does not undo migrations, NetworkPolicies, Ingresses, the egress pod, the node exporter, the log stack or the node settings for logs. After a rollback, `CONFIRM=prod ./deploy/platform.sh smoke prod` shows what still fails. It changes nothing.
+
+A migration that dropped or renamed something is not undone by any rollback: the previous release then needs a restore (Restore Postgres), so read a release's migrations before you roll back across it.
+
+Rehearse the rollback on dev: `FAIL_SMOKE=1 make deploy ENV=dev`.
+
 ## Production bootstrap
 
 1. Create two Hetzner projects, one for the node and one for learner VMs, and an hcloud context for each: `hcloud context create kubelab-platform`, `hcloud context create kubelab-labs`.
-2. Build the learner snapshot for the release: `make snapshot VERSION=26.12.1` with the `kubelab-labs` token. Note its id.
+2. Build the learner snapshot for the release: `make snapshot VERSION=26.12.1` with the `kubelab-labs` token. Note its id. The target then boots one throwaway server from the snapshot (`images/env/boot-check.sh`) and fails with `snapshot <id> does not boot` unless the agent unit starts and k3s has a Ready node. It relabels a red snapshot (`kubelab/version=does-not-boot`, `kubelab/image=env-does-not-boot`), so no deploy takes it by id or as the newest. If the red was wrong, `hcloud image add-label --overwrite <id> kubelab/version=<version> kubelab/image=env` puts the labels back, then run `images/env/boot-check.sh <id>` again. The version is still in the snapshot's description, `kubelab-env-<version>`. A killed run can leave a server and a firewall labelled `kubelab/managed-by=boot-check`: the next run deletes them.
 3. `CONFIRM=prod make platform-up ENV=prod`. It prints the IPv4, the gateway address (`<prefix>::1`) and the egress address (`<prefix>::2`).
 4. DNS: `kubelab.ch`, `gateway.kubelab.ch` and `mirror.kubelab.ch` get an A record for the IPv4 and an AAAA record for `<prefix>::1`. cert-manager answers the mirror's HTTP challenge through Traefik; learner VMs resolve the mirror to `<prefix>::2` through the split DNS.
 5. Create namespace `kubelab` and apply the Secrets (next section). Deploy refuses prod without them: the first backup runs at once and needs its credentials.
@@ -57,6 +67,7 @@ The overlay expects these Secrets and never contains them:
 | kubelab | kubelab-gateway | LAB_INTERNAL_TOKEN, LAB_TERMINAL_SECRET, S3_ACCESS_KEY, S3_SECRET_KEY |
 | kubelab | kubelab-orchestrator | LAB_INTERNAL_TOKEN, HCLOUD_TOKEN (the `kubelab-labs` project), LAB_METER_TOKEN; optional LAB_ALERT_WEBHOOK (see [Lab alerts](#lab-alerts)) |
 | kubelab | kubelab-backup-s3 | ACCESS_KEY_ID, ACCESS_SECRET_KEY |
+| kubelab-logs | kubelab-logs-s3 (optional) | AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY: an Object Storage key for the bucket `kubelab-ch-logs`, both in a project of their own. A key is valid for every bucket of its project, and the collector's key must not reach the backups. Without the Secret the log archive is off and search works (see [Logs](#logs)). Restart `ds/vector` in `kubelab-logs` after a change. |
 | kubelab-egress | kubelab-meter (optional) | LAB_METER_TOKEN: `openssl rand -hex 32`, the same value as in kubelab-orchestrator. Without both the meter answers no one, and the fleet page shows no traffic and no flags. Restart both Deployments after a change. |
 | kubelab-egress | kubelab-mirror-hub (optional) | credentials.json: `{"registry-1.docker.io": {"username": "<account>", "password": "<access token>"}, "mirror.gcr.io": {"username": "", "password": ""}}`. The empty `mirror.gcr.io` entry matters: zot otherwise sends the Docker Hub login to every mirror of the registry. Use a Docker Hub account of its own, in no organization, with a "Public Repo Read-only" token: the mirror serves whatever the token can pull to every learner, private repositories included. Without the Secret the mirror pulls anonymously, under Docker Hub's lower limit. Docker Hub images come from `mirror.gcr.io` first, so the account matters only for images Google's cache lacks. Restart `deploy/kubelab-egress` after a change; its `render` log says whether the login is on. |
 
@@ -94,7 +105,7 @@ Backups: WAL continuously, a base backup daily at 03:00 UTC, kept 30 days, in th
    ```
 
 4. Point the `kubelab-db-app` Secret's `uri` at the new cluster, or rename the clusters once the data checks out.
-5. Scale the web app up, then the orchestrator. The orchestrator's sweeper deletes lab servers without a live row, so check `SELECT count(*) FROM vm WHERE state <> 'deleted'` against the lab project's server list first.
+5. Scale the web app up, then the orchestrator. The orchestrator's sweeper deletes lab servers without a live row, so check `SELECT count(*) FROM vm WHERE state <> 'deleted'` against the lab project's server list first. Two floors catch a wrong or empty database. The sweeper leaves servers it never had a row for when there are two or more of them (Servers and rows). The gateway's hourly prune of saved labs deletes none when two or more have no account and they outnumber the ones that have one (`prune of saved labs and evidence stopped` in the gateway log). A database that knows most of them gets no such stop.
 
 Test this restore once before launch, into a throwaway cluster, and write the date here.
 
@@ -109,7 +120,7 @@ Below, `k` stands for `CONFIRM=prod ./deploy/platform.sh ssh prod k3s kubectl -n
 
 ### Web app
 
-The page loaded, so the web app runs. If it does not load: `k get pods`, `k logs deploy/kubelab-web`.
+If the web app does not load: `k get pods`, `k logs deploy/kubelab-web`.
 
 ### Postgres
 
@@ -149,17 +160,17 @@ At the cap (`LAB_MAX_VMS`), new learners queue. Raise the cap in the overlay if 
 
 ### Warm pool
 
-Fewer warm VMs than the target, so the next learners wait for a cold boot. Normal for a few minutes after claims. If it stays for 15 minutes while labs are not paused: the VM cap, provider errors or no capacity in the location. Look for `pool fill stopped` in the orchestrator log.
+Yellow: fewer warm VMs than the target and none starting to refill them, while labs are not paused. The orchestrator starts a VM within seconds of a claim, so this means its fill stopped: the VM cap, provider errors or no capacity in the location. Look for `pool fill stopped` in the orchestrator log.
 
-"Warm pool scaling" below the checks shows why: each create, refusal, rebuild and delete of the last 24 hours with its reason, and the pool against its target over time. A refusal names the cause (`vm_cap`, `cooldown`, `firewall`, `paused`).
+"Pool decisions" below the checks lists why: each create, refusal, rebuild and delete of the last 24 hours with its reason. A refusal names the cause (`vm_cap`, `cooldown`, `firewall`, `paused`).
 
 ### Failed lab starts
 
-Fleet lists the errors of the last 24 hours. `no capacity`: a learner waited 10 minutes for a VM (see Warm pool and Learner VMs). Other errors: the orchestrator log around that time.
+Fleet lists the errors of the last 24 hours. `no capacity`: a learner waited 10 minutes for a VM (see Warm pool and Learner VMs). Other errors: the orchestrator log around that time. The row is yellow while the newest failure is under an hour old, or while no lab got ready after it. Once a lab has started since, the row turns green and says how long ago the last failure was.
 
 ### Servers and rows
 
-From the sweeper, every 5 minutes. An orphan is a server with this installation's label and no live VM row. The sweeper deletes it, but it should not exist: find out which row was lost or deleted early. Orphans not deleted: `sweep delete failed` in the orchestrator log. "The last sweep stopped early": a database lookup failed mid-sweep, so the counts are incomplete; look for `sweep stopped` in the orchestrator log. A row without a server: someone deleted the server outside KubeLab, or the provider lost it. `hcloud --context kubelab-labs server list -l kubelab/managed-by=kubelab-prod` lists the servers.
+From the sweeper, every 5 minutes. An orphan is a server with this installation's label and no live VM row. The sweeper deletes it, but it should not exist: find out which row was lost or deleted early. Orphans not deleted: `sweep delete failed` in the orchestrator log, or `sweep refused`. The sweeper refuses servers this database never had a row for when there are two or more of them: that is the wrong database or one before its restore. It leaves those until the rows are there and still deletes the orphans it has a row for. The page says how many it left on purpose. Servers that really belong to no database go by hand, with the `hcloud` line below. A one-shot `lab sweep` that refuses exits 1 with the reason. "Last sweep stopped early": a database lookup failed mid-sweep, so the counts are incomplete; look for `sweep stopped` in the orchestrator log. A row without a server: someone deleted the server outside KubeLab, or the provider lost it. `hcloud --context kubelab-labs server list -l kubelab/managed-by=kubelab-prod` lists the servers.
 
 ## Lab alerts
 
@@ -171,10 +182,25 @@ This is the in-app column of ADR 0020. It does not notice a dead node or a dead 
 
 | Alert | Red when | First step |
 |---|---|---|
-| New lab VMs do not boot | 2 or more VMs reaped as never ready (boot or rebuild) in 30 minutes | Usually the snapshot: it fires without any learner online, because the warm pool keeps creating VMs. Pause new labs on Overview, since each failed boot costs a paid hour. Compare the orchestrator's `HCLOUD_IMAGE` with the last snapshot build. If the new snapshot is broken, deploy again with the previous snapshot id (Production bootstrap, step 6). "Warm pool scaling" shows each `boot_failed`. |
+| New lab VMs do not boot | 2 or more VMs reaped as never ready (boot or rebuild) in 30 minutes | Usually the snapshot: it fires without any learner online, because the warm pool keeps creating VMs. Pause new labs on Overview, since each failed boot costs a paid hour. Compare the orchestrator's `HCLOUD_IMAGE` with the last snapshot build. `HCLOUD_CONTEXT=kubelab-labs images/env/boot-check.sh <snapshot id>` says in a few minutes whether the image itself boots: the agent unit starts and k3s has a Ready node. It cannot see the gateway or the mirror. A red check relabels that snapshot, and the deploy then refuses it (to undo a wrong red: Production bootstrap, step 2). If the new snapshot is broken, build it again (`make snapshot VERSION=<version>`) and deploy with the new id, or deploy the previous release with its own snapshot from a checkout of its tag: the deploy refuses a snapshot built for another version. "Pool decisions" lists each `boot_failed`. |
 | Labs do not start | labs of 3 or more learners ended with `did not start in time` or `cluster did not start` in 30 minutes | If VMs do not boot either, see the alert above. Otherwise check Gateway and Agent connections above, then `k logs deploy/kubelab-orchestrator \| grep -E 'cluster did not start\|restore'`. |
+| Labs get no VM | a lab ended with `no capacity` in 30 minutes | A learner waited 10 minutes and got no VM. Fleet shows the VMs against the cap (`LAB_MAX_VMS`). Below the cap, the location is full or creates fail: `pool fill stopped` in the orchestrator log names the cause, and "Pool decisions" lists each refusal. "Provider calls fail" can be green meanwhile, because creates back off to one every 5 minutes. |
 | Labs hang in stopping | a lab in `stopping` for more than 30 minutes | Release cannot finish. Look for `archive failed`, `recycle failed` or `stop not recorded` in the orchestrator log. A lab that waits for an archive slot can stay up to an hour; if the gateway's archive slots stay taken, check its log. |
+| Servers without a record stay | the last sweep left 2 or more servers without a live VM row | They cost money and nothing uses them. "Servers and rows" on `/admin/system` has the count, and [Servers and rows](#servers-and-rows) says what to look for in the orchestrator log. |
 | Provider calls fail | more than 5 failed provider calls in 15 minutes | `./deploy/platform.sh metrics prod \| grep kubelab_provider_errors_total` names the call (`create`, `rebuild`, `delete`, `list`, `firewall`). Check the provider's status page and the token in `kubelab-orchestrator`. Failed creates are often a location without capacity: `pool fill stopped` in the orchestrator log. |
+| WAL archiving fails | the last attempt to archive a WAL segment failed | A restore would lose every change since the last archived segment. See [WAL archiving](#wal-archiving): the `ContinuousArchiving` condition names the error, and a wrong or rotated storage key is the usual cause. Green again after the next segment that goes through. |
+
+The next seven count lines in the log store ([Logs](#logs), ADR 0024). They need `LAB_LOGS_URL`, set by the overlay that deploys the log stack; the `orchestrator started` line then says `log_alerts=true`. The queries are in `services/lab/internal/orchestrator/alert.go`, and `make logs-test` runs each against planted lines. Open the search with `./deploy/platform.sh logs ENV` for the first steps. The orchestrator runs on the node it watches: who is root there can stop it before the next minute.
+
+| Alert | Red when | First step |
+|---|---|---|
+| Login on the platform node | sshd accepted a login in the last 60 minutes | Every deploy and every `platform.sh` command logs in. It posts once when someone works on the node and turns green an hour after the last login. A second login while it is red posts nothing. If nobody worked on the node: `source:journal unit:ssh.service` shows the address and the first 8 characters of the key's fingerprint, `ident:sudo` and `source:audit` show what followed. A login you cannot explain means the key leaked: remove it from `/root/.ssh/authorized_keys`, then replace every Secret in [Secrets](#secrets). |
+| Logins from several addresses | sshd accepted logins from 2 or more addresses in 60 minutes | Two people worked on the node, your own address changed, or someone else holds a key. `source:journal unit:ssh.service Accepted` lists the addresses. An address you cannot explain: as above. |
+| Sign-in attempts fail | 20 or more requests to `/api/auth/` answered 400, 401, 403 or 429 in 15 minutes | Anyone can turn this red with 20 bad requests. `source:access path:~"^/api/auth/" status:~"^4" \| stats by (client, path) count() n` tells one client from many. One client guesses codes: the rate limit already slows it and a code works once. Check that none of its requests got a 200 (`client:<address> status:200`). Many clients: sign-in may be broken, so check `/admin/errors` and the mail provider. |
+| Server errors | 10 or more responses with a 5xx status in 5 minutes, without the gateway's host and `/api/env/files` | A learner's own VM decides the status on those two, and the lab alerts above watch them. `source:access status:~"^5" \| stats by (router, path, status) count() n` names the route. Then read the web app: `namespace:kubelab container:web`. A few 502 during a deploy are the rollout. |
+| Orchestrator errors | 5 or more ERROR lines of the orchestrator in 15 minutes, without the errors of one lab | `namespace:kubelab container:orchestrator ERROR`. Left out are `start ran past its deadline`, `restore failed`, `cluster did not start` and `archive failed`: one learner's broken lab logs those, and "Labs do not start" counts them by learner. |
+| Out of memory | the kernel killed a process for memory in the last 60 minutes | `source:journal transport:kernel "Killed process"` names it. A pod over its limit restarts on its own: `kubectl get pods -A` shows which, and the limit or a leak is the cause. A kill outside a pod's limit means the node is short of memory. |
+| Logs stopped arriving | the journal or the pod logs sent no line in 15 minutes, or the store has not answered for 5 minutes | [When no lines arrive](#when-no-lines-arrive). Until it is green, the six alerts above see nothing and keep their last state. One missed minute, such as a restart of the store, posts nothing. |
 
 ## Metrics
 
@@ -260,6 +286,73 @@ The job names matter: the rules select on them. Load `deploy/alerts.yaml` as a r
 | KubeLabVMDeleteHangs | The sweep runs every 5 minutes. Look at the VM in the Hetzner console and the orchestrator log |
 | KubeLabNoCapacity, KubeLabPoolBelowTarget | `/admin/system`: VM cap, provider errors and the pool log |
 | KubeLabCertificateExpires | `kubectl get certificate,challenge -A` and the cert-manager log |
+
+## Logs
+
+One collector (Vector) reads every pod's log, Traefik's access log, the node's journal and the Kubernetes audit log. It redacts each line and writes it to one store (VictoriaLogs) on the node and to an archive bucket (ADR 0024). Nothing from inside a learner VM is collected, and no terminal input or output.
+
+It runs on the dev node. Production gets it with the owner's yes: `../logs` and `LAB_LOGS_URL` move from `deploy/dev/kustomization.yaml` to the platform overlay, and the three `[ "$env" = dev ]` conditions marked ADR 0024 in `deploy/platform.sh` go. The first deploy after that restarts k3s once (audit log) and rolls Traefik once (access log), so open terminals reconnect.
+
+### Search
+
+```sh
+./deploy/platform.sh logs dev                # prod: CONFIRM=prod ./deploy/platform.sh logs prod
+```
+
+It tunnels the store's UI to `http://localhost:9428/select/vmui/` until Ctrl-C. The store has no public route and no login: who holds the node's SSH key can search. The lines hold client addresses, so treat what you read like the database.
+
+Every line has `_time`, `_msg` and `source`. The other fields depend on the source:
+
+| `source` | Fields | Example query |
+|---|---|---|
+| `pod` | `namespace`, `pod`, `container`, `stream` | `namespace:kubelab container:orchestrator ERROR` |
+| `access` | `status`, `method`, `host`, `path`, `client`, `router` | `source:access status:~"^5"` |
+| `journal` | `unit`, `transport`, `ident`, `priority` | `source:journal unit:ssh.service Accepted` |
+| `audit` | `user`, `verb`, `resource`, `object`, `status`, `client` | `source:audit resource:secrets` |
+
+An admin action in the web app is a pod line like `{"audit":"admin_ban","admin":"<id>"}`: search `container:web audit`. The row in the `event` table has the details. Pick the time range in the UI, or write it: `_time:1h source:access path:"/api/env"`. A count: add `| stats count() n`.
+
+The fields come from where a line was read, so they can be trusted. The text of a line cannot: a visitor chooses what the web app logs about a bad request, and an attacker chooses the user name sshd logs. The UI shows it as text in every view, also with its Markdown and ANSI options on (checked 2026-12-08 with planted HTML).
+
+The audit log holds what people did with the admin kubeconfig, and every shell or tunnel into a pod by anyone. The cluster's own parts and service accounts are left out, so a service account that reads a Secret leaves no line. The file on the node (`/var/lib/rancher/k3s/server/logs/audit.log`, root only, 30 days) also keeps each request's URL, and for a shell that is its command. The collector does not forward it.
+
+### What is redacted
+
+Tokens, keys, cookies, query strings, passwords in URLs, webhook URLs, sign-in codes, email addresses and a workshop code in a path become `[redacted]`, `[jwt]`, `[code]` or `[email]` before a line is stored or archived. Long hex strings and SSH key fingerprints keep their first 8 characters, so a container ID, an image digest or a key still matches across lines. A line the container runtime split at 16 KiB is joined first, so a secret across the cut is redacted whole. The list is in `deploy/logs/vector.yaml`. `make logs-test` plants one fake secret of each shape and fails if any reaches the store or the archive. A new secret shape gets a rule and a planted example there.
+
+### Retention, archive and restore
+
+The store keeps 30 days and at most 5 GiB; at the limit it drops the oldest day early. The archive is the same redacted lines as gzipped JSON under `date=YYYY-MM-DD/` in the bucket `kubelab-ch-logs`, written every 5 minutes. It is on once the Secret `kubelab-logs-s3` exists. Bucket and key live in a project of their own (see [Secrets](#secrets)). The bucket's lifecycle rule deletes old objects. Set it once, one day under what the privacy policy names, because the rule runs once a day:
+
+```sh
+aws --endpoint-url https://fsn1.your-objectstorage.com s3api put-bucket-lifecycle-configuration --bucket kubelab-ch-logs \
+  --lifecycle-configuration '{"Rules":[{"ID":"expire","Status":"Enabled","Filter":{"Prefix":""},"Expiration":{"Days":29}}]}'
+```
+
+To search days the node no longer has, or after the node is lost, load them into a store on your machine:
+
+```sh
+aws --endpoint-url https://fsn1.your-objectstorage.com s3 cp --recursive s3://kubelab-ch-logs/date=2026-12-01/ restore/
+docker run -d --name logs-restore -p 127.0.0.1:9429:9428 victoriametrics/victoria-logs:v1.55.0 -retentionPeriod=100y
+gunzip -c restore/*.gz | curl -H 'Content-Type: application/stream+json' --data-binary @- \
+  'http://localhost:9429/insert/jsonline?_stream_fields=source,namespace,container,unit'
+```
+
+Then open `http://localhost:9429/select/vmui/`. Without the `Content-Type` header the store answers 200 and stores nothing. Delete the container and `restore/` when done: they hold the same data as the archive. `make logs-test` runs these steps against a test bucket.
+
+### When no lines arrive
+
+The smoke test warns (`log lines of the last 5 minutes are searchable`). `k` here is `./deploy/platform.sh ssh ENV k3s kubectl -n kubelab-logs`.
+
+- `k get pods`: both `vector` and `victorialogs` run.
+- `k logs ds/vector`: an error per source or sink. `archive` errors mean the bucket or its key; search still works, and the archive misses the lines of that time.
+- No `access` lines: `deploy/logs/node.sh` turns Traefik's access log on at every deploy and prints `node: WARN` when Traefik did not roll. `kubectl -n kube-system get helmchartconfig traefik -o yaml` shows `accessLog`.
+- No `audit` lines: `ls -l /var/lib/rancher/k3s/server/logs/audit.log` on the node. The settings are in `/etc/rancher/k3s/config.yaml.d/kubelab-audit.yaml`, and k3s reads them at start. If k3s does not come back with them, `node.sh` removes the file, restarts k3s and stops the deploy.
+- After a reboot the journal source starts with the new boot. Lines of the last seconds before the reboot can be missing from the store. They are still in the node's journal.
+
+### When the disk fills
+
+The store cannot grow past 5 GiB plus the last two days. `du -sh /var/lib/rancher/k3s/storage/*victorialogs*` on the node shows its size. If a flood of lines fills two days, find the source (`_time:1d | stats by (source, namespace, container, unit) count() n | sort by (n desc)`), fix it, then drop the store: `k scale deploy/victorialogs --replicas=0`, `k delete pvc victorialogs`, and deploy again. The archive keeps what the store drops. The collector's own state is a few kilobytes in `/var/lib/kubelab-logs`.
 
 ## Load test
 

@@ -1,14 +1,11 @@
 <script lang="ts">
 	import { BookOpen, TriangleAlert } from '@lucide/svelte';
+	import RangeTabs from '#lib/components/admin/RangeTabs.svelte';
 	import { MIN_SAMPLE } from '#lib/content-status.ts';
 
 	let { data } = $props();
 
-	const ranges = [
-		['30d', '30 days'],
-		['90d', '90 days'],
-		['all', 'All time']
-	] as const;
+	const ranges = { '30d': '30 days', '90d': '90 days', all: 'All time' };
 	const pct = (r: number | null) => (r === null ? 'None' : `${Math.round(r * 100)}%`);
 	const why = (e: { reasons: string[]; completion: number | null; pass: number | null }) =>
 		e.reasons
@@ -36,19 +33,7 @@
 
 <div class="flex flex-wrap items-center justify-between gap-4">
 	<h1 class="text-2xl font-semibold">Content</h1>
-	<nav aria-label="Time range" class="inline-flex rounded-md bg-subtle p-1">
-		{#each ranges as [id, label] (id)}
-			<a
-				href="?range={id}"
-				class="rounded-sm px-3 py-1 text-sm font-medium {data.range === id
-					? 'bg-surface text-fg shadow-xs'
-					: 'text-muted hover:text-fg'}"
-				aria-current={data.range === id ? 'page' : undefined}
-			>
-				{label}
-			</a>
-		{/each}
-	</nav>
+	<RangeTabs {ranges} current={data.range} />
 </div>
 <p class="mt-1 max-w-2xl text-sm text-muted">
 	Started and finished count learners. Pass rate is the share of check runs where every check

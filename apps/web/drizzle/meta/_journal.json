@@ -232,6 +232,13 @@
       "when": 1796743496327,
       "tag": "0032_support_threads",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796745665376,
+      "tag": "0033_support_screenshot",
+      "breakpoints": true
     }
   ]
 }
