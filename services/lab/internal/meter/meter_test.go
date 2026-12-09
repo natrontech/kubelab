@@ -242,3 +242,24 @@ func TestHandler(t *testing.T) {
 		}
 	}
 }
+
+// TestPlatformNames: what the learner image looks up by itself never raises
+// dns_refused (300 in 15 minutes). Every other name still counts, also one
+// under a platform name, and the proxy still counts a platform name.
+func TestPlatformNames(t *testing.T) {
+	m := New()
+	clock(m)
+	src := netip.MustParseAddr("2001:db8:1:2::5")
+	for range 400 {
+		m.frame(dnstapQuery(t, src, "ntp.hetzner.com.", 5))
+		m.frame(dnstapQuery(t, src, "Update.Traefik.IO.", 5))
+	}
+	m.frame(dnstapQuery(t, src, "x.ntp.hetzner.com.", 5))
+	m.frame(dnstapQuery(t, src, "pool.example.org.", 5))
+	m.add(src, []byte("update.traefik.io"), denied, 0, 0)
+	c := m.Counts(vm1, time.Time{}, true)
+	if c.DNSRefused != 2 || c.RefusedNames != 3 || c.ProxyDenied != 1 ||
+		!slices.Equal(c.Refused, []string{"pool.example.org", "x.ntp.hetzner.com"}) {
+		t.Errorf("counts %+v", c)
+	}
+}

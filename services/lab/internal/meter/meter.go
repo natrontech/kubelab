@@ -166,6 +166,9 @@ func (m *Meter) add(src netip.Addr, n []byte, kind int, out, in uint64) {
 	}
 	var low [nameLen]byte
 	n = lower(low[:], n)
+	if kind == refused && platform(n) {
+		return
+	}
 	h := maphash.Bytes(m.seed, n)
 	now := m.now().Unix() / 60
 	m.mu.Lock()
@@ -293,6 +296,19 @@ func lower(dst, n []byte) []byte {
 		}
 	}
 	return dst[:k]
+}
+
+// platform reports a name that lab VMs from older snapshots look up by
+// themselves, hundreds of times in 15 minutes: the provider's NTP server
+// and Traefik's version check (ADR 0021). Their refused lookups do not
+// count. Exact names only: a name under them still counts, and so does a
+// proxy request.
+func platform(n []byte) bool {
+	switch string(n) {
+	case "ntp.hetzner.com", "update.traefik.io":
+		return true
+	}
+	return false
 }
 
 var suffixes = [][]byte{[]byte(".local"), []byte(".localhost"), []byte(".localdomain"), []byte(".internal"),
