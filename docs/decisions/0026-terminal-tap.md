@@ -58,15 +58,17 @@ Two new rules in 0021's flag model:
 | `terminal_rule` | 1 line | medium | rule name and the line, up to 200 characters |
 | `terminal_model` | 3 lines with p > 0.5 within 15 minutes | low | the lines and their p |
 
-A learner types hundreds of lines an hour. At Kev-4B's 0.4 to 1.1 % per line, one hit alone would flag most labs, so the model needs three. Flags, dismissals and actions work as in 0021: an admin confirms every action, nothing acts on its own.
+A learner types hundreds of lines an hour. At Kev-4B's 0.4 to 1.1 % per line, one hit alone would flag most labs, so the model needs three. Flags and actions work as in 0021: an admin confirms every action, nothing acts on its own. A dismissed `terminal_rule` flag opens again for a line it has not stored.
 
 ### What is stored
 
-Only the lines that fired, in the flag's learner-text column, for 90 days like every flag. Every other line stays in the tap's memory and is gone when the next one is read.
+Only the lines that fired, in the flag's `names` column, for 90 days like every flag: the first 24 and the last 8, each cut to 200 characters. Passwords, tokens and `user:password@` in a line are masked, and anything but printable ASCII becomes `?`. Every other line stays in the tap's memory and is gone when the next one is read. Keystrokes are read only to count Enter, then dropped.
+
+The tap is bounded per terminal: 256 KiB of output waiting, 8192 characters checked a second (about 9 ms of rules), one flag write a second, and 30 a minute per lab. Past a bound it skips and counts in `kubelab_gateway_tap_dropped_total`. A panic stops the tap of that terminal, never the gateway.
 
 ### Privacy
 
-The privacy policy and terms must say that terminal input is checked automatically for abuse and that matching lines are kept for 90 days. That is the owner's text. Until it is published, the tap is off: the gateway taps nothing unless `LAB_TAP_RULES` names a rule file. The learner sees nothing of the tap.
+The privacy policy and terms must say that the command lines shown in the terminal are checked automatically for abuse and that matching lines are kept for 90 days. That is the owner's text. Until it is published, the tap is off: the gateway taps nothing unless `LAB_TAP_RULES` names a rule file. The learner sees nothing of the tap.
 
 ### Testing
 
