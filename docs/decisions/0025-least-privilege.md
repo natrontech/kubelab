@@ -1,6 +1,8 @@
 # 0025: Least privilege in the lab VM
 
-Status: accepted (2026-12-09), not built. The owner's decisions are under "Decided".
+Status: rejected (2026-12-09), never built. Learners keep full root in their VM (0004).
+
+The owner first accepted this design, then dropped it the same day: least privilege takes too much away from the learning, above all in the CKA and CKS tasks that need node root. The VM stays the boundary. The boot key is accepted only while the VM boots, bound to its address and replaced on rebuild, so a root learner who reads user-data gains nothing reusable. The rest of this record is kept as written for reference.
 
 Changes: 0004 ("learners keep full root"), 0015 (the file editor reaches any path), 0016 (`config.yaml` belongs to the learner). Builds on: 0001, 0005, 0023.
 
@@ -171,6 +173,8 @@ A learner in the middle of a course when step 1 ships: their saved lab holds `/r
 - Content CI runs each solution up to twice more.
 
 ## Decided
+
+- 2026-12-09, owner: keep root (0004), reject this ADR. It replaces the decisions below.
 
 - 2026-12-09, owner: of the 19 tasks that need node access, 14 get the narrowest grant (6 native, 8 through checked helpers). Only the 5 above keep sudo, and leaving one moves the learner to a fresh VM.
 

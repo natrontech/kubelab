@@ -156,7 +156,7 @@ export type SupportView = 'todo' | 'all' | 'spam';
 /** Support mail, open first: closed mail must not push an unanswered one off the page. */
 export async function supportMessages(view: SupportView, limit: number, offset = 0) {
 	const isSpam = eq(supportMessage.status, 'spam');
-	const [messages, [{ todo, spam, total }]] = await Promise.all([
+	const [messages, [{ todo, escalated, oldest, spam, total }]] = await Promise.all([
 		db
 			// verified: the account's address is confirmed. Before that, the account may not be
 			// the address owner's (auth.ts claim()).
@@ -170,11 +170,11 @@ export async function supportMessages(view: SupportView, limit: number, offset =
 						? isSpam
 						: ne(supportMessage.status, 'spam')
 			)
-			// Escalated first, closed last, newest first within each.
+			// Escalated first, closed last. To do: oldest first, it waited longest. Else newest first.
 			.orderBy(
 				sql`${supportMessage.status} = 'escalated' desc`,
 				sql`${supportMessage.status} = 'closed'`,
-				desc(supportMessage.createdAt),
+				view === 'todo' ? asc(supportMessage.createdAt) : desc(supportMessage.createdAt),
 				asc(supportMessage.id)
 			)
 			.limit(limit + 1)
@@ -182,6 +182,11 @@ export async function supportMessages(view: SupportView, limit: number, offset =
 		db
 			.select({
 				todo: sql<number>`(count(*) filter (where ${inArray(supportMessage.status, TODO)}))::int`,
+				escalated: sql<number>`(count(*) filter (where ${supportMessage.status} = 'escalated'))::int`,
+				/** When the oldest mail to do arrived, epoch ms. */
+				oldest: sql<
+					number | null
+				>`(extract(epoch from min(${supportMessage.createdAt}) filter (where ${inArray(supportMessage.status, TODO)})) * 1000)::float8`,
 				spam: sql<number>`(count(*) filter (where ${isSpam}))::int`,
 				total: count()
 			})
@@ -191,6 +196,8 @@ export async function supportMessages(view: SupportView, limit: number, offset =
 		messages: messages.slice(0, limit).map((m) => ({ ...m, createdAt: m.createdAt.getTime() })),
 		more: messages.length > limit,
 		todo,
+		escalated,
+		oldest,
 		spam,
 		total: view === 'todo' ? todo : view === 'spam' ? spam : total - spam
 	};

@@ -12,6 +12,23 @@ export default defineConfig({
 	use: {
 		baseURL: `http://localhost:${port}`,
 		trace: 'retain-on-failure',
+		// Specs open exercises directly: the concept cards a new chapter starts with count as
+		// read. e2e/concepts.e2e.ts clears this to test them.
+		storageState: {
+			cookies: [
+				{
+					name: 'concepts',
+					value: 'kubernetes-basics/introduction',
+					domain: 'localhost',
+					path: '/app',
+					expires: -1,
+					httpOnly: true,
+					secure: false,
+					sameSite: 'Lax'
+				}
+			],
+			origins: []
+		},
 		// Better Auth limits sign-ins per client address, and every worker connects from
 		// 127.0.0.1. The app takes the address from loopback's X-Forwarded-For
 		// (client-ip.ts), so each worker gets its own.

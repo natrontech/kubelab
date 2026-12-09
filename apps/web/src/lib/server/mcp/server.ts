@@ -244,7 +244,7 @@ function server({ userId, clientId, scopes }: Caller) {
 
 	read(
 		'support_list',
-		"The support queue, read only: open messages (new, escalated) or all, newest first, with the first 300 characters. Mail filed as spam is left out. Source 'app' came from a signed-in learner in the Help panel: userId is proven, the address only when addressConfirmed is true. Source 'mail' came by mail: its From address is no proof of who sent it.",
+		"The support queue, read only: open messages (new, escalated, oldest first) or all (newest first), with the first 300 characters. Mail filed as spam is left out. Source 'app' came from a signed-in learner in the Help panel: userId is proven, the address only when addressConfirmed is true. Source 'mail' came by mail: its From address is no proof of who sent it.",
 		z.object({ status: z.enum(['open', 'all']).default('open'), page }),
 		async ({ status, page: p }) => {
 			const inbox = await supportMessages(status === 'all' ? 'all' : 'todo', PAGE, offset(p));

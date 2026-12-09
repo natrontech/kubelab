@@ -11,8 +11,8 @@ import {
 	xpEvent,
 	userPref
 } from '#lib/server/db/schema.ts';
-import { allCourses, courseById, exerciseById, mayOpen } from '#lib/server/catalog.ts';
-import { renderExercise, type Exercise } from '#lib/server/content.ts';
+import { allCourses, courseById, exerciseById, mayOpen, md } from '#lib/server/catalog.ts';
+import { explanation, renderExercise, type Exercise } from '#lib/server/content.ts';
 import { checkScript, checkSpec, parseCheckOutput, startScript } from '#lib/server/task.ts';
 import { activeEnv, exec, LabError, planFor } from '#lib/server/lab.ts';
 import { track } from '#lib/server/events.ts';
@@ -194,6 +194,7 @@ export async function runChecks(userId: string, exerciseId: string) {
 			}
 		});
 
+	const solved = results.length > 0 && passed === results.length;
 	let award: {
 		xp: number;
 		badges: string[];
@@ -202,7 +203,7 @@ export async function runChecks(userId: string, exerciseId: string) {
 		streak: number;
 		stats: ExerciseStats | null;
 	} | null = null;
-	if (results.length && passed === results.length) {
+	if (solved) {
 		const done = await complete(userId, exerciseId, ex.xp);
 		if (done) {
 			const s = await stats(userId);
@@ -215,7 +216,9 @@ export async function runChecks(userId: string, exerciseId: string) {
 		}
 	}
 	await track('check_run', userId, { exercise: exerciseId, passed, total: results.length });
-	return { results, passed, total: results.length, award };
+	// "Why it worked": the solution's explanation, free once the checks pass.
+	const why = solved ? md(explanation(renderExercise(ex, userId).solution)) : '';
+	return { results, passed, total: results.length, award, why };
 }
 
 /**
