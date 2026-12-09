@@ -60,6 +60,7 @@ type Server struct {
 	fsBusy                       map[string]int // env id -> file requests in flight, under mu
 	termBusy                     map[string]int // env id -> open terminals, under mu
 	archives                     chan struct{}  // archive slots: each buffers a 16 MiB upload part
+	saves                        chan struct{}  // saved files checked at once, across all labs
 	m                            *meters
 }
 
@@ -87,7 +88,7 @@ func New(cfg Config) *Server {
 		cfg.Metrics = prometheus.NewRegistry()
 	}
 	s := &Server{cfg: cfg, agents: map[string]*agentConn{}, pending: map[string]*pending{},
-		fsBusy: map[string]int{}, termBusy: map[string]int{}, archives: make(chan struct{}, maxArchives),
+		fsBusy: map[string]int{}, termBusy: map[string]int{}, archives: make(chan struct{}, maxArchives), saves: make(chan struct{}, maxSaves),
 		// Agents back off from 1 s to 30 s, so a healthy one stays far below these.
 		connectBySource: newLimiter(60, time.Minute),
 		connectByVM:     newLimiter(12, time.Minute),
@@ -377,6 +378,7 @@ var (
 const (
 	maxTerminals = 8 // per environment: tabs and reconnects, not a flood from one token
 	maxArchives  = 8 // at once, across all VMs
+	maxSaves     = 2 // at once, across all VMs: each is a core for tens of milliseconds
 )
 
 // An archive stream gets archiveFirst for its first byte, then archiveWindow of
@@ -606,38 +608,73 @@ func (s *Server) term(w http.ResponseWriter, r *http.Request) {
 }
 
 // tapEvidence warns the admin: the learner controls what their terminal shows.
-const tapEvidence = "Terminal lines matched the abuse rules. The learner controls what the terminal shows: a line can also be a program's output."
+const tapEvidence = "Lines in the terminal, or in a file saved in the editor, matched the abuse rules. The learner controls what the terminal shows: a line can also be a program's output."
 
-// watch taps a terminal for lines that match the abuse rules (ADR 0026) and
-// raises one flag per lab for them. Only matching lines are stored, as the
-// flag's evidence. Without rules it returns nil, which taps nothing.
+// watch taps a terminal for lines that match the abuse rules (ADR 0026).
+// Without rules it returns nil, which taps nothing.
 func (s *Server) watch(ctx context.Context, env, user, vm string, cols int) *tap.Session {
 	if s.cfg.TapRules == nil {
 		return nil
 	}
-	return tap.Start(ctx, s.cfg.TapRules, cols, func(lines []string) {
-		s.m.tapHits.Add(float64(len(lines)))
-		if !s.tapByEnv.allow(env, time.Now()) {
+	return tap.Start(ctx, s.cfg.TapRules, cols, func(lines []string) { s.tapFlag(ctx, env, user, vm, lines) }, s.m.tapDropped.Inc)
+}
+
+// tapSaved checks a file the learner saved in the editor against the abuse
+// rules, in the background: the save never waits for it. While maxSaves checks
+// run, the file is skipped.
+func (s *Server) tapSaved(env, user, vm, file string, b []byte) {
+	rules := s.cfg.TapRules
+	if rules == nil {
+		return
+	}
+	select {
+	case s.saves <- struct{}{}:
+	default:
+		s.m.tapDropped.Inc()
+		return
+	}
+	go func() {
+		defer func() {
+			<-s.saves
+			// As in the tap: a bug costs this check, never the gateway.
+			if v := recover(); v != nil {
+				slog.Error("saved file check stopped", "panic", v)
+			}
+		}()
+		lines, whole := rules.Saved(file, b)
+		if !whole {
 			s.m.tapDropped.Inc()
-			return
 		}
-		// The lines outlive a closed tab, never a stuck database.
-		c, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-		defer cancel()
-		// names keeps the first 24 lines and the last 8. A dismissed flag opens
-		// again for a line it has not stored.
-		if _, err := s.cfg.DB.Exec(c, `INSERT INTO lab_flag AS f (user_id, environment_id, vm_id, rule, severity, evidence, names, n)
-			VALUES ($1, $2::uuid, $3::uuid, 'terminal_rule', 'medium', $4, $5::text[], cardinality($5::text[]))
-			ON CONFLICT (environment_id, rule) DO UPDATE SET vm_id = excluded.vm_id, last_seen = now(), evidence = excluded.evidence,
-				names = (SELECT CASE WHEN cardinality(m) <= 32 THEN m ELSE m[1:24] || m[cardinality(m)-7:] END
-					FROM (SELECT f.names || array(SELECT unnest(excluded.names) EXCEPT SELECT unnest(f.names)) AS m) x),
-				n = f.n + excluded.n,
-				dismissed_at = CASE WHEN excluded.names <@ f.names THEN f.dismissed_at END,
-				dismissed_by = CASE WHEN excluded.names <@ f.names THEN f.dismissed_by END`,
-			user, env, vm, tapEvidence, lines); err != nil {
-			slog.Error("terminal flag", "env", env, "err", err)
+		if len(lines) > 0 {
+			s.tapFlag(context.Background(), env, user, vm, lines)
 		}
-	}, s.m.tapDropped.Inc)
+	}()
+}
+
+// tapFlag raises the lab's one flag for lines that matched. Only these lines
+// are stored, as the flag's evidence.
+func (s *Server) tapFlag(ctx context.Context, env, user, vm string, lines []string) {
+	s.m.tapHits.Add(float64(len(lines)))
+	if !s.tapByEnv.allow(env, time.Now()) {
+		s.m.tapDropped.Inc()
+		return
+	}
+	// The lines outlive a closed tab, never a stuck database.
+	c, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	// names keeps the first 24 lines and the last 8. A dismissed flag opens
+	// again for a line it has not stored.
+	if _, err := s.cfg.DB.Exec(c, `INSERT INTO lab_flag AS f (user_id, environment_id, vm_id, rule, severity, evidence, names, n)
+		VALUES ($1, $2::uuid, $3::uuid, 'terminal_rule', 'medium', $4, $5::text[], cardinality($5::text[]))
+		ON CONFLICT (environment_id, rule) DO UPDATE SET vm_id = excluded.vm_id, last_seen = now(), evidence = excluded.evidence,
+			names = (SELECT CASE WHEN cardinality(m) <= 32 THEN m ELSE m[1:24] || m[cardinality(m)-7:] END
+				FROM (SELECT f.names || array(SELECT unnest(excluded.names) EXCEPT SELECT unnest(f.names)) AS m) x),
+			n = f.n + excluded.n,
+			dismissed_at = CASE WHEN excluded.names <@ f.names THEN f.dismissed_at END,
+			dismissed_by = CASE WHEN excluded.names <@ f.names THEN f.dismissed_by END`,
+		user, env, vm, tapEvidence, lines); err != nil {
+		slog.Error("terminal flag", "env", env, "err", err)
+	}
 }
 
 // termRate caps one terminal in each direction. Without it, `cat /dev/urandom`

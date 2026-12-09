@@ -81,15 +81,16 @@ export type Traffic = {
 export type Severity = 'low' | 'medium' | 'high';
 
 /**
- * A flag from the orchestrator's threshold rules over a lab's traffic (ADR 0021). Rules only
- * flag: an admin decides what happens. evidence is our text; names are the refused hosts.
+ * A flag from the orchestrator's threshold rules over a lab's traffic (ADR 0021), or from the
+ * gateway's rules over terminal and saved-file lines (ADR 0026). Rules only flag: an admin
+ * decides what happens. evidence is our text; names are the refused hosts or the lines.
  */
 export type Flag = {
 	id: string;
 	rule: string;
 	severity: Severity;
 	evidence: string;
-	// Refused hosts, as the learner's VM wrote them: show as text only. Not in labs.json.
+	// Learner text: show as text only. Not in labs.json.
 	names: string[];
 	env: string;
 	vm: string;
@@ -107,7 +108,7 @@ export const RULES: Record<string, string> = {
 	dns_refused: 'Blocked lookups',
 	bytes_out: 'Large upload',
 	destinations: 'Many destinations',
-	terminal_rule: 'Terminal line'
+	terminal_rule: 'Terminal or file line'
 };
 
 /** The label of a flag's evidence list. */
@@ -116,5 +117,5 @@ export const namesLabel = (rule: string) => (rule === 'terminal_rule' ? 'Lines' 
 /** What dismissing a flag means, for the confirm dialog (ADR 0021, 0026). */
 export const dismissNote = (rule: string) =>
 	rule === 'terminal_rule'
-		? 'A terminal line it has not stored opens it again.'
+		? 'A line it has not stored opens it again.'
 		: 'It stays dismissed for this lab, and the rules keep watching its other signals.';
