@@ -86,7 +86,7 @@ img=/var/lib/kubelab-logs-store.img m=/var/lib/kubelab-logs-store
 if [ ! -f $img ]; then
 	# Only where the disk stays under 80 % with the file (KubeLabDiskFull, and
 	# far from the kubelet's eviction at 95 %), and keeps 8 GiB free besides.
-	if df -Pk /var/lib | awk 'NR == 2 { exit !($4 >= 16777216 && ($4 - 8388608) * 5 >= $2) }'; then
+	if df -Pk /var/lib | awk 'NR == 2 { ok = $4 >= 16777216 && ($4 - 8388608) * 5 >= $2 } END { exit !ok }'; then
 		fallocate -l 8G $img.new && mkfs.ext4 -q -F $img.new && mv $img.new $img || rm -f $img.new
 	else
 		echo "node: WARN /var/lib has no room for the log store's 8 GiB: no filesystem for it" >&2

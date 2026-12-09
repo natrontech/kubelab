@@ -174,7 +174,7 @@ docker network create $net >/dev/null
 # and not on the node. Only the listen address differs.
 flags=$(sed -n '/image: victoriametrics\/victoria-logs/,/^ *env:/s/^ *- \(-[^ ]*\)$/\1/p' "$here/logs.yaml" | sed 's/^-httpListenAddr=.*/-httpListenAddr=:9428/')
 # A flag in another shape (quoted, with a comment) would be left out unseen.
-[ "$(echo "$flags" | wc -l)" -eq "$(sed -n '/image: victoriametrics\/victoria-logs/,/^ *env:/p' "$here/logs.yaml" | grep -c '^ *- -')" ] || fail "a store flag in logs.yaml is not of the form '- -name=value'"
+[ "$(echo "$flags" | wc -l)" -eq "$(sed -n '/image: victoriametrics\/victoria-logs/,/^ *env:/p' "$here/logs.yaml" | grep -c '^ *- ')" ] || fail "a store flag in logs.yaml is not of the form '- -name=value'"
 # shellcheck disable=SC2086 # one flag per word
 docker run -d --name logs-store --network $net --network-alias victorialogs -p 127.0.0.1::9428 \
 	--read-only --user 65532:65532 --tmpfs /data:mode=1777 "$STORE" $flags >/dev/null
@@ -239,7 +239,7 @@ has '._msg | contains("sha256:9f86d081[redacted]") and contains("cloudnative-pg-
 has '._msg == "{\"audit\":\"admin_ban\",\"admin\":\"u_1\"}"' "the web app's audit line arrives as it is"
 has '.source == "pod" and (._msg | endswith("_live_[redacted] end of the long line"))' "a line the runtime split at 16 KiB arrives as one, and the key across the boundary is gone"
 has '.source == "access" and .status == "500" and (.path | startswith("/long/"))' "an access line over 16 KiB is still an access line"
-has '.source == "access" and (.path | startswith("/cut/a/a/")) and (.path | length) == 2048 and (._msg | length) < 2100' "a visitor's long path is cut at 2 KiB"
+has '.source == "access" and (.path | startswith("/cut/a/a/")) and (.path | endswith("/[cut]")) and (.path | length) <= 2053 and (._msg | length) < 2100' "a visitor's long path is cut at 2 KiB, after a whole segment"
 has '.source == "access" and .path == "/join/[redacted]"' "a workshop code in a path is gone"
 has '.source == "access" and .path == "/no-host" and .status == "404" and ._msg == "GET /no-host 404"' "a request without a Host header is stored"
 has '.source == "journal" and (._msg | contains("SHA256:PlantedF[redacted]"))' "an SSH key's fingerprint keeps 8 characters"

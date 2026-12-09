@@ -47,8 +47,11 @@ transforms:
         if at.namespace == "kube-system" && at.container == "traefik" {
           a = object(parse_json(text) ?? null) ?? {}
           if exists(a.DownstreamStatus) {
-            # A visitor chooses the path, and it is stored twice: 2 KiB is any real one.
-            path = truncate(replace(string(a.RequestPath) ?? "", r'\?.*', ""), 2048)
+            # A visitor chooses the path, and it is stored twice: 2 KiB is any real
+            # one. The cut drops the whole last segment, so no part of a token
+            # that the rules below would not recognise stays.
+            path = replace(string(a.RequestPath) ?? "", r'\?.*', "")
+            if length(path) > 2048 { path = replace(truncate(path, 2048), r'[^/]*$', "") + "[cut]" }
             # A workshop code and a team invitation travel in the path.
             path = replace(path, r'^((?:/de)?/(?:join|app/team/accept)/)[^/]+', "$1[redacted]")
             # ClientAddr is the socket's peer. ClientHost can come from X-Forwarded-For.
@@ -131,7 +134,8 @@ sinks:
     encoding: { codec: json }
     framing: { method: newline_delimited }
     compression: gzip
-    # A full or stuck store loses new lines; it must not stop the archive and
-    # the other sources.
-    buffer: { when_full: drop_newest }
+    # A store that restarts gets the lines it missed from 256 MiB on the node
+    # (the smallest disk buffer). A full or stuck store loses what does not fit;
+    # it must not stop the archive and the other sources.
+    buffer: { type: disk, max_size: 268435488, when_full: drop_newest }
     healthcheck: { enabled: false }
