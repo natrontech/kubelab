@@ -1,6 +1,6 @@
 # 0025: Least privilege in the lab VM
 
-Status: proposed (draft, 2026-12-09). The owner decided the root question (see "Decided"); two decisions are open at the end.
+Status: accepted (2026-12-09), not built. The owner's decisions are under "Decided".
 
 Changes: 0004 ("learners keep full root"), 0015 (the file editor reaches any path), 0016 (`config.yaml` belongs to the learner). Builds on: 0001, 0005, 0023.
 
@@ -122,6 +122,7 @@ Two holes exist only once the learner is not root, and this closes them. `linux-
 
 ### Grant, switch, revoke
 
+- A lab with no exercise open (a free practice lab) runs at `user`.
 - Opening an exercise: setup runs, then the agent applies the grant (RoleBindings, the ClusterRole, the sudoers drop-in, namespace labels) and restarts the learner's shell if the grant changed. The terminal shows one line: "Shell restarted: this exercise gives you …".
 - Leaving `cluster`: the agent deletes the ServiceAccount and every cluster-scoped RBAC, storage and admission object without the platform's label. RBAC matches subjects by name, so the new name per grant also orphans bindings the learner made for the old one.
 - Leaving `node`: the agent removes the ACLs and the group, empties the catalog's directories, puts back the image's k3s config and restarts k3s if it changed. The helpers checked every input, so nothing the learner applied outlives the grant.
@@ -173,7 +174,5 @@ A learner in the middle of a course when step 1 ships: their saved lab holds `/r
 
 - 2026-12-09, owner: of the 19 tasks that need node access, 14 get the narrowest grant (6 native, 8 through checked helpers). Only the 5 above keep sudo, and leaving one moves the learner to a fresh VM.
 
-## Open decisions for the owner
-
-1. Free practice labs without an exercise: `user` only, or more?
-2. Practice exams at the union of their tasks' grants (proposed), or always at `root` like the real exam.
+- 2026-12-09, owner: free practice labs without an exercise run at `user`.
+- 2026-12-09, owner: a practice exam runs at the union of the grants of the tasks it drew.
