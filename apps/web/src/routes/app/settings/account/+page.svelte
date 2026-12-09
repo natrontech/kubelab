@@ -11,10 +11,20 @@
 	const otherEmail = $derived(page.url.searchParams.get('error') === 'email_does_not_match');
 
 	const names: Record<string, string> = { github: 'GitHub', google: 'Google' };
-	type Change = { email: string; error?: string; sent?: boolean; done?: boolean; stale?: boolean };
+	type Change = {
+		email: string;
+		error?: string;
+		sent?: boolean;
+		resent?: boolean;
+		done?: boolean;
+		stale?: boolean;
+	};
 	const change = $derived(form?.change as Change | undefined);
-	// The code field replaces the address field: focus follows it.
-	const focus = (n: HTMLElement) => n.focus();
+	// The field that held focus goes away with each step: focus moves to what replaces it.
+	const focus = (n: HTMLElement, on = true) => {
+		if (on) n.focus();
+		return { update: (now: boolean) => void (now && n.focus()) };
+	};
 
 	const submit = (name: string) => () => {
 		busy = name;
@@ -43,7 +53,14 @@
 
 <div class="space-y-6">
 	<section class="card p-5" aria-labelledby="email-h">
-		<h2 id="email-h" class="font-semibold">Email</h2>
+		<h2
+			id="email-h"
+			class="font-semibold focus:outline-none"
+			tabindex="-1"
+			use:focus={!!change?.done}
+		>
+			Email
+		</h2>
 		<p class="mt-0.5 text-sm text-muted">We send sign-in codes, links and receipts here.</p>
 		<p class="mt-4 font-mono text-sm break-all">{data.email}</p>
 		{#if change?.done}
@@ -63,35 +80,39 @@
 					Changing your email needs a sign-in from the last 10 minutes. The button signs you out and
 					brings you back here.
 				</p>
-				<button class="btn-secondary btn-sm" aria-describedby="email-reauth-why">
+				<button class="btn-primary" aria-describedby="email-reauth-why" use:focus={!!change?.stale}>
 					Sign in again to change it
 				</button>
 			</form>
 		{:else if change?.sent}
 			<form method="POST" action="?/changeEmail" class="mt-4" use:enhance={submit('change')}>
 				<input type="hidden" name="email" value={change.email} />
-				<label class="label" for="email-code">Code from the mail to {change.email}</label>
+				<label class="label" for="email-code">Code sent to {change.email}</label>
 				<div class="flex flex-wrap items-end gap-2">
 					<input
-						class="field w-40 font-mono"
+						class="field w-40 font-mono tracking-widest"
 						id="email-code"
 						name="code"
 						inputmode="numeric"
 						autocomplete="one-time-code"
-						maxlength="7"
+						maxlength="6"
+						pattern={'[0-9]{6}'}
 						required
 						use:focus
 						aria-describedby="email-code-hint{change.error ? ' change-error' : ''}"
 						aria-invalid={change.error ? 'true' : undefined}
 					/>
-					<button class="btn-primary btn-sm" disabled={busy === 'change'}>Change email</button>
+					<button class="btn-primary" disabled={busy === 'change'}>Change email</button>
 				</div>
 				<p id="email-code-hint" class="mt-2 text-sm text-muted">
-					If no other account uses this address, the code is on its way. It works for 5 minutes.
+					We sent a code unless another account uses this address. It expires in 5 minutes.
 					<button
 						class="text-accent-600 underline underline-offset-2"
 						formaction="?/emailCode"
 						formnovalidate
+						name="resend"
+						value="1"
+						disabled={busy === 'change'}
 					>
 						Send a new code
 					</button>
@@ -100,6 +121,9 @@
 						use another address
 					</a>.
 				</p>
+				{#if change.resent && !change.error}
+					<p class="mt-2 text-sm text-success-600" role="status">We sent a new code.</p>
+				{/if}
 			</form>
 		{:else}
 			<form
@@ -122,7 +146,7 @@
 						aria-invalid={change?.error ? 'true' : undefined}
 					/>
 				</div>
-				<button class="btn-secondary btn-sm" disabled={busy === 'code'}>Send code</button>
+				<button class="btn-primary" disabled={busy === 'code'}>Send code</button>
 			</form>
 		{/if}
 		{#if change?.error}

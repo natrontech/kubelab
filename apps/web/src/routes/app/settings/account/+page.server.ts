@@ -16,7 +16,7 @@ function changeError(e: APIError) {
 	const message = String(e.body?.message ?? '');
 	if (OURS.includes(code)) return message;
 	if (code === 'INVALID_OTP' || code === 'OTP_EXPIRED')
-		return 'That code is wrong or expired. Check the mail, or send a new code.';
+		return 'That code is wrong or expired. Check your email, or send a new code.';
 	if (code === 'TOO_MANY_ATTEMPTS') return 'Too many wrong codes. Send a new one.';
 	if (code === 'INVALID_EMAIL') return 'Enter an address like name@example.com.';
 	if (message === 'Email is the same') return 'That is your address already.';
@@ -54,7 +54,8 @@ export const actions = {
 
 	// Through the auth API, so a direct call to it meets the same rules (auth.ts).
 	emailCode: async ({ request }) => {
-		const email = address(await request.formData());
+		const f = await request.formData();
+		const email = address(f);
 		try {
 			await auth.api.requestEmailChangeEmailOTP({
 				body: { newEmail: email },
@@ -65,7 +66,7 @@ export const actions = {
 			const stale = e.body?.code === 'SESSION_NOT_FRESH';
 			return fail(e.statusCode, { change: { email, error: changeError(e), stale } });
 		}
-		return { change: { email, sent: true } };
+		return { change: { email, sent: true, resent: f.get('resend') === '1' } };
 	},
 
 	changeEmail: async ({ request }) => {

@@ -13,7 +13,9 @@ async function mailsTo(to: string, re: RegExp, since: number) {
 	const texts = await Promise.all(
 		(messages ?? [])
 			.filter((m: { Created: string }) => Date.parse(m.Created) >= since)
-			.map(async (m: { ID: string }) => (await fetch(`${MAILPIT}/api/v1/message/${m.ID}`)).json())
+			.map(async (m: { ID: string }) =>
+				(await fetch(`${MAILPIT}/api/v1/message/${m.ID}`)).json()
+			)
 	);
 	return texts.filter((m) => re.test(m.Text));
 }
@@ -39,7 +41,7 @@ test('a learner changes their email, signs in with the new one, and the old one 
 	const since = Date.now() - 1_000;
 	await sendCode(page, next);
 	const code = await fromMail(next, /new address:\s+(\d{6})/, since);
-	await page.getByLabel(/Code from the mail/).fill(code);
+	await page.getByLabel(/Code sent to/).fill(code);
 	await page.getByRole('button', { name: 'Change email' }).click();
 	await expect(page.getByText(/^Changed\./)).toBeVisible();
 	await expect(page.getByText(next, { exact: true }).first()).toBeVisible();
@@ -85,7 +87,7 @@ test('a taken, throwaway or stale change does not happen and tells nothing about
 	// The same answer as for a free address, and no mail to the account that has it.
 	const since = Date.now() - 1_000;
 	await sendCode(page, taken);
-	await page.getByLabel(/Code from the mail/).fill('123456');
+	await page.getByLabel(/Code sent to/).fill('123456');
 	await page.getByRole('button', { name: 'Change email' }).click();
 	await expect(page.getByRole('alert')).toHaveText(/wrong or expired/);
 	expect(await mailsTo(taken, /new address/, since)).toHaveLength(0);
