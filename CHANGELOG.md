@@ -4,6 +4,10 @@ What changed in KubeLab, newest first.
 
 ## Unreleased
 
+### Learning
+
+- The dashboard asks what you are working toward: the CKAD, the CKA, the CKS, or Linux and containers first. Your answer turns the courses into a plan that ends with the track's practice exam, and the Continue card says which step of it you are on. "Change goal" switches it any time.
+
 ### Accounts and plans
 
 - Change your email address under Settings, Account. A code to the new address confirms it, and the old address gets a notice.
