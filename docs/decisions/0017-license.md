@@ -10,7 +10,7 @@ The repository was Apache 2.0. Anyone could run KubeLab as a competing hosted se
 
 ## Decision
 
-- Code: FSL-1.1-ALv2 (`LICENSE.md`). Any use except a competing product or service. Each release becomes Apache 2.0 two years after it ships.
+- Code: FSL-1.1-ALv2 (`LICENSE`). Any use except a competing product or service. Each release becomes Apache 2.0 two years after it ships.
 - Exercises in `content/`: CC BY-NC-SA 4.0 (`content/LICENSE`).
 - Code released before this change stays Apache 2.0.
 
