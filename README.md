@@ -16,7 +16,7 @@
 <p align="center">
   <a href="https://github.com/natrontech/kubelab/actions/workflows/ci.yml?query=event%3Aschedule"><img src="https://github.com/natrontech/kubelab/actions/workflows/ci.yml/badge.svg?branch=main&event=schedule" alt="Nightly CI" /></a>
   <a href="https://github.com/natrontech/kubelab/releases/latest"><img src="https://img.shields.io/github/v/release/natrontech/kubelab?sort=date" alt="Latest release" /></a>
-  <a href="LICENSE.md"><img src="https://img.shields.io/badge/license-FSL--1.1--ALv2-blue" alt="License: FSL-1.1-ALv2" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-FSL--1.1--ALv2-blue" alt="License: FSL-1.1-ALv2" /></a>
   <a href="https://github.com/natrontech/kubelab/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22"><img src="https://img.shields.io/github/issues/natrontech/kubelab/good%20first%20issue?label=good%20first%20issues" alt="Good first issues" /></a>
 </p>
 
@@ -163,7 +163,7 @@ Learners are root in their VM, so the VM is treated as hostile. Nothing secret g
 
 ## License
 
-KubeLab is source available. The code is under the [Functional Source License 1.1](LICENSE.md) (FSL-1.1-ALv2): you may use, change and self-host it for any purpose except a competing product or service. Each release becomes Apache 2.0 two years after it ships. Code up to the tag `apache-final` stays Apache 2.0 ([NOTICE](NOTICE)).
+KubeLab is source available. The code is under the [Functional Source License 1.1](LICENSE) (FSL-1.1-ALv2): you may use, change and self-host it for any purpose except a competing product or service. Each release becomes Apache 2.0 two years after it ships. Code up to the tag `apache-final` stays Apache 2.0 ([NOTICE](NOTICE)).
 
 The exercises in `content/` are under [CC BY-NC-SA 4.0](content/LICENSE): share and adapt them for non-commercial use, with credit, under the same license. Paid training needs a license from us: see [content/LICENSING.md](content/LICENSING.md).
 
