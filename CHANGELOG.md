@@ -2,6 +2,13 @@
 
 What changed in KubeLab, newest first.
 
+## 26.12.10 (2026-12-12)
+
+### Running it
+
+- The support inbox keeps only mail sent to a kubelab.ch address.
+- Building a lab snapshot waits for its test firewall to come free, so the build no longer fails while cleaning up.
+
 ## 26.12.9 (2026-12-09)
 
 ### Learning
