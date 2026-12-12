@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { address, spam, verifySvix } from './inbound.ts';
+import { address, forUs, spam, verifySvix } from './inbound.ts';
 
 const secret = 'whsec_' + Buffer.from('test-secret-0123456789').toString('base64');
 const body = '{"type":"email.received"}';
@@ -31,6 +31,28 @@ describe('verifySvix', () => {
 			false
 		);
 		expect(verifySvix(secret, body, new Headers(), now)).toBe(false);
+	});
+});
+
+describe('forUs', () => {
+	it('takes mail to the domain or a subdomain, also in copy or forwarded', () => {
+		expect(forUs({ to: ['support@kubelab.ch'] }, 'kubelab.ch')).toBe(true);
+		expect(forUs({ to: ['Support <Support@KubeLab.ch>'] }, 'kubelab.ch')).toBe(true);
+		expect(forUs({ to: ['x@mail.kubelab.ch'] }, 'kubelab.ch')).toBe(true);
+		expect(forUs({ to: ['a@other.test'], cc: ['support@kubelab.ch'] }, 'kubelab.ch')).toBe(
+			true
+		);
+		expect(
+			forUs({ to: ['a@other.test'], received_for: ['support@kubelab.ch'] }, 'kubelab.ch')
+		).toBe(true);
+	});
+	it("leaves another product's mail and look-alike domains out", () => {
+		expect(forUs({ to: ['notices@briefr.example'] }, 'kubelab.ch')).toBe(false);
+		expect(forUs({ to: ['a@notkubelab.ch', 'b@kubelab.ch.evil.test'] }, 'kubelab.ch')).toBe(
+			false
+		);
+		expect(forUs({}, 'kubelab.ch')).toBe(false);
+		expect(forUs({ to: 'support@kubelab.ch' }, 'kubelab.ch')).toBe(false);
 	});
 });
 

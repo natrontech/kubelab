@@ -21,6 +21,7 @@ vi.doMock('$app/env/private', () => ({
 	RESEND_WEBHOOK_SECRET: 'whsec_' + Buffer.from(KEY).toString('base64'),
 	RESEND_API_KEY: 're_test',
 	ORIGIN: 'http://localhost',
+	SUPPORT_ADDRESS: 'support@kubelab.ch',
 	LAB_GATEWAY_API: 'http://gateway.invalid',
 	LAB_INTERNAL_TOKEN: 'test',
 	LAB_MAX_VMS: 4
@@ -163,6 +164,40 @@ describe.skipIf(!up && !process.env.CI)('inbound mail', () => {
 		expect(await sql`select from_address, subject from support_message`).toEqual([
 			{ from_address: 'dave@example.test', subject: 'Hi there' }
 		]);
+	});
+
+	it("drops another product's mail without fetching or storing it", async () => {
+		const fetched = vi.fn();
+		vi.stubGlobal('fetch', fetched);
+		const id = 'mail-briefr';
+		const body = JSON.stringify({
+			type: 'email.received',
+			data: {
+				email_id: id,
+				from: 'jira@example.test',
+				to: ['notices@briefr.example'],
+				subject: 'SUP-1'
+			}
+		});
+		const ts = Math.floor(Date.now() / 1000);
+		const sig = createHmac('sha256', Buffer.from(KEY))
+			.update(`${id}.${ts}.${body}`)
+			.digest('base64');
+		const res: Response = await POST({
+			request: new Request('http://localhost/api/inbound', {
+				method: 'POST',
+				body,
+				headers: {
+					'svix-id': id,
+					'svix-timestamp': String(ts),
+					'svix-signature': `v1,${sig}`
+				}
+			})
+		} as never);
+		expect(res.status).toBe(200);
+		expect(await res.json()).toEqual({ ignored: true });
+		expect(fetched).not.toHaveBeenCalled();
+		expect(await sql`select 1 from support_message`).toHaveLength(0);
 	});
 
 	it('deletes spam after 30 days and other mail after 12 months', async () => {
