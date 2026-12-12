@@ -48,6 +48,22 @@ export function spam(m: {
 	);
 }
 
+/**
+ * True if any recipient is on the domain or one of its subdomains. Natron's other products send
+ * and receive through the same Resend account, and its webhook posts their mail here too.
+ */
+export function forUs(
+	d: { to?: unknown; cc?: unknown; bcc?: unknown; received_for?: unknown },
+	domain: string
+) {
+	return [d.to, d.cc, d.bcc, d.received_for]
+		.flatMap((x) => (Array.isArray(x) ? x : []))
+		.some((a) => {
+			const host = address(String(a)).split('@')[1] ?? '';
+			return host === domain || host.endsWith('.' + domain);
+		});
+}
+
 /** The bare address from "Name <a@b>" or "a@b", lowercased; '' if none. */
 export function address(from: string) {
 	const m = /<([^<>\s]+@[^<>\s]+)>/.exec(from) ?? /([^<>\s]+@[^<>\s]+)/.exec(from);
