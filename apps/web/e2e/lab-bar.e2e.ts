@@ -92,7 +92,8 @@ test('the Concepts link opens the cards in a new tab, which leads back to the ex
 	await expect(back).toHaveAttribute('href', EX);
 	await cards.waitForLoadState('networkidle');
 	const closed = cards.waitForEvent('close');
-	await back.click();
+	// The click closes the tab, and Playwright may report that as a failed click. The close proves it.
+	await back.click().catch(() => {});
 	await closed;
 	await expect(page).toHaveURL(EX);
 });
