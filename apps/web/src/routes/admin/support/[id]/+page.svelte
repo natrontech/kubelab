@@ -20,12 +20,6 @@
 		stopped: 'Stopped',
 		failed: 'Failed to start'
 	};
-	// One plain address or no link: a From with a comma or brackets could add recipients.
-	const mailto = (to: string, subject: string, body: string) =>
-		/^[^\s@,;:<>()"'\\]+@[^\s@,;:<>()"'\\]+$/.test(to)
-			? `mailto:${encodeURIComponent(to).replace('%40', '@')}?subject=${encodeURIComponent(`Re: ${subject.replace(/[\x00-\x1f\x7f]/g, ' ')}`)}&body=${encodeURIComponent(body)}`
-			: null;
-
 	let busy = $state('');
 	let box = $state<HTMLTextAreaElement>();
 	// update() resets a form only after success: a refused reply keeps its text.
@@ -93,11 +87,13 @@
 							<span class="font-medium text-fg-2">{r.staff ? 'Support' : 'Learner'}</span>
 							· {when(r.createdAt)}
 							{#if r.staff}
-								· {m.seenAt && m.seenAt >= r.createdAt
-									? 'read in the app'
-									: r.mailedAt
-										? 'also mailed'
-										: 'not read yet'}
+								· {!app
+									? 'sent by mail'
+									: m.seenAt && m.seenAt >= r.createdAt
+										? 'read in the app'
+										: r.mailedAt
+											? 'also mailed'
+											: 'not read yet'}
 							{/if}
 						</p>
 						<p class="mt-2 text-sm break-words whitespace-pre-wrap">{r.text}</p>
@@ -106,12 +102,14 @@
 			</ol>
 		</Section>
 
-		{#if app}
+		{#if m.status !== 'spam'}
 			<Section
 				title="Reply"
-				description={m.verified
-					? 'The learner reads it in the app. If they have not opened it after 10 minutes, it goes to their address by mail.'
-					: 'The learner reads it in the app. Their address is not confirmed, so it never goes out by mail.'}
+				description={!app
+					? `Goes by mail to ${m.fromAddress}, an unverified sender. Their answer comes back here as a new message.`
+					: m.verified
+						? 'The learner reads it in the app. If they have not opened it after 10 minutes, it goes to their address by mail.'
+						: 'The learner reads it in the app. Their address is not confirmed, so it never goes out by mail.'}
 			>
 				<!-- Claude's draft goes into the box only on a click: it may have read injected text. -->
 				{#if m.draft}
@@ -132,7 +130,9 @@
 					</div>
 				{/if}
 				<form method="POST" action="?/reply" class="mt-4" use:enhance={submit('reply')}>
-					<label class="sr-only" for="reply-text">Reply to the learner</label>
+					<label class="sr-only" for="reply-text">
+						{app ? 'Reply to the learner' : 'Reply by mail'}
+					</label>
 					<textarea
 						id="reply-text"
 						name="text"
@@ -143,23 +143,6 @@
 						bind:this={box}></textarea>
 					<button class="mt-3 btn-primary" disabled={busy === 'reply'}>Send reply</button>
 				</form>
-			</Section>
-		{:else if m.draft}
-			{@const href = mailto(m.fromAddress, m.subject, m.draft)}
-			<!-- Saved by Claude (admin MCP). KubeLab sends nothing: the admin reads it and sends it. -->
-			<Section title="Reply draft from Claude">
-				<pre
-					class="mt-3 max-h-80 overflow-auto rounded-md bg-surface p-3 font-sans text-sm whitespace-pre-wrap text-fg-2">{m.draft}</pre>
-				{#if href}
-					<a class="mt-3 btn-secondary btn-sm" {href}>Open in your mail app</a>
-					<p class="mt-2 text-xs text-muted">
-						To {m.fromAddress}, an unverified sender. Check the draft first.
-					</p>
-				{:else}
-					<p class="mt-3 text-xs text-muted">
-						The sender address is unusual: copy the draft by hand.
-					</p>
-				{/if}
 			</Section>
 		{/if}
 	</div>
