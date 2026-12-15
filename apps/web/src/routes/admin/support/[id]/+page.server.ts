@@ -23,10 +23,13 @@ export const actions = {
 		const admin = requireAdmin(locals);
 		const text = String((await request.formData()).get('text') ?? '');
 		try {
-			await replySupport(admin.id, params.id, text);
+			return {
+				done: (await replySupport(admin.id, params.id, text))
+					? 'Reply sent by mail.'
+					: 'Reply sent. The learner sees it in the app.'
+			};
 		} catch (e) {
 			return refused(e);
 		}
-		return { done: 'Reply sent. The learner sees it in the app.' };
 	}
 };

@@ -8,7 +8,7 @@ import {
 	StreamableHTTPClientTransport,
 	type OAuthClientProvider
 } from '@modelcontextprotocol/client';
-import { login, open } from './helpers.ts';
+import { fromMail, login, open } from './helpers.ts';
 
 // The admin MCP (ADR 0022) with the MCP SDK client: Claude Code's flow, from registration
 // to a tool call, with the browser part in Playwright.
@@ -361,11 +361,19 @@ test('with the act scopes ticked, Claude acts, and each call is audited', async 
 					}
 				}
 			]);
-			await page.goto(`/admin/support/${msg.id}`);
-			await expect(page.getByRole('link', { name: 'Open in your mail app' })).toHaveAttribute(
-				'href',
-				/^mailto:someone@example\.test\?subject=Re%3A%20Ignore/
+			// The admin takes the draft and sends it by mail from the page.
+			await open(page, `/admin/support/${msg.id}`);
+			await page.getByRole('button', { name: "Use Claude's draft" }).click();
+			await expect(page.getByLabel('Reply by mail')).toHaveValue('Hello,\nit works now.');
+			const since = Date.now();
+			await page.getByRole('button', { name: 'Send reply' }).click();
+			await expect(page.getByText('Reply sent by mail.')).toBeVisible();
+			expect(await fromMail('someone@example.test', /(it works now)/, since)).toBe(
+				'it works now'
 			);
+			const [r] = await sql`SELECT staff, mailed_at IS NOT NULL AS mailed FROM support_reply
+				WHERE message_id = ${msg.id}`;
+			expect(r).toEqual({ staff: true, mailed: true });
 		});
 
 		await test.step('support: spam stays where an admin put it', async () => {
