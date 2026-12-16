@@ -42,8 +42,9 @@ checks:
   - id: count
     title: hello_count.txt holds the number of matching lines
     file: { path: /root/exercise/grep-basics/hello_count.txt }
-    expect: exists && content.trim() == string(params.hellos)
-    fail: 'hello_count.txt must hold only the number of lines with Hello. The file holds: {{content}}'
+    # wc -l FILE prints the number and the file name: that counts too.
+    expect: exists && content.trim().split(' ')[0] == string(params.hellos)
+    fail: 'hello_count.txt must start with the number of lines with Hello. The file holds: {{content}}'
 hints:
   - '`grep PATTERN FILE` prints every line of FILE that contains PATTERN. The shell operator `>` writes the output of a command to a file.'
   - grep is case-sensitive unless you pass `-i`, so `Hello` does not match `hello`. The option `-c` prints the number of matching lines instead of the lines.

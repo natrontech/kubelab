@@ -21,17 +21,17 @@ checks:
     expect: >-
       exists && object.status.phase == 'Running' &&
       object.spec.containers[0].image in ['nginx:1.29-alpine', 'docker.io/library/nginx:1.29-alpine']
-    fail: 'The pod {{pod}} in {{ns}} runs {{object.spec.containers.0.image}} and is {{object.status.phase}}. Expected nginx:1.29-alpine and Running.'
+    fail: 'The pod {{pod}} in {{ns}} runs {{object.spec.containers.0.image}} and is {{object.status.phase}}. Expected nginx:1.29-alpine and Running. Pending means it still starts: wait a few seconds and check again.'
   - id: memory-limit
     title: The memory limit is {{memory}}
     k8s: { kind: pod, name: '{{pod}}', namespace: '{{ns}}' }
     expect: exists && object.spec.containers[0].?resources.?limits.?memory.orValue('') == params.memory
-    fail: 'The memory limit of {{pod}} is {{object.spec.containers.0.resources.limits.memory}}. Expected {{memory}}.'
+    fail: 'The memory limit of {{pod}} is {{object.spec.containers.0.resources.limits.memory}}. Expected {{memory}}. A running pod keeps its limits: delete it with kubectl delete pod and apply your manifest again.'
   - id: cpu-limit
     title: The CPU limit is {{cpu}}
     k8s: { kind: pod, name: '{{pod}}', namespace: '{{ns}}' }
     expect: exists && object.spec.containers[0].?resources.?limits.?cpu.orValue('') == params.cpu
-    fail: 'The CPU limit of {{pod}} is {{object.spec.containers.0.resources.limits.cpu}}. Expected {{cpu}}.'
+    fail: 'The CPU limit of {{pod}} is {{object.spec.containers.0.resources.limits.cpu}}. Expected {{cpu}}. A running pod keeps its limits: delete it with kubectl delete pod and apply your manifest again.'
 hints:
   - Limits belong to a container, under `resources.limits` in the pod spec. Write a manifest for this pod. `kubectl run` has no flags for limits.
   - 'Generate a draft with `kubectl run {{pod}} --image=nginx:1.29-alpine -n {{ns}} --dry-run=client -o yaml > pod.yaml`. Then add a `resources` block with `limits` for `memory` and `cpu` to the container.'
