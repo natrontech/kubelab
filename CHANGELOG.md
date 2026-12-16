@@ -2,6 +2,15 @@
 
 What changed in KubeLab, newest first.
 
+## 26.12.12 (2026-12-16)
+
+### Learning
+
+- "Check the kubectl version" accepts what `kubectl version --client` prints, so you no longer need `awk` for your first Kubernetes exercise.
+- "Edit files with nano or vim" shows how to open the file, the keys to save and quit in both editors, and how to get out of vim.
+- "Search text with grep" accepts the line count from `wc -l`.
+- "Set resource limits on a Pod" explains a Pending pod, and that a running pod needs to be created again to get new limits.
+
 ## 26.12.10 (2026-12-12)
 
 ### Running it
