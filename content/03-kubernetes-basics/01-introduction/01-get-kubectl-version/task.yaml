@@ -18,20 +18,20 @@ checks:
     title: The file holds the kubectl client version
     command:
       run: |
-        got=$(tr -d '[:space:]' < /root/exercise/kubectl_client_version.txt) || exit 1
-        want=$(kubectl version --client -o json | jq -r .clientVersion.gitVersion)
-        echo "$got"
-        [ "$got" = "$want" ] || [ "$got" = "${want%%+*}" ]
-    fail: '~/exercise/kubectl_client_version.txt must hold only the kubectl client version. It holds: {{stdout}}{{stderr}}'
+        f=/root/exercise/kubectl_client_version.txt
+        [ -s "$f" ] || { echo "nothing yet"; exit 1; }
+        want=$(kubectl version --client -o json | jq -r .clientVersion.gitVersion) && [ -n "$want" ] || exit 1
+        head -c 200 "$f"
+        grep -qF -- "${want%%+*}" "$f"
+    fail: '~/exercise/kubectl_client_version.txt must hold the kubectl client version. It holds: {{stdout}}'
 hints:
   - kubectl has a subcommand that prints versions. By default it shows the client and the server version. You only need the client.
-  - '`kubectl version --client` prints only the client part. The line `Client Version:` holds the value you need. `>` writes command output to a file.'
+  - '`kubectl version --client` prints only the client part. `>` writes the output of a command to a file.'
   - |
     ```bash
-    kubectl version --client | awk '/Client Version/ {print $NF}' > ~/exercise/kubectl_client_version.txt
+    kubectl version --client > ~/exercise/kubectl_client_version.txt
     ```
 solution:
   run: |
-    kubectl version --client
-    kubectl version --client | awk '/Client Version/ {print $NF}' > ~/exercise/kubectl_client_version.txt
+    kubectl version --client > ~/exercise/kubectl_client_version.txt
     cat ~/exercise/kubectl_client_version.txt

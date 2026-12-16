@@ -2,6 +2,10 @@ Find out which version of the kubectl client you use and save it to a file. The 
 
 ## Requirements
 
-- Write the kubectl **client** version to `~/exercise/kubectl_client_version.txt`.
-- Use the format kubectl prints, for example `v1.30.2`. A build suffix such as `+k3s1` may stay or go.
-- The file contains only the version.
+- Save the kubectl **client** version to `~/exercise/kubectl_client_version.txt`.
+- The output of `kubectl version --client` counts, and so does the bare version, such as `v1.30.2`.
+
+## Also try
+
+- Cut the output down to the bare version with `awk`.
+- Run `kubectl version` without `--client`. Compare the client and the server version.
