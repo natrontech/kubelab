@@ -192,6 +192,73 @@
 	{/if}
 </section>
 
+<section class="mt-8 card" aria-labelledby="mail-title">
+	<h2 id="mail-title" class="px-5 pt-5 text-base font-semibold">Email</h2>
+	<p class="max-w-prose px-5 pt-1 text-sm text-muted">
+		A personal mail from {data.mail.from}, for example to ask how KubeLab works for them. Replies
+		land in <a class="underline" href="/admin/support">Support</a>. Product news:
+		{data.mail.news ? 'subscribed' : 'not subscribed'}.
+	</p>
+	{#if data.mail.sent.length}
+		<ul class="mt-4 border-t border-line text-sm" aria-label="Mails sent">
+			{#each data.mail.sent as m, i (i)}
+				<li class="flex flex-wrap justify-between gap-x-4 px-5 py-2">
+					<span class="min-w-0 break-words">{m.subject}</span>
+					<span class="text-muted tabular-nums">{when(m.at)}{m.by ? `, ${m.by}` : ''}</span>
+				</li>
+			{/each}
+		</ul>
+	{/if}
+	<div class="mt-4 border-t border-line p-5">
+		{#if u.banned}
+			<p class="text-sm text-muted">The account is suspended.</p>
+		{:else if !u.verified}
+			<p class="text-sm text-muted">The email is not confirmed, so it may not be theirs.</p>
+		{:else if data.mail.next}
+			<p class="text-sm text-muted">
+				One mail a day per account. The next can go out on {when(data.mail.next)}.
+			</p>
+		{:else}
+			<form
+				method="POST"
+				action="?/mail"
+				class="grid max-w-2xl gap-3"
+				use:enhance={act('mail', () => `Send this mail to ${u.email} from ${data.mail.from}?`)}
+			>
+				<div>
+					<label class="label" for="mail-subject">Subject</label>
+					<input
+						id="mail-subject"
+						name="subject"
+						class="field w-full"
+						maxlength={data.mail.maxSubject}
+						required
+						value={data.mail.subject}
+					/>
+				</div>
+				<div>
+					<label class="label" for="mail-text">Message</label>
+					<textarea
+						id="mail-text"
+						name="text"
+						class="field h-auto min-h-72 w-full resize-y py-2"
+						rows="12"
+						maxlength={data.mail.maxText}
+						required
+						value={data.mail.text}></textarea>
+					<p class="mt-1 text-sm text-muted">Plain text, sent as you see it. Edit it first.</p>
+				</div>
+				<div>
+					<button class="btn-primary" disabled={busy === 'mail'} aria-busy={busy === 'mail'}>
+						{#if busy === 'mail'}<Loader class="size-4 animate-spin" aria-hidden="true" />{/if}
+						{busy === 'mail' ? 'Sending' : 'Send mail'}
+					</button>
+				</div>
+			</form>
+		{/if}
+	</div>
+</section>
+
 <section class="mt-8 card" aria-labelledby="support-title">
 	<h2 id="support-title" class="px-5 pt-5 text-base font-semibold">Support actions</h2>
 	<p class="px-5 pt-1 text-sm text-muted">Each action is logged with your account.</p>

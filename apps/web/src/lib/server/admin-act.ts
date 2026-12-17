@@ -5,7 +5,7 @@ import { APIError } from 'better-auth/api';
 import { and, eq, gt, ne, sql } from 'drizzle-orm';
 import { SUPPORT_ADDRESS } from '$app/env/private';
 import { db } from '#lib/server/db/index.ts';
-import { setting, supportMessage, supportReply } from '#lib/server/db/schema.ts';
+import { event, setting, supportMessage, supportReply } from '#lib/server/db/schema.ts';
 import { isAddress, mailError, send } from '#lib/server/email.ts';
 import { auth } from '#lib/server/auth.ts';
 import { bonusKey, bonusPrefix } from '#lib/server/lab.ts';
@@ -17,6 +17,7 @@ export const MAX_HOURS = 20;
 /** Bonus hours per account and month, from the page and the MCP together. */
 export const MAX_MONTH_HOURS = 60;
 export const MAX_DRAFT = 4000;
+export const MAX_SUBJECT = 200;
 export const SIZES = ['small', 'medium', 'large'];
 const MIN_POOL = 'lab_min_pool:';
 
@@ -171,6 +172,51 @@ export async function replySupport(adminId: string, id: string, text: string) {
 			.where(eq(supportMessage.id, id));
 	});
 	return byMail;
+}
+
+/** The last mail an admin sent this account from its page, if it was within a day. */
+async function recentMail(userId: string) {
+	const [r] = await db
+		.select({ at: event.createdAt })
+		.from(event)
+		.where(
+			and(
+				eq(event.name, 'admin_mail_user'),
+				sql`${event.props}->>'user' = ${userId}`,
+				gt(event.createdAt, sql`now() - interval '1 day'`)
+			)
+		)
+		.orderBy(sql`${event.createdAt} desc`)
+		.limit(1);
+	return r?.at ?? null;
+}
+
+/**
+ * A personal mail from an admin to one account, sent from MAIL_FROM (hello@kubelab.ch).
+ * Replies come back to that address and land in /admin/support. One a day per account.
+ */
+export async function mailUser(adminId: string, userId: string, subject: string, text: string) {
+	const s = subject.trim();
+	const t = text.trim();
+	if (!s || s.length > MAX_SUBJECT)
+		throw new ActError(`A subject has 1 to ${MAX_SUBJECT} characters.`);
+	if (!t || t.length > MAX_DRAFT)
+		throw new ActError(`A message has 1 to ${MAX_DRAFT} characters.`);
+	const u = await account(userId);
+	if (u.banned) throw new ActError('This account is suspended.');
+	// Anyone can sign up with someone else's address: only a confirmed one is theirs.
+	if (!u.emailVerified)
+		throw new ActError('This email is not confirmed, so it may not be theirs.');
+	if (await recentMail(u.id))
+		throw new ActError('This account got a mail from us today already.');
+	// Logged once it went out: a failed send changed nothing and must not block the next try.
+	try {
+		await send({ to: u.email, subject: s, text: t });
+	} catch (e) {
+		throw new ActError(`The mail did not go out (${mailError(e)}). Try again.`, 502);
+	}
+	await audit('admin_mail_user', adminId, { user: u.id, subject: s });
+	return u.email;
 }
 
 export async function resendVerification(adminId: string, userId: string, via: Via = {}) {

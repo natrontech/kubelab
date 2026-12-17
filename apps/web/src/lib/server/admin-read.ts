@@ -113,6 +113,17 @@ export async function userDetail(u: typeof user.$inferSelect) {
 	};
 }
 
+/** Mails admins sent this account from its page, newest first. The text is not kept. */
+export async function sentMails(userId: string) {
+	const rows = await db.execute<{ subject: string; at: number; by: string | null }>(sql`
+		select e.props->>'subject' as subject, (extract(epoch from e.created_at) * 1000)::float8 as at,
+			u.name as by
+		from event e left join "user" u on u.id = e.user_id
+		where e.name = 'admin_mail_user' and e.props->>'user' = ${userId}
+		order by e.created_at desc limit 20`);
+	return rows.map((r) => ({ ...r }));
+}
+
 /** Live first, then upcoming from the soonest, then ended from the latest. */
 export async function workshopList(limit: number, offset = 0) {
 	const rows = await db
