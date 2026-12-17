@@ -2,6 +2,12 @@
 
 What changed in KubeLab, newest first.
 
+## 26.12.13 (2026-12-17)
+
+### Learning
+
+- The app opens again for learners whose browser reports an older time zone name, such as `Asia/Calcutta` (India) or `America/Buenos_Aires`. Every page of the app failed with an error for them.
+
 ## 26.12.12 (2026-12-16)
 
 ### Learning
