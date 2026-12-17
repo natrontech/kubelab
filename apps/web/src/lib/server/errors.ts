@@ -38,7 +38,8 @@ export function kind(e: unknown) {
  */
 export function summary(e: unknown) {
 	const cause = e instanceof Error && e.cause instanceof Error ? e.cause : null;
-	const text = e instanceof Error ? e.message : String(e);
+	// Drizzle appends the query parameters unquoted, where scrub cannot tell input apart.
+	const text = (e instanceof Error ? e.message : String(e)).split('\nparams:')[0];
 	return { name: kind(cause ?? e), message: scrub(cause ? `${cause.message} · ${text}` : text) };
 }
 

@@ -33,7 +33,10 @@ test('summary leads with the cause a query error wraps', () => {
 	const cause = Object.assign(new Error('time zone "Asia/Calcutta" not recognized'), {
 		code: '22023'
 	});
-	const e = new Error('Failed query: select "xp_event"."created_at" from "xp_event"', { cause });
+	const e = new Error(
+		'Failed query: select "xp_event"."created_at" from "xp_event"\nparams: Ada Lovelace,Asia/Calcutta',
+		{ cause }
+	);
 	expect(summary(e)).toEqual({
 		name: '22023',
 		message:
