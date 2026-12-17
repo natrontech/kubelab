@@ -28,12 +28,12 @@ export async function purgeAccount(userId: string) {
 			console.error('account deletion: saved lab not discarded', e);
 		});
 	// Events have no foreign key: keep the counts, drop the link to the person, also
-	// where an admin action names them (props.user).
+	// where an admin action names them (props.user), and the subject of a mail to them.
 	// ponytail: scans the event table per deletion; add an index on (props->>'user') once it is big.
 	await db.update(event).set({ userId: null }).where(eq(event.userId, userId));
 	await db
 		.update(event)
-		.set({ props: sql`${event.props} - 'user'` })
+		.set({ props: sql`${event.props} - 'user' - 'subject'` })
 		.where(sql`${event.props}->>'user' = ${userId}`);
 	await db.delete(supportMessage).where(eq(supportMessage.userId, userId));
 	// A team only this user owns could never be managed or paid for again. A live team

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import postgres from 'postgres';
-import { login, open } from './helpers.ts';
+import { MAILPIT, fromMail, login, open } from './helpers.ts';
 
 const ADMIN = 'admin@example.test';
 
@@ -88,6 +88,63 @@ test('admins see every account without searching, newest first', async ({ page }
 		});
 	} finally {
 		await sql`DELETE FROM "user" WHERE id LIKE ${`${id}%`}`;
+		await sql.end();
+	}
+});
+
+test('admins write a learner a personal mail, at most one a day', async ({ page }) => {
+	const sql = postgres(process.env.DATABASE_URL!);
+	const t = Date.now();
+	const id = `e2e-outreach-${t}`;
+	const email = `${id}@example.test`;
+	await sql`INSERT INTO "user" (id, name, email, email_verified, created_at, updated_at)
+		VALUES (${id}, 'Ada Outreach', ${email}, true, now(), now())`;
+	try {
+		await login(page, ADMIN, `/admin/users/${id}`);
+		const text = page.getByLabel('Message');
+		// A draft to edit: their first name and the Pro question.
+		await expect(page.getByLabel('Subject')).toHaveValue('How is KubeLab going?');
+		await expect(text).toHaveValue(/^Hi Ada,/);
+		await expect(text).toHaveValue(/Would Pro be useful to you\?/);
+		await text.fill(`Hi Ada,\n\nhow is it going? Marker ${t}.`);
+		await page.getByRole('button', { name: 'Send mail' }).click();
+		await page.getByRole('dialog').getByRole('button', { name: 'Confirm' }).click();
+		await expect(page.getByText(`Mail sent to ${email}.`)).toBeVisible();
+
+		expect(await fromMail(email, new RegExp(`(Marker ${t})`), t)).toBe(`Marker ${t}`);
+		const r = await fetch(
+			`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:"${email}"`)}`
+		);
+		const [mail] = (await r.json()).messages;
+		expect(mail.Subject).toBe('How is KubeLab going?');
+		expect(mail.From.Address).toMatch(/@/);
+
+		// The list keeps the subject, and the form waits a day.
+		await expect(page.getByRole('list', { name: 'Mails sent' })).toContainText(
+			'How is KubeLab going?'
+		);
+		await expect(page.getByText(/One mail a day per account/)).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Send mail' })).toHaveCount(0);
+		// The server refuses the second mail too, not only the page.
+		const again = await page.request.post(`/admin/users/${id}?/mail`, {
+			headers: { origin: new URL(page.url()).origin, 'x-sveltekit-action': 'true' },
+			form: { subject: 'Again', text: 'Again' }
+		});
+		expect(await again.text()).toContain('This account got a mail from us today already.');
+		const [row] = await sql`SELECT props FROM event WHERE name = 'admin_mail_user'
+			AND props->>'user' = ${id}`;
+		expect(row.props).toEqual({ user: id, subject: 'How is KubeLab going?' });
+
+		await test.step('an unconfirmed address gets no form', async () => {
+			await sql`UPDATE "user" SET email_verified = false WHERE id = ${id}`;
+			await open(page, `/admin/users/${id}`);
+			await expect(
+				page.getByText('The email is not confirmed, so it may not be theirs.')
+			).toBeVisible();
+		});
+	} finally {
+		await sql`DELETE FROM event WHERE name = 'admin_mail_user' AND props->>'user' = ${id}`;
+		await sql`DELETE FROM "user" WHERE id = ${id}`;
 		await sql.end();
 	}
 });

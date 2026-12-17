@@ -1,22 +1,27 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { APIError } from 'better-auth/api';
 import { and, eq, sql } from 'drizzle-orm';
+import { MAIL_FROM } from '$app/env/private';
 import { db } from '#lib/server/db/index.ts';
-import { user } from '#lib/server/db/schema.ts';
+import { user, userPref } from '#lib/server/db/schema.ts';
 import { auth } from '#lib/server/auth.ts';
 import { activeEnv } from '#lib/server/lab.ts';
-import { findUser, userDetail } from '#lib/server/admin-read.ts';
+import { findUser, sentMails, userDetail } from '#lib/server/admin-read.ts';
 import { quarantine, stopLab } from '#lib/server/moderation.ts';
 import { labFlags } from '#lib/server/fleet.ts';
 import { requireAdmin } from '#lib/server/admin.ts';
 import { audit } from '#lib/server/events.ts';
 import {
 	ActError,
+	MAX_DRAFT,
 	MAX_HOURS,
+	MAX_SUBJECT,
 	addHours,
+	mailUser,
 	refused,
 	resendVerification
 } from '#lib/server/admin-act.ts';
+import { plans } from '#lib/plans.ts';
 import { dropAssignments } from '#lib/server/workshop.ts';
 
 // One learner, for support: names and emails show because an admin opened this account.
@@ -25,9 +30,44 @@ export const load = async ({ locals, params }) => {
 	const u = await findUser(params.id);
 	if (!u) error(404, 'No account with this ID.');
 	// Flags stay on this page: userDetail also feeds the admin MCP, and flags carry evidence.
-	const [detail, flags] = await Promise.all([userDetail(u), labFlags(u.id)]);
-	return { self: u.id === me.id, ...detail, flags, maxHours: MAX_HOURS };
+	const [detail, flags, mails, [pref]] = await Promise.all([
+		userDetail(u),
+		labFlags(u.id),
+		sentMails(u.id),
+		db.select({ news: userPref.productMail }).from(userPref).where(eq(userPref.userId, u.id))
+	]);
+	const first = (name: string) => name.trim().split(/\s+/)[0];
+	return {
+		self: u.id === me.id,
+		...detail,
+		flags,
+		maxHours: MAX_HOURS,
+		mail: {
+			from: MAIL_FROM.match(/<([^>]+)>/)?.[1] ?? MAIL_FROM,
+			sent: mails,
+			// mailUser allows one a day per account.
+			next: mails[0] && mails[0].at + DAY > Date.now() ? mails[0].at + DAY : null,
+			news: Boolean(pref?.news),
+			maxSubject: MAX_SUBJECT,
+			maxText: MAX_DRAFT,
+			subject: 'How is KubeLab going?',
+			text: outreach(first(u.name) || 'there', first(me.name))
+		}
+	};
 };
+
+const DAY = 86_400_000;
+
+/** A starting point the admin edits: experience first, then Pro. */
+const outreach = (name: string, me: string) => `Hi ${name},
+
+I'm ${me} from KubeLab. Thanks for trying it! How is it going so far? What helped you, and where did you get stuck?
+
+Would Pro be useful to you? It opens every course and gives you ${plans.pro.hours} lab hours a month. If something holds you back, I'd like to hear that too.
+
+Just reply to this mail. And if you'd rather not get mails like this, say so and we won't write again.
+
+${me}`;
 
 async function target(locals: App.Locals, params: { id: string }) {
 	const me = requireAdmin(locals);
@@ -46,6 +86,22 @@ export const actions = {
 		}
 		// The mail goes out unless the hourly limit (5 per address) is reached.
 		return { done: `Confirmation mail requested for ${u.email}. At most 5 go out an hour.` };
+	},
+
+	mail: async ({ locals, params, request }) => {
+		const { me, u } = await target(locals, params);
+		const f = await request.formData();
+		try {
+			await mailUser(
+				me.id,
+				u.id,
+				String(f.get('subject') ?? ''),
+				String(f.get('text') ?? '')
+			);
+		} catch (e) {
+			return refused(e);
+		}
+		return { done: `Mail sent to ${u.email}. A reply lands in Support.` };
 	},
 
 	stop: async ({ locals, params }) => {
