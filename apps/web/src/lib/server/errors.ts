@@ -32,12 +32,23 @@ export function kind(e: unknown) {
 	return (typeof code === 'string' && /^[\w.-]{1,40}$/.test(code) ? code : e.name).slice(0, 40);
 }
 
+/**
+ * The kind and message to store. Drizzle and fetch wrap the reason in `cause`: "Failed query:
+ * select …" alone does not say why, so the cause's code and message lead.
+ */
+export function summary(e: unknown) {
+	const cause = e instanceof Error && e.cause instanceof Error ? e.cause : null;
+	// Drizzle appends the query parameters unquoted, where scrub cannot tell input apart.
+	const text = (e instanceof Error ? e.message : String(e)).split('\nparams:')[0];
+	return { name: kind(cause ?? e), message: scrub(cause ? `${cause.message} · ${text}` : text) };
+}
+
 /** Counts the error under its kind. Never throws: a failing record must not hide the error. */
 export async function recordError(route: string | null, status: number, e: unknown) {
-	const message = scrub(e instanceof Error ? e.message : String(e));
+	const { name, message } = summary(e);
 	try {
 		await db.execute(sql`insert into server_error (route, status, name, message)
-			values (${route ?? '(none)'}, ${status}, ${kind(e)}, ${message})
+			values (${route ?? '(none)'}, ${status}, ${name}, ${message})
 			on conflict (route, status, name, message) do update
 			set count = server_error.count + 1, last_seen = now(), resolved_at = null`);
 	} catch (err) {
