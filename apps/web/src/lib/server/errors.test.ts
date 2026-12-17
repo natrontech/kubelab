@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest';
 
 vi.mock('#lib/server/db/index.ts', () => ({ db: {} }));
-const { kind, scrub } = await import('./errors.ts');
+const { kind, scrub, summary } = await import('./errors.ts');
 
 test('scrub drops what could identify a person or a secret', () => {
 	const cases: [string, string][] = [
@@ -27,4 +27,17 @@ test('kind prefers a short code over the class name', () => {
 	expect(kind(new SyntaxError('x'))).toBe('SyntaxError');
 	expect(kind(Object.assign(new Error('x'), { code: 'a b c' }))).toBe('Error');
 	expect(kind('thrown string')).toBe('string');
+});
+
+test('summary leads with the cause a query error wraps', () => {
+	const cause = Object.assign(new Error('time zone "Asia/Calcutta" not recognized'), {
+		code: '22023'
+	});
+	const e = new Error('Failed query: select "xp_event"."created_at" from "xp_event"', { cause });
+	expect(summary(e)).toEqual({
+		name: '22023',
+		message:
+			'time zone "…" not recognized · Failed query: select "xp_event"."created_at" from "xp_event"'
+	});
+	expect(summary(new TypeError('x'))).toEqual({ name: 'TypeError', message: 'x' });
 });

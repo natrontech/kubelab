@@ -19,3 +19,9 @@ export function streakFromDays(days: string[], today = new Date()) {
 	}
 	return n;
 }
+
+/** The days (YYYY-MM-DD) in a time zone on which something happened, each once. */
+export function daysIn(at: Date[], tz: string) {
+	const day = new Intl.DateTimeFormat('en-CA', { timeZone: tz });
+	return [...new Set(at.map((d) => day.format(d)))];
+}

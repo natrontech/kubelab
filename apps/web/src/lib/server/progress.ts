@@ -18,7 +18,7 @@ import { activeEnv, exec, LabError, planFor } from '#lib/server/lab.ts';
 import { track } from '#lib/server/events.ts';
 import type { ExerciseStats } from '#lib/exercise-stats.ts';
 import { level, milestones, opens } from '#lib/plans.ts';
-import { earnedXp, streakFromDays } from '#lib/streak-xp.ts';
+import { daysIn, earnedXp, streakFromDays } from '#lib/streak-xp.ts';
 
 export { earnedXp, streakFromDays };
 
@@ -39,19 +39,23 @@ export async function stats(userId: string) {
 		.select({ tz: userPref.timezone })
 		.from(userPref)
 		.where(eq(userPref.userId, userId));
-	const tz = pref?.tz ?? 'UTC';
+	const tz = pref && validZone(pref.tz) ? pref.tz : 'UTC';
 	const [{ xp }] = await db
 		.select({ xp: sql<number>`coalesce(sum(${xpEvent.amount}), 0)::int` })
 		.from(xpEvent)
 		.where(eq(xpEvent.userId, userId));
-	const days = await db
-		.selectDistinct({
-			d: sql<string>`to_char(${xpEvent.createdAt} at time zone ${tz}, 'YYYY-MM-DD')`
-		})
+	// Days in Node, not in Postgres: the production image lacks legacy zone names that
+	// browsers report and Node accepts, such as Asia/Calcutta, and the query failed.
+	const recent = await db
+		.select({ at: xpEvent.createdAt })
 		.from(xpEvent)
 		.where(
 			and(eq(xpEvent.userId, userId), sql`${xpEvent.createdAt} > now() - interval '400 days'`)
 		);
+	const days = daysIn(
+		recent.map((r) => r.at),
+		tz
+	);
 	const done = await db
 		.select({
 			id: exerciseProgress.exerciseId,
@@ -67,12 +71,9 @@ export async function stats(userId: string) {
 	return {
 		xp,
 		level: level(xp),
-		streak: streakFromDays(
-			days.map((d) => d.d),
-			new Date(`${today}T00:00:00Z`)
-		),
+		streak: streakFromDays(days, new Date(`${today}T00:00:00Z`)),
 		// Whether today already counts for the streak.
-		today: days.some((d) => d.d === today),
+		today: days.includes(today),
 		progress: new Map(done.map((p) => [p.id, p])),
 		badges: badges.map((b) => b.badge)
 	};
