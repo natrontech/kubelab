@@ -65,7 +65,7 @@ I'm ${me} from KubeLab. Thanks for trying it! How is it going so far? What helpe
 
 Would Pro be useful to you? It opens every course and gives you ${plans.pro.hours} lab hours a month. If something holds you back, I'd like to hear that too.
 
-Just reply to this mail.
+Just reply to this mail. And if you'd rather not get mails like this, say so and we won't write again.
 
 ${me}`;
 

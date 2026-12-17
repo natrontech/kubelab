@@ -125,6 +125,12 @@ test('admins write a learner a personal mail, at most one a day', async ({ page 
 		);
 		await expect(page.getByText(/One mail a day per account/)).toBeVisible();
 		await expect(page.getByRole('button', { name: 'Send mail' })).toHaveCount(0);
+		// The server refuses the second mail too, not only the page.
+		const again = await page.request.post(`/admin/users/${id}?/mail`, {
+			headers: { origin: new URL(page.url()).origin, 'x-sveltekit-action': 'true' },
+			form: { subject: 'Again', text: 'Again' }
+		});
+		expect(await again.text()).toContain('This account got a mail from us today already.');
 		const [row] = await sql`SELECT props FROM event WHERE name = 'admin_mail_user'
 			AND props->>'user' = ${id}`;
 		expect(row.props).toEqual({ user: id, subject: 'How is KubeLab going?' });

@@ -8,9 +8,11 @@ import { event } from '#lib/server/db/schema.ts';
 export async function audit(
 	name: `admin_${string}`,
 	adminId: string,
-	props: Record<string, unknown> = {}
+	props: Record<string, unknown> = {},
+	// A transaction, when the row should go only if the action succeeds.
+	q: Pick<typeof db, 'insert'> = db
 ) {
-	await db.insert(event).values({ name, userId: adminId, props });
+	await q.insert(event).values({ name, userId: adminId, props });
 	// One line for the central log (ADR 0024). The row above holds the details.
 	console.info(JSON.stringify({ audit: name, admin: adminId }));
 }
