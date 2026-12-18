@@ -22,7 +22,7 @@ import { track } from '#lib/server/events.ts';
 import { welcome } from '#lib/server/mail-jobs.ts';
 import { emailChanged } from '#lib/server/email-change.ts';
 import { isDisposable } from '#lib/server/disposable.ts';
-import { recordReferral, REF_COOKIE } from '#lib/server/referral.ts';
+import { recordReferral, REF_COOKIE, SEEN_COOKIE, seenWith } from '#lib/server/referral.ts';
 import { refusedSession } from '#lib/mfa.ts';
 import { and, eq, inArray, isNull, ne } from 'drizzle-orm';
 import { supportMessage, workshop, workshopMember } from '#lib/server/db/schema.ts';
@@ -182,8 +182,11 @@ export const auth = betterAuth({
 						// The provider proved the address: the invite of this browser counts.
 						// An email sign-up records it at confirmation (claim).
 						const { cookies } = getRequestEvent();
-						await recordReferral(u.id, cookies.get(REF_COOKIE));
-						cookies.delete(REF_COOKIE, { path: '/' });
+						await recordReferral(
+							u.id,
+							cookies.get(REF_COOKIE),
+							cookies.get(SEEN_COOKIE)
+						);
 						await track('email_verified', u.id, { method });
 						welcome(u);
 					}
@@ -406,6 +409,21 @@ export const auth = betterAuth({
 		}),
 		// An admin's passkey ends the admin's other sessions: they proved only the mailbox.
 		after: createAuthMiddleware(async (ctx) => {
+			// A new session spends the invite of this browser (recordReferral ran before, or the
+			// account exists already). The browser now knows the account: an invite between its
+			// accounts pays nothing. Here, not in databaseHooks: a cookie set on the SvelteKit event
+			// never reaches the response of an /api/auth route.
+			const signed = ctx.context.newSession;
+			if (signed && !(signed.session as { impersonatedBy?: string | null }).impersonatedBy) {
+				const secure = site.protocol === 'https:';
+				ctx.setCookie(REF_COOKIE, '', { path: '/', maxAge: 0, secure });
+				// Max-Age over 400 days throws, and a throw here fails every sign-in.
+				ctx.setCookie(
+					SEEN_COOKIE,
+					seenWith(ctx.getCookie(SEEN_COOKIE) ?? undefined, signed.user.id),
+					{ path: '/', httpOnly: true, sameSite: 'lax', maxAge: 365 * 86_400, secure }
+				);
+			}
 			if (ctx.path === '/sign-in/email-otp' && ctx.context.newSession)
 				forgive(guesses(String(ctx.body?.email ?? '')));
 			if (ctx.path !== '/passkey/verify-registration') return;
@@ -577,8 +595,7 @@ const confirming = new WeakSet<object>();
  */
 async function claim(userId: string) {
 	const { cookies } = getRequestEvent();
-	await recordReferral(userId, cookies.get(REF_COOKIE));
-	cookies.delete(REF_COOKIE, { path: '/' });
+	await recordReferral(userId, cookies.get(REF_COOKIE), cookies.get(SEEN_COOKIE));
 	await db.delete(account).where(eq(account.userId, userId));
 	await db.delete(passkeys).where(eq(passkeys.userId, userId));
 	await db.delete(session).where(eq(session.userId, userId));
