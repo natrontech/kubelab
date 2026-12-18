@@ -2,6 +2,13 @@
 
 What changed in KubeLab, newest first.
 
+## 26.12.14 (2026-12-18)
+
+### Accounts and plans
+
+- An invite earns lab hours only between two people: an account that signed in on the same browser as the inviter gets no invite hours. The privacy policy names the new cookie for this.
+- An invite link counts for one new account, not for every account later created in the same browser.
+
 ## 26.12.13 (2026-12-17)
 
 ### Learning
