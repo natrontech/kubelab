@@ -1,7 +1,7 @@
 // Invite a friend (plans.ts `invite`). /r/<code> sets REF_COOKIE. Confirming the
 // address records who invited the new account, from the confirming browser's cookie.
 // Its first finished exercise gives both sides an hour pack.
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { and, eq, isNotNull, isNull, like, ne, or, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { badge, labPack, referral, user } from '#lib/server/db/schema.ts';
@@ -13,6 +13,18 @@ const PREFIX = 'referral:';
 // 48 random bits: a clash is unlikely, and the unique index refuses it.
 const newCode = () => randomBytes(6).toString('base64url');
 export const isCode = (s: string) => /^[\w-]{8}$/.test(s);
+
+// The accounts that signed in on this browser, as short hashes joined by dots: an invite
+// between two of them pays nothing. ponytail: incognito or a second device gets past it.
+export const SEEN_COOKIE = 'kl_seen';
+const tag = (id: string) => createHash('sha256').update(id).digest('base64url').slice(0, 10);
+/** The cookie value with this account first, at most the 10 latest accounts. */
+export const seenWith = (cookie: string | undefined, userId: string) =>
+	[tag(userId), ...(cookie?.split('.') ?? []).filter((t) => t && t !== tag(userId))]
+		.slice(0, 10)
+		.join('.');
+const seenIn = (cookie: string | undefined, userId: string) =>
+	!!cookie?.split('.').includes(tag(userId));
 
 /** The account's invite code, made on first use. */
 export async function codeOf(userId: string) {
@@ -37,10 +49,14 @@ export async function inviter(code: string) {
 	return r?.userId ?? null;
 }
 
-/** Remembers who invited a new account. */
-export async function recordReferral(userId: string, code: string | undefined) {
+/** Remembers who invited a new account, unless the inviter signed in on this browser (`seen`). */
+export async function recordReferral(
+	userId: string,
+	code: string | undefined,
+	seen: string | undefined
+) {
 	const by = code && (await inviter(code));
-	if (!by || by === userId) return;
+	if (!by || by === userId || seenIn(seen, by)) return;
 	// One inbox, one invite: me+1@ and m.e@ reach the same mailbox as me@ (inbox()).
 	const [me] = await db.select({ email: user.email }).from(user).where(eq(user.id, userId));
 	const known = await db

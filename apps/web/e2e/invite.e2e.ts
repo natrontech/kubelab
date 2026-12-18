@@ -131,3 +131,28 @@ test('an invited learner who signs in with a code instead of the confirm link ke
 		await sql.end();
 	}
 });
+
+test('an invite between accounts that signed in on the same browser pays nothing', async ({
+	page
+}) => {
+	const t = Date.now();
+	await signUp(page, `inviter-self-${t}@example.test`);
+	await page.goto('/app/settings/billing');
+	const link = await page.getByLabel('Your invite link').inputValue();
+	// Signed out, the browser still knows the account.
+	const seen = (await page.context().cookies()).filter((c) => c.name === 'kl_seen');
+	expect(seen).toHaveLength(1);
+	await page.context().clearCookies();
+	await page.context().addCookies(seen);
+	await page.goto(link);
+	const alt = `alt-self-${t}@example.test`;
+	await signUp(page, alt);
+	const sql = postgres(process.env.DATABASE_URL!);
+	try {
+		const rows = await sql`SELECT 1 FROM referral r JOIN "user" u ON u.id = r.user_id
+			WHERE u.email = ${alt} AND r.referred_by IS NOT NULL`;
+		expect(rows).toHaveLength(0);
+	} finally {
+		await sql.end();
+	}
+});
