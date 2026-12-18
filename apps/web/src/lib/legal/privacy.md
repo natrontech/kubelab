@@ -20,14 +20,14 @@ KubeLab is run by Natron Tech AG, Weissenbühlweg 40a, 3007 Bern, Switzerland ("
 - **Abuse check:** our software automatically checks the lines you enter in the lab terminal, such as commands, and the files you save in the web editor. It looks for signs of abuse, for example attacks on other systems or crypto mining. It reads a line as the terminal shows it. If a line matches, we flag the lab and store that line as evidence, with the file name if it comes from a file. We keep at most 32 shortened lines per lab. Where we recognize passwords or tokens in them, we mask them. A stored line can also be the output of a program you ran. Only our admins can read these lines, and an admin decides what happens. The check stores no other lines.
 - **Bot protection:** some forms use ALTCHA, a proof-of-work check that runs in your browser and on our server. It sets no cookie and uses no third party.
 
-We use cookies only for sign-in, security and the invite code above. We use no cookies for analytics or ads.
+We use cookies only for sign-in, security and the two invite cookies above. We use no cookies for analytics or ads.
 
 Without a name and an email address we cannot create an account. Everything else is either optional or comes from using KubeLab.
 
 ## Why
 
 - **To provide KubeLab** (contract, GDPR Art. 6(1)(b)): your account, labs, progress, certificates, payments and the emails you need to use your account. You can turn off streak reminders and workshop messages in Settings, Notifications.
-- **To keep KubeLab secure and prevent abuse** (legitimate interest, Art. 6(1)(f)): sessions, server logs, the lab assignment log, lab traffic counts, the abuse check, bot protection and plan limits. We need them to protect accounts, to answer abuse reports about traffic from our lab VMs, and to notice early when someone uses a lab to harm others.
+- **To keep KubeLab secure and prevent abuse** (legitimate interest, Art. 6(1)(f)): sessions, server logs, the lab assignment log, lab traffic counts, the abuse check, bot protection, plan limits and the invite check (`kl_seen`). We need them to protect accounts, to answer abuse reports about traffic from our lab VMs, and to notice early when someone uses a lab to harm others.
 - **To answer support and workshop requests and carry out cancellations** (contract, legal obligation or legitimate interest). An AI assistant (Claude by Anthropic) drafts answers to support messages. It reads only the message, the answers so far and the account data needed to answer it. A person checks every draft and sends it. If you do not open an answer in the app within 10 minutes, we email it to you if your address is confirmed.
 - **To improve KubeLab** (legitimate interest): page views through Plausible and product events, to learn which pages and exercises work.
 - **To keep accounting records** (legal obligation, Art. 6(1)(c)): Swiss law requires us to keep invoices and payment records.

@@ -145,8 +145,11 @@ test('an invite between accounts that signed in on the same browser pays nothing
 	await page.context().clearCookies();
 	await page.context().addCookies(seen);
 	await page.goto(link);
+	await expect(page.getByText('A friend invited you.')).toBeVisible();
 	const alt = `alt-self-${t}@example.test`;
 	await signUp(page, alt);
+	// The invite is used up: a further account from this browser is no invite either.
+	expect((await page.context().cookies()).some((c) => c.name === 'kl_ref')).toBe(false);
 	const sql = postgres(process.env.DATABASE_URL!);
 	try {
 		const rows = await sql`SELECT 1 FROM referral r JOIN "user" u ON u.id = r.user_id

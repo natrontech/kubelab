@@ -19,10 +19,11 @@ export const isCode = (s: string) => /^[\w-]{8}$/.test(s);
 export const SEEN_COOKIE = 'kl_seen';
 const tag = (id: string) => createHash('sha256').update(id).digest('base64url').slice(0, 10);
 /** The cookie value with this account first, at most the 10 latest accounts. */
-export const seenWith = (cookie: string | undefined, userId: string) =>
-	[tag(userId), ...(cookie?.split('.') ?? []).filter((t) => t && t !== tag(userId))]
-		.slice(0, 10)
-		.join('.');
+export function seenWith(cookie: string | undefined, userId: string) {
+	const me = tag(userId);
+	const rest = (cookie?.split('.') ?? []).filter((t) => /^[\w-]{10}$/.test(t) && t !== me);
+	return [me, ...rest].slice(0, 10).join('.');
+}
 const seenIn = (cookie: string | undefined, userId: string) =>
 	!!cookie?.split('.').includes(tag(userId));
 

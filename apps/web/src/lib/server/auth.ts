@@ -187,7 +187,6 @@ export const auth = betterAuth({
 							cookies.get(REF_COOKIE),
 							cookies.get(SEEN_COOKIE)
 						);
-						cookies.delete(REF_COOKIE, { path: '/' });
 						await track('email_verified', u.id, { method });
 						welcome(u);
 					}
@@ -410,21 +409,21 @@ export const auth = betterAuth({
 		}),
 		// An admin's passkey ends the admin's other sessions: they proved only the mailbox.
 		after: createAuthMiddleware(async (ctx) => {
-			// This browser now knows the account: an invite between its accounts pays nothing.
-			// Here, not in databaseHooks: a cookie set on the SvelteKit event never reaches the
-			// response of an /api/auth route.
+			// A new session spends the invite of this browser (recordReferral ran before, or the
+			// account exists already). The browser now knows the account: an invite between its
+			// accounts pays nothing. Here, not in databaseHooks: a cookie set on the SvelteKit event
+			// never reaches the response of an /api/auth route.
 			const signed = ctx.context.newSession;
-			if (signed && !(signed.session as { impersonatedBy?: string | null }).impersonatedBy)
+			if (signed && !(signed.session as { impersonatedBy?: string | null }).impersonatedBy) {
+				const secure = site.protocol === 'https:';
+				ctx.setCookie(REF_COOKIE, '', { path: '/', maxAge: 0, secure });
+				// Max-Age over 400 days throws, and a throw here fails every sign-in.
 				ctx.setCookie(
 					SEEN_COOKIE,
 					seenWith(ctx.getCookie(SEEN_COOKIE) ?? undefined, signed.user.id),
-					{
-						path: '/',
-						httpOnly: true,
-						sameSite: 'lax',
-						maxAge: 365 * 86_400
-					}
+					{ path: '/', httpOnly: true, sameSite: 'lax', maxAge: 365 * 86_400, secure }
 				);
+			}
 			if (ctx.path === '/sign-in/email-otp' && ctx.context.newSession)
 				forgive(guesses(String(ctx.body?.email ?? '')));
 			if (ctx.path !== '/passkey/verify-registration') return;
@@ -597,7 +596,6 @@ const confirming = new WeakSet<object>();
 async function claim(userId: string) {
 	const { cookies } = getRequestEvent();
 	await recordReferral(userId, cookies.get(REF_COOKIE), cookies.get(SEEN_COOKIE));
-	cookies.delete(REF_COOKIE, { path: '/' });
 	await db.delete(account).where(eq(account.userId, userId));
 	await db.delete(passkeys).where(eq(passkeys.userId, userId));
 	await db.delete(session).where(eq(session.userId, userId));
