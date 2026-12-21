@@ -2,6 +2,12 @@
 
 What changed in KubeLab, newest first.
 
+## 26.12.15 (2026-12-21)
+
+### Running it
+
+- The web app runs on Node.js 26.15.1, which fixes a critical security flaw in how it reads JSON (CVE-2026-143945).
+
 ## 26.12.14 (2026-12-18)
 
 ### Accounts and plans
