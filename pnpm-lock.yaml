@@ -211,6 +211,9 @@ importers:
       '@lucide/svelte':
         specifier: ^1.91.0
         version: 1.91.0(svelte@5.61.0)
+      '@opentelemetry/api':
+        specifier: ^1.9.1
+        version: 1.9.1
       '@xterm/addon-fit':
         specifier: ^0.11.0
         version: 0.11.0
