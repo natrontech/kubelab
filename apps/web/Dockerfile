@@ -1,5 +1,5 @@
 # Web app. Build from the repository root: docker build -f apps/web/Dockerfile .
-FROM node:26-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 AS base
+FROM node:26-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS base
 RUN npm install -g pnpm@12.14.0
 WORKDIR /src
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
@@ -19,7 +19,7 @@ RUN cd apps/web && DATABASE_URL=postgres://build/build ORIGIN=https://build BETT
 FROM base AS deps
 RUN pnpm install --frozen-lockfile --prod --ignore-scripts --filter web
 
-FROM node:26-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389
+FROM node:26-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e
 # Debian security fixes reach us before the next node image does. The server
 # runs on node alone, so npm and the CVEs in its bundled packages go.
 # VERSION (set by release builds) makes each release rerun the upgrade instead
