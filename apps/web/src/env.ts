@@ -1,4 +1,5 @@
 import { defineEnvVars } from '@sveltejs/kit/env';
+import { isoDay } from './lib/plans.ts';
 
 const optional = (v: string | undefined) => v || undefined;
 
@@ -97,6 +98,11 @@ export const variables = defineEnvVars({
 					>)
 				: {},
 		description: 'Display prices per plan as JSON. Kept out of the repo until launch.'
+	},
+	FREE_NARROW_FROM: {
+		schema: isoDay,
+		description:
+			'A day as YYYY-MM-DD, from midnight UTC. Accounts created from then, and visitors from then, get the narrowed Free (the free modules at the start of each course), while PRICING has week.once. Use the day the Week Pass goes live or later: an earlier day narrows accounts that signed up under the old Free. Unset: the old Free for everyone.'
 	},
 
 	ALTCHA_HMAC_KEY: {

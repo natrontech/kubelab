@@ -10,6 +10,16 @@ const sql = postgres(
 );
 const SECRET = process.env.BETTER_AUTH_SECRET ?? 'dev-only-secret-not-for-production-0000';
 
+/**
+ * The narrowed-Free switch (opens() in src/lib/plans.ts): a Week Pass price and FREE_NARROW_FROM.
+ * CI has neither. Tests of the old Free skip under it; free-narrow.e2e.ts tests the new one.
+ */
+export const narrowFree = Boolean(
+	process.env.FREE_NARROW_FROM && JSON.parse(process.env.PRICING || '{}').week?.once
+);
+const OLD_FREE = 'the old Free rule: free-narrow.e2e.ts covers the narrowed one';
+export const skipIfNarrow = () => test.skip(narrowFree, OLD_FREE);
+
 /** Dev pages hydrate late; a click before that submits the form natively. */
 export async function open(page: Page, path: string) {
 	await page.goto(path);

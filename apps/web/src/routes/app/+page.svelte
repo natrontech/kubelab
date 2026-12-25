@@ -12,7 +12,7 @@
 	import { hue } from '#lib/course-look.ts';
 	import { authClient } from '#lib/auth-client.ts';
 	import { codeOf } from '#lib/mfa.ts';
-	import { badgeLabel, hourPack, milestones, xpForLevel } from '#lib/plans.ts';
+	import { badgeLabel, hourPack, milestones, plans, xpForLevel } from '#lib/plans.ts';
 
 	let { data, form } = $props();
 	const first = $derived(data.me.name?.split(' ')[0] || 'there');
@@ -93,7 +93,9 @@
 		await tick();
 		document.querySelector<HTMLElement>(panel ? '#goal-toggle' : 'a.stretch')?.focus();
 	}
-	const lockedSteps = $derived(planned.flatMap((c, i) => (c.locked ? [i + 1] : [])));
+	const lockedSteps = $derived(planned.flatMap((c, i) => (c.locked || c.partly ? [i + 1] : [])));
+	// Narrowed Free starts every course free: those steps open fully with Pro.
+	const partlySteps = $derived(planned.some((c) => c.partly));
 	const where = $derived(next && `Exercise ${next.n} of ${next.of} · ${next.minutes} min`);
 	const modsDone = $derived(next ? next.mods.filter((m) => m.done >= m.total).length : 0);
 	// Nothing solved yet: the path's first course, in case Kubernetes is too far a jump.
@@ -255,6 +257,34 @@
 						labelledby="goal-q"
 						onsaved={() => saved(false)}
 					/>
+				</div>
+			</section>
+		{:else if next?.locked}
+			<!-- The plan shuts the next exercise: the card names the wall, never a link that bounces. -->
+			<section class="card p-7" aria-labelledby="next-h">
+				<p class="text-sm font-semibold text-accent-600">{next.course} · {next.module.title}</p>
+				<h2 id="next-h" class="mt-4 flex items-center gap-2 text-2xl font-semibold">
+					<Lock class="size-5 shrink-0 text-muted" aria-hidden="true" />
+					<span class="sr-only">Locked:</span>
+					{next.title}
+				</h2>
+				<p class="mt-2 text-sm text-fg-2">
+					The next exercise in {next.course} opens with {plans.pro.name}. Your progress stays.
+				</p>
+				<div class="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2">
+					<!-- Plausible tagged event, as on the plan cards: the classes carry plan and place. -->
+					<a
+						href="/app/checkout?plan=pro"
+						class="plausible-event-name=Choose+plan plausible-event-plan=pro plausible-event-position=continue-wall btn-primary"
+					>
+						Get {plans.pro.name}
+					</a>
+					<a
+						href="/app/courses/{data.current}"
+						class="text-sm font-medium text-accent-600 hover:underline"
+					>
+						See the course
+					</a>
 				</div>
 			</section>
 		{:else if next}
@@ -587,7 +617,8 @@
 			{#if lockedSteps.length}<p class="mb-4 flex items-center gap-1.5 text-sm text-fg-2">
 					<Lock class="size-3.5 flex-none" aria-hidden="true" />
 					{lockedSteps.length === 1 ? 'Step' : 'Steps'}
-					{lockedSteps.join(lockedSteps.length === 2 ? ' and ' : ', ')} open with Pro.
+					{lockedSteps.join(lockedSteps.length === 2 ? ' and ' : ', ')} open
+					{partlySteps ? 'fully ' : ''}with Pro.
 					<a href="/pricing" class="font-medium text-accent-600 hover:underline">See Pro</a>
 				</p>{/if}
 			{@render picker()}
@@ -599,6 +630,7 @@
 							course={{ ...c, step: i + 1, track: null }}
 							href="/app/courses/{c.id}"
 							locked={c.locked}
+							partly={c.partly}
 							current={c.id === data.current}
 							after={afterOf(c)}
 						/>
@@ -718,6 +750,7 @@
 						course={data.plan ? { ...c, step: null } : c}
 						href="/app/courses/{c.id}"
 						locked={c.locked}
+						partly={c.partly}
 						current={c.id === data.current}
 						after={afterOf(c)}
 						optional={optional(c)}

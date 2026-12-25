@@ -1,4 +1,4 @@
-import { exerciseById, openCourses, summarize } from '#lib/server/catalog.ts';
+import { courseById, exerciseById, openCourses, summarize } from '#lib/server/catalog.ts';
 import { issueMissingCertificates, recentActivity, stats } from '#lib/server/progress.ts';
 import { activeEnv, planFor } from '#lib/server/lab.ts';
 import { fail } from '@sveltejs/kit';
@@ -11,6 +11,9 @@ import { coverage } from '#lib/server/curriculum.ts';
 import { practiced } from '#lib/curriculum.ts';
 import { steps } from '#lib/path.ts';
 import { FRESH_SIGN_IN, hasPasskey } from '#lib/server/auth.ts';
+import { narrowFor } from '#lib/server/marketing.ts';
+import type { Course } from '#lib/server/content.ts';
+import { lockedCourse, opens } from '#lib/plans.ts';
 
 export const load = async ({ locals }) => {
 	const u = locals.user!;
@@ -25,15 +28,23 @@ export const load = async ({ locals }) => {
 		activeEnv(u.id),
 		db.select({ o: userPref.onboarding }).from(userPref).where(eq(userPref.userId, u.id))
 	]);
-	const locked = (c: { level: string }) => !sub.allCourses && c.level !== 'beginner';
+	const narrow = narrowFor(u);
+	const may = (c: Course, id: string) => opens(sub, c, id, narrow);
+	// A course the plan does not let the learner start. Narrowed Free starts every course and
+	// walls inside it: the Continue card shows that wall (pick.locked).
+	const locked = (c: Course) =>
+		narrow ? !c.exercises.some((e) => may(c, e.id)) : lockedCourse(sub, c);
 	const step = steps(open_);
 	// The goal from the question on this page: absent until asked, null when skipped.
 	const answers = (pref?.o ?? {}) as { goal?: string | null };
 	const goal = isGoal(answers.goal) ? answers.goal : null;
 	const planned = goal ? plan(open_, goal, step) : [];
+	// Narrowed Free: the course starts free and walls inside. The cards name the free part.
+	const partly = (c: Course) => narrow && !locked(c) && lockedCourse(sub, c, narrow);
 	const courses = open_.map((c) => ({
-		...summarize(c, s.progress),
+		...summarize(c, s.progress, (id) => may(c, id)),
 		locked: locked(c),
+		partly: partly(c) ? c.free : 0,
 		step: step.get(c.id) ?? null
 	}));
 	// A running lab holds the exercise started last: the lab card and the Continue card
@@ -44,7 +55,8 @@ export const load = async ({ locals }) => {
 		// Without a finished course, learners start with Kubernetes; Linux basics is a link.
 		start: open_.find((c) => c.track === 'ckad')?.id ?? null,
 		running,
-		plan: goal ? planned.map((c) => c.id) : undefined
+		plan: goal ? planned.map((c) => c.id) : undefined,
+		opens: may
 	});
 	const solvedAny = [...s.progress.values()].some((p) => p.completedAt);
 	// Each goal's size for the question, and whether an exercise already started is part of it.
@@ -56,7 +68,7 @@ export const load = async ({ locals }) => {
 			id: g,
 			courses: cs.length,
 			exercises: cs.reduce((n, c) => n + c.exercises.length, 0),
-			pro: cs.filter(locked).length,
+			pro: cs.filter((c) => locked(c) || partly(c)).length,
 			started: mine ? (exerciseById(mine.id)?.title ?? null) : null
 		};
 	});
@@ -95,7 +107,14 @@ export const load = async ({ locals }) => {
 		// The exam's topics by domain: where work is missing, in the exam's own terms.
 		topics:
 			goal && GOALS[goal].exam
-				? topicsFor(goal, (id) => !!s.progress.get(id)?.completedAt)
+				? topicsFor(
+						goal,
+						(id) => !!s.progress.get(id)?.completedAt,
+						(id) => {
+							const c = courseById(exerciseById(id)?.courseId ?? '');
+							return Boolean(c && may(c, id));
+						}
+					)
 				: null,
 		// The course the Continue card points into: its card is marked on the grid.
 		current: pick?.course.id ?? null,
@@ -109,7 +128,9 @@ export const load = async ({ locals }) => {
 						module: { title: mod.title, n: mi + 1, of: pick.course.modules.length },
 						n: ei + 1,
 						of: mod.exercises.length,
-						then: then?.title ?? null,
+						then: pick.locked ? null : (then?.title ?? null),
+						// The plan shuts it: the card shows the wall, not a link that bounces.
+						locked: pick.locked,
 						why: why(pick.why),
 						done: summary.completed,
 						total: summary.total,
@@ -152,8 +173,8 @@ export const load = async ({ locals }) => {
 	};
 };
 
-function topicsFor(exam: Goal, solved: (id: string) => boolean) {
-	return practiced(coverage(exam).domains, solved);
+function topicsFor(exam: Goal, solved: (id: string) => boolean, may: (id: string) => boolean) {
+	return practiced(coverage(exam).domains, solved, may);
 }
 
 export const actions = {

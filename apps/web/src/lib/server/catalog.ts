@@ -114,12 +114,13 @@ type Done = Progress;
 /**
  * A course card: counts, per module too, and the next exercise to open. Next is the
  * exercise the learner left open most recently, else the first one not solved (nextIn).
+ * `may` is opens() for this course: a next exercise the plan shuts is no link (nextLocked).
  */
-export function summarize(c: Course, done: Done) {
+export function summarize(c: Course, done: Done, may?: (id: string) => boolean) {
 	const solved = (id: string) => Boolean(done.get(id)?.completedAt);
 	const completed = c.exercises.filter((e) => solved(e.id)).length;
-	const id = nextIn(c, done).id;
-	const next = c.exercises.find((e) => e.id === id);
+	const n = nextIn(c, done, may);
+	const next = n.locked ? undefined : c.exercises.find((e) => e.id === n.id);
 	const last = c.exercises
 		.map((e) => done.get(e.id)?.completedAt?.getTime() ?? 0)
 		.reduce((a, b) => Math.max(a, b), 0);
@@ -138,6 +139,7 @@ export function summarize(c: Course, done: Done) {
 		minutes: c.minutes,
 		next: next?.id ?? null,
 		nextTitle: next?.title ?? null,
+		nextLocked: n.locked,
 		// Started and not solved: a course the learner looked into shows it.
 		opened: c.exercises.filter((e) => done.get(e.id) && !solved(e.id)).length,
 		doneAt: completed && completed === c.exercises.length ? new Date(last).toISOString() : null,

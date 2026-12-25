@@ -30,7 +30,7 @@ Every stop saves your cluster and your home directory. The next start restores t
 
 ## Plans
 
-- **{{free.name}}:** {{free.hours}} lab hours to try, once per account. They do not reset. Sessions up to {{free.session}}, idle stop after {{free.idle}}. Beginner courses only. No certificates.
+- **{{free.name}}:** {{free.hours}} lab hours to try, once per account. They do not reset. Sessions up to {{free.session}}, idle stop after {{free.idle}}. {{free.coursesOnly}} No certificates.
 - **{{pro.name}}:** {{pro.hours}} lab hours a month, sessions up to {{pro.session}}, idle stop after {{pro.idle}}. Every course and completion certificates. Monthly or yearly.
 - **{{pass.name}}:** the same limits as {{pro.name}} for {{pass.days}} days. You pay once and it does not renew.
 - **{{team.name}}:** per seat, from {{team.seats}} seats. {{team.hours}} lab hours a month, sessions up to {{team.session}}, every course and certificates. Admins manage seats and get one invoice.

@@ -21,9 +21,14 @@ export function tally(domains: Domain[]) {
 
 /**
  * Per domain, heaviest first: topics a solved exercise covers, of the topics an exercise covers
- * at all (the rest are `uncovered`), and the first exercise of a topic not practiced yet.
+ * at all (the rest are `uncovered`), and the first exercise of a topic not practiced yet that
+ * `may` opens (opens() in plans.ts), so the link never bounces off a locked exercise.
  */
-export function practiced(domains: Domain[], solved: (id: string) => boolean) {
+export function practiced(
+	domains: Domain[],
+	solved: (id: string) => boolean,
+	may: (id: string) => boolean = () => true
+) {
 	return domains
 		.map((d) => {
 			const open = d.competencies.filter((c) => c.exercises.length);
@@ -34,7 +39,9 @@ export function practiced(domains: Domain[], solved: (id: string) => boolean) {
 				done: open.length - todo.length,
 				total: open.length,
 				uncovered: d.competencies.length - open.length,
-				next: todo[0]?.exercises.find((e) => !solved(e.id))?.id ?? null
+				next:
+					todo.flatMap((c) => c.exercises).find((e) => !solved(e.id) && may(e.id))?.id ??
+					null
 			};
 		})
 		.sort((a, b) => b.weight - a.weight);

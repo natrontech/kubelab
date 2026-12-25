@@ -50,6 +50,7 @@
 	import type { RequestKind } from '#lib/workshop.ts';
 	import { badgeLabel, hourPack, plans, xpForLevel, level } from '#lib/plans.ts';
 	import { earnedXp } from '#lib/streak-xp.ts';
+	import { wallSeen } from '#lib/paywall.ts';
 
 	let { data } = $props();
 	const ex = $derived(data.exercise);
@@ -1271,15 +1272,22 @@
 						<!-- Plausible tagged events, as on the plan cards: the classes carry plan and place. -->
 						<a
 							bind:this={nextBtn}
-							class="plausible-event-name=Choose+plan plausible-event-plan=pro plausible-event-position=exercise-wall ml-auto btn-primary"
+							use:wallSeen={['chapter_end', data.course.id]}
+							class="plausible-event-name=Choose+plan plausible-event-plan=pro plausible-event-position={data.narrow
+								? 'chapter-wall'
+								: 'exercise-wall'} ml-auto btn-primary"
 							href="/app/checkout?plan=pro"
 						>
 							Get {plans.pro.name}
 						</a>
 						<p class="basis-full animate-fade-up text-sm text-fg-2 [animation-delay:var(--settle)]">
-							This was the free exercise of this course. The rest needs {plans.pro.name} or an
+							{data.narrow
+								? 'This was the last free exercise of this course.'
+								: 'This was the free exercise of this course.'} The rest needs {plans.pro.name} or an
 							<a
-								class="plausible-event-name=Choose+plan plausible-event-plan=pass plausible-event-position=exercise-wall font-medium text-fg underline"
+								class="plausible-event-name=Choose+plan plausible-event-plan=pass plausible-event-position={data.narrow
+									? 'chapter-wall'
+									: 'exercise-wall'} font-medium text-fg underline"
 								href="/app/checkout?plan=pass"
 							>
 								{plans.pass.name}
@@ -1666,7 +1674,16 @@
 										</p>
 										<p class="mt-2 font-mono text-xs">{env.status.lastError}</p>
 									{:else if env.minutesLeft <= 0}
-										<p class="text-lg font-semibold text-term-fg">You used all your lab hours</p>
+										<!-- A wall where the plan sells hours: Free, and the plans that buy packs. -->
+										<p
+											class="text-lg font-semibold text-term-fg"
+											use:wallSeen={env.status?.plan.once ||
+											hourPack.plans.includes(env.status?.plan.id ?? 'workshop')
+												? ['hours_out', null]
+												: null}
+										>
+											You used all your lab hours
+										</p>
 										<p class="mt-2 text-sm">
 											{env.status?.plan.once
 												? `Your progress stays. ${plans.pro.name} includes ${plans.pro.hours} hours a month and every course. ${plans.pass.name} is the same for ${plans.pass.passDays} days, paid once. Or add ${hourPack.hours} hours and keep going on the basics.`

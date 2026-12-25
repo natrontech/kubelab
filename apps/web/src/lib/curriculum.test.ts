@@ -50,4 +50,25 @@ describe('practiced', () => {
 			{ name: 'light', weight: 20, done: 0, total: 1, uncovered: 0, next: 'a' }
 		]);
 	});
+	it('links a missing topic only to an exercise the plan opens', () => {
+		const domains = [
+			{
+				name: 'd',
+				weight: 10,
+				competencies: [
+					{ name: 'x', exercises: [{ id: 'shut', title: '' }] },
+					{ name: 'y', exercises: [{ id: 'open', title: '' }] }
+				]
+			}
+		];
+		const may = (id: string) => id === 'open';
+		expect(practiced(domains, () => false, may)[0].next).toBe('open');
+		expect(
+			practiced(
+				domains,
+				() => false,
+				() => false
+			)[0].next
+		).toBeNull();
+	});
 });

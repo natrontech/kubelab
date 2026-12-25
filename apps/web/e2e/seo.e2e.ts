@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { loadContent, renderExercise } from '../src/lib/server/content.ts';
 import { plans } from '../src/lib/plans.ts';
-import { open } from './helpers.ts';
+import { open, skipIfNarrow } from './helpers.ts';
 
 /** Every JSON-LD node on the page, flattened out of its @graph. */
 async function ld(page: Page) {
@@ -70,6 +70,7 @@ test('public pages carry structured data', async ({ page }) => {
 test('a paid course leads a new account to its free first exercise, from every page', async ({
 	page
 }) => {
+	skipIfNarrow();
 	// The Free plan opens the first exercise of a paid course and locks the rest (plans.ts opens()).
 	const [first, second] = loadContent('../../content').find(
 		(c) => c.id === 'kubernetes-advanced'

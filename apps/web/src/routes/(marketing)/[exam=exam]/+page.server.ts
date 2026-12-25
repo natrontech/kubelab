@@ -1,9 +1,9 @@
 import { catalog } from '#lib/server/catalog.ts';
 import { coverage } from '#lib/server/curriculum.ts';
-import { pricing } from '#lib/server/marketing.ts';
+import { narrowFor, pricing } from '#lib/server/marketing.ts';
 import { tally } from '#lib/curriculum.ts';
 import { exams } from '#lib/exams.ts';
-import { plans } from '#lib/plans.ts';
+import { lockedCourse, plans } from '#lib/plans.ts';
 
 const NAMES: Record<string, string> = {
 	ckad: 'Certified Kubernetes Application Developer',
@@ -13,10 +13,13 @@ const NAMES: Record<string, string> = {
 
 // /ckad, /cka and /cks: what the exam's curriculum asks and which exercises practice it.
 // Coverage comes from content/curriculum, so the page cannot claim more than the courses hold.
-export const load = ({ params }) => {
+export const load = ({ params, locals }) => {
 	const c = coverage(params.exam);
 	const pass = pricing().pass;
+	// What Free opens for this visitor or account (opens() in plans.ts).
+	const narrow = narrowFor(locals.user);
 	return {
+		narrow,
 		exam: {
 			id: params.exam,
 			short: c.exam,
@@ -32,8 +35,8 @@ export const load = ({ params }) => {
 				title: x.title,
 				summary: x.summary,
 				exercises: x.exercises.length,
-				free: x.level === 'beginner',
-				// The Free plan opens the first exercise of a paid course (plans.ts opens()).
+				free: !lockedCourse(plans.free, x, narrow),
+				// Free opens the first exercise of a paid course, or its first modules (plans.ts opens()).
 				taster: x.exercises[0]?.id ?? null
 			})),
 		practice: exams

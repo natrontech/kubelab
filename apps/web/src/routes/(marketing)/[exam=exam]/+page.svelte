@@ -82,7 +82,9 @@
 			...free,
 			paid.length ? `${rest} ${paid.length === 1 ? 'needs' : 'need'} Pro, Exam Pass or Team.` : '',
 			tasters
-				? `The first exercise of ${tasters === 1 ? 'the course' : 'each course'} is free to try.`
+				? data.narrow
+					? `The start of ${tasters === 1 ? 'the course' : 'each course'} is free to try.`
+					: `The first exercise of ${tasters === 1 ? 'the course' : 'each course'} is free to try.`
 				: ''
 		]
 			.filter(Boolean)

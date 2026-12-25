@@ -17,6 +17,8 @@ import { runningAttempt } from '#lib/server/exam.ts';
 import { planFor } from '#lib/server/lab.ts';
 import { exerciseStats } from '#lib/server/progress.ts';
 import { opens } from '#lib/plans.ts';
+import { paywall } from '#lib/server/events.ts';
+import { narrowFor } from '#lib/server/marketing.ts';
 import { selfStudy } from '#lib/slides/decks.ts';
 
 export const load = async ({ params, locals, cookies }) => {
@@ -30,9 +32,16 @@ export const load = async ({ params, locals, cookies }) => {
 	// A link can lead here from the public pages: the course page offers Pro instead of
 	// a lab that boots and then cannot set up (workable() in progress.ts).
 	const { plan } = await planFor(locals.user!.id);
-	if (!opens(plan, course, ex.id)) redirect(303, `/app/courses/${course.id}`);
+	const narrow = narrowFor(locals.user);
+	if (!opens(plan, course, ex.id, narrow)) {
+		// Recorded here, as the page never renders. Links in the app avoid locked exercises,
+		// so a hover preload rarely lands here.
+		await paywall(locals.user!.id, 'locked_exercise', course.id);
+		redirect(303, `/app/courses/${course.id}`);
+	}
 	const mod = course.modules.find((m) => m.id === ex.moduleId);
 	const nav = neighbours(ex);
+	const nextLocked = Boolean(nav.next && !opens(plan, course, nav.next, narrow));
 	// One query for the whole course: the outline and this exercise's own progress.
 	const rows = await db
 		.select()
@@ -91,14 +100,15 @@ export const load = async ({ params, locals, cookies }) => {
 					title: e.title,
 					minutes: e.minutes,
 					status: p?.completedAt ? 'done' : p ? 'started' : 'new',
-					// Free opens only the first exercise of a course above beginner.
-					locked: !opens(plan, course, e.id)
+					// Free opens only part of some courses (opens() in plans.ts).
+					locked: !opens(plan, course, e.id, narrow)
 				} as const;
 			})
 		})),
 		nav,
-		// Free: the taster of a course above beginner ends at a wall, which the page names.
-		nextLocked: Boolean(nav.next && !opens(plan, course, nav.next)),
+		// Free: the taster of a course above beginner, or the free modules, end at a wall.
+		nextLocked,
+		narrow,
 		stats: progress?.completedAt ? await exerciseStats(locals.user!.id, ex.id) : null,
 		// The last exercise points to the next course on the learning path.
 		nextCourse: nav.next ? null : ((await following(locals.user!.id, course.id))[0] ?? null),

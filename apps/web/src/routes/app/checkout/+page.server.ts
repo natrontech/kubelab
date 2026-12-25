@@ -13,7 +13,9 @@ export const load = async ({ locals, url }) => {
 	const want = url.searchParams.get('plan');
 	const plan = (['pro', 'pass', 'team', 'hours'] as const).find((p) => p === want);
 	if (!plan) error(404, 'Not found');
-	const interval = url.searchParams.get('interval') === 'month' ? 'month' : 'year';
+	// Pro monthly first: only interval=year buys its year. Team is sold by the year only.
+	const interval =
+		plan === 'pro' && url.searchParams.get('interval') !== 'year' ? 'month' : 'year';
 	const seats = Math.min(
 		1000,
 		Math.max(plans.team.minSeats ?? 1, Math.floor(Number(url.searchParams.get('seats'))) || 0)

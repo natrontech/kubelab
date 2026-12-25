@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
 	hourPack,
 	inviteGrant,
+	isoDay,
 	isStaff,
+	lockedCourse,
+	narrowed,
 	opens,
 	packBalance,
 	packsPerMonth,
@@ -88,18 +91,87 @@ it('passLoss: a refunded pass gives back its rest, a queued one exactly its days
 });
 
 describe('Free as a first purchase', () => {
-	const course = { level: 'intermediate', exercises: [{ id: 'a' }, { id: 'b' }] };
+	const course = {
+		level: 'intermediate',
+		free: 1,
+		modules: [{ exercises: [{ id: 'a' }, { id: 'b' }] }],
+		exercises: [{ id: 'a' }, { id: 'b' }]
+	};
 	it('opens the first exercise of a locked course, not the second', () => {
 		expect(opens(plans.free, course, 'a')).toBe(true);
 		expect(opens(plans.free, course, 'b')).toBe(false);
 		expect(opens(plans.free, { ...course, level: 'beginner' }, 'b')).toBe(true);
 		expect(opens(plans.pro, course, 'b')).toBe(true);
 	});
+	it('opens the first exercise when narrowing is off, whatever `free` says', () => {
+		const big = {
+			...course,
+			free: 1,
+			modules: [{ exercises: [{ id: 'a' }] }, { exercises: [{ id: 'b' }] }]
+		};
+		expect(opens(plans.free, big, 'a', false)).toBe(true);
+		expect(opens(plans.free, big, 'b', false)).toBe(false);
+		expect(lockedCourse(plans.free, big)).toBe(true);
+		expect(lockedCourse(plans.free, { ...big, level: 'beginner' })).toBe(false);
+	});
 	it('sells Free one pack a month, paid plans more', () => {
 		expect(hourPack.plans).toContain('free');
 		expect(hourPack.plans).not.toContain('workshop');
 		expect(packsPerMonth('free')).toBe(1);
 		expect(packsPerMonth('pro')).toBeGreaterThan(1);
+	});
+});
+
+describe('narrowed Free', () => {
+	const ex = (m: number, n: number) =>
+		Array.from({ length: n }, (_, i) => ({ id: `m${m}/e${i}` }));
+	const modules = [{ exercises: ex(1, 2) }, { exercises: ex(2, 2) }, { exercises: ex(3, 2) }];
+	const course = {
+		level: 'beginner',
+		free: 1,
+		modules,
+		exercises: modules.flatMap((m) => m.exercises)
+	};
+	it('opens the first `free` modules of any course, any level', () => {
+		expect(opens(plans.free, course, 'm1/e1', true)).toBe(true);
+		expect(opens(plans.free, course, 'm2/e0', true)).toBe(false);
+		const advanced = { ...course, level: 'advanced' };
+		expect(opens(plans.free, advanced, 'm1/e0', true)).toBe(true);
+		expect(opens(plans.free, advanced, 'm2/e0', true)).toBe(false);
+		expect(lockedCourse(plans.free, course, true)).toBe(true);
+	});
+	it('opens two modules with free: 2, the wall before the third', () => {
+		const two = { ...course, free: 2 };
+		expect(opens(plans.free, two, 'm2/e1', true)).toBe(true);
+		expect(opens(plans.free, two, 'm3/e0', true)).toBe(false);
+	});
+	it('keeps the old rule when narrowing is off: a beginner course opens fully', () => {
+		expect(opens(plans.free, course, 'm3/e1', false)).toBe(true);
+		expect(lockedCourse(plans.free, course, false)).toBe(false);
+	});
+	it('leaves paid plans open', () => {
+		expect(opens(plans.pro, course, 'm3/e1', true)).toBe(true);
+		expect(lockedCourse(plans.pass, course, true)).toBe(false);
+	});
+	it('applies to new accounts and visitors while the switch is on', () => {
+		const from = isoDay('2027-01-01');
+		expect(narrowed(true, from, new Date('2027-01-01T00:00:00Z'))).toBe(true);
+		expect(narrowed(true, from, '2027-03-01T10:00:00Z')).toBe(true);
+		// A visitor: from that day on, not before.
+		expect(narrowed(true, from, null, new Date('2027-01-01T00:00:00Z'))).toBe(true);
+		expect(narrowed(true, from, null, new Date('2026-12-31T23:59:59Z'))).toBe(false);
+		// Grandfathered: created before the day.
+		expect(narrowed(true, from, new Date('2026-12-31T23:59:59Z'))).toBe(false);
+		// Switch off: no Week Pass price, or no day.
+		expect(narrowed(false, from, new Date('2027-02-01'))).toBe(false);
+		expect(narrowed(true, undefined)).toBe(false);
+	});
+	it('reads FREE_NARROW_FROM as a day, and refuses anything else', () => {
+		expect(isoDay(undefined)).toBeUndefined();
+		expect(isoDay('')).toBeUndefined();
+		expect(isoDay('2027-01-01')).toEqual(new Date('2027-01-01T00:00:00Z'));
+		for (const bad of ['2027-02-30', '2027-13-01', '27-01-01', '2027-01-01T00:00:00Z', 'soon'])
+			expect(() => isoDay(bad), bad).toThrow('YYYY-MM-DD');
 	});
 });
 

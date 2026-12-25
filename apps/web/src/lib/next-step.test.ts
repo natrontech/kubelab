@@ -95,6 +95,32 @@ describe('nextIn', () => {
 		const p: Progress = new Map([open('k8s/3', 3), open('k8s/4', 1)]);
 		expect(nextIn(path[2], p).id).toBe('k8s/4');
 	});
+	it('marks a first unsolved exercise the plan shuts as locked, and skips a shut started one', () => {
+		// Narrowed Free: k8s/1 and k8s/2 open, k8s/3 on are behind the wall.
+		const may = (id: string) => ['k8s/1', 'k8s/2'].includes(id);
+		const p: Progress = new Map([solve('k8s/1'), solve('k8s/2'), open('k8s/4', 1)]);
+		expect(nextIn(path[2], p, may)).toEqual({ id: 'k8s/3', at: null, locked: true });
+		expect(nextIn(path[2], new Map([solve('k8s/1')]), may)).toMatchObject({
+			id: 'k8s/2',
+			locked: false
+		});
+	});
+});
+
+describe('pickNext with a locked next exercise', () => {
+	const opens = (_c: unknown, id: string) =>
+		!id.startsWith('k8s/') || ['k8s/1', 'k8s/2'].includes(id);
+	it('picks the course and marks the wall instead of linking past it', () => {
+		const p: Progress = new Map([solve('k8s/1', 2), solve('k8s/2', 1)]);
+		const r = pickNext(path, p, { ...all, opens });
+		expect(r.pick).toMatchObject({ id: 'k8s/3', locked: true, why: { kind: 'course' } });
+	});
+	it('never runs a shut exercise as the running one, nor offers it beside the card', () => {
+		const p: Progress = new Map([solve('k8s/1', 2), open('k8s/3', 1)]);
+		const r = pickNext(path, p, { ...all, opens, running: 'k8s/3' });
+		expect(r.pick).toMatchObject({ id: 'k8s/2', locked: false });
+		expect(r.also).toBeNull();
+	});
 });
 
 it('onDay names today and yesterday in UTC, older days by date', () => {

@@ -24,6 +24,7 @@ import {
 } from '$app/env/private';
 import { db } from '#lib/server/db/index.ts';
 import { settleReferrals } from '#lib/server/referral.ts';
+import { paywall } from '#lib/server/events.ts';
 import {
 	environment,
 	labPack,
@@ -475,12 +476,15 @@ export async function startEnv(userId: string, size: Size = 'small', fresh = fal
 	if (!plan.sizes.includes(size)) throw new LabError(`The ${size} size needs a paid plan.`);
 	const planLeft = Math.max(0, planTotal - used);
 	const left = planLeft + packs;
-	if (left < 1)
+	if (left < 1) {
+		// The learn page shows this wall from /api/env (lib/paywall.ts); this is a stale page.
+		if (plan.once || hourPack.plans.includes(plan.id)) await paywall(userId, 'hours_out');
 		throw new LabError(
 			plan.once
 				? `You used your free lab hours. Upgrade to Pro, or add ${hourPack.hours} hours or invite a friend under Settings → Billing.`
 				: `You used your ${planTotal / 60} lab hours this month.${hourPack.plans.includes(plan.id) ? ` Add ${hourPack.hours} hours under Billing, or wait for the 1st.` : ''}`
 		);
+	}
 	const minutes = Math.min(plan.sessionMinutes, left);
 	const now = new Date();
 	if (fresh) await discardLab(userId);

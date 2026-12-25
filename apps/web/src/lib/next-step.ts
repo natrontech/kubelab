@@ -25,15 +25,19 @@ const started = (p: Progress, id: string) => {
 	return r && !r.completedAt ? (r.startedAt ?? null) : null;
 };
 
-/** In one course: the exercise left open most recently, else the first one not solved. */
-export function nextIn(c: C, p: Progress) {
+/**
+ * In one course: the exercise left open most recently, else the first one not solved.
+ * `may` is opens() from plans.ts for this course: a started exercise the plan shuts is
+ * skipped, and a first unsolved one it shuts comes back `locked`, for a wall instead of a link.
+ */
+export function nextIn(c: C, p: Progress, may: (id: string) => boolean = () => true) {
 	const open = c.exercises
 		.map((e) => ({ id: e.id, at: started(p, e.id) }))
-		.filter((e): e is { id: string; at: Date } => Boolean(e.at))
+		.filter((e): e is { id: string; at: Date } => Boolean(e.at) && may(e.id))
 		.sort((a, b) => b.at.getTime() - a.at.getTime())[0];
-	if (open) return open;
+	if (open) return { ...open, locked: false };
 	const id = (c.exercises.find((e) => !solved(p, e.id)) ?? c.exercises[0])?.id ?? null;
-	return { id, at: null };
+	return { id, at: null, locked: Boolean(id && !may(id)) };
 }
 
 /**
@@ -52,15 +56,19 @@ export function pickNext<T extends C>(
 		now?: Date;
 		/** The learner's goal as course ids in order (`plan()`): it comes before the path. */
 		plan?: string[];
+		/** opens() from plans.ts: whether the plan opens an exercise of a course. */
+		opens?: (c: T, id: string) => boolean;
 	}
 ) {
+	const may = (c: T) => (id: string) => o.opens?.(c, id) ?? true;
 	const usable = courses.filter((c) => o.open(c) && unfinished(c, p));
 	const courseOf = (id: string) => courses.find((c) => c.exercises.some((e) => e.id === id));
 	const finished = new Set(courses.filter((c) => !unfinished(c, p)).map((c) => c.id));
 	const at = (c: T, why: Why) => {
-		const n = nextIn(c, p);
+		const n = nextIn(c, p, may(c));
 		if (!n.id) return null;
-		return { course: c, id: n.id, why: n.at ? ({ kind: 'started', at: n.at } as Why) : why };
+		const w = n.at ? ({ kind: 'started', at: n.at } as Why) : why;
+		return { course: c, id: n.id, why: w, locked: n.locked };
 	};
 
 	const lastSolve = [...p.entries()]
@@ -69,9 +77,9 @@ export function pickNext<T extends C>(
 	const last = lastSolve ? courseOf(lastSolve[0]) : undefined;
 	const running = o.running ? courseOf(o.running) : undefined;
 
-	let pick: { course: T; id: string; why: Why } | null = null;
-	if (running && usable.includes(running) && !solved(p, o.running!))
-		pick = { course: running, id: o.running!, why: { kind: 'running' } };
+	let pick: { course: T; id: string; why: Why; locked: boolean } | null = null;
+	if (running && usable.includes(running) && !solved(p, o.running!) && may(running)(o.running!))
+		pick = { course: running, id: o.running!, why: { kind: 'running' }, locked: false };
 	const inPlan = (c: T) => !o.plan || o.plan.includes(c.id);
 	if (!pick && last && usable.includes(last) && inPlan(last)) pick = at(last, { kind: 'course' });
 	const planned = o.plan?.map((id) => usable.find((c) => c.id === id)).find(Boolean);
@@ -96,7 +104,8 @@ export function pickNext<T extends C>(
 				Boolean(e.at && e.course) &&
 				e.at!.getTime() >= since &&
 				e.course !== pick?.course &&
-				usable.includes(e.course!)
+				usable.includes(e.course!) &&
+				may(e.course!)(e.id)
 		)
 		.sort((a, b) => b.at.getTime() - a.at.getTime())[0];
 

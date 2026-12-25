@@ -16,6 +16,7 @@ import { explanation, renderExercise, type Exercise } from '#lib/server/content.
 import { checkScript, checkSpec, parseCheckOutput, startScript } from '#lib/server/task.ts';
 import { activeEnv, exec, LabError, planFor } from '#lib/server/lab.ts';
 import { track } from '#lib/server/events.ts';
+import { narrowFor } from '#lib/server/marketing.ts';
 import type { ExerciseStats } from '#lib/exercise-stats.ts';
 import { level, milestones, opens } from '#lib/plans.ts';
 import { daysIn, earnedXp, streakFromDays } from '#lib/streak-xp.ts';
@@ -89,7 +90,17 @@ async function workable(userId: string, exerciseId: string) {
 		);
 	const { plan } = await planFor(userId);
 	const course = courseById(ex.courseId);
-	if (!course || !opens(plan, course, ex.id))
+	// Only Free while the switch is on asks when the account was made: no visitor is narrowed
+	// before FREE_NARROW_FROM, so no account is either.
+	const narrow =
+		!plan.allCourses &&
+		narrowFor(null) &&
+		narrowFor(
+			(
+				await db.select({ createdAt: user.createdAt }).from(user).where(eq(user.id, userId))
+			)[0]
+		);
+	if (!course || !opens(plan, course, ex.id, narrow))
 		throw new LabError('This course is part of the Pro plan.');
 	return ex;
 }

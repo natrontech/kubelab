@@ -5,6 +5,7 @@
 	import { appLab } from '#lib/env.svelte.ts';
 	import { request } from '#lib/net.svelte.ts';
 	import { hourPack } from '#lib/plans.ts';
+	import { wallSeen } from '#lib/paywall.ts';
 
 	let { data } = $props();
 	const e = $derived(data.exam);
@@ -133,7 +134,9 @@
 	<aside class="h-fit card p-5" aria-label="Start">
 		{#if !data.entitled}
 			<Lock class="size-5 text-accent-600" aria-hidden="true" />
-			<p class="mt-3 font-semibold">Practice exams come with Pro and Exam Pass</p>
+			<p class="mt-3 font-semibold" use:wallSeen={['exam', null]}>
+				Practice exams come with Pro and Exam Pass
+			</p>
 			<p class="mt-1 text-sm text-fg-2">
 				Exam Pass gives you Pro for 90 days with one payment, exams included.
 			</p>

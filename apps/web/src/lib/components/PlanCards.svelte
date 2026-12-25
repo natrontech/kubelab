@@ -13,10 +13,31 @@
 		pass: m.plan_pass_tagline
 	};
 	const { free, pro: proPlan, pass } = plans;
-	const features: Record<string, string[]> = {
+
+	type Price = { monthly?: number; yearly?: number; once?: number; currency: string };
+	type Shown = 'free' | 'pro' | 'pass';
+	let {
+		pricing,
+		current = null,
+		signedIn = false,
+		compact = false,
+		show = ['free', 'pro', 'pass'],
+		narrow = false
+	}: {
+		pricing: Record<string, Price | null | undefined>;
+		current?: string | null;
+		signedIn?: boolean;
+		compact?: boolean;
+		show?: Shown[];
+		/** narrowFor() in lib/server/marketing.ts: what Free opens for this visitor. */
+		narrow?: boolean;
+	} = $props();
+
+	// Narrowed Free (opens() in plans.ts) opens the first modules of every course.
+	const features: Record<string, string[]> = $derived({
 		free: [
 			m.plan_f_free_hours({ hours: free.hours }),
-			m.plan_f_basics(),
+			narrow ? m.plan_f_first_modules() : m.plan_f_basics(),
 			m.plan_f_session({ hours: free.sessionMinutes / 60 }),
 			m.plan_f_checks(),
 			m.plan_f_saved()
@@ -36,25 +57,10 @@
 			m.plan_f_all_courses(),
 			m.plan_f_certificates()
 		]
-	};
+	});
 
-	type Price = { monthly?: number; yearly?: number; once?: number; currency: string };
-	type Shown = 'free' | 'pro' | 'pass';
-	let {
-		pricing,
-		current = null,
-		signedIn = false,
-		compact = false,
-		show = ['free', 'pro', 'pass']
-	}: {
-		pricing: Record<string, Price | null | undefined>;
-		current?: string | null;
-		signedIn?: boolean;
-		compact?: boolean;
-		show?: Shown[];
-	} = $props();
-
-	let yearly = $state(true);
+	// Pro monthly first, yearly is the toggle.
+	let yearly = $state(false);
 	const pro = $derived(pricing.pro);
 	const save = $derived(
 		pro?.monthly && pro?.yearly ? Math.round((1 - pro.yearly / (pro.monthly * 12)) * 100) : 0
