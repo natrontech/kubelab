@@ -2,6 +2,14 @@
 
 What changed in KubeLab, newest first.
 
+## 26.12.16 (2026-12-25)
+
+### Plans
+
+- A Week Pass: one payment opens every course and its certificates for 7 days, with 15 lab hours of its own. It does not renew. A second pass starts when the first one ends.
+- New accounts on Free get the first module of every course, two in Kubernetes basics. Accounts created before keep the courses they had on Free.
+- Pro checkout starts on the monthly price. Yearly is one click away.
+
 ## 26.12.14 (2026-12-18)
 
 ### Accounts and plans
