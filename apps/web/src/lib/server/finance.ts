@@ -106,7 +106,11 @@ export const stripeMoney = async (): Promise<Source<StripeMoney>> =>
 						expand: ['data.discounts.source.coupon']
 					}))
 						subs.push(...recurring(s));
-					const keys = [plans.pass.stripe?.once ?? '', hourPack.stripe];
+					const keys = [
+						plans.pass.stripe?.once ?? '',
+						plans.week.stripe?.once ?? '',
+						hourPack.stripe
+					];
 					const { data } = await stripe().prices.list({
 						lookup_keys: keys,
 						active: true,
@@ -230,13 +234,14 @@ export const labVms = async (since: number) =>
 
 /**
  * Lab hours of the last 30 days per plan, from who used a VM when. The plan is the
- * learner's plan now; a workshop lab counts as Workshop.
+ * learner's plan now; a workshop lab counts as Workshop. A Week Pass lasts a week, so a
+ * lab counts as Week when a Week Pass ran at its start.
  */
 export const planUsage = async () =>
 	(
 		await db.execute<{ plan: string; hours: number; learners: number }>(sql`
 			with a as (
-				select va.user_id, e.workshop_id, extract(epoch from (coalesce(va.ended_at, now())
+				select va.user_id, va.started_at, e.workshop_id, extract(epoch from (coalesce(va.ended_at, now())
 					- greatest(va.started_at, now() - interval '30 days'))) / 3600 as h
 				from vm_assignment va left join environment e on e.id = va.environment_id
 				where coalesce(va.ended_at, now()) > now() - interval '30 days'
@@ -252,6 +257,10 @@ export const planUsage = async () =>
 					and s.user_id = a.user_id and s.plan = 'pro') then 'pro'
 				when exists (select 1 from live s where s.organization_id is null
 					and s.user_id = a.user_id and s.plan = 'pass') then 'pass'
+				when exists (select 1 from subscription s where s.organization_id is null
+					and s.user_id = a.user_id and s.plan = 'week' and s.status = 'paid'
+					and a.started_at >= s.current_period_end - make_interval(days => ${plans.week.passDays ?? 0})
+					and a.started_at < s.current_period_end) then 'week'
 				else 'free' end as plan,
 				sum(a.h)::float8 as hours, count(distinct a.user_id)::int as learners
 			from a group by 1`)
@@ -269,7 +278,8 @@ export async function customers() {
 			select plan, count(*)::int as n, sum(seats)::int as seats from subscription
 			where status in ('active', 'trialing', 'paid', 'past_due') and current_period_end > now()
 				-- A pass bought ahead starts when the one before ends (planFor in lab.ts).
-				and (plan <> 'pass' or current_period_end <= now() + make_interval(days => ${plans.pass.passDays ?? 90}))
+				and (plan not in ('pass', 'week') or current_period_end <= now() + make_interval(days =>
+					case plan when 'week' then ${plans.week.passDays ?? 0}::int else ${plans.pass.passDays ?? 0}::int end))
 			group by plan`),
 		db.execute<CountRow>(sql`
 			select 'new' as k, ${m('created_at')} as month, props->>'plan' as plan, count(*)::int as n,

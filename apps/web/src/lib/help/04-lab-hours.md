@@ -6,11 +6,11 @@ Every account can read every exercise. Your plan sets how long your lab runs and
 
 Lab hours count while your lab runs, from the moment it is ready until it stops. Booting does not count. Reading a task with a stopped lab does not count either.
 
-Paid hours reset on the 1st of each month. Free hours do not reset. **Settings → Billing** shows how many you used. When you run out, your lab stops and your progress stays.
+{{hours.reset}} Free hours do not reset. **Settings → Billing** shows how many you used. When you run out, your lab stops and your progress stays.
 
 ## More hours
 
-On every plan except workshops you can add {{pack.hours}} lab hours under **Settings → Billing**. You pay once through Stripe and get an invoice. The hours count right away and stay valid for {{pack.days}} days from the purchase. Your lab uses the hours of your plan first and the pack after them, the pack that expires first before a newer one. **Settings → Billing** shows what is left in each pack and until when. You can buy up to {{pack.perMonth}} packs a calendar month, one on {{free.name}}. A pack adds hours only: on {{free.name}} the courses, certificates and exams stay as they are.
+On {{pack.who}} you can add {{pack.hours}} lab hours under **Settings → Billing**. You pay once through Stripe and get an invoice. The hours count right away and stay valid for {{pack.days}} days from the purchase. Your lab uses the hours of your plan first and the pack after them, the pack that expires first before a newer one. **Settings → Billing** shows what is left in each pack and until when. You can buy up to {{pack.perMonth}} packs a calendar month{{free.packs}}.{{free.packOnly}}
 
 Packs stay valid when your plan changes or ends.
 
@@ -32,7 +32,7 @@ Every stop saves your cluster and your home directory. The next start restores t
 
 - **{{free.name}}:** {{free.hours}} lab hours to try, once per account. They do not reset. Sessions up to {{free.session}}, idle stop after {{free.idle}}. {{free.coursesOnly}} No certificates.
 - **{{pro.name}}:** {{pro.hours}} lab hours a month, sessions up to {{pro.session}}, idle stop after {{pro.idle}}. Every course and completion certificates. Monthly or yearly.
-- **{{pass.name}}:** the same limits as {{pro.name}} for {{pass.days}} days. You pay once and it does not renew.
+- **{{pass.name}}:** the same limits as {{pro.name}} for {{pass.days}} days. You pay once and it does not renew.{{week.item}}
 - **{{team.name}}:** per seat, from {{team.seats}} seats. {{team.hours}} lab hours a month, sessions up to {{team.session}}, every course and certificates. Admins manage seats and get one invoice.
 - **{{workshop.name}}:** {{workshop.hours}} lab hours a month and sessions up to {{workshop.session}} while you attend a workshop. See [Workshops](/help/workshops).
 

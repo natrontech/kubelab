@@ -62,6 +62,12 @@ const products: (Stripe.ProductCreateParams & { id: string; tax_code: string })[
 		tax_code
 	},
 	{
+		id: 'kubelab_week',
+		name: 'KubeLab Week Pass',
+		description: plans.week.tagline,
+		tax_code
+	},
+	{
 		id: 'kubelab_team_seat',
 		name: 'KubeLab Team',
 		description: plans.team.tagline,
@@ -102,11 +108,17 @@ const wanted: [string, string, string, string, 'month' | 'year' | null][] = [
 	[lookup('pro', 'monthly'), 'kubelab_pro', 'pro', 'monthly', 'month'],
 	[lookup('pro', 'yearly'), 'kubelab_pro', 'pro', 'yearly', 'year'],
 	[lookup('pass', 'once'), 'kubelab_exam_pass', 'pass', 'once', null],
+	[lookup('week', 'once'), 'kubelab_week', 'week', 'once', null],
 	[lookup('team', 'yearly'), 'kubelab_team_seat', 'team', 'yearly', 'year'],
 	[hourPack.stripe, 'kubelab_hours', 'hours', 'once', null]
 ];
 
 for (const [lk, productId, planId, field, interval] of wanted) {
+	// The Week Pass is optional: without its price the app hides it (weekForSale in marketing.ts).
+	if (planId === 'week' && !pricing.week) {
+		console.log(`skipped  ${lk}: pricing.json has no week`);
+		continue;
+	}
 	const amount = Number(pricing[planId]?.[field]);
 	const currency = String(pricing[planId]?.currency ?? '').toLowerCase();
 	if (!(amount > 0) || !currency)

@@ -41,4 +41,13 @@ describe('withdrawal', () => {
 		// A second pass that has not started yet: nothing used.
 		expect(refundFor(1000, 0, planShare(-30 * day, 90 * day, 0, 60))).toBe(1000);
 	});
+
+	it('counts a Week Pass by its 7 days and its own 15 hours', () => {
+		const day = 86_400_000;
+		// 2 of 7 days, 1 of 15 hours: the time share.
+		expect(planShare(2 * day, 7 * day, 60, 15)).toBeCloseTo(2 / 7);
+		// Half a day, but 10 of 15 hours used: the hours share.
+		expect(planShare(day / 2, 7 * day, 600, 15)).toBeCloseTo(2 / 3);
+		expect(refundFor(700, 0, planShare(day / 2, 7 * day, 600, 15))).toBe(233);
+	});
 });

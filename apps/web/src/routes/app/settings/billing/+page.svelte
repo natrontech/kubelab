@@ -45,7 +45,9 @@
 	const packH = $derived(hours(data.packs.reduce((s, p) => s + p.minutes, 0)));
 	const pct = $derived(Math.min(100, Math.round((data.usedMinutes / 60 / totalH) * 100)));
 	const now = new Date();
-	const resets = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+	const month1 = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+	// A Week Pass's hours end with the pass; other plans' reset on the 1st.
+	const resets = $derived(data.plan.until ? new Date(data.plan.until) : month1);
 	const failed = $derived(data.sub?.status === 'past_due' || data.sub?.status === 'unpaid');
 	const PlanIcon = $derived(planIcon[data.plan.id]);
 	const HoursIcon = planIcon.hours;
@@ -56,7 +58,12 @@
 	let withdrawn = $state<{ refund: number; currency: string } | null>(null);
 	// The withdrawal section follows the learner's language; the rest of the page is English for now.
 	const loc = $derived({ locale: data.me.locale });
-	const ends = { pro: m.wd_ends_pro, pass: m.wd_ends_pass, hours: m.wd_ends_hours };
+	const ends = {
+		pro: m.wd_ends_pro,
+		pass: m.wd_ends_pass,
+		week: m.wd_ends_week,
+		hours: m.wd_ends_hours
+	};
 	const wday = (d: Date) =>
 		d.toLocaleDateString(data.me.locale === 'de' ? 'de-CH' : 'en-CH', {
 			day: 'numeric',
@@ -185,6 +192,11 @@
 					Granted while your workshop runs.
 				{:else if data.sub?.plan === 'pass'}
 					Your Exam Pass ends on {day(data.sub.end)}. It does not renew.
+				{:else if data.sub?.plan === 'week'}
+					<!-- currentSub is the last queued pass; the running one ends at plan.until. -->
+					{@const runs = data.plan.until ? new Date(data.plan.until) : new Date(data.sub.end)}
+					Your Week Pass ends on {day(runs)}. It does not renew.{#if new Date(data.sub.end) > runs}
+						Your next Week Pass then runs to {day(data.sub.end)}.{/if}
 				{:else if data.sub}
 					{data.sub.team ? `${data.sub.seats} seats. ` : ''}{#await data.stripe}Paid until {day(
 							data.sub.end
@@ -332,7 +344,12 @@
 	{#if data.plan.id === 'free' && arrived}
 		<section aria-labelledby="up-h">
 			<h2 id="up-h" class="mb-4 font-semibold">Get more lab time</h2>
-			<PlanCards pricing={data.prices} current="free" signedIn show={['pro', 'pass']} />
+			<PlanCards
+				pricing={data.prices}
+				current="free"
+				signedIn
+				show={data.prices.week?.once ? ['week', 'pro', 'pass'] : ['pro', 'pass']}
+			/>
 			<p class="mt-3 text-sm text-muted">
 				Training a team? <a
 					class="font-medium text-accent-600 underline underline-offset-2"
@@ -347,11 +364,15 @@
 	<section class="card p-5" aria-labelledby="hours-h">
 		<div class="flex items-baseline justify-between gap-3">
 			<h2 id="hours-h" class="font-semibold">Lab hours</h2>
-			{#if !data.plan.once}<p class="text-sm text-muted">Resets on {day(resets)}</p>{/if}
+			{#if data.plan.until}<p class="text-sm text-muted">
+					Ends with this pass on {day(resets)}
+				</p>
+			{:else if !data.plan.once}<p class="text-sm text-muted">Resets on {day(resets)}</p>{/if}
 		</div>
 		<p class="mt-3 text-sm tabular-nums">
 			<span class="font-medium">{usedH} of {totalH} h used</span>
-			{#if !data.plan.once}<span class="text-muted">this month</span>{/if}
+			{#if data.plan.until}<span class="text-muted">this pass</span>
+			{:else if !data.plan.once}<span class="text-muted">this month</span>{/if}
 		</p>
 		{#if data.extraHours}
 			<p class="mt-1 text-sm text-muted">
@@ -391,7 +412,7 @@
 		{/if}
 		{#if data.pack && !data.pack.left}
 			<p class="mt-5 border-t border-line pt-4 text-sm text-fg-2">
-				You added the most extra hours we sell this month. You can add more on {day(resets)}.
+				You added the most extra hours we sell this month. You can add more on {day(month1)}.
 			</p>
 		{:else if data.pack}
 			<div class="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">

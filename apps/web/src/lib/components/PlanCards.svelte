@@ -10,18 +10,19 @@
 	const tagline: Record<string, () => string> = {
 		free: m.plan_free_tagline,
 		pro: m.plan_pro_tagline,
-		pass: m.plan_pass_tagline
+		pass: m.plan_pass_tagline,
+		week: m.plan_week_tagline
 	};
-	const { free, pro: proPlan, pass } = plans;
+	const { free, pro: proPlan, pass, week } = plans;
 
 	type Price = { monthly?: number; yearly?: number; once?: number; currency: string };
-	type Shown = 'free' | 'pro' | 'pass';
+	type Shown = 'free' | 'week' | 'pro' | 'pass';
 	let {
 		pricing,
 		current = null,
 		signedIn = false,
 		compact = false,
-		show = ['free', 'pro', 'pass'],
+		show = ['free', 'week', 'pro', 'pass'],
 		narrow = false
 	}: {
 		pricing: Record<string, Price | null | undefined>;
@@ -56,8 +57,16 @@
 			m.plan_f_exams(),
 			m.plan_f_all_courses(),
 			m.plan_f_certificates()
+		],
+		week: [
+			m.plan_f_week_days({ days: week.passDays ?? 7 }),
+			m.plan_f_week_hours({ hours: week.hours }),
+			m.plan_f_no_sub(),
+			m.plan_f_certificates()
 		]
 	});
+	// The Week Pass is not for sale until it has a price: no card, not even "Price at launch".
+	const cards = $derived(show.filter((id) => id !== 'week' || pricing.week?.once));
 
 	// Pro monthly first, yearly is the toggle.
 	let yearly = $state(false);
@@ -114,8 +123,14 @@
 	</div>
 {/if}
 
-<div class="grid gap-5 {show.length === 2 ? 'sm:grid-cols-2' : 'md:grid-cols-3'}">
-	{#each show.map((id) => plans[id]) as p, i (p.id)}
+<div
+	class="grid gap-5 {cards.length === 2
+		? 'sm:grid-cols-2'
+		: cards.length === 4
+			? 'sm:grid-cols-2 xl:grid-cols-4'
+			: 'md:grid-cols-3'}"
+>
+	{#each cards.map((id) => plans[id]) as p, i (p.id)}
 		{@const price = pricing[p.id]}
 		{@const featured = p.id === 'pro'}
 		{@const Icon = planIcon[p.id as Shown]}
@@ -174,6 +189,8 @@
 			<div class="mt-1 min-h-10 text-sm {featured ? 'text-white/85' : 'text-muted'}">
 				{#if p.id === 'pro' && price?.yearly && yearly}
 					{m.plan_billed_yearly({ amount: money(price.yearly, price.currency) })}
+				{:else if p.id === 'week'}
+					{m.plan_one_time()}
 				{:else if p.id === 'pass'}
 					<p>{m.plan_one_time()}</p>
 					{#if passBeats}<p class="font-medium text-accent-700">
@@ -209,7 +226,11 @@
 						href={price ? checkout(p.id) : undefined}
 						disabled={price ? undefined : true}
 					>
-						{p.id === 'pro' ? m.plan_get_pro() : m.plan_buy_pass()}
+						{p.id === 'pro'
+							? m.plan_get_pro()
+							: p.id === 'week'
+								? m.plan_buy_week({ days: week.passDays ?? 7 })
+								: m.plan_buy_pass()}
 					</svelte:element>
 				{/if}
 			</div>

@@ -1,15 +1,17 @@
 // Plan limits. Display prices come from the PRICING env var (kept out of the
 // repo until launch); Stripe prices are looked up by these keys.
-export type PlanId = 'free' | 'pro' | 'pass' | 'team' | 'workshop';
+export type PlanId = 'free' | 'pro' | 'pass' | 'week' | 'team' | 'workshop';
 export type Size = 'small' | 'medium' | 'large';
 
 export type Plan = {
 	id: PlanId;
 	name: string;
 	tagline: string;
-	/** Lab hours a month, or once per account when `once` is set. */
+	/** Lab hours a month, once per account with `once`, or per pass with `perPass`. */
 	hours: number;
 	once?: boolean;
+	/** The hours belong to each pass: they count from its start and end with it. */
+	perPass?: boolean;
 	sizes: Size[];
 	sessionMinutes: number;
 	idleMinutes: number;
@@ -68,6 +70,22 @@ export const plans: Record<PlanId, Plan> = {
 		stripe: { once: 'pass_90d' },
 		passDays: 90
 	},
+	week: {
+		id: 'week',
+		name: 'Week Pass',
+		tagline: 'Every course for 7 days. Pay once.',
+		hours: 15,
+		perPass: true,
+		sizes: ['small'],
+		sessionMinutes: 240,
+		idleMinutes: 30,
+		persist: true,
+		certificates: true,
+		exams: false,
+		allCourses: true,
+		stripe: { once: 'pass_7d' },
+		passDays: 7
+	},
 	team: {
 		id: 'team',
 		name: 'Team',
@@ -106,7 +124,7 @@ export const plans: Record<PlanId, Plan> = {
 export const hourPack = {
 	hours: 20,
 	stripe: 'hours_20',
-	plans: ['free', 'pro', 'pass', 'team'] as string[],
+	plans: ['free', 'pro', 'pass', 'week', 'team'] as string[],
 	/** Packs bought per account and calendar month. Packs pile up across months, so this caps purchases, not use. */
 	perMonth: 3,
 	/** Free buys one a month: a learner who needs more is ready for Pro. */
@@ -208,12 +226,28 @@ export function packBalance<P extends Pack>(packs: P[], draws: { at: Date; minut
 	return left;
 }
 
-/** Milliseconds a refunded Exam Pass loses at `at`: the rest of it, or all of it if it had not started. */
-export const passLoss = (end: Date, at: Date) =>
-	Math.max(0, Math.min(end.getTime() - at.getTime(), (plans.pass.passDays ?? 0) * 86_400_000));
+/** Plans bought once for a number of days: the Exam Pass and the Week Pass. */
+export const passPlans = ['week', 'pass'] as const;
+export const isPass = (id: string): id is (typeof passPlans)[number] =>
+	(passPlans as readonly string[]).includes(id);
 
-/** "2 lab hours" or "60 lab hours a month". */
-export const hoursLabel = (p: Plan) => `${p.hours} lab hours${p.once ? '' : ' a month'}`;
+/** Milliseconds a refunded pass loses at `at`: the rest of it, or all of it if it had not started. */
+export const passLoss = (end: Date, at: Date, plan: PlanId = 'pass') =>
+	Math.max(0, Math.min(end.getTime() - at.getTime(), (plans[plan].passDays ?? 0) * 86_400_000));
+
+/**
+ * Since when the plan's hours count: per pass from its start (`until`, the pass end, minus
+ * passDays), once per account from the first lab, otherwise from the start of the UTC month.
+ */
+export function hoursFrom(plan: Plan, until: Date | undefined, now = new Date()) {
+	if (plan.once) return new Date(0);
+	if (plan.perPass && until) return new Date(until.getTime() - (plan.passDays ?? 0) * 86_400_000);
+	return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth()));
+}
+
+/** "2 lab hours", "15 lab hours per pass" or "60 lab hours a month". */
+export const hoursLabel = (p: Plan) =>
+	`${p.hours} lab hours${p.once ? '' : p.perPass ? ' per pass' : ' a month'}`;
 
 /**
  * Staff get Pro without paying: admins, and verified emails whose domain is in
@@ -228,7 +262,8 @@ export function isStaff(
 	return u.emailVerified && at > 0 && domains.includes(u.email.slice(at + 1).toLowerCase());
 }
 
-export const rank: PlanId[] = ['free', 'workshop', 'pass', 'pro', 'team'];
+// A running workshop outranks a Week Pass: its sessions are longer, and its trainer can stop the lab.
+export const rank: PlanId[] = ['free', 'week', 'workshop', 'pass', 'pro', 'team'];
 export const better = (a: PlanId, b: PlanId) => (rank.indexOf(a) >= rank.indexOf(b) ? a : b);
 
 export const level = (xp: number) => Math.floor(Math.sqrt(xp / 50)) + 1;

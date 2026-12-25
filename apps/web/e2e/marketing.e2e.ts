@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { open, skipIfNarrow } from './helpers.ts';
+import { open, skipIfNarrow, weekForSale } from './helpers.ts';
 
 const phone = { viewport: { width: 375, height: 800 }, hasTouch: true, isMobile: true };
 
@@ -386,10 +386,11 @@ test('the landing course cards end on one line per row, track badge or not', asy
 for (const path of ['/', '/pricing', '/de', '/de/pricing'])
 	test(`${path} keeps each plan's price inside its card on a tablet`, async ({ page }) => {
 		// Three cards in a row at 768 px: a long price once ran past the Pro card.
+		// With the Week Pass for sale, four cards in two rows.
 		await page.setViewportSize({ width: 768, height: 1000 });
 		await open(page, path);
 		const cards = page.locator('div.rounded-xl:has(> div > h3)');
-		await expect(cards).toHaveCount(3);
+		await expect(cards).toHaveCount(weekForSale ? 4 : 3);
 		const out = await cards.evaluateAll((cs) =>
 			cs.flatMap((c) => {
 				const r = c.getBoundingClientRect();
@@ -405,10 +406,20 @@ test('the landing plan buttons line up', async ({ page }) => {
 	await page.setViewportSize({ width: 1024, height: 900 });
 	await open(page, '/');
 	const cards = page.locator('div.rounded-xl:has(> div > h3)');
-	const bottoms = await cards.evaluateAll((cs) =>
-		cs.map((c) => Math.round(c.querySelector('a, button')!.getBoundingClientRect().bottom))
-	);
-	expect(Math.max(...bottoms) - Math.min(...bottoms), bottoms.join(', ')).toBeLessThanOrEqual(2);
+	// The buttons of the cards in one row (four cards wrap into two rows).
+	const rows = await cards.evaluateAll((cs) => {
+		const by = new Map<number, number[]>();
+		for (const c of cs) {
+			const top = Math.round(c.getBoundingClientRect().top);
+			const b = Math.round(c.querySelector('a, button')!.getBoundingClientRect().bottom);
+			by.set(top, [...(by.get(top) ?? []), b]);
+		}
+		return [...by.values()];
+	});
+	for (const bottoms of rows)
+		expect(Math.max(...bottoms) - Math.min(...bottoms), bottoms.join(', ')).toBeLessThanOrEqual(
+			2
+		);
 });
 
 test('the course list marks the courses that need a paid plan', async ({ page }) => {

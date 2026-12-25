@@ -176,7 +176,9 @@ test('a free account sees the exam with an upgrade prompt and cannot start it', 
 }) => {
 	await login(page, 'new@example.test');
 	await open(page, '/app/exams/kubernetes');
-	await expect(page.getByText('Practice exams come with Pro and Exam Pass')).toBeVisible();
+	await expect(
+		page.getByText(/^Practice exams are part of the Exam Pass( \(.+, 90 days\))? and Pro$/)
+	).toBeVisible();
 	// The plan the wall names is one click from its review page.
 	await expect(page.getByRole('link', { name: 'Buy Exam Pass' })).toHaveAttribute(
 		'href',

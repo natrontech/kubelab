@@ -4,7 +4,7 @@
 	import { ArrowLeft, ArrowRight, Loader, Lock, Square } from '@lucide/svelte';
 	import { appLab } from '#lib/env.svelte.ts';
 	import { request } from '#lib/net.svelte.ts';
-	import { hourPack } from '#lib/plans.ts';
+	import { hourPack, plans } from '#lib/plans.ts';
 	import { wallSeen } from '#lib/paywall.ts';
 
 	let { data } = $props();
@@ -135,10 +135,13 @@
 		{#if !data.entitled}
 			<Lock class="size-5 text-accent-600" aria-hidden="true" />
 			<p class="mt-3 font-semibold" use:wallSeen={['exam', null]}>
-				Practice exams come with Pro and Exam Pass
+				Practice exams are part of the {plans.pass.name}{data.passPrice
+					? ` (${data.passPrice}, ${plans.pass.passDays} days)`
+					: ''} and {plans.pro.name}
 			</p>
 			<p class="mt-1 text-sm text-fg-2">
-				Exam Pass gives you Pro for 90 days with one payment, exams included.
+				The {plans.pass.name} gives you everything in {plans.pro.name} for {plans.pass.passDays} days
+				with one payment, exams included.
 			</p>
 			<!-- Plausible tagged events, as on the plan cards: the classes carry plan and place. -->
 			<a

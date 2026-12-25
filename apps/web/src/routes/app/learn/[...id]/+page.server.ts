@@ -14,10 +14,10 @@ import {
 import { playerWorkshop } from '#lib/server/workshop.ts';
 import { explanation, renderExercise } from '#lib/server/content.ts';
 import { runningAttempt } from '#lib/server/exam.ts';
-import { planFor } from '#lib/server/lab.ts';
+import { planFor, wallOffers } from '#lib/server/lab.ts';
 import { exerciseStats } from '#lib/server/progress.ts';
 import { opens } from '#lib/plans.ts';
-import { paywall } from '#lib/server/events.ts';
+import { paywall, wallsDismissed } from '#lib/server/events.ts';
 import { narrowFor } from '#lib/server/marketing.ts';
 import { selfStudy } from '#lib/slides/decks.ts';
 
@@ -109,6 +109,15 @@ export const load = async ({ params, locals, cookies }) => {
 		// Free: the taster of a course above beginner, or the free modules, end at a wall.
 		nextLocked,
 		narrow,
+		// The chapter the wall names, and what it offers: the Week Pass on Free, Pro monthly.
+		nextChapter: nextLocked
+			? (course.modules.find((m) => m.exercises.some((e) => e.id === nav.next))?.title ??
+				null)
+			: null,
+		// Also for the out-of-hours wall, which any exercise can show.
+		offer: await wallOffers(locals.user!.id, plan.id),
+		weekDismissed:
+			nextLocked && (await wallsDismissed(locals.user!.id)).includes('chapter_end'),
 		stats: progress?.completedAt ? await exerciseStats(locals.user!.id, ex.id) : null,
 		// The last exercise points to the next course on the learning path.
 		nextCourse: nav.next ? null : ((await following(locals.user!.id, course.id))[0] ?? null),

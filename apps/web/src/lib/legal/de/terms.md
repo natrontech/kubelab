@@ -9,6 +9,7 @@ KubeLab gibt dir eine Lab-VM mit Linux, Containern und Kubernetes, dazu Übungen
 - **Free:** 2 Lab-Stunden, einmal pro Konto. Sie erneuern sich nicht.
 - **Pro:** ein Abo, das du monatlich oder jährlich bezahlst.
 - **Exam Pass:** eine einmalige Zahlung für 90 Tage.
+- **Week Pass:** eine einmalige Zahlung für 7 Tage mit 15 Lab-Stunden. Er verlängert sich nicht.
 - **Team:** ein Jahresabo pro Platz.
 - **Workshop:** Die Kursleitung eines Workshops, an dem du teilnimmst, gibt dir diesen Plan für die Dauer des Workshops. Er endet mit dem Workshop.
 
@@ -21,10 +22,10 @@ Ein Konto, das 24 Monate lang niemand genutzt hat, löschen wir. Wir schreiben d
 ## So kaufst du
 
 1. Wähl unter Einstellungen oder auf der Preisseite einen Plan oder ein Stundenpaket.
-2. Unsere Seite «Kauf prüfen» zeigt, was du kaufst, den Preis und die Abrechnungsperiode. Bei einem Stundenpaket zeigt sie das Datum, an dem die Stunden verfallen. Bei Pro, dem Exam Pass und Stundenpaketen verlangst du dort mit einer Checkbox, dass wir sofort beginnen, noch während der Widerrufsfrist (siehe unten).
+2. Unsere Seite «Kauf prüfen» zeigt, was du kaufst, den Preis und die Abrechnungsperiode. Bei einem Stundenpaket zeigt sie das Datum, an dem die Stunden verfallen. Bei Pro, dem Exam Pass, dem Week Pass und Stundenpaketen verlangst du dort mit einer Checkbox, dass wir sofort beginnen, noch während der Widerrufsfrist (siehe unten).
 3. Die Checkout-Seite von Stripe zeigt den Preis noch einmal. Dort akzeptierst du mit einer Checkbox diese Nutzungsbedingungen. Auf beiden Seiten kannst du deine Eingaben korrigieren oder ohne Zahlung zurückgehen.
 4. Der Vertrag kommt zustande, wenn du die Zahlung bestätigst.
-5. Du bekommst eine Quittung per E-Mail, und unter Einstellungen, Abrechnung siehst du deinen Plan. Bei Pro, dem Exam Pass und Stundenpaketen schicken wir dir zusätzlich eine Bestätigung mit diesen Nutzungsbedingungen und dem Weg zum Widerruf.
+5. Du bekommst eine Quittung per E-Mail, und unter Einstellungen, Abrechnung siehst du deinen Plan. Bei Pro, dem Exam Pass, dem Week Pass und Stundenpaketen schicken wir dir zusätzlich eine Bestätigung mit diesen Nutzungsbedingungen und dem Weg zum Widerruf.
 
 ## Erlaubte Nutzung
 
@@ -32,9 +33,9 @@ Dein Lab ist zum Lernen da. Nutze es nicht, um andere Systeme anzugreifen, Spam 
 
 ## Zahlungen
 
-Pro und Team verlängern sich automatisch um dieselbe Periode (einen Monat oder ein Jahr), bis du kündigst. Du kannst jederzeit unter Einstellungen kündigen oder mit «Verträge hier kündigen» unten auf jeder Seite, auch ohne Anmeldung. Der Plan bleibt dann bis zum Ende der bezahlten Periode aktiv und verlängert sich nicht mehr. Nach dem ersten Jahr kannst du einen jährlichen Pro-Plan auf das Ende jedes Monats kündigen. Die danach bezahlten vollen Monate erstatten wir dir. Das Ende wählst du auf der Seite «Verträge hier kündigen». Reduzierst du bei Team die Zahl der Plätze, gilt das ab der nächsten Verlängerung. Der Exam Pass endet nach 90 Tagen und verlängert sich nicht.
+Pro und Team verlängern sich automatisch um dieselbe Periode (einen Monat oder ein Jahr), bis du kündigst. Du kannst jederzeit unter Einstellungen kündigen oder mit «Verträge hier kündigen» unten auf jeder Seite, auch ohne Anmeldung. Der Plan bleibt dann bis zum Ende der bezahlten Periode aktiv und verlängert sich nicht mehr. Nach dem ersten Jahr kannst du einen jährlichen Pro-Plan auf das Ende jedes Monats kündigen. Die danach bezahlten vollen Monate erstatten wir dir. Das Ende wählst du auf der Seite «Verträge hier kündigen». Reduzierst du bei Team die Zahl der Plätze, gilt das ab der nächsten Verlängerung. Der Exam Pass endet nach 90 Tagen und verlängert sich nicht. Der Week Pass endet nach 7 Tagen und verlängert sich nicht. Seine 15 Lab-Stunden zählen ab seinem Beginn und verfallen mit ihm. Kaufst du einen Week Pass, während einer läuft, beginnt der neue, sobald der laufende endet. Endet ein Week Pass durch eine volle Rückerstattung oder einen Chargeback, kann das Konto keinen weiteren Week Pass kaufen. Ein Widerruf zählt hier nicht.
 
-**Zusätzliche Lab-Stunden aus einem Stundenpaket sind ab dem Kauf 365 Tage gültig. Stunden, die du innert dieser 365 Tage nicht nutzt, verfallen ohne Entschädigung.** Sie bleiben gültig, wenn sich dein Plan ändert oder endet. Dein Lab verbraucht zuerst die Monatsstunden deines Plans, danach das Paket, das als Erstes verfällt. Wird die Zahlung für ein Paket erstattet oder zurückgebucht (Chargeback), endet das Paket.
+**Zusätzliche Lab-Stunden aus einem Stundenpaket sind ab dem Kauf 365 Tage gültig. Stunden, die du innert dieser 365 Tage nicht nutzt, verfallen ohne Entschädigung.** Sie bleiben gültig, wenn sich dein Plan ändert oder endet. Dein Lab verbraucht zuerst die Stunden deines Plans, danach das Paket, das als Erstes verfällt. Wird die Zahlung für ein Paket erstattet oder zurückgebucht (Chargeback), endet das Paket.
 
 Löst jemand, den du eingeladen hast, die erste Übung, bekommt ihr beide je 2 zusätzliche Lab-Stunden, höchstens 10 Stunden pro Konto. Stunden aus Einladungen funktionieren wie zusätzliche Lab-Stunden. Sie sind 365 Tage gültig und haben keinen Geldwert. Wurden Konten nur erstellt, um solche Stunden zu sammeln, entfernen wir die Stunden wieder.
 
@@ -44,11 +45,11 @@ Wir erstatten keine Zahlungen zurück, auch nicht für ungenutzte Zeit oder unge
 
 ## Widerruf für Verbraucher in der EU
 
-Wohnst du in der EU und kaufst du als Verbraucher, kannst du den Vertrag innert 14 Tagen ohne Angabe von Gründen widerrufen. Die Widerrufsfrist beginnt an dem Tag, an dem der Vertrag zustande kommt. Dasselbe Recht geben wir allen, die Pro, einen Exam Pass oder ein Stundenpaket für sich selbst kaufen. Team ist für Organisationen gedacht und hat kein Widerrufsrecht.
+Wohnst du in der EU und kaufst du als Verbraucher, kannst du den Vertrag innert 14 Tagen ohne Angabe von Gründen widerrufen. Die Widerrufsfrist beginnt an dem Tag, an dem der Vertrag zustande kommt. Dasselbe Recht geben wir allen, die Pro, einen Exam Pass, einen Week Pass oder ein Stundenpaket für sich selbst kaufen. Team ist für Organisationen gedacht und hat kein Widerrufsrecht.
 
 Um zu widerrufen, nutze «Vertrag hier widerrufen» unter Einstellungen, Abrechnung. Du kannst uns auch eindeutig erklären, dass du widerrufst, zum Beispiel per E-Mail an support@kubelab.ch. Dafür kannst du das Formular unten verwenden, du musst aber nicht. Es reicht, wenn du deine Mitteilung vor Ablauf der Frist absendest. Wir bestätigen dir den Widerruf per E-Mail.
 
-Widerrufst du, erstatten wir dir alle Zahlungen für diesen Vertrag innert 14 Tagen zurück, auf das Zahlungsmittel, mit dem du bezahlt hast. Hast du verlangt, dass wir schon während der Widerrufsfrist mit der Leistung beginnen, bezahlst du einen Betrag im Verhältnis zu dem, was wir erbracht haben, bis du uns den Widerruf mitgeteilt hast. Bei Pro und dem Exam Pass zählt der grössere von zwei Anteilen: der Anteil der bezahlten Periode, der schon vergangen ist, oder der Anteil der Lab-Stunden dieser Periode, den du genutzt hast. Bei einem Stundenpaket zählt der Anteil seiner Stunden, den du genutzt hast. Mit dem Widerruf endet der Plan oder das Paket. Zertifikate, die der Plan ausgestellt hat, erlöschen mit ihm. Läuft noch ein Plan mit Zertifikaten, stellt er sie neu aus.
+Widerrufst du, erstatten wir dir alle Zahlungen für diesen Vertrag innert 14 Tagen zurück, auf das Zahlungsmittel, mit dem du bezahlt hast. Hast du verlangt, dass wir schon während der Widerrufsfrist mit der Leistung beginnen, bezahlst du einen Betrag im Verhältnis zu dem, was wir erbracht haben, bis du uns den Widerruf mitgeteilt hast. Bei Pro, dem Exam Pass und dem Week Pass zählt der grössere von zwei Anteilen: der Anteil der bezahlten Periode, der schon vergangen ist, oder der Anteil der Lab-Stunden dieser Periode, den du genutzt hast. Bei einem Stundenpaket zählt der Anteil seiner Stunden, den du genutzt hast. Mit dem Widerruf endet der Plan oder das Paket. Zertifikate, die der Plan ausgestellt hat, erlöschen mit ihm. Läuft noch ein Plan mit Zertifikaten, stellt er sie neu aus.
 
 Muster-Widerrufsformular: «An Natron Tech AG, Weissenbühlweg 40a, 3007 Bern, Schweiz, support@kubelab.ch. Hiermit widerrufe ich den von mir abgeschlossenen Vertrag über die Erbringung der folgenden Dienstleistung: (Plan oder Stundenpaket), bestellt am (Datum). Name, Anschrift, Datum.»
 

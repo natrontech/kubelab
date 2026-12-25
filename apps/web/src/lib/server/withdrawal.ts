@@ -1,12 +1,12 @@
 // Withdrawal within 14 days (EU consumer law: Directive 2011/83/EU, Art. 9, 14 and 11a).
-// Every learner who buys Pro, an Exam Pass or an hour pack for themselves gets it. Team is
+// Every learner who buys Pro, a pass or an hour pack for themselves gets it. Team is
 // bought by organizations and has none. At checkout the learner asks us to start at once
 // (billing.ts, termsBox), so a withdrawal refunds only the part not used yet.
 import { and, eq, gt, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { SUPPORT_ADDRESS } from '$app/env/private';
 import { db } from '#lib/server/db/index.ts';
 import { event, labPack, subscription } from '#lib/server/db/schema.ts';
-import { hourPack, plans } from '#lib/plans.ts';
+import { hourPack, isPass, passPlans, plans } from '#lib/plans.ts';
 import { money } from '#lib/money.ts';
 import { minutesUsed, packMinutesSince, packsOf, stopEnv } from '#lib/server/lab.ts';
 import { BillingError, lockPasses, pullLaterPasses, stripe } from '#lib/server/billing.ts';
@@ -57,7 +57,7 @@ const planMinutes = async (userId: string, from: Date) =>
 export type Withdrawable = {
 	/** Stripe subscription id, pass_<checkout session> or the hour pack's checkout session. */
 	id: string;
-	kind: 'pro' | 'pass' | 'hours';
+	kind: 'pro' | 'pass' | 'week' | 'hours';
 	name: string;
 	boughtAt: Date;
 	until: Date;
@@ -121,30 +121,32 @@ async function pro(id: string, userId: string, now: Date): Promise<Withdrawable 
 }
 
 async function pass(
-	row: { id: string; currentPeriodEnd: Date; updatedAt: Date },
+	row: { id: string; plan: string; currentPeriodEnd: Date; updatedAt: Date },
 	userId: string,
 	now: Date
 ): Promise<Withdrawable | null> {
 	// A paid pass row is written once, by the checkout event: updatedAt is the purchase.
 	const until = withdrawUntil(row.updatedAt);
-	if (until <= now) return null;
+	// A pass that ran all its days is fully performed: nothing is left to withdraw from.
+	if (until <= now || row.currentPeriodEnd <= now) return null;
 	const s = await stripe().checkout.sessions.retrieve(row.id.slice('pass_'.length));
 	if ((s.metadata?.user_id || s.client_reference_id) !== userId) return null;
 	const pi = idOf(s.payment_intent);
-	const days = (plans.pass.passDays ?? 90) * DAY;
+	const plan = row.plan === 'week' ? plans.week : plans.pass;
+	const days = (plan.passDays ?? 0) * DAY;
 	// A second pass starts when the first ends, so its own start counts, not the purchase.
 	const start = row.currentPeriodEnd.getTime() - days;
 	const [m, minutes] = await Promise.all([paidBy(pi), planMinutes(userId, new Date(start))]);
 	return {
 		id: row.id,
-		kind: 'pass',
-		name: 'Exam Pass',
+		kind: plan.id === 'week' ? 'week' : 'pass',
+		name: plan.name,
 		boughtAt: row.updatedAt,
 		until,
 		refund: refundFor(
 			m.paid,
 			m.refunded,
-			planShare(now.getTime() - start, days, minutes, plans.pass.hours)
+			planShare(now.getTime() - start, days, minutes, plan.hours)
 		),
 		currency: m.currency,
 		paymentIntent: pi
@@ -173,7 +175,7 @@ export async function withdrawable(userId: string, now = new Date()) {
 							inArray(subscription.status, ['active', 'trialing'])
 						),
 						and(
-							eq(subscription.plan, 'pass'),
+							inArray(subscription.plan, [...passPlans]),
 							eq(subscription.status, 'paid'),
 							gt(subscription.updatedAt, since)
 						)
@@ -277,7 +279,7 @@ export async function withdraw(u: Learner, id: string) {
 	const record = () =>
 		db.transaction(async (tx) => {
 			await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'withdraw:' + w.id}))`);
-			if (w.kind === 'pass') await lockPasses(tx, u.id);
+			if (isPass(w.kind)) await lockPasses(tx, u.id);
 			const [done] = await tx
 				.select({ id: event.id })
 				.from(event)
@@ -292,7 +294,7 @@ export async function withdraw(u: Learner, id: string) {
 			else {
 				const [was] = await tx
 					.update(subscription)
-					.set({ status: w.kind === 'pass' ? 'refunded' : 'canceled', updatedAt: now })
+					.set({ status: isPass(w.kind) ? 'refunded' : 'canceled', updatedAt: now })
 					.where(
 						and(
 							eq(subscription.id, w.id),
@@ -301,7 +303,8 @@ export async function withdraw(u: Learner, id: string) {
 					)
 					.returning({ end: subscription.currentPeriodEnd });
 				// A partial refund skips billing.ts revoke, so passes bought ahead move back here.
-				if (w.kind === 'pass' && was?.end) await pullLaterPasses(tx, u.id, was.end, now);
+				if (isPass(w.kind) && was?.end)
+					await pullLaterPasses(tx, u.id, was.end, now, w.kind);
 				await takeBackCertificates(u.id, w.id, tx);
 			}
 			await tx.insert(event).values({
@@ -370,6 +373,7 @@ export async function withdrawalMail(u: Learner, r: Receipt) {
 	const ended = {
 		pro: m.mail_withdraw_ended_pro,
 		pass: m.mail_withdraw_ended_pass,
+		week: m.mail_withdraw_ended_week,
 		hours: m.mail_withdraw_ended_hours
 	}[r.kind]({}, { locale });
 	const subject = m.mail_withdraw_subject({}, { locale });

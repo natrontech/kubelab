@@ -509,7 +509,7 @@ export const userPref = pgTable('user_pref', {
 	streakMail: boolean('streak_mail').notNull().default(true),
 	productMail: boolean('product_mail').notNull().default(false),
 	workshopMail: boolean('workshop_mail').notNull().default(true),
-	onboarding: jsonb('onboarding'), // answers from /app/welcome
+	onboarding: jsonb('onboarding'), // answers from /app/welcome, and offers dismissed (events.ts)
 	// The newest "What's new" highlight the learner opened or dismissed (highlights.ts).
 	whatsNewSeen: date('whats_new_seen', { mode: 'string' }),
 	updatedAt: ts('updated_at').notNull().defaultNow()

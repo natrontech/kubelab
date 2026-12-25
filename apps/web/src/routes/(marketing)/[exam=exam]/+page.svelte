@@ -67,9 +67,10 @@
 		const free = data.courses
 			.filter((c) => c.free)
 			.map((c) => `${c.title} is in the Free plan, with ${data.freeHours} lab hours to try.`);
+		// With the Week Pass for sale, the courses open with it too, the practice exam does not.
 		const paid = [
 			...data.courses.filter((c) => !c.free).map((c) => c.title),
-			...(data.practice.length ? ['the practice exam'] : [])
+			...(data.practice.length && !data.week ? ['the practice exam'] : [])
 		];
 		// "A and B", "A, B and C": two courses and the practice exam on /cka.
 		const rest = [paid.slice(0, -1).join(', '), paid.at(-1)]
@@ -80,7 +81,10 @@
 		const tasters = data.courses.filter((c) => !c.free).length;
 		return [
 			...free,
-			paid.length ? `${rest} ${paid.length === 1 ? 'needs' : 'need'} Pro, Exam Pass or Team.` : '',
+			paid.length
+				? `${rest} ${paid.length === 1 ? 'needs' : 'need'} ${data.week ? 'a Week Pass, Pro, Exam Pass or Team' : 'Pro, Exam Pass or Team'}.`
+				: '',
+			data.week && data.practice.length ? 'The practice exam needs Pro, Exam Pass or Team.' : '',
 			tasters
 				? data.narrow
 					? `The start of ${tasters === 1 ? 'the course' : 'each course'} is free to try.`
@@ -151,7 +155,11 @@
 				<h3 class="text-lg font-semibold group-hover:text-accent-600">{c.title}</h3>
 				<p class="mt-1 text-sm text-fg-2">{c.summary}</p>
 				<p class="mt-auto pt-5 text-sm text-muted">
-					{c.exercises} exercises · {c.free ? 'Free plan' : 'Pro, Exam Pass and Team'}
+					{c.exercises} exercises · {c.free
+						? 'Free plan'
+						: data.week
+							? 'Week Pass, Pro, Exam Pass and Team'
+							: 'Pro, Exam Pass and Team'}
 				</p>
 			</a>
 		{/each}

@@ -25,8 +25,41 @@ planFacts.set('invite.hours', String(invite.hours));
 planFacts.set('invite.cap', String(invite.cap));
 
 // What Free opens: the old rule, and narrowed Free (narrowFor() in lib/server/marketing.ts).
-const freeCourses = (narrow: boolean) =>
+// The Week Pass lines stay empty until it is for sale (weekForSale()); narrowed Free implies it.
+const { week } = plans;
+const freeCourses = (narrow: boolean, forSale: boolean) =>
 	new Map([
+		[
+			'week.item',
+			forSale
+				? `\n- **${week.name}:** ${week.hours} lab hours of its own for ${week.passDays} days, sessions up to ${duration(week.sessionMinutes)}, idle stop after ${duration(week.idleMinutes)}. Every course and certificates, no practice exams. You pay once and it does not renew. A ${week.name} bought during one starts when it ends.`
+				: ''
+		],
+		[
+			'hours.reset',
+			forSale
+				? `${plans.pro.name}, ${plans.pass.name}, ${plans.team.name} and workshop hours reset on the 1st of each month. The hours of a ${week.name} end with it.`
+				: 'Paid hours reset on the 1st of each month.'
+		],
+		['pack.who', forSale ? 'every paid plan' : 'every plan except workshops'],
+		[
+			'free.packOnly',
+			forSale
+				? ''
+				: ` A pack adds hours only: on ${plans.free.name} the courses, certificates and exams stay as they are.`
+		],
+		[
+			'week.certs',
+			forSale
+				? `${plans.pro.name}, ${plans.pass.name}, the ${week.name}`
+				: `${plans.pro.name}, ${plans.pass.name}`
+		],
+		[
+			'free.packs',
+			forSale
+				? `. On ${plans.free.name} you buy a ${week.name} instead`
+				: `, one on ${plans.free.name}`
+		],
 		[
 			'free.courses',
 			narrow
@@ -39,8 +72,8 @@ const freeCourses = (narrow: boolean) =>
 		]
 	]);
 
-export function fillPlans(src: string, narrow = false) {
-	const courses = freeCourses(narrow);
+export function fillPlans(src: string, narrow = false, week = narrow) {
+	const courses = freeCourses(narrow, week);
 	return src.replace(/\{\{([\w.]+)\}\}/g, (_, key: string) => {
 		const v = courses.get(key) ?? planFacts.get(key);
 		if (v === undefined) throw new Error(`Unknown plan placeholder {{${key}}}`);
@@ -77,7 +110,9 @@ const helpFiles = import.meta.glob('/src/lib/help/*.md', {
 	import: 'default',
 	eager: true
 });
-export const help = docs(helpFiles, fillPlans);
+export const help = docs(helpFiles, (s) => fillPlans(s));
+/** The help pages while the Week Pass is for sale, for accounts that keep today's Free. */
+export const helpWeek = docs(helpFiles, (s) => fillPlans(s, false, true));
 /** The help pages under narrowed Free. */
 export const helpNarrow = docs(helpFiles, (s) => fillPlans(s, true));
 export const changelog = md(changelogSrc);

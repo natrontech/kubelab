@@ -104,7 +104,7 @@
 					: open
 						? 'Free to try. The rest of the course is in Pro, Exam Pass and Team.'
 						: data.narrow
-							? `Included in Pro, Exam Pass and Team. ${c.freeModules === 1 ? 'Module 1 is' : `Modules 1 to ${c.freeModules} are`} free.`
+							? `Included in the Week Pass, Pro, Exam Pass and Team. ${c.freeModules === 1 ? 'Module 1 is' : `Modules 1 to ${c.freeModules} are`} free.`
 							: 'Included in Pro, Exam Pass and Team. The first exercise of the course is free to try.'}
 				Your lab uses its own names and values.
 			</p>

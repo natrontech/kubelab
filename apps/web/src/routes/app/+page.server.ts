@@ -1,10 +1,11 @@
 import { courseById, exerciseById, openCourses, summarize } from '#lib/server/catalog.ts';
 import { issueMissingCertificates, recentActivity, stats } from '#lib/server/progress.ts';
-import { activeEnv, planFor } from '#lib/server/lab.ts';
+import { activeEnv, planFor, wallOffers } from '#lib/server/lab.ts';
 import { fail } from '@sveltejs/kit';
-import { eq } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
-import { userPref } from '#lib/server/db/schema.ts';
+import { subscription, userPref } from '#lib/server/db/schema.ts';
+import { dismissedIn } from '#lib/server/events.ts';
 import { GOALS, isGoal, pickNext, plan, type Goal, type Why } from '#lib/next-step.ts';
 import { exams } from '#lib/exams.ts';
 import { coverage } from '#lib/server/curriculum.ts';
@@ -17,7 +18,7 @@ import { lockedCourse, opens } from '#lib/plans.ts';
 
 export const load = async ({ locals }) => {
 	const u = locals.user!;
-	const [s, { plan: sub }, recent, open_, passkey, , env, [pref]] = await Promise.all([
+	const [s, { plan: sub }, recent, open_, passkey, , env, [pref], [week]] = await Promise.all([
 		stats(u.id),
 		planFor(u.id),
 		recentActivity(u.id, 1),
@@ -26,8 +27,38 @@ export const load = async ({ locals }) => {
 		// A learner who finished on Free and upgraded gets the certificate here.
 		issueMissingCertificates(u.id),
 		activeEnv(u.id),
-		db.select({ o: userPref.onboarding }).from(userPref).where(eq(userPref.userId, u.id))
+		db.select({ o: userPref.onboarding }).from(userPref).where(eq(userPref.userId, u.id)),
+		// The learner's last paid Week Pass, queued ones included: the ending and ended cards.
+		db
+			.select({ id: subscription.id, end: subscription.currentPeriodEnd })
+			.from(subscription)
+			.where(
+				and(
+					eq(subscription.userId, u.id),
+					eq(subscription.plan, 'week'),
+					eq(subscription.status, 'paid')
+				)
+			)
+			.orderBy(desc(subscription.currentPeriodEnd))
+			.limit(1)
 	]);
+	const offer = await wallOffers(u.id, sub.id);
+	// The cards offer another week only where checkout sells one (no refunded Week Pass).
+	const prices = sub.id === 'free' ? offer : week ? await wallOffers(u.id, 'free') : offer;
+	const dismissed = dismissedIn(pref?.o);
+	const left = week ? week.end.getTime() - Date.now() : 0;
+	const DAY = 86_400_000;
+	// In-app only: the last 2 days of a Week Pass, until dismissed; once after it ended, on Free.
+	const weekCard = !week
+		? null
+		: sub.id === 'week' && left > 0 && left <= 2 * DAY && !dismissed.includes('week_ending')
+			? { kind: 'ending' as const, id: week.id, end: week.end, prices }
+			: sub.id === 'free' &&
+				  left <= 0 &&
+				  left > -30 * DAY &&
+				  !dismissed.includes(`week_ended:${week.id}`)
+				? { kind: 'ended' as const, id: week.id, end: week.end, prices }
+				: null;
 	const narrow = narrowFor(u);
 	const may = (c: Course, id: string) => opens(sub, c, id, narrow);
 	// A course the plan does not let the learner start. Narrowed Free starts every course and
@@ -155,6 +186,9 @@ export const load = async ({ locals }) => {
 					}
 				: null,
 		fresh: s.progress.size === 0,
+		offer,
+		weekCard,
+		narrow,
 		// Right after a sign-in by code, link or GitHub: adding a passkey needs one anyway.
 		passkeyPrompt:
 			!passkey && Date.now() - new Date(locals.session!.createdAt).getTime() < FRESH_SIGN_IN,
@@ -185,12 +219,16 @@ export const actions = {
 			return fail(400, { goalError: 'Pick one of the goals.' });
 		const goal = isGoal(g) ? g : null;
 		const onboarding = { goal };
+		// Merged: onboarding also keeps the offers the learner dismissed (events.ts).
 		await db
 			.insert(userPref)
 			.values({ userId: locals.user!.id, onboarding })
 			.onConflictDoUpdate({
 				target: userPref.userId,
-				set: { onboarding, updatedAt: new Date() }
+				set: {
+					onboarding: sql`coalesce(${userPref.onboarding}, '{}'::jsonb) || ${JSON.stringify(onboarding)}::jsonb`,
+					updatedAt: new Date()
+				}
 			});
 		return { goalSaved: goal, skipped: g === 'skip' };
 	}

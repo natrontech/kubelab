@@ -1,6 +1,7 @@
 import { PRICING, SUPPORT_ADDRESS } from '$app/env/private';
 import { currentSub, customerOf, stripeAccount } from '#lib/server/billing.ts';
-import { packsBoughtThisMonth, quota } from '#lib/server/lab.ts';
+import { mayBuyPacks, packsBoughtThisMonth, quota, weekRefunded } from '#lib/server/lab.ts';
+import { weekForSale } from '#lib/server/marketing.ts';
 import { hourPack, hoursLabel, packsPerMonth } from '#lib/plans.ts';
 import { codeOf, inviteMinutes, isInvitePack, settleReferrals } from '#lib/server/referral.ts';
 import { withdrawable } from '#lib/server/withdrawal.ts';
@@ -15,7 +16,8 @@ export const load = async ({ locals, url }) => {
 	const since = Number(url.searchParams.get('since'));
 	const back = Number.isSafeInteger(since) && since > 0 && since < 1e11;
 	const [
-		{ plan, source, used, bonus, planTotal, packList },
+		{ plan, source, until, used, bonus, planTotal, packList },
+		refunded,
 		bought,
 		sub,
 		customer,
@@ -24,6 +26,7 @@ export const load = async ({ locals, url }) => {
 		pack
 	] = await Promise.all([
 		quota(id),
+		weekRefunded(id),
 		packsBoughtThisMonth(id),
 		currentSub(id),
 		customerOf(id),
@@ -51,7 +54,9 @@ export const load = async ({ locals, url }) => {
 			name: plan.name,
 			hours: plan.hours,
 			once: !!plan.once,
-			label: hoursLabel(plan)
+			label: hoursLabel(plan),
+			// A Week Pass's hours end with it, not with the month.
+			until: until ?? null
 		},
 		extraHours: bonus / 60,
 		packs: packList.map((p) => ({
@@ -60,7 +65,7 @@ export const load = async ({ locals, url }) => {
 			invite: isInvitePack(p.id)
 		})),
 		invite: { url: `${url.origin}/r/${code}`, hours: gifted / 60 },
-		pack: hourPack.plans.includes(plan.id)
+		pack: mayBuyPacks(plan.id)
 			? {
 					hours: hourPack.hours,
 					days: hourPack.days,
@@ -80,7 +85,9 @@ export const load = async ({ locals, url }) => {
 		prices: {
 			pro: PRICING.pro ?? null,
 			pass: PRICING.pass ?? null,
-			hours: PRICING.hours ?? null
+			hours: PRICING.hours ?? null,
+			// Hidden until it has a price, and after a refunded Week Pass (billing-events.ts).
+			week: weekForSale() && !refunded ? PRICING.week : null
 		},
 		hasCustomer: !!customer,
 		packArrived: pack.length > 0,

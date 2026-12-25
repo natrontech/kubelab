@@ -1,6 +1,6 @@
 import { catalog } from '#lib/server/catalog.ts';
 import { coverage } from '#lib/server/curriculum.ts';
-import { narrowFor, pricing } from '#lib/server/marketing.ts';
+import { narrowFor, pricing, weekForSale } from '#lib/server/marketing.ts';
 import { tally } from '#lib/curriculum.ts';
 import { exams } from '#lib/exams.ts';
 import { lockedCourse, plans } from '#lib/plans.ts';
@@ -20,6 +20,8 @@ export const load = ({ params, locals }) => {
 	const narrow = narrowFor(locals.user);
 	return {
 		narrow,
+		// The Week Pass opens the courses, not the practice exam.
+		week: weekForSale(),
 		exam: {
 			id: params.exam,
 			short: c.exam,

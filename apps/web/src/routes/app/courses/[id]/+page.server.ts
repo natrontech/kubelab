@@ -5,7 +5,7 @@ import { certificate } from '#lib/server/db/schema.ts';
 import { courseById, following, mayOpen, md, summarize } from '#lib/server/catalog.ts';
 import { exams } from '#lib/exams.ts';
 import { issueMissingCertificates, stats } from '#lib/server/progress.ts';
-import { planFor } from '#lib/server/lab.ts';
+import { planFor, wallOffers } from '#lib/server/lab.ts';
 import { certShort } from '#lib/badge.ts';
 import { track } from '#lib/server/events.ts';
 import { narrowFor } from '#lib/server/marketing.ts';
@@ -36,6 +36,9 @@ export const load = async ({ params, locals }) => {
 		locked,
 		// Narrowed Free: free modules carry a label, the others a lock.
 		narrow,
+		freeModules: c.free,
+		// The walls here offer the Week Pass on Free, and Pro monthly.
+		offer: await wallOffers(u.id, plan.id),
 		// A locked course still opens its first exercise (opens() in plans.ts).
 		taster: locked && !narrow ? (c.exercises[0]?.id ?? null) : null,
 		// What comes after this course: the next courses on the path and its track's exam.

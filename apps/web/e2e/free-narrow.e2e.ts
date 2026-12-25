@@ -46,10 +46,14 @@ test.describe('narrowed Free', () => {
 		const chapter = (n: RegExp) => page.getByRole('heading', { level: 2, name: n });
 		await expect(chapter(/^First steps Free/)).toBeVisible();
 		await expect(chapter(/^Locked: Deploy and scale Pro/)).toBeVisible();
-		// The free modules continue as usual, Pro sits under the button.
-		await expect(page.getByRole('link', { name: 'Unlock with Pro' }).first()).toHaveAttribute(
+		// The free modules continue as usual, the Week Pass and Pro sit under the button.
+		await expect(page.getByRole('link', { name: /^Get 7 days for / }).first()).toHaveAttribute(
 			'class',
-			/plausible-event-position=chapter-list/
+			/plausible-event-plan=week plausible-event-position=chapter-list/
+		);
+		await expect(page.getByRole('link', { name: /^Pro, .+ a month$/ }).first()).toHaveAttribute(
+			'class',
+			/plausible-event-plan=pro plausible-event-position=chapter-list/
 		);
 
 		// Module 2 opens, module 3 leads back to the course page and counts as a wall.

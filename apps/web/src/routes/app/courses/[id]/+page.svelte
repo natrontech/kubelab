@@ -18,6 +18,7 @@
 	import { hue } from '#lib/course-look.ts';
 	import { duration } from '#lib/format.ts';
 	import { seenWall } from '#lib/paywall.ts';
+	import { plans } from '#lib/plans.ts';
 	let { data } = $props();
 	const c = $derived(data.course);
 	const pct = $derived(c.total ? Math.round((c.completed / c.total) * 100) : 0);
@@ -53,13 +54,41 @@
 </a>
 
 {#snippet unlock(position: string, style: string)}
-	<!-- Plausible tagged event, as on the plan cards: the classes carry plan and place. -->
-	<a
-		href="/app/checkout?plan=pro"
-		class="plausible-event-name=Choose+plan plausible-event-plan=pro plausible-event-position={position} {style} w-full"
-	>
-		Unlock with Pro
-	</a>
+	<!-- Plausible tagged events, as on the plan cards: the classes carry plan and place. -->
+	{#if data.offer.week}
+		<div class="grid w-full gap-2">
+			<a
+				href="/app/checkout?plan=week"
+				class="plausible-event-name=Choose+plan plausible-event-plan=week plausible-event-position={position} {style} w-full"
+			>
+				Get {plans.week.passDays} days for {data.offer.week}
+			</a>
+			{#if data.offer.pro}<a
+					href="/app/checkout?plan=pro"
+					class="plausible-event-name=Choose+plan plausible-event-plan=pro plausible-event-position={position} btn-ghost w-full"
+				>
+					{plans.pro.name}, {data.offer.pro} a month
+				</a>{/if}
+			<p class="text-xs text-fg-2">
+				{data.narrow
+					? data.freeModules === 1
+						? 'Module 1 is free.'
+						: data.freeModules === 2
+							? 'Modules 1 and 2 are free.'
+							: `Modules 1 to ${data.freeModules} are free.`
+					: 'The first exercise is free.'}
+				The others open with a {plans.week.name} ({data.offer.week}, {plans.week.passDays} days, paid
+				once) or {plans.pro.name}.
+			</p>
+		</div>
+	{:else}
+		<a
+			href="/app/checkout?plan=pro"
+			class="plausible-event-name=Choose+plan plausible-event-plan=pro plausible-event-position={position} {style} w-full"
+		>
+			Unlock with Pro
+		</a>
+	{/if}
 {/snippet}
 
 {#snippet cta(extra: string)}
@@ -312,6 +341,23 @@
 							View certificate
 						</a>
 					</p>
+				{:else if !data.certificates && finished && data.offer.week}
+					<p class="mt-3 text-fg-2">
+						You finished {c.title}. A {plans.week.name} issues your certificate and opens every course
+						for {plans.week.passDays} days.
+					</p>
+					<a
+						href="/app/checkout?plan=week"
+						class="plausible-event-name=Choose+plan plausible-event-plan=week plausible-event-position=certificate-wall mt-3 btn-primary btn-sm"
+					>
+						Get {plans.week.passDays} days for {data.offer.week}
+					</a>
+					{#if data.offer.pro}<a
+							href="/app/checkout?plan=pro"
+							class="plausible-event-name=Choose+plan plausible-event-plan=pro plausible-event-position=certificate-wall mt-3 ml-2 btn-ghost btn-sm"
+						>
+							{plans.pro.name}, {data.offer.pro} a month
+						</a>{/if}
 				{:else if !data.certificates}
 					<p class="mt-3 flex gap-2 text-muted">
 						<Lock class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
