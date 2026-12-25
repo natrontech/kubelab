@@ -26,6 +26,7 @@
 		course: c,
 		href,
 		locked = false,
+		partly = 0,
 		current = false,
 		after = null,
 		optional = false,
@@ -34,6 +35,8 @@
 		course: C;
 		href: string;
 		locked?: boolean;
+		/** Narrowed Free: the modules that open free, the rest needs Pro. 0 otherwise. */
+		partly?: number;
 		/** The course the Continue card points into. */
 		current?: boolean;
 		/** The first course this one follows that is not finished yet. */
@@ -91,9 +94,16 @@
 	<div class={['mt-3 flex flex-wrap items-center gap-2 text-xs', done && 'max-sm:hidden']}>
 		<span class="{tag} capitalize">{c.level}</span>
 		{#if c.track}<span class={tag}>{c.track.toUpperCase()} track</span>{/if}
+		{#if partly && !done}<span class="{tag} gap-1">
+				<Lock class="size-3" aria-hidden="true" />
+				{partly === 1 ? 'Module 1 free' : `Modules 1 to ${partly} free`}
+			</span>{/if}
 	</div>
 	<div class="mt-auto pt-5">
 		{#if locked}<p class="mb-2 text-xs text-fg-2">Opens with Pro</p>
+		{:else if partly && !done && !c.nextTitle}<p class="mb-2 text-xs text-fg-2">
+				The rest opens with Pro
+			</p>
 		{:else if !done && after && !started && !current}<p class="mb-2 truncate text-xs text-fg-2">
 				<span class="text-muted">After</span>
 				{after}

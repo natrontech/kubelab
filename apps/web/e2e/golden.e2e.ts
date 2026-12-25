@@ -1,7 +1,24 @@
 import { expect, test } from '@playwright/test';
 import postgres from 'postgres';
 import { loadContent } from '../src/lib/server/content.ts';
-import { captchaSolved, fromMail, login, open, signUp, verifyLink } from './helpers.ts';
+import {
+	captchaSolved,
+	fromMail,
+	login,
+	open,
+	signUp,
+	verifyLink,
+	skipIfNarrow
+} from './helpers.ts';
+
+/** The paywall_view walls a learner met (seenWall() in src/lib/paywall.ts). */
+async function walls(email: string) {
+	const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+	const rows = await sql<{ wall: string }[]>`SELECT e.props->>'wall' AS wall FROM event e
+		JOIN "user" u ON u.id = e.user_id WHERE u.email = ${email} AND e.name = 'paywall_view'`;
+	await sql.end();
+	return rows.map((r) => r.wall);
+}
 
 test('public pages render', async ({ page }) => {
 	// open waits out the reload a cold dev server sends once it has bundled its dependencies.
@@ -121,10 +138,15 @@ test('a 404 says what to do, not "Not found" twice', async ({ page }) => {
 });
 
 test('a free learner who opens an advanced exercise lands on its course page', async ({ page }) => {
+	skipIfNarrow();
 	await login(page, 'new@example.test');
 	await page.goto('/app/learn/kubernetes-advanced/autoscaling/fix-hpa-unknown');
 	await page.waitForURL('**/app/courses/kubernetes-advanced');
 	await expect(page.getByRole('heading', { name: 'Kubernetes advanced' })).toBeVisible();
+	// Both walls count for the Paywall block on /admin/insights: the redirect and the course page.
+	await expect
+		.poll(() => walls('new@example.test'))
+		.toEqual(expect.arrayContaining(['course_page', 'locked_exercise']));
 	// On a phone its badge takes a line of its own, so the title keeps the row's width.
 	await page.setViewportSize({ width: 390, height: 844 });
 	await expect(page.getByText('Free to try', { exact: true })).toBeVisible();
@@ -142,6 +164,7 @@ test('a free learner who opens an advanced exercise lands on its course page', a
 
 // Free ends at two walls in the workspace. Both name the plans and lead to their review pages.
 test('in the workspace a free learner sees which plans lift a wall', async ({ page }) => {
+	skipIfNarrow();
 	// The lab is faked: CI has no lab plane.
 	const lab = { left: 60 };
 	await page.route('**/api/env', (r) => {
@@ -200,11 +223,13 @@ test('in the workspace a free learner sees which plans lift a wall', async ({ pa
 	const pass = footer.getByRole('link', { name: 'Exam Pass' });
 	await expect(pass).toHaveAttribute('href', '/app/checkout?plan=pass');
 	await expect(pass).toHaveClass(tagged('pass', 'exercise-wall'));
+	await expect.poll(() => walls('new@example.test')).toContain('chapter_end');
 
 	// Every free hour used.
 	lab.left = 0;
 	await page.reload();
 	await expect(page.getByText('You used all your lab hours')).toBeVisible();
+	await expect.poll(() => walls('new@example.test')).toContain('hours_out');
 	await expect(page.getByText(/Exam Pass is the same for 90 days, paid once\./)).toBeVisible();
 	await expect(page.getByRole('link', { name: 'Get Pro' })).toHaveAttribute(
 		'href',

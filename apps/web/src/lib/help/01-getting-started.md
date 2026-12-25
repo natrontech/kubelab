@@ -12,7 +12,7 @@ Later you sign in with an emailed code or link, a passkey, or GitHub if you conn
 
 ## Start your first lab
 
-1. Open [Courses](/courses) and pick a course. The {{free.name}} plan covers the beginner courses. Advanced courses need a paid plan or a workshop.
+1. Open [Courses](/courses) and pick a course. {{free.courses}}
 2. Open the first exercise. The lab boots (up to a minute) and the exercise setup runs.
 3. Read the task on the left. Type commands in the terminal on the right.
 4. Press **Check** when you think you are done. The checks tell you what is still missing.

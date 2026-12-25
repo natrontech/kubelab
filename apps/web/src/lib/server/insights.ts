@@ -198,18 +198,42 @@ export async function exercises(from: Date, to: Date) {
 	return rows.map((r) => ({ ...r }));
 }
 
+export type PaywallCount = { wall: string; views: number; learners: number };
+
+/**
+ * paywall_view events in [from, to) by wall (events.ts paywall()), and `learners`: who saw
+ * any wall. A view is one learner meeting one wall on one UTC day.
+ */
+export async function paywalls(from: Date, to: Date) {
+	const rows = await db.execute<PaywallCount & { any: boolean }>(sql`
+		select e.props->>'wall' as wall, count(*)::int as views,
+			count(distinct e.user_id)::int as learners, grouping(e.props->>'wall') = 1 as any
+		from event e ${learner('e')}
+		where e.name = 'paywall_view' and e.created_at >= ${iso(from)}::timestamptz
+			and e.created_at < ${iso(to)}::timestamptz
+		group by grouping sets ((e.props->>'wall'), ())`);
+	return {
+		walls: rows
+			.filter((r) => !r.any)
+			.map(({ wall, views, learners }) => ({ wall: wall ?? '', views, learners }))
+			.sort((a, b) => b.views - a.views || a.wall.localeCompare(b.wall)),
+		learners: rows.find((r) => r.any)?.learners ?? 0
+	};
+}
+
 const TTL = 5 * 60_000;
 
 type Insights = Awaited<ReturnType<typeof compute>>;
 
 async function compute(range: Range) {
 	const { from, to } = rangeWindow(range);
-	const [f, days, c, use, ex] = await Promise.all([
+	const [f, days, c, use, ex, walls] = await Promise.all([
 		funnel(from, to),
 		activity(from, to),
 		cohorts(from, to),
 		features(from, to),
-		exercises(from, to)
+		exercises(from, to),
+		paywalls(from, to)
 	]);
 	return {
 		at: to.getTime(),
@@ -217,6 +241,7 @@ async function compute(range: Range) {
 		days,
 		cohorts: cohortTable(c, to),
 		features: featureTable(use),
+		paywall: walls,
 		stuck: stuck(ex)
 	};
 }

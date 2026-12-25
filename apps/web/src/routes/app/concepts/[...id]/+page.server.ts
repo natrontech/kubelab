@@ -4,6 +4,9 @@ import { db } from '#lib/server/db/index.ts';
 import { exerciseProgress } from '#lib/server/db/schema.ts';
 import { courseById, mayOpen } from '#lib/server/catalog.ts';
 import { selfStudy } from '#lib/slides/decks.ts';
+import { planFor } from '#lib/server/lab.ts';
+import { narrowFor } from '#lib/server/marketing.ts';
+import { opens } from '#lib/plans.ts';
 
 // The concept cards of one chapter. Reading them needs no lab.
 export const load = async ({ params, locals, cookies, url }) => {
@@ -36,13 +39,18 @@ export const load = async ({ params, locals, cookies, url }) => {
 	});
 	// Opened from inside the lab: the cards lead back to that exercise.
 	const from = mod.exercises.find((e) => e.id === url.searchParams.get('from'))?.id;
+	// Back to where the learner left off: the first exercise not solved yet.
+	const next = from ?? (mod.exercises.find((e) => !solved.has(e.id)) ?? mod.exercises[0]).id;
+	// The plan shuts this module's exercises: the cards lead to the course page, not a bounce.
+	const { plan } = await planFor(locals.user!.id);
+	const shut = !opens(plan, course, next, narrowFor(locals.user));
 	return {
 		course: { id: course.id, title: course.title, icon: course.icon, color: course.color },
 		module: { id: mod.id, title: mod.title },
 		exercises: mod.exercises.length,
 		fromLab: Boolean(from),
-		// Back to where the learner left off: the first exercise not solved yet.
-		next: from ?? (mod.exercises.find((e) => !solved.has(e.id)) ?? mod.exercises[0]).id,
+		next,
+		shut,
 		started: solved.size > 0
 	};
 };

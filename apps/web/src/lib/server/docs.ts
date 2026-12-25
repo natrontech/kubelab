@@ -24,9 +24,25 @@ planFacts.set('pack.days', String(hourPack.days));
 planFacts.set('invite.hours', String(invite.hours));
 planFacts.set('invite.cap', String(invite.cap));
 
-export function fillPlans(src: string) {
+// What Free opens: the old rule, and narrowed Free (narrowFor() in lib/server/marketing.ts).
+const freeCourses = (narrow: boolean) =>
+	new Map([
+		[
+			'free.courses',
+			narrow
+				? `The ${plans.free.name} plan opens the first modules of every course. The rest needs a paid plan or a workshop.`
+				: `The ${plans.free.name} plan covers the beginner courses. Advanced courses need a paid plan or a workshop.`
+		],
+		[
+			'free.coursesOnly',
+			narrow ? 'Only the first modules of every course.' : 'Beginner courses only.'
+		]
+	]);
+
+export function fillPlans(src: string, narrow = false) {
+	const courses = freeCourses(narrow);
 	return src.replace(/\{\{([\w.]+)\}\}/g, (_, key: string) => {
-		const v = planFacts.get(key);
+		const v = courses.get(key) ?? planFacts.get(key);
 		if (v === undefined) throw new Error(`Unknown plan placeholder {{${key}}}`);
 		return v;
 	});
@@ -56,8 +72,12 @@ export const legal = docs(
 export const legalDe = docs(
 	import.meta.glob('/src/lib/legal/de/*.md', { query: '?raw', import: 'default', eager: true })
 );
-export const help = docs(
-	import.meta.glob('/src/lib/help/*.md', { query: '?raw', import: 'default', eager: true }),
-	fillPlans
-);
+const helpFiles = import.meta.glob('/src/lib/help/*.md', {
+	query: '?raw',
+	import: 'default',
+	eager: true
+});
+export const help = docs(helpFiles, fillPlans);
+/** The help pages under narrowed Free. */
+export const helpNarrow = docs(helpFiles, (s) => fillPlans(s, true));
 export const changelog = md(changelogSrc);

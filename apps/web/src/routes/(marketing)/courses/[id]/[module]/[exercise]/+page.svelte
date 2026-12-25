@@ -8,8 +8,9 @@
 	const e = $derived(data.exercise);
 	const learn = $derived(`/app/learn/${e.id}`);
 	// A new account is on Free, which opens a beginner course and the first exercise of
-	// any other (plans.ts opens()). Sign-up leads to an exercise that opens.
-	const open = $derived(c.free || e.id === c.first);
+	// any other, or the first modules of every course (plans.ts opens()). Sign-up leads
+	// to an exercise that opens.
+	const open = $derived(data.open);
 	const start = $derived(
 		data.user ? learn : `/signup?next=${encodeURIComponent(open ? learn : `/app/learn/${c.first}`)}`
 	);
@@ -89,14 +90,22 @@
 					? ''
 					: 'plausible-event-name=Start+free plausible-event-position=exercise'}"
 			>
-				{data.user ? 'Open in your lab' : open ? 'Start free' : 'Try the first exercise free'}
+				{data.user
+					? 'Open in your lab'
+					: open
+						? 'Start free'
+						: data.narrow
+							? 'Start the course free'
+							: 'Try the first exercise free'}
 			</a>
 			<p class="mt-3 text-xs text-muted">
 				{c.free
 					? 'Included in the Free plan.'
 					: open
 						? 'Free to try. The rest of the course is in Pro, Exam Pass and Team.'
-						: 'Included in Pro, Exam Pass and Team. The first exercise of the course is free to try.'}
+						: data.narrow
+							? `Included in Pro, Exam Pass and Team. ${c.freeModules === 1 ? 'Module 1 is' : `Modules 1 to ${c.freeModules} are`} free.`
+							: 'Included in Pro, Exam Pass and Team. The first exercise of the course is free to try.'}
 				Your lab uses its own names and values.
 			</p>
 		</div>

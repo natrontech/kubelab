@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { login, open } from './helpers.ts';
+import { login, open, skipIfNarrow } from './helpers.ts';
 
 test('/ckad maps the curriculum to exercises and links them', async ({ page }) => {
 	await open(page, '/ckad');
@@ -28,6 +28,7 @@ test('/ckad maps the curriculum to exercises and links them', async ({ page }) =
 });
 
 test('/cka names what the courses do not cover', async ({ page, request }) => {
+	skipIfNarrow();
 	await open(page, '/cka');
 	await expect(page.getByText('Not in the courses yet').first()).toBeVisible();
 	// The row label stays short, so the competency keeps its width on a phone.
@@ -91,6 +92,7 @@ test('the footer links to the exam pages, in both languages', async ({ page }) =
 test('a signed-in learner starts an exam page course in the app, not at sign-up', async ({
 	page
 }) => {
+	skipIfNarrow();
 	await open(page, '/ckad');
 	const start = page.getByRole('main').getByRole('link', { name: 'Start free' });
 	await expect(start).toHaveAttribute('href', /^\/signup\?next=%2Fapp%2Fcourses%2F/);

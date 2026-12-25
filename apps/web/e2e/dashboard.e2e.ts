@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import postgres from 'postgres';
-import { login, signUp } from './helpers.ts';
+import { login, signUp, skipIfNarrow } from './helpers.ts';
 
 /** The Continue card: the one region that says why it picked its exercise. */
 const hero = (page: Page) => page.getByRole('region').filter({ hasText: 'Why this one:' });
@@ -56,6 +56,7 @@ test('a peek into a later course does not take over the continue card', async ({
 });
 
 test('a new learner sees one next step and no wall of zeros', async ({ page }) => {
+	skipIfNarrow();
 	await signUp(page, `e2e-progress-${Date.now()}@example.test`);
 	await page.getByRole('button', { name: 'Skip for now' }).click();
 	await expect(page.getByRole('status').filter({ hasText: 'goal' })).toHaveText(
@@ -83,6 +84,7 @@ test('a new learner sees one next step and no wall of zeros', async ({ page }) =
 });
 
 test('a goal orders the dashboard and can change', async ({ page }) => {
+	skipIfNarrow();
 	await signUp(page, `e2e-goal-${Date.now()}@example.test`);
 	await page.waitForLoadState('networkidle');
 	const question = page.getByRole('group', { name: 'What are you working toward?' });

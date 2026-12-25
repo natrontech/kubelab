@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { open } from './helpers.ts';
+import { open, skipIfNarrow } from './helpers.ts';
 
 const phone = { viewport: { width: 375, height: 800 }, hasTouch: true, isMobile: true };
 
@@ -190,6 +190,7 @@ for (const path of ['/', '/workshops', '/ckad', '/courses'])
 	});
 
 test('a paid course page says that its first exercise is free to try', async ({ page }) => {
+	skipIfNarrow();
 	await open(page, '/courses/kubernetes-security');
 	await expect(page.getByText('The first exercise is free to try.')).toBeVisible();
 	await open(page, '/de/courses/kubernetes-security');
@@ -411,6 +412,7 @@ test('the landing plan buttons line up', async ({ page }) => {
 });
 
 test('the course list marks the courses that need a paid plan', async ({ page }) => {
+	skipIfNarrow();
 	await page.goto('/courses');
 	const card = (title: string) =>
 		page.getByRole('main').getByRole('link').filter({ hasText: title });

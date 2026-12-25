@@ -184,7 +184,7 @@
 <section class="mx-auto max-w-page px-4 pb-16 md:px-8">
 	<h2 class="text-3xl font-semibold md:text-5xl">{m.landing_pricing_title()}</h2>
 	<div class="mt-10">
-		<PlanCards pricing={data.pricing} signedIn={Boolean(data.user)} compact />
+		<PlanCards pricing={data.pricing} signedIn={Boolean(data.user)} narrow={data.narrow} compact />
 	</div>
 	<a
 		href={href('/pricing')}

@@ -17,6 +17,7 @@
 	import CourseProgress from '#lib/components/CourseProgress.svelte';
 	import { hue } from '#lib/course-look.ts';
 	import { duration } from '#lib/format.ts';
+	import { seenWall } from '#lib/paywall.ts';
 	let { data } = $props();
 	const c = $derived(data.course);
 	const pct = $derived(c.total ? Math.round((c.completed / c.total) * 100) : 0);
@@ -35,6 +36,14 @@
 	// Absolute, so its 800px do not widen the grid column on phones.
 	let certW = $state(0);
 	const cert = $derived(data.certificate);
+	// Walls this learner meets here: locked modules, and a certificate a finished course lacks.
+	$effect(() => {
+		if (data.locked) seenWall('course_page', c.id);
+	});
+	$effect(() => {
+		if (data.hasCertificate && !cert && !data.certificates && finished)
+			seenWall('certificate', c.id);
+	});
 </script>
 
 <svelte:head><title>{c.title} · KubeLab</title></svelte:head>
@@ -43,17 +52,22 @@
 	<ArrowLeft class="size-4" /> Home
 </a>
 
+{#snippet unlock(position: string, style: string)}
+	<!-- Plausible tagged event, as on the plan cards: the classes carry plan and place. -->
+	<a
+		href="/app/checkout?plan=pro"
+		class="plausible-event-name=Choose+plan plausible-event-plan=pro plausible-event-position={position} {style} w-full"
+	>
+		Unlock with Pro
+	</a>
+{/snippet}
+
 {#snippet cta(extra: string)}
-	{#if data.locked}
+	<!-- Narrowed Free: the free modules continue as usual, Pro sits under the button. -->
+	{#if data.locked && !(data.narrow && c.next)}
 		<!-- One block, so lg:hidden hides the taster link with the button. -->
 		<div class="grid w-full gap-2 {extra}">
-			<!-- Plausible tagged event, as on the plan cards: the classes carry plan and place. -->
-			<a
-				href="/app/checkout?plan=pro"
-				class="plausible-event-name=Choose+plan plausible-event-plan=pro plausible-event-position=course-wall btn-primary w-full"
-			>
-				Unlock with Pro
-			</a>
+			{@render unlock('course-wall', 'btn-primary')}
 			{#if data.taster}<a href="/app/learn/{data.taster}" class="btn-secondary w-full">
 					Try the first exercise free
 				</a>{/if}
@@ -72,6 +86,9 @@
 			{#if nextTitle && !finished}<p class="mt-2 truncate text-xs text-fg-2">
 					Up next: {nextTitle}
 				</p>{/if}
+			{#if data.locked}<div class="mt-3">
+					{@render unlock('chapter-list', 'btn-secondary')}
+				</div>{/if}
 		</div>
 	{/if}
 {/snippet}
@@ -106,6 +123,9 @@
 		{#each data.modules as m, mi (m.id)}
 			{@const done = doneIn(m)}
 			{@const open = isOpen(m)}
+			<!-- Narrowed Free: a label on the free modules, a lock on the others. Titles stay. -->
+			{@const shutMod = data.narrow && data.locked && m.exercises.every((e) => e.locked)}
+			{@const freeMod = data.narrow && data.locked && m.exercises.every((e) => !e.locked)}
 			<section class="mt-8">
 				<p class="eyebrow">Module {String(mi + 1).padStart(2, '0')}</p>
 				<h2 class="mt-1 text-sm font-semibold">
@@ -115,7 +135,17 @@
 						aria-controls="module-{mi}"
 						onclick={() => (toggled[m.id] = !open)}
 					>
+						{#if shutMod}<Lock class="size-4 shrink-0 text-muted" aria-hidden="true" /><span
+								class="sr-only"
+							>
+								Locked:
+							</span>{/if}
 						<span class="min-w-0 flex-1">{m.title}</span>
+						{#if freeMod}<span
+								class="rounded-xs bg-accent-50 px-2 font-mono text-2xs font-medium text-accent-700 uppercase"
+							>
+								Free
+							</span>{:else if shutMod}<span class="text-xs font-normal text-muted">Pro</span>{/if}
 						{#if m.exercises.length && done === m.exercises.length}<span
 								class="inline-flex items-center gap-1 text-xs font-medium text-success-600"
 							>
@@ -155,8 +185,8 @@
 						</li>
 					{/if}
 					{#each m.exercises as e (e.id)}
-						{@const shut = data.locked && e.id !== data.taster}
-						{@const upNext = !data.locked && !finished && e.id === c.next}
+						{@const shut = e.locked}
+						{@const upNext = (!data.locked || data.narrow) && !finished && e.id === c.next}
 						<li>
 							<a
 								href={shut ? '/pricing' : `/app/learn/${e.id}`}
@@ -183,7 +213,7 @@
 										class="font-mono text-2xs font-medium text-accent-700 uppercase max-sm:order-last max-sm:w-full max-sm:pl-7"
 									>
 										Up next
-									</span>{:else if data.locked && !shut}<span
+									</span>{:else if data.locked && !shut && !data.narrow}<span
 										class="font-mono text-2xs font-medium text-accent-700 uppercase max-sm:order-last max-sm:w-full max-sm:pl-7"
 									>
 										Free to try

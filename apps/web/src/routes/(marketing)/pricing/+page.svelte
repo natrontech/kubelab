@@ -52,7 +52,8 @@
 		[
 			m.pricing_g_learning(),
 			[
-				[m.pricing_r_basics(), () => true],
+				// Narrowed Free opens the first modules only (narrowFor() in lib/server/marketing.ts).
+				[m.pricing_r_basics(), (p) => p.allCourses || !data.narrow || m.pricing_v_first_modules()],
 				[m.pricing_r_advanced(), (p) => p.allCourses],
 				[m.pricing_r_checks(), () => true],
 				[m.plan_f_exams(), (p) => p.exams]
@@ -131,7 +132,12 @@
 
 <section class="mx-auto max-w-page px-4 md:px-8">
 	<h2 class="sr-only">{m.pricing_plans()}</h2>
-	<PlanCards pricing={data.pricing} current={data.current} signedIn={Boolean(data.user)} />
+	<PlanCards
+		pricing={data.pricing}
+		current={data.current}
+		signedIn={Boolean(data.user)}
+		narrow={data.narrow}
+	/>
 
 	<div id="team" class="mt-8 grid scroll-mt-24 gap-5 md:grid-cols-3">
 		<div

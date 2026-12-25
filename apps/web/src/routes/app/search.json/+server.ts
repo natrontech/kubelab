@@ -4,6 +4,8 @@ import { stats } from '#lib/server/progress.ts';
 import { planFor } from '#lib/server/lab.ts';
 import { norm, type Hit } from '#lib/search.ts';
 import { track } from '#lib/server/events.ts';
+import { narrowFor } from '#lib/server/marketing.ts';
+import { lockedCourse, opens } from '#lib/plans.ts';
 
 // The search index for the palette (SearchPalette.svelte): every course and exercise
 // this learner may open, with done and locked. About 30 kB for the public catalog.
@@ -16,9 +18,9 @@ export const GET = async ({ locals }) => {
 		// The palette loads this once per page load, the first time it opens.
 		track('search_open', u.id)
 	]);
+	const narrow = narrowFor(u);
 	const hits: Hit[] = courses.flatMap((c) => {
-		const locked = !plan.allCourses && c.level !== 'beginner';
-		const look = { icon: c.icon, color: c.color, locked };
+		const look = { icon: c.icon, color: c.color, locked: lockedCourse(plan, c, narrow) };
 		return [
 			{
 				kind: 'course' as const,
@@ -34,18 +36,22 @@ export const GET = async ({ locals }) => {
 				...look
 			},
 			...c.modules.flatMap((m) =>
-				m.exercises.map((e) => ({
-					kind: 'exercise' as const,
-					id: e.id,
-					title: e.title,
-					meta: `${c.title} · ${m.title}`,
-					text: norm([m.title, ...e.objectives, ...e.concepts].join(' ')),
-					// A locked exercise opens its course page, which offers the upgrade.
-					href: locked ? `/app/courses/${c.id}` : `/app/learn/${e.id}`,
-					minutes: e.minutes,
-					done: Boolean(s.progress.get(e.id)?.completedAt),
-					...look
-				}))
+				m.exercises.map((e) => {
+					const locked = !opens(plan, c, e.id, narrow);
+					return {
+						kind: 'exercise' as const,
+						id: e.id,
+						title: e.title,
+						meta: `${c.title} · ${m.title}`,
+						text: norm([m.title, ...e.objectives, ...e.concepts].join(' ')),
+						// A locked exercise opens its course page, which offers the upgrade.
+						href: locked ? `/app/courses/${c.id}` : `/app/learn/${e.id}`,
+						minutes: e.minutes,
+						done: Boolean(s.progress.get(e.id)?.completedAt),
+						...look,
+						locked
+					};
+				})
 			)
 		];
 	});

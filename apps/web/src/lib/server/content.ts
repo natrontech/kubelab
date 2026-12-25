@@ -43,6 +43,8 @@ export type Course = {
 	summary: string;
 	level: string;
 	certificate: boolean;
+	/** The modules narrowed Free opens, from `free` in course.yaml (default 1). See opens() in plans.ts. */
+	free: number;
 	track?: string;
 	/** Learning path: the courses this one follows, from `after` in course.yaml. See path.ts. */
 	after: string[];
@@ -127,6 +129,7 @@ export function loadContent(root: string): Course[] {
 				summary: meta.summary ?? '',
 				level: meta.level ?? 'beginner',
 				certificate: meta.certificate ?? false,
+				free: meta.free ?? 1,
 				track: meta.track,
 				after: [meta.after ?? []].flat().map(String),
 				...courseLook(meta.icon, meta.color),
@@ -233,6 +236,10 @@ export function lint(courses: Course[]): string[] {
 		if (!c.title) errs.push(`${c.id}: course.yaml has no title`);
 		if (courseIds.has(c.id)) errs.push(`${c.id}: duplicate course id`);
 		if (c.lookError) errs.push(`${c.id}: ${c.lookError}`);
+		if (!Number.isInteger(c.free) || c.free < 1 || c.free > c.modules.length)
+			errs.push(
+				`${c.id}: free in course.yaml is a whole number from 1 to ${c.modules.length}, the modules`
+			);
 		// Only earlier courses: no typos, no cycles.
 		for (const a of c.after)
 			if (!courseIds.has(a))

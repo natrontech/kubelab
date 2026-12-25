@@ -128,15 +128,56 @@ export const inviteGrant = (got: number) =>
 export const packsPerMonth = (plan: PlanId) =>
 	plan === 'free' ? hourPack.freePerMonth : hourPack.perMonth;
 
+/** What opens() reads of a course. `free`: the modules narrowed Free opens (course.yaml, default 1). */
+export type Gated = {
+	level: string;
+	free: number;
+	modules: { exercises: { id: string }[] }[];
+	exercises: { id: string }[];
+};
+
 /**
- * Whether the plan opens an exercise of this course. Free opens beginner courses, and
- * the first exercise of every other course as a taster.
+ * Whether the plan opens an exercise of this course: the one rule every page asks. Free
+ * opens beginner courses, and the first exercise of every other course as a taster.
+ * Narrowed Free (`narrow`, see narrowed()) opens the first `free` modules of every course.
  */
 export const opens = (
 	plan: Pick<Plan, 'allCourses'>,
-	course: { level: string; exercises: { id: string }[] },
-	exerciseId: string
-) => plan.allCourses || course.level === 'beginner' || exerciseId === course.exercises[0]?.id;
+	course: Gated,
+	exerciseId: string,
+	narrow = false
+) =>
+	plan.allCourses ||
+	(narrow
+		? course.modules
+				.slice(0, course.free)
+				.some((m) => m.exercises.some((e) => e.id === exerciseId))
+		: course.level === 'beginner' || exerciseId === course.exercises[0]?.id);
+
+/** Whether the plan leaves any exercise of the course shut: the course shows a lock. */
+export const lockedCourse = (plan: Pick<Plan, 'allCourses'>, course: Gated, narrow = false) =>
+	course.exercises.some((e) => !opens(plan, course, e.id, narrow));
+
+/**
+ * Whether narrowed Free applies. Only while the switch is on (a Week Pass price and
+ * FREE_NARROW_FROM), and only for accounts created on or after that day. Visitors without
+ * an account get it from that day on. Older accounts keep today's rule.
+ */
+export const narrowed = (
+	on: boolean,
+	from: Date | undefined,
+	createdAt?: Date | string | null,
+	now = new Date()
+) => on && !!from && (createdAt == null ? now : new Date(createdAt)) >= from;
+
+/** FREE_NARROW_FROM: a day as YYYY-MM-DD, from midnight UTC. Unset is undefined. */
+export function isoDay(v: string | undefined) {
+	if (!v) return undefined;
+	const d = new Date(`${v}T00:00:00Z`);
+	if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== v)
+		throw new Error('needs a day as YYYY-MM-DD');
+	return d;
+}
 
 export type Pack = { minutes: number; boughtAt: Date; expiresAt: Date };
 

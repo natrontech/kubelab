@@ -68,11 +68,17 @@
 					>
 						{c.level}
 					</span>
-					<!-- As on the dashboard: Free opens the beginner courses only (lib/plans.ts). -->
-					{#if c.level !== 'beginner'}<span
+					<!-- Free leaves part of this course shut (opens() in lib/plans.ts). -->
+					{#if data.locked[c.id] !== false}<span
 							class="ml-auto inline-flex items-center gap-1 text-xs text-muted"
 						>
-							<Lock class="size-3.5" aria-hidden="true" /> Pro
+							<Lock class="size-3.5" aria-hidden="true" />
+							<!-- Narrowed Free names its free modules, the old rule just Pro. -->
+							{data.locked[c.id] === 1
+								? m.courses_free_module()
+								: data.locked[c.id]
+									? m.courses_free_modules({ n: data.locked[c.id] as number })
+									: 'Pro'}
 						</span>{/if}
 				</div>
 				<h2 class="mt-3 text-lg font-semibold group-hover:text-accent-600" lang="en">{c.title}</h2>

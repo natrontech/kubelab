@@ -34,7 +34,9 @@
 		env.poll();
 		return env.watch();
 	});
-	const exercises = $derived(`/app/learn/${data.next}`);
+	const exercises = $derived(
+		data.shut ? `/app/courses/${data.course.id}` : `/app/learn/${data.next}`
+	);
 	// The lab opened this tab and still waits in its own: close this one. Where the browser
 	// refuses, the link just opens the exercise.
 	const leave = () => {
@@ -70,7 +72,7 @@
 		<div class="ml-auto flex items-center gap-2 text-sm">
 			{#if labOn}<LabControl {env} />{/if}
 			<a class="btn-ghost btn-sm" href={exercises} onclick={leave}>
-				{#if data.fromLab}Back to the exercise{:else}
+				{#if data.fromLab}Back to the exercise{:else if data.shut}Back to the course{:else}
 					<span>Skip<span class="max-sm:hidden">&nbsp;to the exercises</span></span>
 				{/if}
 			</a>
@@ -140,9 +142,11 @@
 					<Play class="size-4" />
 					{data.fromLab
 						? 'Back to the exercise'
-						: data.started
-							? 'Back to the exercises'
-							: 'Start the first exercise'}
+						: data.shut
+							? 'Back to the course'
+							: data.started
+								? 'Back to the exercises'
+								: 'Start the first exercise'}
 				</a>
 			{:else}
 				<button class="btn-primary max-sm:flex-1" onclick={next}>

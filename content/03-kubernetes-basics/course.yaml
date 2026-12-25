@@ -6,3 +6,4 @@ track: ckad
 icon: helm
 color: indigo
 after: [containers]
+free: 2

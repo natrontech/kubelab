@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ArrowLeft, Circle } from '@lucide/svelte';
+	import { ArrowLeft, Circle, Lock } from '@lucide/svelte';
 	import CourseMark from '#lib/components/CourseMark.svelte';
 	import { duration } from '#lib/format.ts';
 	import Seo from '#lib/components/Seo.svelte';
@@ -11,7 +11,10 @@
 	let { data } = $props();
 	const c = $derived(data.course);
 	// A new account is on Free: a paid course is locked, its first exercise is not (plans.ts opens()).
-	const open = $derived(c.free || !c.first ? `/app/courses/${c.id}` : `/app/learn/${c.first}`);
+	// Narrowed Free opens the first modules of every course: the course page leads in.
+	const open = $derived(
+		c.free || data.narrow || !c.first ? `/app/courses/${c.id}` : `/app/learn/${c.first}`
+	);
 	const start = $derived(
 		data.user ? `/app/courses/${c.id}` : href(`/signup?next=${encodeURIComponent(open)}`)
 	);
@@ -96,7 +99,13 @@
 		<div class="card p-5">
 			<p class="font-semibold">{m.course_start_title()}</p>
 			<p class="mt-1 text-sm text-fg-2">{m.course_start_text()}</p>
-			<p class="mt-3 text-sm text-muted">{c.free ? m.course_free() : m.course_paid()}</p>
+			<p class="mt-3 text-sm text-muted">
+				{c.free
+					? m.course_free()
+					: data.narrow
+						? m.course_free_modules({ n: c.freeModules, total: data.modules.length })
+						: m.course_paid()}
+			</p>
 			<a href={start} class="mt-5 btn-primary w-full">
 				{data.user ? m.course_open() : m.cta_start_free()}
 			</a>
@@ -109,9 +118,21 @@
 	<div class="lg:col-start-1">
 		{#each data.modules as mod, i (mod.id)}
 			<section class="mt-8 first:mt-0">
-				<h2 class="text-sm font-semibold">
-					<span class="text-muted">{m.course_module({ n: i + 1 })}</span>
-					<span lang="en">{mod.title}</span>
+				<h2 class="flex items-center gap-2 text-sm font-semibold">
+					<!-- Narrowed Free: a label on the free modules, a lock on the others. -->
+					{#if data.narrow && !c.free && !mod.free}<Lock
+							class="size-3.5 shrink-0 text-muted"
+							aria-hidden="true"
+						/><span class="sr-only">{m.course_module_locked()}:</span>{/if}
+					<span>
+						<span class="text-muted">{m.course_module({ n: i + 1 })}</span>
+						<span lang="en">{mod.title}</span>
+					</span>
+					{#if data.narrow && !c.free && mod.free}<span
+							class="rounded-xs bg-accent-50 px-2 text-xs font-medium text-accent-700"
+						>
+							{m.course_module_free()}
+						</span>{/if}
 				</h2>
 				<ol class="mt-3 card-list">
 					{#each mod.exercises as e (e.id)}

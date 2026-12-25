@@ -19,6 +19,14 @@
 	});
 
 	const steps = $derived(data.funnel);
+	const WALLS: Record<string, string> = {
+		chapter_end: 'End of the free part',
+		course_page: 'Course page with locked modules',
+		locked_exercise: 'Locked exercise',
+		hours_out: 'Out of lab hours',
+		certificate: 'Certificate',
+		exam: 'Practice exam'
+	};
 	// The step that loses the largest share of the step before it, once a few learners got there.
 	const drop = $derived.by(() => {
 		let worst = -1;
@@ -139,6 +147,41 @@
 							<td class="py-2 pl-3 text-right text-fg-2 tabular-nums">
 								{i ? duration(s.median) : ''}
 							</td>
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+		</div>
+	{/if}
+</section>
+
+<section class="mt-6 card p-5" aria-labelledby="paywall-title">
+	<h2 id="paywall-title" class="text-base font-semibold">Paywall</h2>
+	<p class="mt-1 text-sm text-muted">
+		Learners who met a wall in the range: {data.paywall.learners}. A view is one learner at one wall
+		on one UTC day. Clicks on a plan are the Plausible goal Choose plan.
+	</p>
+	{#if data.paywall.walls.length === 0}
+		<p class="mt-6 text-sm text-muted">No paywall views in this range.</p>
+	{:else}
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+		<div class="mt-4 overflow-x-auto" tabindex="0" role="region" aria-label="Paywall table">
+			<table class="w-full text-sm">
+				<thead class="text-xs text-muted">
+					<tr>
+						<th scope="col" class="py-1.5 pr-3 text-left font-medium">Wall</th>
+						<th scope="col" class="py-1.5 pl-3 text-right font-medium">Views</th>
+						<th scope="col" class="py-1.5 pl-3 text-right font-medium">Learners</th>
+					</tr>
+				</thead>
+				<tbody>
+					{#each data.paywall.walls as w (w.wall)}
+						<tr class="border-t border-line">
+							<th scope="row" class="py-2 pr-3 text-left font-medium">
+								{WALLS[w.wall] ?? w.wall}
+							</th>
+							<td class="py-2 pl-3 text-right tabular-nums">{w.views}</td>
+							<td class="py-2 pl-3 text-right text-fg-2 tabular-nums">{w.learners}</td>
 						</tr>
 					{/each}
 				</tbody>

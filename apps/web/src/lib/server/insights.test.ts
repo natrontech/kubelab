@@ -16,7 +16,7 @@ const up =
 		() => true,
 		() => false
 	));
-const { activity, cohorts, exercises, features, funnel } = up
+const { activity, cohorts, exercises, features, funnel, paywalls } = up
 	? await import('./insights.ts')
 	: ({} as never);
 
@@ -91,6 +91,14 @@ describe.skipIf(!up && !process.env.CI)('insights SQL', () => {
 		// Exercises: b started x/y/z on day 10 and left it, c started x/y/w on day 25.
 		await sql`INSERT INTO exercise_progress (user_id, exercise_id, created_at) VALUES
 			(${b}, 'x/y/z', ${at(10)}), (${c}, 'x/y/w', ${at(25)})`;
+
+		// Paywalls: a met two walls, b one, the admin's view and the late one do not count.
+		await ev(a, 'paywall_view', at(4), { wall: 'chapter_end', course: 'x' });
+		await ev(a, 'paywall_view', at(5), { wall: 'chapter_end', course: 'x' });
+		await ev(a, 'paywall_view', at(5), { wall: 'hours_out', course: null });
+		await ev(b, 'paywall_view', at(10), { wall: 'chapter_end', course: 'x' });
+		await ev(admin, 'paywall_view', at(10), { wall: 'exam', course: null });
+		await ev(late, 'paywall_view', at(30), { wall: 'exam', course: null });
 	});
 	afterAll(async () => {
 		await sql`DELETE FROM event WHERE user_id IN ${sql(ids)}`;
@@ -143,6 +151,29 @@ describe.skipIf(!up && !process.env.CI)('insights SQL', () => {
 		expect(get('certificate')).toMatchObject({ uses: 1, learners: 1 });
 		expect(get('invite_signup')).toMatchObject({ uses: 1, learners: 1 });
 		expect(get('_active')).toMatchObject({ learners: 2 });
+	});
+
+	it('counts paywall views by wall and the learners who saw any', async () => {
+		expect(await paywalls(from, to)).toEqual({
+			walls: [
+				{ wall: 'chapter_end', views: 3, learners: 2 },
+				{ wall: 'hours_out', views: 1, learners: 1 }
+			],
+			learners: 2
+		});
+	});
+
+	it('records one paywall view per learner, wall and day', async () => {
+		const { paywall } = await import('./events.ts');
+		const u = await learner(at(3));
+		// Two tabs at once still give one row: the advisory lock in paywall().
+		await Promise.all([paywall(u, 'exam'), paywall(u, 'exam'), paywall(u, 'exam')]);
+		await paywall(u, 'exam');
+		await paywall(u, 'hours_out');
+		const rows =
+			await sql`SELECT props FROM event WHERE user_id = ${u} AND name = 'paywall_view'`;
+		expect(rows.map((r) => r.props.wall).sort()).toEqual(['exam', 'hours_out']);
+		expect(rows[0].props).toHaveProperty('course', null);
 	});
 
 	it('counts per exercise who started, finished, left it and how often they checked', async () => {

@@ -8,6 +8,8 @@ import { issueMissingCertificates, stats } from '#lib/server/progress.ts';
 import { planFor } from '#lib/server/lab.ts';
 import { certShort } from '#lib/badge.ts';
 import { track } from '#lib/server/events.ts';
+import { narrowFor } from '#lib/server/marketing.ts';
+import { lockedCourse, opens } from '#lib/plans.ts';
 import { decks, selfStudy } from '#lib/slides/decks.ts';
 
 export const load = async ({ params, locals }) => {
@@ -26,11 +28,16 @@ export const load = async ({ params, locals }) => {
 		track('course_open', u.id, { course: c.id })
 	]);
 	const exam = exams.find((e) => c.track && e.track === c.track);
+	const narrow = narrowFor(u);
+	const may = (id: string) => opens(plan, c, id, narrow);
+	const locked = lockedCourse(plan, c, narrow);
 	return {
-		course: summarize(c, s.progress),
-		locked: !plan.allCourses && c.level !== 'beginner',
+		course: summarize(c, s.progress, may),
+		locked,
+		// Narrowed Free: free modules carry a label, the others a lock.
+		narrow,
 		// A locked course still opens its first exercise (opens() in plans.ts).
-		taster: !plan.allCourses && c.level !== 'beginner' ? (c.exercises[0]?.id ?? null) : null,
+		taster: locked && !narrow ? (c.exercises[0]?.id ?? null) : null,
 		// What comes after this course: the next courses on the path and its track's exam.
 		following: next,
 		practice: exam ? { id: exam.id, title: exam.title } : null,
@@ -55,7 +62,8 @@ export const load = async ({ params, locals }) => {
 					minutes: e.minutes,
 					xp: e.xp,
 					status: (p?.completedAt ? 'done' : p ? 'started' : 'new') as
-						'done' | 'started' | 'new'
+						'done' | 'started' | 'new',
+					locked: !may(e.id)
 				};
 			})
 		}))
