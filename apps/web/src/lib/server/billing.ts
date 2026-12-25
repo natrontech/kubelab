@@ -39,21 +39,30 @@ import {
 	user
 } from '#lib/server/db/schema.ts';
 import { auth } from '#lib/server/auth.ts';
-import { hourPack, packsPerMonth, passLoss, plans } from '#lib/plans.ts';
+import { hourPack, isPass, packsPerMonth, passLoss, plans, type PlanId } from '#lib/plans.ts';
 import {
 	changeFromEvent,
 	purchaseOf,
+	passEnd,
 	unrecordedPacks,
+	weekRefusal,
 	type Change
 } from '#lib/server/billing-events.ts';
-import { packsBoughtThisMonth, planFor, stopEnv } from '#lib/server/lab.ts';
+import {
+	mayBuyPacks,
+	packsBoughtThisMonth,
+	planFor,
+	stopEnv,
+	weekRefunded
+} from '#lib/server/lab.ts';
+import { weekForSale } from '#lib/server/marketing.ts';
 import { clampWorkshops } from '#lib/server/workshop.ts';
 import { takeBackCertificates } from '#lib/server/progress.ts';
 
 export class BillingError extends Error {}
 
 type Buyer = { id: string; email: string; name: string; locale?: unknown };
-export type Paid = 'pro' | 'pass' | 'team' | 'hours';
+export type Paid = 'pro' | 'pass' | 'week' | 'team' | 'hours';
 export type Interval = 'month' | 'year';
 
 /** Statuses that still bill or grant access. */
@@ -268,11 +277,39 @@ async function packsInFlight(customer: string, userId: string) {
 	return unrecordedPacks(done, new Set(rows.map((r) => r.id)), userId);
 }
 
+/**
+ * A paid Exam Pass that no checkout event has recorded yet. Stripe retries a webhook for up
+ * to 3 days: a Week Pass bought meanwhile would run out unused under it.
+ */
+async function passInFlight(customer: string) {
+	const ids: string[] = [];
+	for await (const s of stripe().checkout.sessions.list({
+		customer,
+		status: 'complete',
+		created: { gte: Math.floor(Date.now() / 1000) - 3 * 86_400 },
+		limit: 100
+	}))
+		if (s.metadata?.plan === 'pass' && s.payment_status !== 'unpaid') ids.push(`pass_${s.id}`);
+	if (!ids.length) return false;
+	const rows = await db
+		.select({ id: subscription.id })
+		.from(subscription)
+		.where(inArray(subscription.id, ids));
+	return rows.length < ids.length;
+}
+
 /** An hour pack, valid for hourPack.days, only on a plan that has one. */
 async function hoursCheckout(u: Buyer, startNow: boolean) {
 	const { plan } = await planFor(u.id);
-	if (!hourPack.plans.includes(plan.id))
-		throw new BillingError('Hour packs are not sold on this plan.');
+	if (!mayBuyPacks(plan.id))
+		throw new BillingError(
+			plan.id !== 'free'
+				? 'Hour packs are not sold on this plan.'
+				: // After a refunded Week Pass, checkout refuses another one: offer Pro.
+					(await weekRefunded(u.id))
+					? `Hour packs are not sold on ${plan.name}. ${plans.pro.name} includes ${plans.pro.hours} lab hours every month.`
+					: `Hour packs are not sold on ${plan.name}. A ${plans.week.name} gives you ${plans.week.hours} lab hours and every course for ${plans.week.passDays} days.`
+		);
 	const most = packsPerMonth(plan.id);
 	const now = new Date();
 	const start_now = startedAt(startNow);
@@ -326,12 +363,13 @@ export async function checkout(
 ) {
 	if (plan === 'hours') return hoursCheckout(u, startNow);
 	const p = plans[plan];
-	const key =
-		plan === 'pass'
-			? p.stripe?.once
-			: interval === 'month'
-				? p.stripe?.monthly
-				: p.stripe?.yearly;
+	const key = isPass(plan)
+		? p.stripe?.once
+		: interval === 'month'
+			? p.stripe?.monthly
+			: p.stripe?.yearly;
+	// The Week Pass is hidden until it has a price (marketing.ts): a stale link must not sell it.
+	if (plan === 'week' && !weekForSale()) throw new BillingError('This plan is not for sale yet.');
 	if (!key) throw new BillingError(`${p.name} is not sold ${interval}ly.`);
 
 	const metadata: Record<string, string> = { user_id: u.id, plan };
@@ -353,6 +391,10 @@ export async function checkout(
 		// The pass starts at once: its days would run out under Pro.
 		if (plan === 'pass' && now.plan.id === 'pro' && now.source === 'subscription')
 			throw new BillingError(passUnderPro);
+		if (plan === 'week') {
+			const no = weekRefusal(now, await weekRefunded(u.id));
+			if (no) throw new BillingError(no);
+		}
 	}
 	const already =
 		plan === 'team'
@@ -373,8 +415,19 @@ export async function checkout(
 					s.metadata?.plan === p &&
 					(p !== 'team' || s.metadata?.organization_id === metadata.organization_id)
 			);
-		if (plan !== 'pass' && live(plan)) throw new BillingError(already);
+		if (!isPass(plan) && live(plan)) throw new BillingError(already);
 		if (plan === 'pass' && live('pro')) throw new BillingError(passUnderPro);
+		if (
+			plan === 'week' &&
+			subs.data.some(
+				(s) => ACCESS.includes(s.status) && ['pro', 'team'].includes(s.metadata?.plan)
+			)
+		)
+			throw new BillingError(`Your plan already includes everything in the ${p.name}.`);
+		if (plan === 'week' && (await passInFlight(customer)))
+			throw new BillingError(
+				`Your ${plans.pass.name} already includes everything in the ${p.name}.`
+			);
 		// Team includes Pro: a Team paid a minute ago may not show in planFor yet.
 		if (
 			plan === 'pro' &&
@@ -386,7 +439,7 @@ export async function checkout(
 		await expireOpen(customer);
 		return stripe().checkout.sessions.create(
 			sold({
-				mode: plan === 'pass' ? 'payment' : 'subscription',
+				mode: isPass(plan) ? 'payment' : 'subscription',
 				// An open checkout paid much later could overlap a plan bought meanwhile.
 				expires_at: Math.floor(Date.now() / 1000) + 31 * 60,
 				customer,
@@ -397,7 +450,7 @@ export async function checkout(
 				allow_promotion_codes: plan === 'pro',
 				metadata,
 				saved_payment_method_options: reuseCards,
-				...(plan === 'pass'
+				...(isPass(plan)
 					? { invoice_creation: { enabled: true } }
 					: { subscription_data: { metadata } }),
 				// Companies need their name, address and VAT number on the invoice.
@@ -504,7 +557,7 @@ export async function currentSub(userId: string) {
 			)
 		)
 		// A pass bought before Pro keeps running after it: Pro grants the plan and renews.
-		.orderBy(sql`${subscription.plan} = 'pass'`, desc(subscription.currentPeriodEnd))
+		.orderBy(sql`${subscription.plan} in ('pass', 'week')`, desc(subscription.currentPeriodEnd))
 		.limit(1);
 	return s ?? null;
 }
@@ -622,8 +675,14 @@ async function endDisputedSubscription(paymentIntent: string) {
 export const lockPasses = (tx: Pick<Tx, 'execute'>, userId: string) =>
 	tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'pass:' + userId}))`);
 
-export async function pullLaterPasses(tx: Pick<Tx, 'update'>, userId: string, end: Date, at: Date) {
-	const lost = passLoss(end, at);
+export async function pullLaterPasses(
+	tx: Pick<Tx, 'update'>,
+	userId: string,
+	end: Date,
+	at: Date,
+	plan: PlanId = 'pass'
+) {
+	const lost = passLoss(end, at, plan);
 	if (lost > 0)
 		await tx
 			.update(subscription)
@@ -633,12 +692,12 @@ export async function pullLaterPasses(tx: Pick<Tx, 'update'>, userId: string, en
 			.where(
 				and(
 					eq(subscription.userId, userId),
-					eq(subscription.plan, 'pass'),
+					eq(subscription.plan, plan),
 					eq(subscription.status, 'paid'),
-					// Only passes queued behind this one.
+					// Only passes queued behind this one: a pass queues behind its own kind.
 					gte(
 						subscription.currentPeriodEnd,
-						new Date(end.getTime() + (plans.pass.passDays ?? 90) * 86_400_000)
+						new Date(end.getTime() + (plans[plan].passDays ?? 0) * 86_400_000)
 					)
 				)
 			);
@@ -679,7 +738,7 @@ async function apply(tx: Tx, c: Change): Promise<string | undefined> {
 			.where(and(eq(labPack.paymentIntent, c.paymentIntent), gt(labPack.expiresAt, c.at)))
 			.returning({ userId: labPack.userId });
 		if (packs.length) return packs[0].userId;
-		// Hour packs and Exam Passes are keyed by their checkout session, so ask Stripe which one it was.
+		// Hour packs and passes are keyed by their checkout session, so ask Stripe which one it was.
 		const [s] = (
 			await stripe().checkout.sessions.list({ payment_intent: c.paymentIntent, limit: 1 })
 		).data;
@@ -704,7 +763,8 @@ async function apply(tx: Tx, c: Change): Promise<string | undefined> {
 				.onConflictDoNothing();
 			return;
 		}
-		if (s?.metadata?.plan !== 'pass' || !userId || !customer) {
+		const plan = s?.metadata?.plan ?? '';
+		if (!isPass(plan) || !userId || !customer) {
 			// Anything else paid a subscription invoice: no session, or a subscription-mode one.
 			if (c.endSubscription) await endDisputedSubscription(c.paymentIntent);
 			return;
@@ -726,7 +786,7 @@ async function apply(tx: Tx, c: Change): Promise<string | undefined> {
 				userId,
 				organizationId: null,
 				stripeCustomerId: customer,
-				plan: 'pass',
+				plan,
 				status: 'refunded',
 				seats: 1,
 				currentPeriodEnd: c.at,
@@ -736,7 +796,8 @@ async function apply(tx: Tx, c: Change): Promise<string | undefined> {
 				target: subscription.id,
 				set: { status: 'refunded', updatedAt: c.at }
 			});
-		if (was?.status === 'paid' && was.end) await pullLaterPasses(tx, userId, was.end, c.at);
+		if (was?.status === 'paid' && was.end)
+			await pullLaterPasses(tx, userId, was.end, c.at, plan);
 		await takeBackCertificates(userId, `pass_${s.id}`, tx);
 		// A second event for the same payment (a dispute, then its refund) finds it refunded already.
 		return was?.status === 'paid' ? userId : undefined;
@@ -783,9 +844,10 @@ async function apply(tx: Tx, c: Change): Promise<string | undefined> {
 		).length
 	)
 		return;
-	if (row.plan === 'pass' && row.userId) {
-		// A second pass starts when the first one ends. The lock makes passes applied at
-		// the same moment see each other, so each one queues behind the last.
+	if (isPass(row.plan) && row.userId) {
+		// A second pass starts when the first one of its kind ends. The lock makes passes
+		// applied at the same moment see each other, so each one queues behind the last.
+		// An Exam Pass bought during a Week Pass starts at once and outranks it (planFor).
 		await lockPasses(tx, row.userId);
 		const [p] = await tx
 			.select({ end: max(subscription.currentPeriodEnd) })
@@ -793,15 +855,13 @@ async function apply(tx: Tx, c: Change): Promise<string | undefined> {
 			.where(
 				and(
 					eq(subscription.userId, row.userId),
-					eq(subscription.plan, 'pass'),
+					eq(subscription.plan, row.plan),
 					eq(subscription.status, 'paid'),
 					ne(subscription.id, row.id)
 				)
 			);
 		if (p?.end && p.end > row.updatedAt)
-			row.currentPeriodEnd = new Date(
-				p.end.getTime() + (plans.pass.passDays ?? 0) * 86_400_000
-			);
+			row.currentPeriodEnd = passEnd(row.plan, row.updatedAt, p.end);
 	}
 	const [saved] = await tx
 		.insert(subscription)

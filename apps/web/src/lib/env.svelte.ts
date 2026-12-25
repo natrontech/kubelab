@@ -34,6 +34,10 @@ export type EnvStatus = {
 		sizes: string[];
 		/** The hours never reset (Free). */
 		once?: boolean;
+		/** A pass with its own hours (Week Pass): they end with it, at this time. */
+		until?: string | null;
+		/** The learner can buy hour packs now. */
+		packs?: boolean;
 	};
 	/** On POST: this was the account's first lab. */
 	first?: boolean;

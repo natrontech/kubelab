@@ -15,7 +15,7 @@ import { planName } from '#lib/contract.ts';
 import { m } from '#lib/paraglide/messages.js';
 
 type Locale = 'en' | 'de';
-type Kind = 'pro' | 'team' | 'pass' | 'hours';
+type Kind = 'pro' | 'team' | 'pass' | 'week' | 'hours';
 export type Contract = { id: string; kind: Kind; end: Date };
 
 const DAY = 86_400_000;
@@ -36,7 +36,7 @@ export async function contracts(userId: string, now = new Date()): Promise<Contr
 					org
 						? or(eq(subscription.userId, userId), eq(subscription.organizationId, org))
 						: eq(subscription.userId, userId),
-					inArray(subscription.plan, ['pro', 'team', 'pass']),
+					inArray(subscription.plan, ['pro', 'team', 'pass', 'week']),
 					inArray(subscription.status, [
 						'active',
 						'trialing',

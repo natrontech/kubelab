@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
-import { event } from '#lib/server/db/schema.ts';
+import { event, userPref } from '#lib/server/db/schema.ts';
 import type { Wall } from '#lib/paywall.ts';
 
 /**
@@ -54,4 +54,37 @@ export async function paywall(userId: string, wall: Wall, course: string | null 
 	} catch (e) {
 		console.error('track failed', 'paywall_view', e);
 	}
+}
+
+/** Offers the learner hid for good (dismissible() in lib/paywall.ts), from user_pref. */
+export async function wallsDismissed(userId: string) {
+	const [r] = await db
+		.select({ o: userPref.onboarding })
+		.from(userPref)
+		.where(sql`${userPref.userId} = ${userId}`);
+	return dismissedIn(r?.o);
+}
+
+/** The dismissed keys in user_pref.onboarding. */
+export const dismissedIn = (o: unknown) => {
+	const d = (o as { dismissed?: unknown } | null)?.dismissed;
+	return Array.isArray(d) ? d.filter((k): k is string => typeof k === 'string') : [];
+};
+
+/** Adds a key to user_pref.onboarding.dismissed, next to the goal kept there. */
+export async function dismissWallFor(userId: string, key: string) {
+	const add = JSON.stringify([key]);
+	await db
+		.insert(userPref)
+		.values({ userId, onboarding: { dismissed: [key] } })
+		.onConflictDoUpdate({
+			target: userPref.userId,
+			set: {
+				onboarding: sql`jsonb_set(coalesce(${userPref.onboarding}, '{}'::jsonb), '{dismissed}',
+					case when coalesce(${userPref.onboarding}->'dismissed', '[]'::jsonb) @> ${add}::jsonb
+					then ${userPref.onboarding}->'dismissed'
+					else coalesce(${userPref.onboarding}->'dismissed', '[]'::jsonb) || ${add}::jsonb end)`,
+				updatedAt: new Date()
+			}
+		});
 }

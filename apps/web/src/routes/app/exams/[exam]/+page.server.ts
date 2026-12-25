@@ -1,5 +1,6 @@
 import { error } from '@sveltejs/kit';
 import { catalog } from '#lib/server/catalog.ts';
+import { offers } from '#lib/server/marketing.ts';
 import { planFor } from '#lib/server/lab.ts';
 import { runningAttempt } from '#lib/server/exam.ts';
 import { examById, examPool } from '#lib/exams.ts';
@@ -21,6 +22,7 @@ export const load = async ({ params, locals }) => {
 			pool: examPool(e, catalog()).length
 		},
 		entitled: plan.exams,
+		passPrice: offers(plan.id).pass,
 		verified: u.emailVerified,
 		open: open
 			? { id: open.id, examId: open.examId, title: examById(open.examId)?.title }

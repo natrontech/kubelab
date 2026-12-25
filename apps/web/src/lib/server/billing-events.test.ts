@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import Stripe from 'stripe';
-import { changeFromEvent, planByLookupKey, purchaseOf, unrecordedPacks } from './billing-events.ts';
+import {
+	changeFromEvent,
+	passEnd,
+	planByLookupKey,
+	purchaseOf,
+	unrecordedPacks,
+	weekRefusal
+} from './billing-events.ts';
+import { passLoss, plans } from '#lib/plans.ts';
 
 const stripe = new Stripe('sk_test_123');
 const secret = 'whsec_test';
@@ -24,6 +32,7 @@ describe('changeFromEvent', () => {
 			pro_monthly: 'pro',
 			pro_yearly: 'pro',
 			pass_90d: 'pass',
+			pass_7d: 'week',
 			team_seat_yearly: 'team'
 		});
 	});
@@ -356,5 +365,73 @@ describe('purchaseOf', () => {
 			})
 		).toBeNull();
 		expect(purchaseOf(signed('customer.subscription.created', { id: 'sub_1' }))).toBeNull();
+	});
+});
+
+describe('Week Pass', () => {
+	const at = new Date(1_800_000_000 * 1000);
+	const day = 86_400_000;
+	const bought = (plan: string) =>
+		signed('checkout.session.completed', {
+			id: 'cs_w',
+			mode: 'payment',
+			payment_status: 'paid',
+			customer: 'cus_1',
+			client_reference_id: 'u1',
+			metadata: { plan, user_id: 'u1' }
+		});
+
+	it('upserts a pass row for 7 days from the event time', () => {
+		const c = changeFromEvent(bought('week'));
+		expect(c).toMatchObject({
+			kind: 'upsert',
+			row: { id: 'pass_cs_w', userId: 'u1', plan: 'week', status: 'paid' }
+		});
+		expect(c?.kind === 'upsert' && +c.row.currentPeriodEnd).toBe(+at + 7 * day);
+		expect(purchaseOf(bought('week'))).toEqual({
+			purchase: 'pass_cs_w',
+			kind: 'week',
+			userId: 'u1'
+		});
+	});
+
+	it('queues behind a running Week Pass and brings its own 7 days', () => {
+		const running = new Date(+at + 3 * day);
+		expect(+passEnd('week', at, running)).toBe(+running + 7 * day);
+		// The last one already ended: the new one starts at once.
+		expect(+passEnd('week', at, new Date(+at - day))).toBe(+at + 7 * day);
+		expect(+passEnd('week', at)).toBe(+at + 7 * day);
+	});
+
+	it('ends on a full refund, and a queued one moves back by what it loses', () => {
+		const c = changeFromEvent(
+			signed('charge.refunded', {
+				id: 'ch_w',
+				object: 'charge',
+				refunded: true,
+				payment_intent: 'pi_w'
+			})
+		);
+		expect(c).toMatchObject({ kind: 'revoke', paymentIntent: 'pi_w' });
+		// Refunded 2 days in: the queued pass moves back by the 5 days left.
+		expect(passLoss(new Date(+at + 5 * day), at, 'week')).toBe(5 * day);
+		// Refunded before it started: all 7 days, never more.
+		expect(passLoss(new Date(+at + 30 * day), at, 'week')).toBe(7 * day);
+	});
+
+	it('is the first purchase from Free, and not sold again after a refunded one', () => {
+		const free = { plan: plans.free, source: 'free' };
+		expect(weekRefusal(free, false)).toBeNull();
+		expect(weekRefusal({ plan: plans.week, source: 'subscription' }, false)).toBeNull();
+		expect(weekRefusal(free, true)).toMatch(/ended by a refund, a withdrawal or a dispute/);
+		expect(weekRefusal({ plan: plans.pro, source: 'subscription' }, false)).toMatch(/already/);
+		expect(weekRefusal({ plan: plans.pro, source: 'staff' }, false)).toMatch(/already/);
+		expect(weekRefusal({ plan: plans.team, source: 'team' }, false)).toMatch(/already/);
+		expect(weekRefusal({ plan: plans.pass, source: 'subscription' }, false)).toMatch(
+			/Exam Pass/
+		);
+		expect(weekRefusal({ plan: plans.workshop, source: 'workshop' }, false)).toMatch(
+			/workshop/
+		);
 	});
 });

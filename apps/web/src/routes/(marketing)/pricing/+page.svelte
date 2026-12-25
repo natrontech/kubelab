@@ -37,11 +37,17 @@
 					(p) =>
 						p.once
 							? m.pricing_v_hours_once({ hours: p.hours })
-							: m.pricing_v_hours_month({ hours: p.hours })
+							: p.perPass
+								? m.pricing_v_hours_pass({ hours: p.hours })
+								: m.pricing_v_hours_month({ hours: p.hours })
 				],
 				[
 					m.pricing_r_extra(),
-					(p) => hourPack.plans.includes(p.id) && m.pricing_v_packs({ hours: hourPack.hours })
+					// While the Week Pass is for sale, Free buys it instead of a pack (mayBuyPacks in lab.ts).
+					(p) =>
+						hourPack.plans.includes(p.id) &&
+						!(p.id === 'free' && week) &&
+						m.pricing_v_packs({ hours: hourPack.hours })
 				],
 				[m.pricing_r_session(), (p) => m.pricing_v_session({ hours: p.sessionMinutes / 60 })],
 				[m.pricing_r_idle(), (p) => `${p.idleMinutes} min`],
@@ -74,7 +80,13 @@
 			]
 		]
 	];
-	const cols = [plans.free, plans.pro, plans.pass, plans.team];
+	// The Week Pass shows only with a price (weekForSale in lib/server/marketing.ts).
+	const week = $derived(Boolean(data.pricing.week?.once));
+	const cols = $derived(
+		week
+			? [plans.free, plans.week, plans.pro, plans.pass, plans.team]
+			: [plans.free, plans.pro, plans.pass, plans.team]
+	);
 
 	// One Offer per price in PRICING. Without it the page shows no numbers, and neither does this.
 	const terms = { monthly: 'monthly', yearly: 'yearly', once: '' } as const;
@@ -137,6 +149,7 @@
 		current={data.current}
 		signedIn={Boolean(data.user)}
 		narrow={data.narrow}
+		show={data.week ? undefined : ['free', 'pro', 'pass']}
 	/>
 
 	<div id="team" class="mt-8 grid scroll-mt-24 gap-5 md:grid-cols-3">
@@ -279,7 +292,9 @@
 		</table>
 	</div>
 	<p class="mt-4 text-sm text-muted">
-		{m.pricing_limits({ days: plans.pass.passDays ?? 90 })}
+		{week
+			? m.pricing_limits_week({ days: plans.pass.passDays ?? 90, week: plans.week.passDays ?? 7 })
+			: m.pricing_limits({ days: plans.pass.passDays ?? 90 })}
 	</p>
 	<p id="hours" class="mt-2 text-sm text-muted">
 		{data.pricing.hours?.once

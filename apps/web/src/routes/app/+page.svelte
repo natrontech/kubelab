@@ -13,6 +13,7 @@
 	import { authClient } from '#lib/auth-client.ts';
 	import { codeOf } from '#lib/mfa.ts';
 	import { badgeLabel, hourPack, milestones, plans, xpForLevel } from '#lib/plans.ts';
+	import { dismissWall } from '#lib/paywall.ts';
 
 	let { data, form } = $props();
 	const first = $derived(data.me.name?.split(' ')[0] || 'there');
@@ -20,6 +21,18 @@
 	const env = appLab();
 	const labLeft = $derived(env.minutesLeft);
 	const labTotal = $derived(env.status?.plan.minutesTotal || 1);
+	const longDay = (d: Date | string) =>
+		new Date(d).toLocaleDateString('en-CH', {
+			day: 'numeric',
+			month: 'long',
+			timeZone: 'Europe/Zurich'
+		});
+	// The Week Pass cards: the ending one hides for good on its X, the ended one shows once.
+	let weekHidden = $state(false);
+	$effect(() => {
+		const c = data.weekCard;
+		if (c?.kind === 'ended') dismissWall(`week_ended:${c.id}`);
+	});
 	const labText = $derived(
 		[
 			Math.floor(labLeft / 60) && `${Math.floor(labLeft / 60)} h`,
@@ -186,6 +199,55 @@
 </div>
 
 <LabCard {env} exercise={data.running} left={labText} />
+{#if data.weekCard && !weekHidden}
+	{@const c = data.weekCard}
+	<section class="mt-6 flex flex-wrap items-start gap-4 card p-5" aria-labelledby="week-card">
+		<div class="min-w-0 grow basis-64">
+			<h2 id="week-card" class="font-semibold">
+				{c.kind === 'ending'
+					? `Your ${plans.week.name} ends on ${longDay(c.end)}`
+					: `Your ${plans.week.name} ended`}
+			</h2>
+			<p class="mt-1 text-sm text-fg-2">
+				{c.kind === 'ending'
+					? c.prices.pro
+						? `${plans.pro.name} is ${c.prices.pro} a month, cancel any time.`
+						: ''
+					: 'Your progress and certificates stay.'}
+				{c.kind === 'ending' && c.prices.week
+					? `Or take another week for ${c.prices.week}.`
+					: c.kind === 'ended' && c.prices.pro
+						? `${plans.pro.name} is ${c.prices.pro} a month, cancel any time.`
+						: ''}
+			</p>
+			<div class="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+				<!-- Plausible tagged events, as on the plan cards: the classes carry plan and place. -->
+				{#if c.prices.pro}<a
+						href="/app/checkout?plan=pro"
+						class="plausible-event-name=Choose+plan plausible-event-plan=pro plausible-event-position=week-{c.kind} btn-primary btn-sm"
+					>
+						Get {plans.pro.name}
+					</a>{/if}
+				{#if c.prices.week}<a
+						href="/app/checkout?plan=week"
+						class="plausible-event-name=Choose+plan plausible-event-plan=week plausible-event-position=week-{c.kind} btn-secondary btn-sm"
+					>
+						Another week for {c.prices.week}
+					</a>{/if}
+			</div>
+		</div>
+		<button
+			class="btn-ghost btn-sm"
+			aria-label="Hide this"
+			onclick={() => {
+				weekHidden = true;
+				if (c.kind === 'ending') dismissWall('week_ending');
+			}}
+		>
+			<X class="size-4" aria-hidden="true" />
+		</button>
+	</section>
+{/if}
 {#if prompt}
 	<section class="mt-6 flex flex-wrap items-center gap-4 card p-5" aria-labelledby="passkey-prompt">
 		<KeyRound class="size-5 flex-none text-accent-600" aria-hidden="true" />
@@ -269,16 +331,39 @@
 					{next.title}
 				</h2>
 				<p class="mt-2 text-sm text-fg-2">
-					The next exercise in {next.course} opens with {plans.pro.name}. Your progress stays.
+					{#if data.offer.week}
+						{data.narrow
+							? `You finished the free modules of ${next.course}.`
+							: `The next exercise in ${next.course} is not part of Free.`}
+						A {plans.week.name} opens every course for {plans.week.passDays} days with {plans.week
+							.hours} lab hours, paid once. Your progress stays.
+					{:else}
+						The next exercise in {next.course} opens with {plans.pro.name}. Your progress stays.
+					{/if}
 				</p>
 				<div class="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2">
 					<!-- Plausible tagged event, as on the plan cards: the classes carry plan and place. -->
-					<a
-						href="/app/checkout?plan=pro"
-						class="plausible-event-name=Choose+plan plausible-event-plan=pro plausible-event-position=continue-wall btn-primary"
-					>
-						Get {plans.pro.name}
-					</a>
+					{#if data.offer.week}
+						<a
+							href="/app/checkout?plan=week"
+							class="plausible-event-name=Choose+plan plausible-event-plan=week plausible-event-position=continue-wall btn-primary"
+						>
+							Get {plans.week.passDays} days for {data.offer.week}
+						</a>
+						{#if data.offer.pro}<a
+								href="/app/checkout?plan=pro"
+								class="plausible-event-name=Choose+plan plausible-event-plan=pro plausible-event-position=continue-wall btn-secondary"
+							>
+								{plans.pro.name}, {data.offer.pro} a month
+							</a>{/if}
+					{:else}
+						<a
+							href="/app/checkout?plan=pro"
+							class="plausible-event-name=Choose+plan plausible-event-plan=pro plausible-event-position=continue-wall btn-primary"
+						>
+							Get {plans.pro.name}
+						</a>
+					{/if}
 					<a
 						href="/app/courses/{data.current}"
 						class="text-sm font-medium text-accent-600 hover:underline"
@@ -574,7 +659,9 @@
 				<p class="mt-2 text-xs text-muted">
 					{data.planName} plan. {data.planId === 'free'
 						? 'These hours do not reset.'
-						: 'Resets on the 1st.'}
+						: env.status?.plan.until
+							? `The hours end with it on ${longDay(env.status.plan.until)}.`
+							: 'Resets on the 1st.'}
 					{#if data.planId === 'free'}<a
 							href="/pricing"
 							class="font-medium text-accent-600 underline underline-offset-2"

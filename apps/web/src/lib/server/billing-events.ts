@@ -1,6 +1,6 @@
 // Stripe event → subscription row. Pure, so it runs in tests without a database.
 import type Stripe from 'stripe';
-import { hourPack, plans, type PlanId } from '#lib/plans.ts';
+import { hourPack, isPass, plans, type PlanId } from '#lib/plans.ts';
 
 /** Stripe price lookup key → plan, built from plans.ts. */
 export const planByLookupKey: Record<string, PlanId> = Object.fromEntries(
@@ -34,7 +34,7 @@ export type Change =
 			at: Date;
 	  }
 	/**
-	 * A fully refunded or disputed payment: the hour pack or Exam Pass it bought ends.
+	 * A fully refunded or disputed payment: the hour pack, Exam Pass or Week Pass it bought ends.
 	 * A lost dispute on a subscription payment also ends that subscription.
 	 */
 	| { kind: 'revoke'; paymentIntent: string; endSubscription: boolean; at: Date }
@@ -63,13 +63,26 @@ export const unrecordedPacks = (
 			!recorded.has(s.id)
 	).length;
 
+/**
+ * When a pass bought at `at` ends: passDays after the purchase, or after `last`, the end of
+ * the last pass of its kind that still runs. A second pass queues behind the first.
+ */
+export const passEnd = (plan: 'pass' | 'week', at: Date, last?: Date | null) =>
+	new Date(
+		Math.max(at.getTime(), last?.getTime() ?? 0) + (plans[plan].passDays ?? 0) * 86_400_000
+	);
+
 const idOf = (x: string | { id: string } | null | undefined) =>
 	typeof x === 'string' ? x : (x?.id ?? null);
 
-export type Purchase = { purchase: string; kind: 'pro' | 'pass' | 'hours'; userId: string };
+export type Purchase = {
+	purchase: string;
+	kind: 'pro' | 'pass' | 'week' | 'hours';
+	userId: string;
+};
 
 /**
- * A learner's own paid checkout for Pro, an Exam Pass or an hour pack: the contract that
+ * A learner's own paid checkout for Pro, a pass or an hour pack: the contract that
  * purchase-mail.ts confirms. The id is the one withdrawal.ts uses. Team buyers are businesses.
  */
 export function purchaseOf(e: Stripe.Event): Purchase | null {
@@ -87,7 +100,7 @@ export function purchaseOf(e: Stripe.Event): Purchase | null {
 		return sub ? { purchase: sub, kind: 'pro', userId } : null;
 	}
 	if (s.mode !== 'payment') return null;
-	if (plan === 'pass') return { purchase: `pass_${s.id}`, kind: 'pass', userId };
+	if (plan && isPass(plan)) return { purchase: `pass_${s.id}`, kind: plan, userId };
 	if (plan === 'hours') return { purchase: s.id, kind: 'hours', userId };
 	return null;
 }
@@ -120,22 +133,22 @@ export function changeFromEvent(e: Stripe.Event): Change {
 							at
 						}
 					: null;
-			if (s.metadata?.plan !== 'pass') return null;
+			const plan = s.metadata?.plan ?? '';
+			if (!isPass(plan)) return null;
 			const customer = idOf(s.customer);
 			if (!userId || !customer) return null;
 			return {
 				kind: 'upsert',
 				row: {
+					// Both passes share the row id shape: withdrawal.ts and billing.ts read the session from it.
 					id: `pass_${s.id}`,
 					userId,
 					organizationId: null,
 					stripeCustomerId: customer,
-					plan: 'pass',
+					plan,
 					status: 'paid',
 					seats: 1,
-					currentPeriodEnd: new Date(
-						at.getTime() + (plans.pass.passDays ?? 0) * 86_400_000
-					),
+					currentPeriodEnd: passEnd(plan, at),
 					updatedAt: at
 				}
 			};
@@ -214,5 +227,23 @@ export function changeFromEvent(e: Stripe.Event): Change {
 			return sub ? { kind: 'status', id: sub, status: 'past_due', at } : null;
 		}
 	}
+	return null;
+}
+
+/**
+ * Why this account may not buy a Week Pass now, or null. It is the first purchase for Free:
+ * a plan that already opens every course, a workshop, or an earlier Week Pass that ended by a
+ * full refund, withdrawal or dispute rule it out. Another Week Pass queues behind a running one.
+ */
+export function weekRefusal(now: { plan: { id: PlanId }; source: string }, refunded: boolean) {
+	const week = plans.week.name;
+	if (now.source === 'workshop')
+		return `Your workshop includes every course until it ends. Buy the ${week} after it.`;
+	if (now.source === 'team' || now.source === 'staff' || now.plan.id === 'pro')
+		return `Your plan already includes everything in the ${week}.`;
+	if (now.plan.id === 'pass')
+		return `Your ${plans.pass.name} already includes everything in the ${week}.`;
+	if (refunded)
+		return `This account cannot buy another ${week} after one ended by a refund, a withdrawal or a dispute. ${plans.pro.name} is open to you.`;
 	return null;
 }

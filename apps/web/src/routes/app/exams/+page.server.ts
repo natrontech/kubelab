@@ -1,4 +1,5 @@
 import { catalog } from '#lib/server/catalog.ts';
+import { offers } from '#lib/server/marketing.ts';
 import { planFor } from '#lib/server/lab.ts';
 import { listAttempts } from '#lib/server/exam.ts';
 import { examById, examPool, exams } from '#lib/exams.ts';
@@ -9,6 +10,7 @@ export const load = async ({ locals }) => {
 	const open = attempts.find((a) => a.state === 'active');
 	return {
 		entitled: plan.exams,
+		passPrice: offers(plan.id).pass,
 		exams: exams.map((e) => ({
 			id: e.id,
 			title: e.title,

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { ArrowRight, Lock, Timer } from '@lucide/svelte';
+	import { plans } from '#lib/plans.ts';
 
 	let { data } = $props();
 	const day = (d: Date) =>
@@ -19,7 +20,11 @@
 	<div class="mt-6 flex flex-wrap items-center gap-4 card p-5">
 		<Lock class="size-5 shrink-0 text-accent-600" aria-hidden="true" />
 		<p class="min-w-0 flex-1 text-sm">
-			<span class="font-semibold">Practice exams come with Pro and Exam Pass.</span>
+			<span class="font-semibold">
+				Practice exams are part of the {plans.pass.name}{data.passPrice
+					? ` (${data.passPrice}, ${plans.pass.passDays} days)`
+					: ''} and {plans.pro.name}.
+			</span>
 			<span class="text-fg-2">You can read how they work below. Upgrade to start one.</span>
 		</p>
 		<a href="/pricing" class="btn-primary">See plans</a>

@@ -55,7 +55,7 @@ export const actions = {
 		if (wait) return fail(429, { ...values, error: m.signup_err_limit({ minutes: wait }) });
 		// A plan picked on /pricing survives sign-up: the verification link opens its review page.
 		const plan = event.url.searchParams.get('plan') ?? '';
-		const target = /^(pro-(month|year)|pass|team)$/.test(plan)
+		const target = /^(pro-(month|year)|pass|week|team)$/.test(plan)
 			? `/app/checkout?plan=${plan.replace('-', '&interval=')}`
 			: next;
 		const callbackURL = mark(target, 'welcome', 'email');

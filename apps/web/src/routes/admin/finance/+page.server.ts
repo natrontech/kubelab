@@ -80,6 +80,7 @@ export const load = async ({ locals }) => {
 			newTeams: count('new', month, 'team'),
 			newSeats: count('new', month, 'team', true),
 			passes: count('new', month, 'pass'),
+			weeks: count('new', month, 'week'),
 			packs: count('packs', month),
 			churned: count('churned', month),
 			learners,
@@ -99,6 +100,7 @@ export const load = async ({ locals }) => {
 			m.newPro ||
 			m.newTeams ||
 			m.passes ||
+			m.weeks ||
 			m.packs ||
 			m.churned ||
 			m.learners ||
@@ -109,7 +111,8 @@ export const load = async ({ locals }) => {
 		pro: plan('pro')?.n ?? 0,
 		teams: plan('team')?.n ?? 0,
 		seats: plan('team')?.seats ?? 0,
-		passes: plan('pass')?.n ?? 0
+		passes: plan('pass')?.n ?? 0,
+		weeks: plan('week')?.n ?? 0
 	};
 
 	// Per plan, last 30 days: VM cost split by each plan's share of lab hours. Revenue
@@ -120,19 +123,23 @@ export const load = async ({ locals }) => {
 	const paid = shown.reduce((a, m) => a + m.gross, 0);
 	const netShare = paid > 0 ? shown.reduce((a, m) => a + m.net, 0) / paid : null;
 	const mrr = money.ok ? money.data.mrr : null;
-	const passPrice = money.ok ? money.data.prices[plans.pass.stripe?.once ?? ''] : undefined;
+	const priceOf = (p: 'pass' | 'week') =>
+		money.ok ? money.data.prices[plans[p].stripe?.once ?? ''] : undefined;
 	const monthly = (p: string): number | null => {
 		if (p === 'free') return 0;
 		if (netShare === null) return null;
 		if (p === 'pro' || p === 'team') return mrr ? Math.round((mrr[p] ?? 0) * netShare) : null;
 		// A pass runs passDays: its price spread over them.
-		if (p === 'pass' && passPrice)
-			return Math.round(
-				((active.passes * passPrice * 30) / (plans.pass.passDays ?? 90)) * netShare
-			);
+		if (p === 'pass' || p === 'week') {
+			const price = priceOf(p);
+			const running = p === 'pass' ? active.passes : active.weeks;
+			return price
+				? Math.round(((running * price * 30) / (plans[p].passDays ?? 1)) * netShare)
+				: null;
+		}
 		return null; // Workshops are invoiced by hand.
 	};
-	const perPlan = ['free', 'pro', 'team', 'pass', 'workshop'].map((p) => {
+	const perPlan = ['free', 'pro', 'team', 'pass', 'week', 'workshop'].map((p) => {
 		const u = usage.find((x) => x.plan === p);
 		const cost =
 			lab30.cost !== null && used > 0

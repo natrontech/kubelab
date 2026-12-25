@@ -12,13 +12,13 @@ const SECRET = process.env.BETTER_AUTH_SECRET ?? 'dev-only-secret-not-for-produc
 
 /**
  * The narrowed-Free switch (opens() in src/lib/plans.ts): a Week Pass price and FREE_NARROW_FROM.
- * CI has neither. Tests of the old Free skip under it; free-narrow.e2e.ts tests the new one.
+ * CI has neither. Tests of the old Free and its Pro-only walls skip once the Week Pass is for
+ * sale; free-narrow.e2e.ts and week-pass.e2e.ts test the new ones.
  */
-export const narrowFree = Boolean(
-	process.env.FREE_NARROW_FROM && JSON.parse(process.env.PRICING || '{}').week?.once
-);
-const OLD_FREE = 'the old Free rule: free-narrow.e2e.ts covers the narrowed one';
-export const skipIfNarrow = () => test.skip(narrowFree, OLD_FREE);
+export const weekForSale = Boolean(JSON.parse(process.env.PRICING || '{}').week?.once);
+export const narrowFree = Boolean(process.env.FREE_NARROW_FROM && weekForSale);
+const OLD_FREE = 'the old Free walls: free-narrow.e2e.ts and week-pass.e2e.ts cover the new ones';
+export const skipIfNarrow = () => test.skip(weekForSale, OLD_FREE);
 
 /** Dev pages hydrate late; a click before that submits the form natively. */
 export async function open(page: Page, path: string) {

@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+	better,
 	hourPack,
+	hoursFrom,
 	inviteGrant,
+	isPass,
 	isoDay,
 	isStaff,
 	lockedCourse,
@@ -10,7 +13,8 @@ import {
 	packBalance,
 	packsPerMonth,
 	passLoss,
-	plans
+	plans,
+	rank
 } from './plans.ts';
 
 const d = (s: string) => new Date(`${s}T00:00:00Z`);
@@ -199,5 +203,52 @@ describe('isStaff', () => {
 	it('gives every admin Pro, and nobody when the list is empty', () => {
 		expect(isStaff(u('a@example.test', false, 'admin'), [])).toBe(true);
 		expect(isStaff(u('a@natron.io'), [])).toBe(false);
+	});
+});
+
+describe('Week Pass', () => {
+	it('ranks above Free and below a running workshop', () => {
+		expect(rank).toEqual(['free', 'week', 'workshop', 'pass', 'pro', 'team']);
+		expect(better('week', 'free')).toBe('week');
+		expect(better('week', 'workshop')).toBe('workshop');
+		expect(better('week', 'pass')).toBe('pass');
+		expect(better('pro', 'week')).toBe('pro');
+	});
+
+	it('is a pass with its own hours, and may buy packs', () => {
+		expect(isPass('week')).toBe(true);
+		expect(isPass('pass')).toBe(true);
+		expect(isPass('pro')).toBe(false);
+		expect(plans.week.perPass).toBe(true);
+		expect(
+			Object.values(plans)
+				.filter((p) => p.perPass)
+				.map((p) => p.id)
+		).toEqual(['week']);
+		expect(plans.week).toMatchObject({
+			hours: 15,
+			passDays: 7,
+			sizes: ['small'],
+			exams: false
+		});
+		expect(hourPack.plans).toContain('week');
+	});
+
+	it('loses its own days on a refund, not the Exam Pass days', () => {
+		const at = d('2027-01-01');
+		expect(passLoss(d('2027-03-01'), at, 'week')).toBe(7 * 86_400_000);
+		expect(passLoss(d('2027-03-01'), at)).toBe(59 * 86_400_000);
+	});
+
+	it('counts hours from the pass start, not the month', () => {
+		const now = new Date('2027-01-20T12:00:00Z');
+		// Two passes in one UTC month: each counts from its own start.
+		expect(hoursFrom(plans.week, d('2027-01-15'), now)).toEqual(d('2027-01-08'));
+		expect(hoursFrom(plans.week, d('2027-01-22'), now)).toEqual(d('2027-01-15'));
+		// A pass across a month boundary counts from its start in the old month.
+		expect(hoursFrom(plans.week, d('2027-02-03'), d('2027-02-01'))).toEqual(d('2027-01-27'));
+		// Pro counts from the month, Free from the first lab.
+		expect(hoursFrom(plans.pro, undefined, now)).toEqual(d('2027-01-01'));
+		expect(hoursFrom(plans.free, undefined, now)).toEqual(new Date(0));
 	});
 });

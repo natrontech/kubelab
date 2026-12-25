@@ -33,14 +33,21 @@
 						m.plan_f_all_courses({}, loc),
 						m.plan_f_certificates({}, loc)
 					]
-				: [
-						...(team ? [m.pricing_team_f_seats({}, loc)] : []),
-						m.plan_f_month_hours({ hours: plans.pro.hours }, loc),
-						m.plan_f_all_courses({}, loc),
-						m.plan_f_larger({}, loc),
-						m.plan_f_exams({}, loc),
-						m.plan_f_certificates({}, loc)
-					]
+				: data.plan === 'week'
+					? [
+							m.plan_f_week_days({ days: plans.week.passDays ?? 7 }, loc),
+							m.plan_f_week_hours({ hours: plans.week.hours }, loc),
+							m.plan_f_no_sub({}, loc),
+							m.plan_f_certificates({}, loc)
+						]
+					: [
+							...(team ? [m.pricing_team_f_seats({}, loc)] : []),
+							m.plan_f_month_hours({ hours: plans.pro.hours }, loc),
+							m.plan_f_all_courses({}, loc),
+							m.plan_f_larger({}, loc),
+							m.plan_f_exams({}, loc),
+							m.plan_f_certificates({}, loc)
+						]
 	);
 	const price = $derived(data.amount ? money(data.amount, data.currency) : '');
 	const terms = $derived(
@@ -67,11 +74,17 @@
 				? m.checkout_note_hours_plan({ until }, loc)
 				: data.note === 'pro_over_pass'
 					? m.checkout_note_pro_over_pass({}, loc)
-					: data.note === 'team_over_pro'
-						? m.checkout_note_team_over_pro({}, loc)
-						: ''
+					: data.note === 'pro_over_week'
+						? m.checkout_note_pro_over_week({}, loc)
+						: data.note === 'pass_over_week'
+							? m.checkout_note_pass_over_week({}, loc)
+							: data.note === 'week_queued'
+								? m.checkout_note_week_queued({ date: until }, loc)
+								: data.note === 'team_over_pro'
+									? m.checkout_note_team_over_pro({}, loc)
+									: ''
 	);
-	// Where the purchase started: hour packs on Billing, Team on its page, Pro and the pass on pricing.
+	// Where the purchase started: hour packs on Billing, Team on its page, Pro and the passes on pricing.
 	const back = $derived(
 		data.plan === 'hours'
 			? '/app/settings/billing'

@@ -189,7 +189,9 @@ test('in the workspace a free learner sees which plans lift a wall', async ({ pa
 					once: true,
 					minutesTotal: 120,
 					minutesUsed: 120 - lab.left,
-					sizes: ['small']
+					sizes: ['small'],
+					// Free buys packs while the Week Pass is not for sale (mayBuyPacks in lab.ts).
+					packs: true
 				}
 			}
 		});

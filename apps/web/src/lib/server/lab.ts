@@ -11,7 +11,7 @@ import {
 	isNull,
 	lt,
 	lte,
-	ne,
+	notInArray,
 	notLike,
 	or,
 	sql
@@ -38,11 +38,14 @@ import {
 } from '#lib/server/db/schema.ts';
 import { signTerminalToken } from '#lib/server/token.ts';
 import type { EnvStatus } from '#lib/env.svelte.ts';
+import { offers, weekForSale } from '#lib/server/marketing.ts';
 import {
 	better,
 	hourPack,
+	hoursFrom,
 	isStaff,
 	packBalance,
+	passPlans,
 	plans,
 	rank,
 	type Plan,
@@ -58,12 +61,24 @@ export const terminalToken = (env: string, user: string) =>
 export async function planFor(
 	userId: string,
 	q: Pick<typeof db, 'select'> = db
-): Promise<{ plan: Plan; source: string; purchase?: string; workshop?: string }> {
+): Promise<{
+	plan: Plan;
+	source: string;
+	purchase?: string;
+	workshop?: string;
+	/** The end of the learner's own plan: a pass ends here (quota() counts its hours from its start). */
+	until?: Date;
+}> {
 	const now = new Date();
 	let id: PlanId = 'free';
 	let source = 'free';
 	const subs = await q
-		.select({ id: subscription.id, plan: subscription.plan, org: subscription.organizationId })
+		.select({
+			id: subscription.id,
+			plan: subscription.plan,
+			org: subscription.organizationId,
+			end: subscription.currentPeriodEnd
+		})
 		.from(subscription)
 		.where(
 			and(
@@ -73,10 +88,15 @@ export async function planFor(
 				// A pass bought ahead starts when the one before it ends (billing.ts), so it counts
 				// only from then. Otherwise withdrawing the first pass would leave the second running.
 				or(
-					ne(subscription.plan, 'pass'),
-					lte(
-						subscription.currentPeriodEnd,
-						new Date(now.getTime() + (plans.pass.passDays ?? 90) * 86_400_000)
+					notInArray(subscription.plan, [...passPlans]),
+					...passPlans.map((p) =>
+						and(
+							eq(subscription.plan, p),
+							lte(
+								subscription.currentPeriodEnd,
+								new Date(now.getTime() + (plans[p].passDays ?? 0) * 86_400_000)
+							)
+						)
 					)
 				),
 				or(
@@ -92,11 +112,13 @@ export async function planFor(
 			)
 		);
 	let purchase: string | undefined;
+	let until: Date | undefined;
 	for (const s of subs) {
 		const next = better(s.plan as PlanId, id);
 		if (next !== id) {
 			[id, source] = [next, s.org ? 'team' : 'subscription'];
 			purchase = s.org ? undefined : s.id;
+			until = s.org ? undefined : s.end;
 		}
 	}
 	// userPlans below is the same rule in SQL for lists.
@@ -107,7 +129,7 @@ export async function planFor(
 		.from(user)
 		.where(eq(user.id, userId));
 	if (u && isStaff(u, STAFF_EMAIL_DOMAINS) && better('pro', id) === 'pro')
-		[id, source, purchase] = ['pro', 'staff', undefined];
+		[id, source, purchase, until] = ['pro', 'staff', undefined, undefined];
 	const [ws] = await q
 		.select({ id: workshop.id })
 		.from(workshopMember)
@@ -123,7 +145,7 @@ export async function planFor(
 		.limit(1);
 	if (ws && better('workshop', id) === 'workshop')
 		return { plan: plans.workshop, source: 'workshop', workshop: ws.id };
-	return { plan: plans[id], source, purchase };
+	return { plan: plans[id], source, purchase, until };
 }
 
 /**
@@ -147,7 +169,8 @@ export function userPlans() {
 		from (
 			select s.user_id, s.plan from subscription s
 			where s.organization_id is null and ${live('s')}
-				and (s.plan <> 'pass' or s.current_period_end <= now() + ${plans.pass.passDays ?? 90}::int * interval '1 day')
+				and (s.plan not in ('pass', 'week') or s.current_period_end <= now()
+					+ (case s.plan when 'week' then ${plans.week.passDays ?? 0}::int else ${plans.pass.passDays ?? 0}::int end) * interval '1 day')
 			union all
 			select m.user_id, s.plan from (
 				select user_id, organization_id,
@@ -270,18 +293,16 @@ export async function packsBoughtThisMonth(userId: string, q: Pick<typeof db, 's
  * (`planTotal`), then hour packs. `total - used` is what is left.
  */
 export async function quota(userId: string) {
-	const [{ plan, source, workshop }, bonus, packList] = await Promise.all([
+	const [{ plan, source, workshop, until }, bonus, packList] = await Promise.all([
 		planFor(userId),
 		bonusMinutes(userId),
 		packsOf(userId)
 	]);
 	// Plan minutes only: minutes a pack paid for are charged to the pack, not twice.
-	const now = new Date();
-	const from = plan.once
-		? new Date(0)
-		: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth()));
+	// A Week Pass brings its own hours: minutes before its start, on Free or an earlier pass, do not count.
+	const from = hoursFrom(plan, until);
 	const [all, fromPacks] = await Promise.all([
-		minutesUsed(userId, plan.once),
+		minutesUsed(userId, plan.once, plan.perPass && until ? from : undefined),
 		packMinutesSince(userId, from)
 	]);
 	const used = Math.max(0, all - fromPacks);
@@ -291,6 +312,7 @@ export async function quota(userId: string) {
 		plan,
 		source,
 		workshop,
+		until: plan.perPass ? until : undefined,
 		used,
 		bonus,
 		planTotal,
@@ -346,7 +368,10 @@ const STOPS = ['idle', 'session limit', 'account suspended', 'vm lost', 'vm off'
 
 /** The learner's lab and hours, for /api/env (which adds the terminal) and the app's header. */
 export async function labStatus(userId: string): Promise<EnvStatus> {
-	const [env, { plan, used, total }] = await Promise.all([activeEnv(userId), quota(userId)]);
+	const [env, { plan, until, used, total }] = await Promise.all([
+		activeEnv(userId),
+		quota(userId)
+	]);
 	const last = env ?? (await lastEnv(userId));
 	// Waiting long means every VM is taken: tell the learner where they stand.
 	const queue =
@@ -388,13 +413,60 @@ export async function labStatus(userId: string): Promise<EnvStatus> {
 			minutesTotal: total,
 			minutesUsed: used,
 			sizes: plan.sizes,
-			once: !!plan.once
+			once: !!plan.once,
+			until: until?.toISOString() ?? null,
+			packs: mayBuyPacks(plan.id)
 		},
 		now: Date.now()
 	};
 }
 
 export class LabError extends Error {}
+
+/** Hour packs are for plans that have them. While the Week Pass is for sale, Free buys that instead. */
+export const mayBuyPacks = (plan: PlanId) =>
+	hourPack.plans.includes(plan) && !(plan === 'free' && weekForSale());
+
+/** What the paywalls offer this learner (offers() in marketing.ts). */
+export const wallOffers = async (userId: string, plan: PlanId) =>
+	offers(plan, plan === 'free' && weekForSale() && (await weekRefunded(userId)));
+
+/**
+ * An earlier Week Pass of the account ended by a full refund or a dispute: no new one. A withdrawal
+ * also marks the row refunded, but it is the learner's right and refunds only the unused share.
+ */
+export async function weekRefunded(userId: string) {
+	const [r] = await db
+		.select({ id: subscription.id })
+		.from(subscription)
+		.where(
+			and(
+				eq(subscription.userId, userId),
+				eq(subscription.plan, 'week'),
+				eq(subscription.status, 'refunded'),
+				sql`not exists (select 1 from event where name = 'withdraw' and props->>'purchase' = ${subscription.id})`
+			)
+		)
+		.limit(1);
+	return !!r;
+}
+
+/** A paid pass of this plan that starts when the one ending at `end` ends (billing.ts queues it). */
+async function passAfter(userId: string, plan: PlanId, end: Date) {
+	const [r] = await db
+		.select({ id: subscription.id })
+		.from(subscription)
+		.where(
+			and(
+				eq(subscription.userId, userId),
+				eq(subscription.plan, plan),
+				eq(subscription.status, 'paid'),
+				gt(subscription.currentPeriodEnd, end)
+			)
+		)
+		.limit(1);
+	return !!r;
+}
 
 /** An admin's quarantine holds the account until its machine is deleted. */
 export async function onHold(userId: string) {
@@ -472,21 +544,43 @@ export async function startEnv(userId: string, size: Size = 'small', fresh = fal
 			'Your account is on hold. Write to support@kubelab.ch to start labs again.'
 		);
 	await settleReferrals(userId);
-	const { plan, workshop, used, planTotal, packs } = await quota(userId);
+	const { plan, workshop, until, used, planTotal, packs } = await quota(userId);
 	if (!plan.sizes.includes(size)) throw new LabError(`The ${size} size needs a paid plan.`);
-	const planLeft = Math.max(0, planTotal - used);
+	const now = new Date();
+	let planLeft = Math.max(0, planTotal - used);
+	// Minutes after the month ends come from the next month's plan, not from packs.
+	let planUntil: Date | null = plan.once
+		? null
+		: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+	if (plan.perPass && until) {
+		// A pass's hours end with the pass. A Week Pass queued behind it counts the minutes after
+		// its end from its own hours (quota()); without one they come from packs, or the lab stops.
+		planUntil = until;
+		if (!(await passAfter(userId, plan.id, until))) {
+			planLeft = Math.min(
+				planLeft,
+				Math.max(0, Math.floor((until.getTime() - now.getTime()) / 60_000))
+			);
+			planUntil = null;
+		}
+	}
 	const left = planLeft + packs;
 	if (left < 1) {
 		// The learn page shows this wall from /api/env (lib/paywall.ts); this is a stale page.
 		if (plan.once || hourPack.plans.includes(plan.id)) await paywall(userId, 'hours_out');
 		throw new LabError(
 			plan.once
-				? `You used your free lab hours. Upgrade to Pro, or add ${hourPack.hours} hours or invite a friend under Settings → Billing.`
-				: `You used your ${planTotal / 60} lab hours this month.${hourPack.plans.includes(plan.id) ? ` Add ${hourPack.hours} hours under Billing, or wait for the 1st.` : ''}`
+				? weekForSale() && !(await weekRefunded(userId))
+					? `You used your ${plan.hours} free lab hours. Your progress and saved lab stay. A ${plans.week.name} gives you ${plans.week.hours} lab hours and every course for ${plans.week.passDays} days, paid once.`
+					: mayBuyPacks(plan.id)
+						? `You used your free lab hours. Upgrade to Pro, or add ${hourPack.hours} hours or invite a friend under Settings → Billing.`
+						: 'You used your free lab hours. Upgrade to Pro, or invite a friend under Settings → Billing.'
+				: plan.perPass && until
+					? `You used the ${planTotal / 60} lab hours of your ${plan.name}. It ends on ${until.toLocaleDateString('en-CH', { day: 'numeric', month: 'long', timeZone: 'Europe/Zurich' })}. Add ${hourPack.hours} hours under Billing.`
+					: `You used your ${planTotal / 60} lab hours this month.${hourPack.plans.includes(plan.id) ? ` Add ${hourPack.hours} hours under Billing, or wait for the 1st.` : ''}`
 		);
 	}
 	const minutes = Math.min(plan.sessionMinutes, left);
-	const now = new Date();
 	if (fresh) await discardLab(userId);
 	try {
 		const [e] = await db
@@ -500,10 +594,7 @@ export async function startEnv(userId: string, size: Size = 'small', fresh = fal
 				workshopId: workshop,
 				expiresAt: new Date(now.getTime() + minutes * 60_000),
 				planLeft,
-				// Minutes after the month ends come from the next month's plan, not from packs.
-				planUntil: plan.once
-					? null
-					: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1))
+				planUntil
 			})
 			.returning();
 		return e;

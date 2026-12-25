@@ -135,6 +135,10 @@
 	<div class="card p-5">
 		<dt class="text-sm text-muted">Exam Passes running</dt>
 		<dd class="mt-1 text-2xl font-semibold whitespace-nowrap tabular-nums">{data.active.passes}</dd>
+		<dd class="mt-1 text-sm text-muted tabular-nums">
+			{data.active.weeks}
+			{data.active.weeks === 1 ? 'Week Pass' : 'Week Passes'}
+		</dd>
 	</div>
 </dl>
 <p class="mt-2 text-sm text-muted">
@@ -231,6 +235,7 @@
 						<th scope="col" class="px-3 py-2 text-right font-medium">New Pro</th>
 						<th scope="col" class="px-3 py-2 text-right font-medium {wide}">New Team seats</th>
 						<th scope="col" class="px-3 py-2 text-right font-medium {wide}">Exam Passes sold</th>
+						<th scope="col" class="px-3 py-2 text-right font-medium {wide}">Week Passes sold</th>
 						<th scope="col" class="px-3 py-2 text-right font-medium {wide}">Hour packs sold</th>
 						<th scope="col" class="px-3 py-2 text-right font-medium">Churned</th>
 						<th scope="col" class="px-3 py-2 text-right font-medium">Active learners</th>
@@ -250,6 +255,7 @@
 									</span>{/if}
 							</td>
 							<td class="px-3 text-right tabular-nums {wide}">{m.passes}</td>
+							<td class="px-3 text-right tabular-nums {wide}">{m.weeks}</td>
 							<td class="px-3 text-right tabular-nums {wide}">{m.packs}</td>
 							<td class="px-3 text-right tabular-nums {m.churned ? 'text-danger-700' : ''}">
 								{m.churned}
@@ -366,10 +372,10 @@
 <section class="mt-6 card p-5" aria-labelledby="plans-title">
 	<h2 id="plans-title" class="text-base font-semibold">Per plan, last 30 days</h2>
 	<p class="mt-1 text-sm text-muted">
-		In CHF. Learner VM costs split by each plan's share of lab hours, by the learner's plan today.
-		Revenue and margin are a month. Revenue is MRR, and Exam Passes spread over their days, after
-		fees, tax and refunds at the share of net above. Hour packs are left out: their hours run on the
-		buyer's plan. Workshops are invoiced by hand.
+		In CHF. Learner VM costs split by each plan's share of lab hours, by the learner's plan today. A
+		lab started during a Week Pass counts as Week. Revenue and margin are a month. Revenue is MRR,
+		and passes spread over their days, after fees, tax and refunds at the share of net above. Hour
+		packs are left out: their hours run on the buyer's plan. Workshops are invoiced by hand.
 	</p>
 	{#if !data.hasUsage}
 		<p class="mt-6 text-sm text-muted">No lab hours in the last 30 days.</p>

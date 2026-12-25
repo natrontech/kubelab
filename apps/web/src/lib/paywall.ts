@@ -12,6 +12,25 @@ export const WALLS = [
 export type Wall = (typeof WALLS)[number];
 
 /**
+ * Offers a learner hid for good, kept in user_pref.onboarding.dismissed (not the event table):
+ * the chapter-end Week Pass offer, the Week Pass ending card, and each ended pass's card
+ * (`week_ended:<pass id>`).
+ */
+export const dismissible = (key: unknown): key is string =>
+	typeof key === 'string' &&
+	(key === 'chapter_end' || key === 'week_ending' || /^week_ended:[\w-]{1,100}$/.test(key));
+
+/** Hides an offer for good (dismissible above). Fire and forget, as seenWall. */
+export function dismissWall(key: string) {
+	fetch('/api/paywall', {
+		method: 'POST',
+		headers: { 'content-type': 'application/json' },
+		body: JSON.stringify({ dismiss: key }),
+		keepalive: true
+	}).catch(() => {});
+}
+
+/**
  * The page shows a wall: record it. Pages call this once the wall renders, never their
  * load functions, because hovering a link preloads the next page and runs its load.
  */

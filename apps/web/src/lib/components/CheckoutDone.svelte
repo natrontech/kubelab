@@ -12,6 +12,7 @@
 	const title: Record<string, string> = {
 		pro: 'Welcome to Pro',
 		pass: 'Your Exam Pass is ready',
+		week: 'Your Week Pass is ready',
 		team: 'Your team plan is ready',
 		hours: `${hourPack.hours} lab hours added`
 	};

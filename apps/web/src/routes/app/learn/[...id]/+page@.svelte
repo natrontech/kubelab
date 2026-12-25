@@ -50,10 +50,12 @@
 	import type { RequestKind } from '#lib/workshop.ts';
 	import { badgeLabel, hourPack, plans, xpForLevel, level } from '#lib/plans.ts';
 	import { earnedXp } from '#lib/streak-xp.ts';
-	import { wallSeen } from '#lib/paywall.ts';
+	import { dismissWall, wallSeen } from '#lib/paywall.ts';
 
 	let { data } = $props();
 	const ex = $derived(data.exercise);
+	// "Not now" on the chapter-end Week Pass offer: one line from then on, never the offer again.
+	let notNow = $state(false);
 
 	type Result = { id: string; title: string; passed: boolean; output: string };
 	type Award = {
@@ -1268,7 +1270,58 @@
 								></span><span class="sr-only">{award.xp}</span> XP
 							</span>{/if}
 					</p>
-					{#if data.nextLocked}
+					{#if data.nextLocked && data.offer.week && (notNow || data.weekDismissed)}
+						<a
+							bind:this={nextBtn}
+							class="ml-auto btn-secondary"
+							href="/app/courses/{data.course.id}"
+						>
+							Back to course <ArrowRight class="size-4" />
+						</a>
+						<!-- After "Not now": one calm line, no offer. -->
+						<p class="basis-full text-sm text-fg-2">
+							{data.narrow
+								? 'The next module needs a paid plan.'
+								: 'The next exercise needs a paid plan.'}
+						</p>
+					{:else if data.nextLocked && data.offer.week}
+						<!-- Free with the Week Pass for sale: two choices, Week Pass first (Plausible as on the plan cards). -->
+						<a
+							bind:this={nextBtn}
+							use:wallSeen={['chapter_end', data.course.id]}
+							class="plausible-event-name=Choose+plan plausible-event-plan=week plausible-event-position={data.narrow
+								? 'chapter-wall'
+								: 'exercise-wall'} ml-auto btn-primary"
+							href="/app/checkout?plan=week"
+						>
+							Get {plans.week.passDays} days for {data.offer.week}
+						</a>
+						{#if data.offer.pro}<a
+								class="plausible-event-name=Choose+plan plausible-event-plan=pro plausible-event-position={data.narrow
+									? 'chapter-wall'
+									: 'exercise-wall'} btn-secondary"
+								href="/app/checkout?plan=pro"
+							>
+								{plans.pro.name}, {data.offer.pro} a month
+							</a>{/if}
+						<button
+							class="btn-ghost btn-sm"
+							onclick={() => {
+								notNow = true;
+								dismissWall('chapter_end');
+							}}
+						>
+							Not now
+						</button>
+						<p class="basis-full animate-fade-up text-sm text-fg-2 [animation-delay:var(--settle)]">
+							{data.narrow
+								? 'You finished the free modules.'
+								: 'This was the free exercise of this course.'}
+							{#if data.nextChapter}Next: {data.nextChapter}.{/if}
+							A {plans.week.name} opens every course for {plans.week.passDays} days with {plans.week
+								.hours} lab hours, paid once. Your lab and progress stay.
+						</p>
+					{:else if data.nextLocked}
 						<!-- Plausible tagged events, as on the plan cards: the classes carry plan and place. -->
 						<a
 							bind:this={nextBtn}
@@ -1685,11 +1738,15 @@
 											You used all your lab hours
 										</p>
 										<p class="mt-2 text-sm">
-											{env.status?.plan.once
-												? `Your progress stays. ${plans.pro.name} includes ${plans.pro.hours} hours a month and every course. ${plans.pass.name} is the same for ${plans.pass.passDays} days, paid once. Or add ${hourPack.hours} hours and keep going on the basics.`
-												: hourPack.plans.includes(env.status?.plan.id ?? 'free')
-													? `Your progress stays. Add ${hourPack.hours} hours, or wait for the 1st.`
-													: 'Your progress stays. Hours reset on the 1st.'}
+											{env.status?.plan.once && data.offer.week
+												? `You used your ${plans.free.hours} free lab hours. Your progress and saved lab stay. A ${plans.week.name} gives you ${plans.week.hours} lab hours and every course for ${plans.week.passDays} days, paid once.`
+												: env.status?.plan.once
+													? `Your progress stays. ${plans.pro.name} includes ${plans.pro.hours} hours a month and every course. ${plans.pass.name} is the same for ${plans.pass.passDays} days, paid once.${env.status.plan.packs ? ` Or add ${hourPack.hours} hours and keep going on the basics.` : ''}`
+													: env.status?.plan.until
+														? `You used the lab hours of your ${env.status.plan.name}. Your progress stays. Add ${hourPack.hours} hours to keep going.`
+														: hourPack.plans.includes(env.status?.plan.id ?? 'free')
+															? `Your progress stays. Add ${hourPack.hours} hours, or wait for the 1st.`
+															: 'Your progress stays. Hours reset on the 1st.'}
 										</p>
 									{:else}
 										<p class="text-lg font-semibold text-term-fg">
@@ -1699,7 +1756,11 @@
 											{env.status?.saved === false
 												? 'This lab was not saved.'
 												: 'Your work is saved.'}
-											{hoursLeft}{env.status?.plan.once ? '' : ' this month'}.
+											{hoursLeft}{env.status?.plan.once
+												? ''
+												: env.status?.plan.until
+													? ` in your ${env.status.plan.name}`
+													: ' this month'}.
 										</p>
 										<p class="mt-2 text-sm">Lab hours count only while a lab runs.</p>
 									{/if}
@@ -1722,6 +1783,28 @@
 												<RotateCcw class="size-3.5" /> Start fresh
 											</button>
 										{/if}
+									{:else if env.status?.plan.once && data.offer.week}
+										<!-- The Week Pass first, Pro monthly second; Free buys no packs while it is for sale. -->
+										<div class="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3 text-sm">
+											<a
+												class="plausible-event-name=Choose+plan plausible-event-plan=week plausible-event-position=hours-wall btn-primary"
+												href="/app/checkout?plan=week"
+											>
+												Get {plans.week.passDays} days for {data.offer.week}
+											</a>
+											{#if data.offer.pro}<a
+													class="plausible-event-name=Choose+plan plausible-event-plan=pro plausible-event-position=hours-wall underline underline-offset-4 hover:text-term-fg"
+													href="/app/checkout?plan=pro"
+												>
+													{plans.pro.name}, {data.offer.pro} a month
+												</a>{/if}
+											<a
+												class="underline underline-offset-4 hover:text-term-fg"
+												href="/app/settings/billing#invite-h"
+											>
+												Invite a friend
+											</a>
+										</div>
 									{:else if env.status?.plan.once}
 										<!-- Pro first, the pack as the small step. Plausible tagged events, as on the
 										     plan cards: the classes carry plan and place. -->
@@ -1738,12 +1821,12 @@
 											>
 												Buy {plans.pass.name}
 											</a>
-											<a
-												class="underline underline-offset-4 hover:text-term-fg"
-												href="/app/settings/billing#hours-h"
-											>
-												Add {hourPack.hours} hours
-											</a>
+											{#if env.status.plan.packs}<a
+													class="underline underline-offset-4 hover:text-term-fg"
+													href="/app/settings/billing#hours-h"
+												>
+													Add {hourPack.hours} hours
+												</a>{/if}
 										</div>
 									{:else if hourPack.plans.includes(env.status?.plan.id ?? 'free')}
 										<a class="mt-6 btn-primary" href="/app/settings/billing#hours-h">Add hours</a>

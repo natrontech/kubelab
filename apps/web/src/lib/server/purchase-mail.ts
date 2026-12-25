@@ -23,7 +23,7 @@ const terms = import.meta.glob(['/src/lib/legal/terms.md', '/src/lib/legal/de/te
 
 type Row = {
 	purchase: string;
-	kind: 'pro' | 'pass' | 'hours';
+	kind: 'pro' | 'pass' | 'week' | 'hours';
 	created_at: string | Date;
 	id: string;
 	name: string | null;
@@ -43,7 +43,7 @@ const day = (d: Date, locale: 'en' | 'de') =>
 export async function purchaseMail(r: Row) {
 	const locale = r.locale === 'de' ? 'de' : 'en';
 	const at = new Date(r.created_at);
-	let english = r.kind === 'pass' ? 'Exam Pass' : `${hourPack.hours} lab hours`;
+	let english = r.kind === 'hours' ? `${hourPack.hours} lab hours` : plans[r.kind].name;
 	if (r.kind === 'pro') {
 		const s = await stripe().subscriptions.retrieve(r.purchase);
 		english =
@@ -53,6 +53,11 @@ export async function purchaseMail(r: Row) {
 	const runs = {
 		pro: () => m.mail_purchase_runs_pro({}, { locale }),
 		pass: () => m.mail_purchase_runs_pass({ days: plans.pass.passDays ?? 90 }, { locale }),
+		week: () =>
+			m.mail_purchase_runs_week(
+				{ days: plans.week.passDays ?? 7, hours: plans.week.hours },
+				{ locale }
+			),
 		hours: () =>
 			m.mail_purchase_runs_hours({ hours: hourPack.hours, days: hourPack.days }, { locale })
 	}[r.kind]();

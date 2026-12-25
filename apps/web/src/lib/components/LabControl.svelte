@@ -52,7 +52,10 @@
 	);
 	// Under an hour of plan time the bar shows it too, in warning colours.
 	const hoursLow = $derived(!!env.status && env.minutesLeft < 60);
-	const canAdd = $derived(hourPack.plans.includes(env.status?.plan.id ?? ''));
+	// Free buys the Week Pass instead of packs while it is for sale (mayBuyPacks in lab.ts).
+	const canAdd = $derived(
+		env.status?.plan.packs ?? hourPack.plans.includes(env.status?.plan.id ?? '')
+	);
 </script>
 
 <div class="flex items-center">
@@ -116,7 +119,11 @@
 					<div class="mt-4">
 						<div class="flex items-baseline justify-between gap-3">
 							<span class="text-muted">
-								Lab hours{env.status.plan.once ? '' : ' this month'}
+								Lab hours{env.status.plan.once
+									? ''
+									: env.status.plan.until
+										? ` in your ${env.status.plan.name}`
+										: ' this month'}
 							</span>
 							<span class="font-mono text-xs tabular-nums {hoursLow ? 'text-warning-700' : ''}">
 								{fmtMin(env.minutesLeft)} left
