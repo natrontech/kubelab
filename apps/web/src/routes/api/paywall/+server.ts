@@ -2,7 +2,7 @@ import { error } from '@sveltejs/kit';
 import { and, eq } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { subscription } from '#lib/server/db/schema.ts';
-import { limit } from '#lib/server/api.ts';
+import { limit, requireUser } from '#lib/server/api.ts';
 import { courseById } from '#lib/server/catalog.ts';
 import { dismissWallFor, paywall } from '#lib/server/events.ts';
 import { WALLS, dismissible, type Wall } from '#lib/paywall.ts';
@@ -11,11 +11,10 @@ import { WALLS, dismissible, type Wall } from '#lib/paywall.ts';
  * { wall, course? } → 204: the page showed a paywall (seenWall() in lib/paywall.ts).
  * { dismiss } → 204: the learner hid an offer for good (dismissWall()).
  */
-export const POST = async ({ locals, request }) => {
-	const u = locals.user;
-	if (!u) error(401, 'Sign in first.');
+export const POST = async (event) => {
+	const u = requireUser(event);
 	limit(u.id, 'paywall', 30);
-	const b = await request.json().catch(() => ({}));
+	const b = await event.request.json().catch(() => ({}));
 	if (b?.dismiss !== undefined) {
 		if (!dismissible(b.dismiss)) error(400, 'Unknown offer.');
 		// Only the learner's own Week Passes: the dismissed list must not grow without bound.

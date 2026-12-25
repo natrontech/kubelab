@@ -36,7 +36,8 @@ export const load = async ({ params, locals, cookies }) => {
 	if (!opens(plan, course, ex.id, narrow)) {
 		// Recorded here, as the page never renders. Links in the app avoid locked exercises,
 		// so a hover preload rarely lands here.
-		await paywall(locals.user!.id, 'locked_exercise', course.id);
+		if (!locals.session?.impersonatedBy)
+			await paywall(locals.user!.id, 'locked_exercise', course.id);
 		redirect(303, `/app/courses/${course.id}`);
 	}
 	const mod = course.modules.find((m) => m.id === ex.moduleId);
