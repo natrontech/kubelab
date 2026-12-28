@@ -2,7 +2,7 @@
 # from services/lab/cmd/demo. Learner VMs have the binary already and build their
 # own images from it; this image is for workshops and clusters outside KubeLab.
 # Build from the repository root: docker build -f images/demo/Dockerfile .
-FROM --platform=$BUILDPLATFORM golang:1.26@sha256:dd1390438221f8eeb6ac8d2c298a22a55a7212a09d2e66bee100f6103e036d62 AS build
+FROM --platform=$BUILDPLATFORM golang:1.26@sha256:32e4116251cf38ec753a68834050bf4c973d3fd6678ffc02a0d932d1bcd4b0f3 AS build
 ARG TARGETOS TARGETARCH
 WORKDIR /src
 COPY services/lab/go.mod services/lab/go.sum ./

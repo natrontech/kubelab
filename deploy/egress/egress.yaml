@@ -44,7 +44,7 @@ spec:
       enableServiceLinks: false
       initContainers:
         - name: render
-          image: busybox:1.37
+          image: busybox:1.38
           command: [sh, /etc/egress/render.sh, /etc/egress/allowlist.txt, /run/egress]
           envFrom:
             - configMapRef: { name: kubelab-egress }

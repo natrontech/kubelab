@@ -21,7 +21,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: mailpit
-          image: axllent/mailpit:v1.34
+          image: axllent/mailpit:v1.35
           ports:
             - { name: smtp, containerPort: 1025 }
             - { name: ui, containerPort: 8025 }
