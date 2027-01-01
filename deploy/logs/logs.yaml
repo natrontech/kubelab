@@ -65,7 +65,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: victorialogs
-          image: victoriametrics/victoria-logs:v1.55.0@sha256:7bec543b83cbff641e4b568c6f28d8e9cd779e4eab3add9f8806c32af23ea1e1
+          image: victoriametrics/victoria-logs:v1.56.0@sha256:66f069eca6c23ac2480e4344df62e70875834d90659d54897ab8ab46380ab673
           args:
             - -storageDataPath=/data
             # The pod's IPv4 only: k3s enforces no NetworkPolicy for IPv6.
@@ -155,7 +155,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: vector
-          image: timberio/vector:0.63.0-debian@sha256:66a72f7c2ba5e0a8a188cf8d5ea50eb7f9802b24150190fed33e577eb60bba54
+          image: timberio/vector:0.64.0-debian@sha256:7082f74b3b403057f75fdde4233a61e91c665b3c94106cd1792b86c2a5042a63
           # The archive sink loads only where its key exists (dev has none).
           command: [sh, -c]
           args: ['exec vector -c /etc/vector/vector.yaml -c /etc/vector/journal.yaml ${AWS_ACCESS_KEY_ID:+-c /etc/vector/archive.yaml}']

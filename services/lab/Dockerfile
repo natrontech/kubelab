@@ -1,6 +1,6 @@
 # Lab plane: `lab orchestrator`, `lab gateway`, `lab sweep`.
 # Build from the repository root: docker build -f services/lab/Dockerfile .
-FROM golang:1.26@sha256:dd1390438221f8eeb6ac8d2c298a22a55a7212a09d2e66bee100f6103e036d62 AS build
+FROM golang:1.26@sha256:32e4116251cf38ec753a68834050bf4c973d3fd6678ffc02a0d932d1bcd4b0f3 AS build
 WORKDIR /src
 COPY services/lab/go.mod services/lab/go.sum ./
 RUN go mod download
@@ -9,7 +9,7 @@ ARG VERSION=dev
 RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /lab .
 
 # Orchestrator with the docker driver, for the kind test only (needs the Docker CLI).
-FROM docker:29-cli@sha256:4e60c31615e83523afbb59773b25d055c0da9edcd5f80a4c6a6eebad49de1a25 AS docker-driver
+FROM docker:29-cli@sha256:cc8dfc3346c62e18fef4a763004e6a4a09edbe23c2796b5a531bc416fea27439 AS docker-driver
 COPY --from=build /lab /lab
 ENTRYPOINT ["/lab"]
 
